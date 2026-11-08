@@ -1,0 +1,38 @@
+[project]
+name = "arohha-database"
+version = "0.1.0"
+description = "Arohha PostgreSQL migrations, Redis Lua scripts and live-billing workers (ADR-005)."
+requires-python = "==3.12.*"
+dependencies = [
+  "arohha-contracts",
+  "asyncpg==0.32.0",
+  "pydantic==2.14.3",
+  "redis==8.1.0",
+]
+
+[dependency-groups]
+dev = [
+  "asyncpg-stubs==0.32.0",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.4.1.post1",
+  "ruff==0.17.4",
+]
+
+[tool.uv]
+# The billing package is imported from this directory (`billing.settler`, `billing.reconciler`).
+# It is not installed as a wheel: the services that use it add this directory to their path.
+package = false
+
+[tool.uv.sources]
+arohha-contracts = { workspace = true }
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# All stack tests share one event loop, so the session-scoped connections stay usable.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = ["--import-mode=importlib", "--strict-markers", "-ra", "-m", "not stack"]
+markers = ["stack: needs PostgreSQL and the Redis Cluster from the local stack (corepack pnpm stack:up)"]

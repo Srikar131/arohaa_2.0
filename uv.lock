@@ -7,6 +7,7 @@ members = [
     "arohha-api-gateway",
     "arohha-contracts",
     "arohha-core",
+    "arohha-database",
     "arohha-schema-tools",
     "arohha-voice-orchestrator",
 ]
@@ -166,6 +167,43 @@ dev = [
     { name = "ruff", specifier = "==0.17.4" },
     { name = "types-jsonschema", specifier = "==4.26.0.20261006" },
     { name = "types-pyyaml", specifier = "==6.0.12.20261103" },
+]
+
+[[package]]
+name = "arohha-database"
+version = "0.1.0"
+source = { virtual = "packages/database" }
+dependencies = [
+    { name = "arohha-contracts" },
+    { name = "asyncpg" },
+    { name = "pydantic" },
+    { name = "redis" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "asyncpg-stubs" },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "arohha-contracts", editable = "packages/shared-schemas/python" },
+    { name = "asyncpg", specifier = "==0.32.0" },
+    { name = "pydantic", specifier = "==2.14.3" },
+    { name = "redis", specifier = "==8.1.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "asyncpg-stubs", specifier = "==0.32.0" },
+    { name = "mypy", specifier = "==2.4.1" },
+    { name = "pytest", specifier = "==9.2.0" },
+    { name = "pytest-asyncio", specifier = "==1.4.1.post1" },
+    { name = "ruff", specifier = "==0.17.4" },
 ]
 
 [[package]]
