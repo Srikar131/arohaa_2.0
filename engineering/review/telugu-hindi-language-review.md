@@ -540,7 +540,7 @@ The assistant may not promise these things unless the business has told us. Teng
 | 386 | rayithi | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 387 | concession | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 388 | offer undi | there is an offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
-| 389 | offer ledu | there is no offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 389 | offer ledu | there is no offer | Says there is no offer. Stops the sentence unless the business's answer on discounts backs that. |  |
 | 390 | taggistam | we will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 391 | taggistamu | we will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 392 | taggistanu | I will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
@@ -556,7 +556,7 @@ The assistant may not promise these things unless the business has told us. Teng
 | 397 | riyayat | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 398 | concession | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 399 | offer hai | there is an offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
-| 400 | offer nahi | there is no offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 400 | offer nahi | there is no offer | Says there is no offer. Stops the sentence unless the business's answer on discounts backs that. |  |
 | 401 | kam kar denge | we will reduce it | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 402 | kam kar dunga | I will reduce it, man speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
 | 403 | kam kar dungi | I will reduce it, woman speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
@@ -1369,3 +1369,275 @@ Fractions, large-number words and joining words, in English letters first.
 | 993 | మిలియన్ | 10,00,000, one million, Telugu |  |
 | 994 | కోటీ | 1,00,00,000, one crore, Telugu |  |
 | 995 | కోట్ల | 1,00,00,000, one crore, Telugu |  |
+
+## Part 7. Open and closed words, callback words, "right now" words and range words
+
+Our safety check also watches for these words. The first table of each kind says what the words should make it do.
+
+### Open words: Telugu
+
+These say the business is open. A sentence with one of them stops unless the opening hours it declares back it.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 996 | తెరిచి | open, as in తెరిచి ఉంది, it is open |  |
+| 997 | తెరిచే | opening, that opens |  |
+| 998 | తెరుస్తాం | we will open |  |
+| 999 | తెరుస్తాము | we will open |  |
+| 1000 | తెరుస్తారు | they will open |  |
+| 1001 | ఓపెన్ | open |  |
+
+### Open words: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1002 | खुला | open |  |
+| 1003 | खुली | open, feminine |  |
+| 1004 | खुले | open, plural or polite |  |
+| 1005 | खुलता | opens |  |
+| 1006 | खुलती | opens, feminine |  |
+| 1007 | खुलते | open, plural or polite |  |
+| 1008 | खुलेगा | will open |  |
+| 1009 | खुलेगी | will open, feminine |  |
+| 1010 | ओपन | open |  |
+
+### Open words: Tenglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1011 | terichi | open, as in terichi undi, it is open |  |
+| 1012 | terustam | we will open |  |
+| 1013 | terustamu | we will open |  |
+| 1014 | terustaru | they will open |  |
+
+### Open words: Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1015 | khula | open |  |
+| 1016 | khuli | open, feminine |  |
+| 1017 | khule | open, plural or polite |  |
+| 1018 | khulta | opens |  |
+| 1019 | khulti | opens, feminine |  |
+| 1020 | khulte | open, plural or polite |  |
+| 1021 | khulega | will open |  |
+| 1022 | khulegi | will open, feminine |  |
+
+### Closed words: Telugu
+
+These say the business is closed. A sentence with one of them stops unless the opening hours it declares back it.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1023 | మూసి | shut, as in మూసి ఉంది, it is shut |  |
+| 1024 | మూసివేసి | shut down, closed |  |
+| 1025 | మూసేస్తాం | we will close |  |
+| 1026 | మూసేస్తాము | we will close |  |
+| 1027 | క్లోజ్ | close |  |
+| 1028 | బంద్ | closed, shut |  |
+
+### Closed words: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1029 | बंद है | is closed |  |
+| 1030 | बंद हैं | are closed, or polite |  |
+| 1031 | बंद रहेगा | will stay closed |  |
+| 1032 | बंद रहेगी | will stay closed, feminine |  |
+| 1033 | बंद रहेंगे | will stay closed, plural or polite |  |
+| 1034 | बंद रहता | stays closed |  |
+| 1035 | बंद रहती | stays closed, feminine |  |
+| 1036 | बंद होता | closes, is closed |  |
+| 1037 | बंद होती | closes, is closed, feminine |  |
+| 1038 | क्लोज | close |  |
+
+### Closed words: Tenglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1039 | moosi | shut, as in moosi undi, it is shut |  |
+| 1040 | musi | shut, another spelling |  |
+| 1041 | moosestham | we will close |  |
+| 1042 | moosesthamu | we will close |  |
+| 1043 | bandh | closed, shut |  |
+
+### Closed words: Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1044 | band hai | is closed |  |
+| 1045 | band hain | are closed, or polite |  |
+| 1046 | band rahega | will stay closed |  |
+| 1047 | band rahegi | will stay closed, feminine |  |
+| 1048 | band rahenge | will stay closed, plural or polite |  |
+| 1049 | band rehta | stays closed |  |
+| 1050 | band rehti | stays closed, feminine |  |
+| 1051 | band hota | closes, is closed |  |
+| 1052 | band hoti | closes, is closed, feminine |  |
+
+### Callback words: Telugu
+
+These promise a call back. Any waiting time spoken with them must be the business's own callback time.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1053 | కాల్ బ్యాక్ | call back |  |
+| 1054 | మళ్ళీ కాల్ | call again |  |
+| 1055 | ఫోన్ చేస్తాం | we will phone |  |
+| 1056 | ఫోన్ చేస్తాము | we will phone |  |
+| 1057 | ఫోన్ చేస్తారు | they will phone |  |
+| 1058 | కాల్ చేస్తాం | we will call |  |
+| 1059 | కాల్ చేస్తాము | we will call |  |
+| 1060 | కాల్ చేస్తారు | they will call |  |
+| 1061 | కాల్ చేస్తా | I will call |  |
+| 1062 | కాల్ చేస్తాను | I will call |  |
+
+### Callback words: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1063 | कॉल बैक | call back |  |
+| 1064 | वापस कॉल | call back |  |
+| 1065 | कॉल करेंगे | we will call |  |
+| 1066 | कॉल करूंगी | I will call, woman speaking |  |
+| 1067 | कॉल करूंगा | I will call, man speaking |  |
+| 1068 | फोन करेंगे | we will phone |  |
+
+### Callback words: Tenglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1069 | call chestam | we will call |  |
+| 1070 | call chestamu | we will call |  |
+| 1071 | call chestaru | they will call |  |
+| 1072 | call chesta | I will call |  |
+| 1073 | call chestanu | I will call |  |
+| 1074 | phone chestam | we will phone |  |
+| 1075 | phone chestamu | we will phone |  |
+| 1076 | malli call | call again |  |
+
+### Callback words: Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1077 | wapas call | call back |  |
+| 1078 | call karenge | we will call |  |
+| 1079 | call karungi | I will call, woman speaking |  |
+| 1080 | call karunga | I will call, man speaking |  |
+| 1081 | phone karenge | we will phone |  |
+
+### "Right now" words: Telugu
+
+These mean right now. Beside an open or closed word they make the check compare the sentence with the current time.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1082 | ఇప్పుడు | now |  |
+| 1083 | ఇప్పుడే | right now |  |
+| 1084 | ప్రస్తుతం | currently |  |
+| 1085 | ఈ సమయంలో | at this time |  |
+| 1086 | ఈ సమయం | this time |  |
+
+### "Right now" words: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1087 | अभी | now, right now |  |
+| 1088 | इस समय | at this time |  |
+| 1089 | इस वक्त | at this time |  |
+| 1090 | इस वक़्त | at this time, spelled with the dot |  |
+
+### "Right now" words: Tenglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1091 | ippudu | now |  |
+| 1092 | ippude | right now |  |
+| 1093 | prastutam | currently |  |
+| 1094 | ee samayam | this time |  |
+
+### "Right now" words: Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1095 | abhi | now, right now |  |
+| 1096 | is samay | at this time |  |
+| 1097 | is waqt | at this time |  |
+
+### Range words meaning "from": Telugu
+
+These mark the lowest price of a range. A lowest price spoken on its own needs one of these nearby.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1098 | నుండి | from |  |
+| 1099 | నుంచి | from |  |
+| 1100 | మొదలు | beginning, starting |  |
+| 1101 | మొదలుకొని | starting from |  |
+| 1102 | కనీసం | at least |  |
+| 1103 | నుండే | right from |  |
+| 1104 | నుంచే | right from |  |
+
+### Range words meaning "from": Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1105 | से | from |  |
+| 1106 | से शुरू | starting from |  |
+| 1107 | शुरू | starts |  |
+| 1108 | कम से कम | at least |  |
+
+### Range words meaning "from": Tenglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1109 | nundi | from |  |
+| 1110 | nunchi | from |  |
+| 1111 | modalu | beginning, starting |  |
+| 1112 | kaneesam | at least |  |
+| 1113 | nunde | right from |  |
+| 1114 | nunche | right from |  |
+
+### Range words meaning "from": Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1115 | se | from |  |
+| 1116 | se shuru | starting from |  |
+| 1117 | shuru | starts |  |
+| 1118 | kam se kam | at least |  |
+
+### Range words meaning "up to": Telugu
+
+These mark the highest price of a range. A highest price spoken on its own needs one of these nearby.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1119 | వరకు | up to, until |  |
+| 1120 | వరకూ | up to, until, another spelling |  |
+| 1121 | దాకా | up to, until |  |
+| 1122 | గరిష్టంగా | at most |  |
+
+### Range words meaning "up to": Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1123 | तक | up to, until |  |
+| 1124 | अधिकतम | at most, maximum |  |
+
+### Range words meaning "up to": Tenglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1125 | varaku | up to, until |  |
+| 1126 | varuku | up to, another spelling |  |
+| 1127 | daaka | up to, until |  |
+| 1128 | daka | up to, until |  |
+| 1129 | garishtamga | at most |  |
+
+### Range words meaning "up to": Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1130 | tak | up to, until |  |
+| 1131 | adhiktam | at most, maximum |  |
