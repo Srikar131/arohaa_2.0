@@ -4,6 +4,12 @@
 /** The 1-line JSON the LLM emits before every spoken utterance (Doc 03 layer 1, as corrected by SC-029, SC-032, SC-036). Fields with no claims are omitted. The whole line, including its newline, must fit in 512 bytes. */
 import type { ClockTime, FactKey, ItemId, PolicyKey, PolicyValue, WholeRupees } from "./common.v1";
 
+export interface DiscountClaim {
+  item_id?: ItemId;
+  quoted_pct: number;
+}
+
+
 export interface DurationClaim {
   item_id: ItemId;
   quoted_mins: number;
@@ -39,6 +45,8 @@ export interface ControlHeaderV2 {
   hours_claims?: Array<HoursClaim>;
   /** Non-price facts spoken this turn, such as a date from a tool or the address. */
   fact_claims?: Array<FactKey>;
+  /** Any percentage discount spoken this turn (SC-222). */
+  discount_claims?: Array<DiscountClaim>;
   escalation?: boolean;
 }
 

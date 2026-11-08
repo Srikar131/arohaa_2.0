@@ -57,9 +57,10 @@ class CompiledMapsV2(ContractModel):
 
     fact_graph_id: common_v1.Uuid
     version_number: Annotated[StrictInt, Field(ge=1)]
+    bargaining_policy: Literal['ZERO_DISCOUNT', 'ALLOW_UP_TO_X_PCT']
     entity_price_map: dict[common_v1.ItemId, EntityPrice]
     policy_claim_map: Annotated[dict[common_v1.PolicyKey, Any], Field(description='Same shape as verified_policy_claims in the Fact-Graph.')]
     hours_map: HoursMap
-    fact_map: Annotated[dict[common_v1.FactKey, TypedFact], Field(description='Other facts that may be spoken, such as the address and the callback promise, keyed by FACT.<name>.')]
+    fact_map: Annotated[dict[common_v1.FactKey, TypedFact], Field(description='Other facts that may be spoken, keyed by FACT.<name>. Reserved keys (SC-223): FACT.address (ADDRESS), FACT.callback_sla_minutes (DURATION_MINUTES), FACT.business_phone (PHONE). Add-on names go in item_lexicon under their addon_id.')]
     item_lexicon: Annotated[dict[common_v1.ItemId, Annotated[list[Annotated[StrictStr, Field(min_length=1, max_length=80)]], Field(min_length=1)]], Field(description='Names, synonyms and generated Telugu and Devanagari spellings per item, for matching items in spoken text (SC-034).')]
 

@@ -5,9 +5,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import type { billing, controlHeader, factGraph } from "@arohha/shared-schemas";
+import type { billing, compiledMaps, controlHeader, factGraph } from "@arohha/shared-schemas";
 import { REDIS_KEYSPACE, REDIS_KEYSPACE_VERSION } from "@arohha/shared-schemas";
 
+type CompiledMapsV2 = compiledMaps.CompiledMapsV2;
 type ControlHeaderV2 = controlHeader.ControlHeaderV2;
 type FactGraphV2 = factGraph.FactGraphV2;
 type ReserveResult = billing.ReserveResult;
@@ -27,6 +28,20 @@ const unknownField: ControlHeaderV2 = { status: "VERIFIED", confidence: 0.9 };
 
 // @ts-expect-error quoted_inr holds numbers, not strings
 const badQuote: ControlHeaderV2["item_price_claims"] = [{ item_id: "SRV_001", quoted_inr: ["500"] }];
+
+const headerWithDiscounts: ControlHeaderV2 = {
+  status: "VERIFIED",
+  discount_claims: [{ item_id: "SRV_001", quoted_pct: 10 }, { quoted_pct: 5 }],
+};
+
+// @ts-expect-error quoted_pct is a whole number, not text
+const discountAsText: ControlHeaderV2["discount_claims"] = [{ quoted_pct: "10" }];
+
+// @ts-expect-error a discount claim must state its percentage
+const discountWithoutPercent: ControlHeaderV2["discount_claims"] = [{ item_id: "SRV_001" }];
+
+// @ts-expect-error bargaining_policy is ZERO_DISCOUNT or ALLOW_UP_TO_X_PCT (SC-062, SC-220)
+const uncorrectedBargainingPolicy: CompiledMapsV2["bargaining_policy"] = "NEVER_DISCOUNT";
 
 const fixedItem: factGraph.CatalogItem = {
   item_id: "SRV_001",
@@ -61,13 +76,35 @@ const rangeItem: factGraph.CatalogItem = {
 // @ts-expect-error balance_paise is a whole number of paise, not a string
 const badReserve: ReserveResult = { code: "PULSE_RESERVED_OK", balance_paise: "300", reserved_pulses: 1 };
 
-const unusedExamples = [badStatus, unknownField, badQuote, fixedWithRange, badReserve];
+const unusedExamples = [
+  badStatus,
+  unknownField,
+  badQuote,
+  discountAsText,
+  discountWithoutPercent,
+  uncorrectedBargainingPolicy,
+  fixedWithRange,
+  badReserve,
+];
 
 describe("generated TypeScript contract types", () => {
   it("expresses the control header claims with the right shapes", () => {
     expectTypeOf(validHeader.status).toEqualTypeOf<"VERIFIED" | "ESCALATE">();
     expectTypeOf<ControlHeaderV2["escalation"]>().toEqualTypeOf<boolean | undefined>();
     expect(validHeader.item_price_claims?.[0]?.quoted_inr).toEqual([500, 300]);
+  });
+
+  it("declares spoken discounts as whole-number percentages (SC-222)", () => {
+    const claims = headerWithDiscounts.discount_claims;
+    expectTypeOf(claims).toEqualTypeOf<Array<controlHeader.DiscountClaim> | undefined>();
+    expect(claims?.[0]).toEqual({ item_id: "SRV_001", quoted_pct: 10 });
+    expect(claims?.[1]?.item_id).toBeUndefined();
+  });
+
+  it("requires a bargaining policy on the compiled maps (SC-220)", () => {
+    // A required field's type has no `undefined`, so an optional field would fail this line.
+    expectTypeOf<CompiledMapsV2["bargaining_policy"]>().toEqualTypeOf<"ZERO_DISCOUNT" | "ALLOW_UP_TO_X_PCT">();
+    expect(uncorrectedBargainingPolicy).toBe("NEVER_DISCOUNT");
   });
 
   it("accepts the fixed and range catalog item shapes", () => {
@@ -93,6 +130,6 @@ describe("generated TypeScript contract types", () => {
   });
 
   it("keeps the deliberately invalid examples referenced so tsc checks them", () => {
-    expect(unusedExamples).toHaveLength(5);
+    expect(unusedExamples).toHaveLength(8);
   });
 });

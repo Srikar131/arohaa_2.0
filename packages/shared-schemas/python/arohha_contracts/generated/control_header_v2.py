@@ -13,6 +13,13 @@ from . import common_v1
 from ._runtime import ContractModel, require_unique_items
 
 
+class DiscountClaim(ContractModel):
+    __no_null_fields__: ClassVar[frozenset[str]] = frozenset({'item_id'})
+
+    item_id: common_v1.ItemId | None = None
+    quoted_pct: Annotated[StrictInt, Field(ge=1, le=100)]
+
+
 class DurationClaim(ContractModel):
     item_id: common_v1.ItemId
     quoted_mins: Annotated[StrictInt, Field(ge=1)]
@@ -40,7 +47,7 @@ class ItemPriceClaim(ContractModel):
 class ControlHeaderV2(ContractModel):
     """The 1-line JSON the LLM emits before every spoken utterance (Doc 03 layer 1, as corrected by SC-029, SC-032, SC-036). Fields with no claims are omitted. The whole line, including its newline, must fit in 512 bytes."""
 
-    __no_null_fields__: ClassVar[frozenset[str]] = frozenset({'duration_claims', 'escalation', 'fact_claims', 'hours_claims', 'item_price_claims', 'policy_claims'})
+    __no_null_fields__: ClassVar[frozenset[str]] = frozenset({'discount_claims', 'duration_claims', 'escalation', 'fact_claims', 'hours_claims', 'item_price_claims', 'policy_claims'})
 
     status: Annotated[Literal['VERIFIED', 'ESCALATE'], Field(description='VERIFIED means every claim is declared below. ESCALATE means the AI will use the safe escalation path.')]
     item_price_claims: Annotated[list[ItemPriceClaim], Field(min_length=1)] | None = None
@@ -48,5 +55,6 @@ class ControlHeaderV2(ContractModel):
     policy_claims: Annotated[dict[common_v1.PolicyKey, common_v1.PolicyValue], Field(min_length=1)] | None = None
     hours_claims: Annotated[list[HoursClaim], Field(min_length=1)] | None = None
     fact_claims: Annotated[Annotated[Annotated[list[common_v1.FactKey], AfterValidator(require_unique_items)], Field(min_length=1)] | None, Field(description='Non-price facts spoken this turn, such as a date from a tool or the address.')] = None
+    discount_claims: Annotated[Annotated[list[DiscountClaim], Field(min_length=1)] | None, Field(description='Any percentage discount spoken this turn (SC-222).')] = None
     escalation: StrictBool | None = None
 
