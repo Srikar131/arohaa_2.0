@@ -57,6 +57,7 @@ Numbers are found in every language regardless of the call language, because cal
 | Header missing, malformed or oversized | Block. |
 | Clause longer than 4,096 characters | Block, because the latency bound cannot be held. |
 | Word the normalizer does not know that is close to a number word | Block. |
+| A number word in a spelling the tables do not have, under 5 letters or beyond the edit limit of every table form | Read as an ordinary word and passes. Not detected deterministically; recorded as a known limit. |
 | A restricted synonym not in the lexicon | Not detected deterministically. This is the same open-paraphrase case Doc 03 layer 3 assigns to probabilistic QA, recorded as a known limit. |
 
 ## 8. Test plan
