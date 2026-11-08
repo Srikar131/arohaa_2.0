@@ -24,7 +24,9 @@ Make this repository root the Doc 12 monorepo (SC-116). One command starts the l
 - Tests: every file is valid JSON Schema 2020-12; the OpenAPI file validates as OpenAPI 3.1; the corrected Doc 03 example (build it from Doc 03:53-115 applying SC-060 to SC-068) validates against `fact-graph.v2.json`; the header in Doc 03:125 validates against `control-header.v2.json`; a header with a wrong type or an unknown field fails.
 - The contracts are still drafts while you work, so regenerate the lock at the end and say so in your report.
 
-**Local stack** (`infra/docker/docker-compose.local.yml`), with `mem_limit` on every container (FR-14). Docker on this computer has about 4 GB in total. PostgreSQL 16, a real 6-node Redis 7.2 Cluster with an init job, LiveKit server, LiveKit SIP, API gateway and voice worker. SIP RTP port range limited to what local tests need. Web apps run on the host or under an optional compose profile, so the default stack stays small. Redis Cluster must be usable from clients on the host (for example, with address remapping) as well as inside Docker.
+**Memory discipline (FR-14).** This computer is already short of memory: about 0.8 GB free at the time of writing, with paging in use. Before every heavy step (pnpm install, a Next.js build, starting the stack, the full CI run), check free memory with `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory`. If under 1 GB is free, do not start the step. Wait briefly once and re-check. If it is still under 1 GB, stop and report it to the Chief Architect rather than pushing the machine into swap. Run one heavy step at a time. Keep the Next.js builds out of Docker. Stop the stack as soon as a test is done.
+
+**Local stack** (`infra/docker/docker-compose.local.yml`), with `mem_limit` on every container (FR-14). Target limits: PostgreSQL 256 MB, each Redis node 32 MB, LiveKit server 256 MB, LiveKit SIP 192 MB, API gateway 192 MB, voice worker 256 MB, so the default stack stays under 1.5 GB in total. Raise a limit only if a measured out-of-memory kill forces it, and say so in your report. PostgreSQL 16, a real 6-node Redis 7.2 Cluster with an init job, LiveKit server, LiveKit SIP, API gateway and voice worker. SIP RTP port range limited to what local tests need. Web apps run on the host or under an optional compose profile, so the default stack stays small. Redis Cluster must be usable from clients on the host (for example, with address remapping) as well as inside Docker.
 
 One command: `corepack pnpm stack:up` starts everything and waits for health. `corepack pnpm stack:down` stops it.
 
@@ -34,7 +36,7 @@ One command: `corepack pnpm stack:up` starts everything and waits for health. `c
 
 ## Acceptance tests (paste real output in your report)
 
-1. `corepack pnpm stack:up` succeeds from a clean state. `docker stats --no-stream` shows every container under its limit and the total under 3 GB.
+1. `corepack pnpm stack:up` succeeds from a clean state. `docker stats --no-stream` shows every container under its limit and the total under 1.5 GB.
 2. `/readyz` on the API gateway reports PostgreSQL and Redis Cluster healthy. A host client runs a multi-key Lua script with `{tenant}` hash-tagged keys on the cluster.
 3. Both web apps build, and `/api/health` responds.
 4. `python scripts/ci_local.py` runs all steps and exits 0.
