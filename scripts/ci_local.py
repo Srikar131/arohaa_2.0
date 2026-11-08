@@ -90,6 +90,10 @@ STEPS: tuple[Step, ...] = (
         (
             Command(("uv", "sync", "--frozen", "--all-packages")),
             Command(("corepack", "pnpm", "install", "--frozen-lockfile")),
+            # Turbo needs a `pnpm` binary on PATH. This puts corepack's shim in node_modules/.bin,
+            # which stays local to the project (no global install). The root `postinstall` does
+            # the same on a fresh install, but it does not run when the install is already current.
+            Command(("corepack", "enable", "pnpm", "--install-directory", "node_modules/.bin")),
         ),
         heavy=True,
     ),
