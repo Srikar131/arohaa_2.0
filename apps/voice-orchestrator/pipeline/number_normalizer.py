@@ -84,6 +84,9 @@ class NumberExpression:
     detail: str | None = None
     meridiem_known: bool = True
     digits: str | None = None
+    # "ఆరు గంటలు పది నిమిషాలు" is either 6 hours 10 minutes or 6:10. A duration
+    # with this field set may be declared as either.
+    alternate_clock: str | None = None
 
 
 TOKEN_WORD = 0
@@ -176,13 +179,13 @@ _ADD_FRAC = 9  # sava, saadhe, paune: applied to the following cardinal
 _AND = 10  # connector inside a number
 
 _HI_NATIVE: dict[int, tuple[str, ...]] = {
-    0: ("शून्य", "सिफर"),
-    1: ("एक",),
+    0: ("शून्य", "सिफर", "सिफ़र", "सुन्ना"),
+    1: ("एक", "इक"),
     2: ("दो",),
     3: ("तीन",),
     4: ("चार",),
     5: ("पाँच", "पांच"),
-    6: ("छह", "छः", "छे"),
+    6: ("छह", "छः", "छे", "छै"),
     7: ("सात",),
     8: ("आठ",),
     9: ("नौ",),
@@ -191,49 +194,49 @@ _HI_NATIVE: dict[int, tuple[str, ...]] = {
     12: ("बारह",),
     13: ("तेरह",),
     14: ("चौदह",),
-    15: ("पंद्रह", "पन्द्रह"),
+    15: ("पंद्रह", "पन्द्रह", "पंदरह"),
     16: ("सोलह",),
-    17: ("सत्रह",),
+    17: ("सत्रह", "सत्तरह"),
     18: ("अठारह", "अट्ठारह"),
     19: ("उन्नीस",),
     20: ("बीस",),
-    21: ("इक्कीस",),
+    21: ("इक्कीस", "इकीस"),
     22: ("बाईस", "बाइस"),
     23: ("तेईस", "तेइस"),
     24: ("चौबीस",),
     25: ("पच्चीस",),
     26: ("छब्बीस",),
-    27: ("सत्ताईस", "सत्ताइस"),
+    27: ("सत्ताईस", "सत्ताइस", "सताइस", "सताईस"),
     28: ("अट्ठाईस", "अठाईस", "अट्ठाइस"),
     29: ("उनतीस", "उन्तीस"),
     30: ("तीस",),
     31: ("इकतीस", "इकत्तीस"),
-    32: ("बत्तीस",),
-    33: ("तैंतीस", "तेंतीस"),
+    32: ("बत्तीस", "बतीस"),
+    33: ("तैंतीस", "तेंतीस", "तेतीस"),
     34: ("चौंतीस",),
     35: ("पैंतीस",),
-    36: ("छत्तीस",),
+    36: ("छत्तीस", "छतीस"),
     37: ("सैंतीस",),
-    38: ("अड़तीस",),
+    38: ("अड़तीस", "अढ़तीस"),
     39: ("उनतालीस", "उन्तालीस"),
     40: ("चालीस",),
     41: ("इकतालीस",),
     42: ("बयालीस",),
-    43: ("तैंतालीस", "तेंतालीस"),
+    43: ("तैंतालीस", "तेंतालीस", "तैतालीस"),
     44: ("चौवालीस", "चवालीस"),
     45: ("पैंतालीस",),
-    46: ("छियालीस",),
+    46: ("छियालीस", "छयालिस", "छयालीस"),
     47: ("सैंतालीस",),
     48: ("अड़तालीस",),
     49: ("उनचास", "उन्चास"),
     50: ("पचास",),
-    51: ("इक्यावन",),
+    51: ("इक्यावन", "इकावन"),
     52: ("बावन",),
     53: ("तिरपन", "तिरेपन"),
-    54: ("चौवन",),
+    54: ("चौवन", "चव्वन"),
     55: ("पचपन",),
     56: ("छप्पन",),
-    57: ("सत्तावन",),
+    57: ("सत्तावन", "सतावन"),
     58: ("अट्ठावन", "अठावन"),
     59: ("उनसठ", "उन्सठ"),
     60: ("साठ",),
@@ -243,7 +246,7 @@ _HI_NATIVE: dict[int, tuple[str, ...]] = {
     64: ("चौंसठ",),
     65: ("पैंसठ",),
     66: ("छियासठ",),
-    67: ("सड़सठ",),
+    67: ("सड़सठ", "सरसठ"),
     68: ("अड़सठ",),
     69: ("उनहत्तर", "उन्हत्तर"),
     70: ("सत्तर",),
@@ -251,63 +254,63 @@ _HI_NATIVE: dict[int, tuple[str, ...]] = {
     72: ("बहत्तर",),
     73: ("तिहत्तर",),
     74: ("चौहत्तर",),
-    75: ("पचहत्तर",),
+    75: ("पचहत्तर", "पचहतर", "पछत्तर"),
     76: ("छिहत्तर",),
-    77: ("सतहत्तर",),
+    77: ("सतहत्तर", "सतत्तर"),
     78: ("अठहत्तर",),
-    79: ("उन्यासी", "उनासी"),
+    79: ("उन्यासी", "उनासी", "उन्नासी"),
     80: ("अस्सी",),
-    81: ("इक्यासी",),
-    82: ("बयासी",),
+    81: ("इक्यासी", "इकासी"),
+    82: ("बयासी", "बिरासी"),
     83: ("तिरासी",),
     84: ("चौरासी",),
     85: ("पचासी",),
     86: ("छियासी",),
-    87: ("सत्तासी",),
+    87: ("सत्तासी", "सतासी"),
     88: ("अट्ठासी", "अठासी"),
     89: ("नवासी",),
-    90: ("नब्बे",),
-    91: ("इक्यानवे", "इक्यानबे"),
-    92: ("बानवे", "बानबे"),
+    90: ("नब्बे", "नव्वे"),
+    91: ("इक्यानवे", "इक्यानबे", "इकानवे"),
+    92: ("बानवे", "बानबे", "बयानवे"),
     93: ("तिरानवे", "तिरानबे"),
     94: ("चौरानवे", "चौरानबे"),
-    95: ("पचानवे", "पचानबे"),
+    95: ("पचानवे", "पचानबे", "पंचानवे", "पंचानबे"),
     96: ("छियानवे", "छियानबे"),
-    97: ("सत्तानवे", "सत्तानबे"),
+    97: ("सत्तानवे", "सत्तानबे", "सतानवे"),
     98: ("अट्ठानवे", "अठानवे", "अट्ठानबे", "अठानबे"),
-    99: ("निन्यानवे", "निन्यानबे"),
+    99: ("निन्यानवे", "निन्यानबे", "निनानवे"),
 }
 
 _HI_ROMAN: dict[int, tuple[str, ...]] = {
-    0: ("shunya", "sunya", "sifar"),
+    0: ("shunya", "shoonya", "sunya", "sifar", "sifr"),
     1: ("ek",),
     2: ("do",),
     3: ("teen", "tin"),
     4: ("char", "chaar"),
     5: ("paanch", "panch"),
     6: ("chhah", "chhe", "chah", "cheh", "chhey"),
-    7: ("saat",),
-    8: ("aath",),
+    7: ("saat", "sat"),
+    8: ("aath", "ath"),
     9: ("nau",),
     10: ("das", "dus"),
     11: ("gyarah", "gyaarah", "gyara", "gyaara"),
     12: ("barah", "baarah", "bara", "baara"),
-    13: ("terah", "teraah", "tera"),
+    13: ("terah", "teraah", "tera", "tehrah"),
     14: ("chaudah", "chaudha", "chauda", "chaudaah"),
     15: ("pandrah", "pandra", "pandhra", "pandhrah"),
     16: ("solah", "sola"),
     17: ("satrah", "satra", "sattrah"),
     18: ("atharah", "athaarah", "atthara", "athara", "atthaarah", "aththarah"),
-    19: ("unnis", "unnees", "unis"),
+    19: ("unnis", "unnees", "unis", "unees"),
     20: ("bees", "bis"),
     21: ("ikkis", "ikkees"),
     22: ("baais", "bais", "baees"),
     23: ("teis", "teyis", "teyees", "teees"),
     24: ("chaubis", "chaubees"),
     25: ("pachis", "pachees", "pachchis", "pachchees", "pachhis"),
-    26: ("chhabbis", "chabbis", "chhabbees", "chabbees"),
-    27: ("sattais", "sattaais", "sataais", "sattaees"),
-    28: ("athais", "atthais", "athaees", "atthaais", "athaais"),
+    26: ("chhabbis", "chabbis", "chhabbees", "chabbees", "chhabees"),
+    27: ("sattais", "sattaais", "sataais", "sattaees", "sataees"),
+    28: ("athais", "atthais", "athaees", "atthaais", "athaais", "atthaees"),
     29: ("untis", "untees", "unatis", "unatees", "unnatis"),
     30: ("tees", "tis"),
     31: ("iktis", "iktees", "ikattis", "ikatees", "ikattees"),
@@ -318,67 +321,70 @@ _HI_ROMAN: dict[int, tuple[str, ...]] = {
     36: ("chhattis", "chattis", "chhattees", "chattees"),
     37: ("saintis", "saintees", "saitis", "saitees"),
     38: ("adtis", "adtees", "artis", "artees", "adatis", "adatees"),
-    39: ("untalis", "untaalis", "untaalees", "untalees", "unatalis"),
+    39: ("untalis", "untaalis", "untaalees", "untalees", "unatalis", "unataalees"),
     40: ("chalis", "chaalis", "chalees", "chaalees"),
-    41: ("iktalis", "iktaalis", "iktaalees", "iktalees"),
+    41: ("iktalis", "iktaalis", "iktaalees", "iktalees", "ikataalees"),
     42: ("bayalis", "bayaalis", "bayalees", "bayaalees", "byalis", "byaalees"),
     43: ("taintalis", "taintaalis", "taintaalees", "taintalees", "tetalis"),
-    44: ("chauvalis", "chauvaalis", "chavalis", "chavaalis", "chauvaalees", "chauvalees"),
+    44: ("chauvalis", "chauvaalis", "chavalis", "chavaalis", "chauvaalees", "chauvalees", "chavalees", "chavaalees"),
     45: ("paintalis", "paintaalis", "paintaalees", "paintalees", "paitalis"),
-    46: ("chhiyalis", "chhiyaalis", "chhiyaalees", "chhiyalees", "chiyalis"),
+    46: ("chhiyalis", "chhiyaalis", "chhiyaalees", "chhiyalees", "chiyalis", "chhayalees"),
     47: ("saintalis", "saintaalis", "saintaalees", "saintalees", "saitalis"),
-    48: ("adtalis", "adtaalis", "adtaalees", "adtalees", "artalis"),
-    49: ("unchas", "unchaas"),
+    48: ("adtalis", "adtaalis", "adtaalees", "adtalees", "artalis", "adataalees"),
+    49: ("unchas", "unchaas", "unachas", "unachaas"),
     50: ("pachas", "pachaas"),
-    51: ("ikyawan", "ikyaavan", "ikyavan", "ikkyawan", "ikyaawan"),
+    51: ("ikyawan", "ikyaavan", "ikyavan", "ikkyawan", "ikyaawan", "ikavan"),
     52: ("bawan", "baawan", "baavan", "bavan"),
     53: ("tirpan", "tirepan", "tirapan"),
     54: ("chauvan", "chauwan"),
-    55: ("pachpan",),
+    55: ("pachpan", "pachapan"),
     56: ("chhappan", "chappan"),
-    57: ("sattawan", "sattaavan", "sattavan", "sattaawan"),
+    57: ("sattawan", "sattaavan", "sattavan", "sattaawan", "satavan", "sataavan"),
     58: ("athawan", "atthawan", "athavan", "atthavan", "athaavan", "atthaavan"),
     59: ("unsath", "unasath"),
     60: ("saath", "sath"),
-    61: ("iksath", "ikasath"),
-    62: ("basath", "baasath"),
+    61: ("iksath", "ikasath", "ikasaath"),
+    62: ("basath", "baasath", "baansath"),
     63: ("tirsath", "tiresath"),
     64: ("chaunsath", "chausath"),
     65: ("painsath", "paisath"),
     66: ("chhiyasath", "chhiyaasath", "chiyasath"),
     67: ("sadsath", "sarsath", "sadasath"),
     68: ("adsath", "arsath", "adasath"),
-    69: ("unhattar", "unattar"),
+    69: ("unhattar", "unattar", "unahttar", "unahattar"),
     70: ("sattar",),
-    71: ("ikhattar", "ikahattar"),
+    71: ("ikhattar", "ikahattar", "ikahttar"),
     72: ("bahattar",),
     73: ("tihattar",),
     74: ("chauhattar", "chuhattar"),
-    75: ("pachhattar", "pachattar"),
+    75: ("pachhattar", "pachattar", "pachahatar"),
     76: ("chhihattar", "chihattar"),
-    77: ("sathattar", "satahattar"),
+    77: ("sathattar", "satahattar", "satattar"),
     78: ("athhattar", "athahattar", "athattar"),
-    79: ("unyaasi", "unyasi", "unaasi", "unasi"),
-    80: ("assi",),
-    81: ("ikyasi", "ikyaasi", "ikkyasi"),
-    82: ("bayasi", "bayaasi", "byasi"),
-    83: ("tirasi", "tiraasi"),
-    84: ("chaurasi", "chauraasi"),
-    85: ("pachasi", "pachaasi"),
-    86: ("chhiyasi", "chhiyaasi", "chiyasi"),
-    87: ("sattasi", "sattaasi"),
-    88: ("athasi", "atthasi", "athaasi", "atthaasi"),
-    89: ("navasi", "navaasi", "nawasi"),
-    90: ("nabbe", "nabe"),
-    91: ("ikyanave", "ikyaanave", "ikyanbe"),
-    92: ("banave", "baanave", "baanbe"),
-    93: ("tiranave", "tiraanave", "tiranbe"),
-    94: ("chauranave", "chauraanave", "chauranbe"),
-    95: ("pachanave", "pachaanave", "pachanbe"),
-    96: ("chhiyanave", "chhiyaanave", "chiyanave", "chhiyanbe"),
-    97: ("sattanave", "sattaanave", "sattanbe"),
-    98: ("atthanave", "atthaanave", "athanave", "athaanave", "atthanbe"),
-    99: ("ninyanave", "ninyaanave", "ninyanbe"),
+    79: ("unyaasi", "unyasi", "unaasi", "unasi", "unnasi", "unaasee"),
+    80: ("assi", "assee"),
+    81: ("ikyasi", "ikyaasi", "ikkyasi", "ikasi", "ikyaasee"),
+    82: ("bayasi", "bayaasi", "byasi", "byaasi", "bayaasee"),
+    83: ("tirasi", "tiraasi", "tiraasee"),
+    84: ("chaurasi", "chauraasi", "chauraasee"),
+    85: ("pachasi", "pachaasi", "pachaasee"),
+    86: ("chhiyasi", "chhiyaasi", "chiyasi", "chiyaasi", "chhiyaasee"),
+    87: ("sattasi", "sattaasi", "satasi", "sataasi", "sattaasee"),
+    88: ("athasi", "atthasi", "athaasi", "atthaasi", "atthaasee"),
+    89: ("navasi", "navaasi", "nawasi", "navaasee"),
+    90: ("nabbe", "nabe", "navve"),
+    91: ("ikyanave", "ikyaanave", "ikyanbe", "ikyanve", "ikyaanve", "ikanve", "ikyaanabe"),
+    92: ("banave", "baanave", "baanbe", "banve", "baanve", "bayanve", "baanabe"),
+    93: ("tiranave", "tiraanave", "tiranbe", "tiranve", "tiraanve", "tiraanabe"),
+    94: ("chauranave", "chauraanave", "chauranbe", "chauranve", "chauraanve", "chauraanabe"),
+    95: (
+        "pachanave", "pachaanave", "pachanbe", "pachanve", "pachaanve", "pachaanabe",
+        "panchanave", "panchaanave", "panchanbe", "panchanve", "panchaanve", "panchaanabe",
+    ),
+    96: ("chhiyanave", "chhiyaanave", "chiyanave", "chhiyanbe", "chhiyanve", "chhiyaanve", "chiyanve", "chiyaanave", "chhiyaanabe"),
+    97: ("sattanave", "sattaanave", "sattanbe", "sattanve", "sattaanve", "sataanave", "sattaanabe"),
+    98: ("atthanave", "atthaanave", "athanave", "athaanave", "atthanbe", "atthanve", "atthaanve", "athanve", "athaanve", "atthaanabe"),
+    99: ("ninyanave", "ninyaanave", "ninyanbe", "ninyanve", "ninyaanve", "ninyaanabe"),
 }
 
 _TE_UNITS_NATIVE: dict[int, tuple[str, ...]] = {
@@ -389,28 +395,28 @@ _TE_UNITS_NATIVE: dict[int, tuple[str, ...]] = {
     4: ("నాలుగు",),
     5: ("ఐదు", "అయిదు"),
     6: ("ఆరు",),
-    7: ("ఏడు",),
+    7: ("ఏడు", "సప్తము"),
     8: ("ఎనిమిది",),
     9: ("తొమ్మిది",),
     10: ("పది",),
-    11: ("పదకొండు",),
-    12: ("పన్నెండు",),
-    13: ("పదమూడు",),
-    14: ("పద్నాలుగు", "పదునాలుగు"),
-    15: ("పదిహేను",),
-    16: ("పదహారు", "పదహారు"),
-    17: ("పదిహేడు",),
-    18: ("పద్దెనిమిది", "పదునెనిమిది"),
-    19: ("పందొమ్మిది",),
+    11: ("పదకొండు", "పదకుండు", "పదునొకండు", "ఏకాదశము"),
+    12: ("పన్నెండు", "పండ్రెండు", "ద్వాదశము"),
+    13: ("పదమూడు", "త్రయోదశము"),
+    14: ("పద్నాలుగు", "పదునాలుగు", "పధ్నాలుగు", "చతుర్దశము"),
+    15: ("పదిహేను", "పదునయిదు", "పదిహైదు", "పదహేను"),
+    16: ("పదహారు", "పదారు"),
+    17: ("పదిహేడు", "పదియేడు"),
+    18: ("పద్దెనిమిది", "పదునెనిమిది", "పధ్ధెనిమిది", "పద్ధెనిమిది", "అష్టాదశము"),
+    19: ("పందొమ్మిది", "పంతొమ్మిది", "పందొమ్మది"),
 }
 
 _TE_TENS_NATIVE: dict[int, tuple[str, ...]] = {
-    20: ("ఇరవై", "ఇరవయ్యి", "ఇరవయి"),
-    30: ("ముప్పై", "ముప్ఫై", "ముప్పయి", "ముప్పయ్యి"),
-    40: ("నలభై", "నలబై", "నలభయ్యి"),
-    50: ("ఏభై", "ఏబై", "యాభై", "యాబై"),
+    20: ("ఇరవై", "ఇరవయ్యి", "ఇరవయి", "ఇరువది", "వింశతి"),
+    30: ("ముప్పై", "ముప్ఫై", "ముప్పయి", "ముప్పయ్యి", "ముప్పది", "త్రింశత్తు"),
+    40: ("నలభై", "నలబై", "నలభయ్యి", "నలుబది"),
+    50: ("ఏభై", "ఏబై", "యాభై", "యాబై", "ఏబది"),
     60: ("అరవై", "అరవయ్యి", "అరువై"),
-    70: ("డెబ్బై", "డెబ్బయి", "డెబ్బయ్యి"),
+    70: ("డెబ్బై", "డెబ్బయి", "డెబ్బయ్యి", "డెబ్భై", "దెబ్బై"),
     80: ("ఎనభై", "ఎనబై", "ఎనభయ్యి"),
     90: ("తొంభై", "తొంబై", "తొంభయ్యి"),
 }
@@ -421,25 +427,25 @@ _TE_UNITS_ROMAN: dict[int, tuple[str, ...]] = {
     2: ("rendu",),
     3: ("moodu", "mudu", "moudu"),
     4: ("naalugu", "nalugu"),
-    5: ("aidu", "ayidu", "aidhu", "ayidhu"),
+    5: ("aidu", "ayidu", "aidhu", "ayidhu", "ayedu"),
     6: ("aaru", "aru"),
-    7: ("edu", "yedu", "eedu"),
-    8: ("enimidi", "enmidi", "yenimidi"),
+    7: ("edu", "yedu", "eedu", "eadu"),
+    8: ("enimidi", "enmidi", "yenimidi", "eanimidi"),
     9: ("tommidi", "thommidi"),
     10: ("padi", "padhi"),
-    11: ("padakondu", "padhakondu"),
+    11: ("padakondu", "padhakondu", "padakundu"),
     12: ("pannendu",),
     13: ("padamoodu", "padhamoodu", "padamudu", "padhamudu"),
     14: ("padnaalugu", "padnalugu", "padhnaalugu", "padhnalugu", "padunalugu", "padunaalugu"),
-    15: ("padihenu", "padhihenu", "padahenu", "padhahenu"),
-    16: ("padaharu", "padhaharu", "padahaaru", "padhahaaru"),
+    15: ("padihenu", "padhihenu", "padahenu", "padhahenu", "padunayidu", "padihayidu"),
+    16: ("padaharu", "padhaharu", "padahaaru", "padhahaaru", "padaru"),
     17: ("padihedu", "padhihedu", "padahedu"),
     18: ("paddenimidi", "padhdhenimidi", "paddhenimidi", "padunenimidi"),
-    19: ("pandommidi", "pandhommidi", "pandomidi"),
+    19: ("pandommidi", "pandhommidi", "pandomidi", "pantommidi", "pandommadi"),
 }
 
 _TE_TENS_ROMAN: dict[int, tuple[str, ...]] = {
-    20: ("iravai", "iravay", "iravayi", "iruvai", "iravayyi"),
+    20: ("iravai", "iravay", "iravayi", "iruvai", "iravayyi", "eravai"),
     30: ("muppai", "muppay", "muppayi", "mupphai", "muppayyi"),
     40: ("nalabhai", "nalabai", "nalubhai", "nalabhayyi"),
     50: ("ebhai", "ebai", "yaabhai", "yabhai", "yabai", "yaabai"),
@@ -505,7 +511,7 @@ _MULTIPLIERS: dict[int, tuple[int, tuple[str, ...]]] = {
         (
             "lakh", "lakhs", "lac", "lacs", "laakh", "laakhs", "लाख",
             "లక్ష", "లక్షలు", "లక్షల", "లక్షా",
-            "laksha", "lakshalu", "lakshala", "lakshaa", "lacha", "lachalu",
+            "laksha", "lakshalu", "lakshala", "lakshaa", "lacha", "lachalu", "laksa", "laksalu", "laksala",
         ),
     ),
     _MILLION: (1_000_000, ("million", "millions", "मिलियन", "మిలియన్")),
@@ -532,6 +538,8 @@ _FRACTION_CARDS: dict[str, Fraction] = {
     "पाव": Fraction(1, 4),
     "पौन": Fraction(3, 4),
     "पौना": Fraction(3, 4),
+    "तिहाई": Fraction(1, 3),
+    "चौथाई": Fraction(1, 4),
     # Hindi, Roman.
     "dedh": Fraction(3, 2),
     "derh": Fraction(3, 2),
@@ -548,14 +556,28 @@ _FRACTION_CARDS: dict[str, Fraction] = {
     "pav": Fraction(1, 4),
     "pauna": Fraction(3, 4),
     "paun": Fraction(3, 4),
+    "pao": Fraction(1, 4),
+    "dhaaii": Fraction(5, 2),
+    "dhaii": Fraction(5, 2),
+    "tihai": Fraction(1, 3),
+    "tihaai": Fraction(1, 3),
+    "chauthai": Fraction(1, 4),
+    "chauthaai": Fraction(1, 4),
     # Telugu, native.
     "అర": Fraction(1, 2),
     "సగం": Fraction(1, 2),
+    "సగము": Fraction(1, 2),
+    "అర్ధము": Fraction(1, 2),
+    "అర్ధ": Fraction(1, 2),
+    "అర్థ": Fraction(1, 2),
     "పావు": Fraction(1, 4),
     "ముప్పావు": Fraction(3, 4),
     # Telugu, Roman.
     "ara": Fraction(1, 2),
     "sagam": Fraction(1, 2),
+    "sagamu": Fraction(1, 2),
+    "ardha": Fraction(1, 2),
+    "artha": Fraction(1, 2),
     "paavu": Fraction(1, 4),
     "muppaavu": Fraction(3, 4),
     "muppavu": Fraction(3, 4),
@@ -568,13 +590,18 @@ _ADD_FRACTIONS: dict[str, Fraction] = {
     "सवा": Fraction(1, 4),
     "sava": Fraction(1, 4),
     "savaa": Fraction(1, 4),
+    "sawa": Fraction(1, 4),
+    "sawaa": Fraction(1, 4),
     "साढ़े": Fraction(1, 2),
     "साढे": Fraction(1, 2),
     "saadhe": Fraction(1, 2),
     "sadhe": Fraction(1, 2),
     "saade": Fraction(1, 2),
     "sade": Fraction(1, 2),
+    "saarhe": Fraction(1, 2),
+    "sarhe": Fraction(1, 2),
     "पौने": Fraction(-1, 4),
+    "पोने": Fraction(-1, 4),
     "paune": Fraction(-1, 4),
     "pone": Fraction(-1, 4),
 }
@@ -586,7 +613,7 @@ _AND_WORDS = ("and", "और", "aur", "మరియు", "mariyu")
 # follows them.
 _DETERMINERS_ONE = frozenset(
     normalize_word(w)
-    for w in ("one", "ek", "एक", "oka", "okka", "okati", "okkati", "ఒక", "ఒక్క", "ఒకటి", "ఒక్కటి", "ఒకే")
+    for w in ("one", "ek", "एक", "इक", "oka", "okka", "okati", "okkati", "ఒక", "ఒక్క", "ఒకటి", "ఒక్కటి", "ఒకే")
 )
 
 # Tokens that read as numbers only when something numeric sits next to them,
@@ -598,7 +625,10 @@ _CONTEXT_REQUIRED = frozenset(
         "padi", "padhi", "vela", "velu", "veyyi", "veyi", "koti", "nooru", "noru", "arab", "oh",
         "aru", "adha", "adhe", "pav", "ara", "paav", "paun", "quarter", "half", "sagam",
         "tin", "bis", "tis", "bais", "bavan", "bawan", "che", "chah", "unis", "edu",
-        "sava", "pone", "sade",
+        "sava", "pone", "sade", "sawa", "pao", "sat", "ath",
+        "tihai", "tihaai", "chauthai", "chauthaai", normalize_word("तिहाई"), normalize_word("चौथाई"),
+        "sagamu", "ardha", "artha", normalize_word("సగము"), normalize_word("అర్ధము"), normalize_word("అర్ధ"), normalize_word("అర్థ"),
+        normalize_word("అర"), normalize_word("సగం"), normalize_word("పావు"),
     }
 )
 
@@ -625,7 +655,15 @@ def _build_morph_table() -> dict[str, tuple[int, Number]]:
     for value, forms in _TE_TENS_ROMAN.items():
         add(forms, _TENS, value)
     # The Telugu 101-199 prefix form behaves as a fused hundred.
-    add(("నూట", "నూరు", "noota", "nootaa", "nuta"), _CARD, 100)
+    add(("నూట", "నూరు", "noota", "nootaa", "nuta", "nooru", "nuru"), _CARD, 100)
+    # Older Telugu hundreds found in dictionaries.
+    add(("మున్నూరు",), _CARD, 300)
+    add(("ఏడ్నూరు",), _CARD, 700)
+    add(("తొమ్మన్నూరు",), _CARD, 900)
+    # Literary and large-scale forms.
+    add(("శతము", "शत"), _HUND, 100)
+    add(("సహస్రము", "सहस्र", "सहस्त्र", "सहस"), _THOU, 1000)
+    add(("खरब", "kharab"), _BILLION, 100_000_000_000)
     # English.
     for word, value in _EN_CARDS.items():
         add((word,), _CARD, value)
@@ -696,6 +734,18 @@ _FUSED_KEYS: dict[str, tuple[int, Number]] = {
     for form, morph in _MORPHS.items()
     if morph[0] != _AND and len(form) >= 3
 }
+# Bound forms that occur only inside fused words: ఒకవేల (1,000), and the glide
+# forms in ఇరవైయొకటి (21), ఇరవైయైదు (25), ముప్పదియారు (36).
+_FUSED_KEYS.update(
+    {
+        normalize_word("ఒక"): (_CARD, 1),
+        normalize_word("యొకటి"): (_CARD, 1),
+        normalize_word("యైదు"): (_CARD, 5),
+        normalize_word("యారు"): (_CARD, 6),
+        normalize_word("యేడు"): (_CARD, 7),
+        normalize_word("యెనిమిది"): (_CARD, 8),
+    }
+)
 _FUSED_MAX_LEN = max(len(k) for k in _FUSED_KEYS)
 _FUSED_STARTS = frozenset(k[0] for k in _FUSED_KEYS)
 
@@ -713,7 +763,7 @@ def _split_fused(norm: str) -> tuple[tuple[int, Number], ...] | None:
         if position in best:
             return best[position]
         best[position] = None
-        for length in range(min(_FUSED_MAX_LEN, n - position), 2, -1):
+        for length in range(min(_FUSED_MAX_LEN, n - position), 1, -1):
             piece = norm[position : position + length]
             morph = _FUSED_KEYS.get(piece)
             if morph is None:
@@ -884,8 +934,17 @@ _PERCENT_WORDS = _norm_set(
 )
 _CLOCK_WORDS = _norm_set(
     ("baje", "bajey", "bajay", "बजे", "o'clock", "oclock", "గంటలకు", "గంటలకి", "గంటకు", "గంటకి",
-     "gantalaku", "gantalaki", "gantaku", "gantaki")
+     "gantalaku", "gantalaki", "gantaku", "gantaki", "बजकर", "bajkar", "bajakar")
 )
+_BAJKAR_WORDS = _norm_set(("बजकर", "bajkar", "bajakar"))
+# The hour words of "ఐదు గంటలు అర" and "ఆరు గంటలు పది నిమిషాలు".
+_TE_HOUR_UNITS = _norm_set(("గంట", "గంటలు", "గంటల", "ganta", "gantalu", "gantala"))
+_MINUTE_FRACTION_WORDS: dict[str, int] = {
+    normalize_word(k): v
+    for k, v in {
+        "అర": 30, "ara": 30, "పావు": 15, "paavu": 15, "pavu": 15, "ముప్పావు": 45, "muppaavu": 45, "muppavu": 45,
+    }.items()
+}
 _TIME_OF_DAY: dict[str, str] = {
     normalize_word(k): v
     for k, v in {
@@ -1542,6 +1601,16 @@ def _parse_cardinal(tokens: list[Token], i: int, skip: set[int], *, allow_leadin
         if j < n and tokens[j].kind == TOKEN_WORD and tokens[j].norm in _ADD_FRACTIONS and state.stage != _STAGE_START:
             break
 
+    # "sava ghanta", "paune ghante": a fraction word directly before a unit means one.
+    if (
+        consumed
+        and state.add_fraction is not None
+        and j < n
+        and j not in skip
+        and (is_time_unit(tokens[j].norm) or _canonical_unit(tokens[j].norm) in _CURRENCY_WORDS)
+    ):
+        state = _feed(state, _CARD, 1) or state
+        blob_only = False
     if not consumed:
         return None
     value = _finish(state)
@@ -1652,6 +1721,24 @@ def _make(tokens: list[Token], text: str, value: Number | str | None, kind: Numb
     return NumberExpression(value, kind, start, end, text[start:end], first, last, **extra)
 
 
+def _hours_and_minutes(tokens: list[Token], index: int, skip: set[int]) -> tuple[int, int] | None:
+    """Minutes spoken right after an hour word: "గంటలు అర", "గంటలు పది నిమిషాలు".
+
+    Returns (minutes, index just past them), or None.
+    """
+    if index >= len(tokens) or index in skip:
+        return None
+    fraction_minutes = _MINUTE_FRACTION_WORDS.get(tokens[index].norm)
+    if fraction_minutes is not None:
+        return fraction_minutes, index + 1
+    group = _parse_cardinal(tokens, index, skip, allow_leading_article=False)
+    if group is None or not isinstance(group.value, int) or not 0 <= group.value <= 59 or group.end_index >= len(tokens):
+        return None
+    if _DURATION_UNITS.get(_canonical_unit(tokens[group.end_index].norm)) != 1:
+        return None
+    return group.value, group.end_index + 1
+
+
 def _classify(
     tokens: list[Token], text: str, group: _Group, skip: set[int], language: str | None
 ) -> tuple[NumberExpression | None, int]:
@@ -1718,6 +1805,14 @@ def _classify(
         spoken_meridiem = None
         if previous is not None and previous.norm in _TIME_OF_DAY:
             spoken_meridiem = _TIME_OF_DAY[previous.norm]
+        if following_unit in _BAJKAR_WORDS and isinstance(value, int) and 1 <= value <= 12:
+            # "पांच बजकर दस मिनट" is 5:10.
+            composite = _hours_and_minutes(tokens, j + 1, skip)
+            if composite is not None:
+                minutes, end = composite
+                if spoken_meridiem is not None:
+                    return _make(tokens, text, _to_clock(value, minutes, spoken_meridiem), NumberKind.CLOCK_TIME, first, end), end
+                return _make(tokens, text, f"{value:02d}:{minutes:02d}", NumberKind.CLOCK_TIME, first, end, meridiem_known=False), end
         clock_value, known = _clock_expression(value, spoken_meridiem)
         if clock_value is None:
             return (
@@ -1741,6 +1836,10 @@ def _classify(
         and previous.norm in _TIME_OF_DAY
     ):
         # "సాయంత్రం ఐదు గంటలు" is a clock time, not five hours.
+        composite = _hours_and_minutes(tokens, j + 1, skip) if isinstance(value, int) and 1 <= value <= 12 else None
+        if composite is not None:
+            minutes, end = composite
+            return _make(tokens, text, _to_clock(value, minutes, _TIME_OF_DAY[previous.norm]), NumberKind.CLOCK_TIME, first, end), end
         clock_value, known = _clock_expression(value, _TIME_OF_DAY[previous.norm])
         if clock_value is not None:
             return _make(tokens, text, clock_value, NumberKind.CLOCK_TIME, first, j + 1, meridiem_known=known), j + 1
@@ -1753,6 +1852,14 @@ def _classify(
                 _make(tokens, text, None, NumberKind.UNKNOWN, first, j + 1, detail="DURATION_IN_MONTHS_OR_YEARS"),
                 j + 1,
             )
+        if per_unit == 60 and isinstance(value, int):
+            # "2 hours 30 minutes" is one duration. In Telugu the same words also
+            # state a clock time, so "ఆరు గంటలు పది నిమిషాలు" may be declared as 6:10.
+            composite = _hours_and_minutes(tokens, j + 1, skip)
+            if composite is not None:
+                minutes, end = composite
+                alternate = f"{value:02d}:{minutes:02d}" if following_unit in _TE_HOUR_UNITS and 1 <= value <= 12 else None
+                return _make(tokens, text, value * 60 + minutes, NumberKind.DURATION, first, end, alternate_clock=alternate), end
         return _make(tokens, text, value * per_unit, NumberKind.DURATION, first, j + 1), j + 1
 
     # Dates by month name or ordinal words.
@@ -1950,6 +2057,20 @@ def find_numbers(
                 i += 1
                 continue
 
+            # Telugu "at N o'clock" words: పదింటికి, ఐదింటికి, padintiki.
+            clock_hour = _TE_CLOCK_HOURS.get(token.norm)
+            if clock_hour is not None:
+                previous = _previous_token(toks, i)
+                spoken_meridiem = _TIME_OF_DAY.get(previous.norm) if previous is not None else None
+                clock_value, known = _clock_expression(clock_hour, spoken_meridiem)
+                results.append(
+                    _apply_approximation(
+                        toks, text, _make(toks, text, clock_value, NumberKind.CLOCK_TIME, i, i + 1, meridiem_known=known)
+                    )
+                )
+                i += 1
+                continue
+
             # Article forms: "an hour", "a minute", "a lakh rupees".
             if token.norm in ("a", "an") and i + 1 < n and (i + 1) not in skip:
                 following_norm = toks[i + 1].norm
@@ -1992,6 +2113,20 @@ def find_numbers(
     _suppress_helpful_today(results, toks)
     return results
 
+
+_TE_CLOCK_HOURS: dict[str, int] = {
+    normalize_word(k): v
+    for k, v in {
+        "ఒంటికి": 1, "ఒంటిగంటకు": 1, "ఒంటిగంటకి": 1, "ఒంటిగంట": 1,
+        "రెండింటికి": 2, "మూడింటికి": 3, "నాలుగింటికి": 4, "ఐదింటికి": 5, "అయిదింటికి": 5, "ఆరింటికి": 6,
+        "ఏడింటికి": 7, "ఎనిమిదింటికి": 8, "తొమ్మిదింటికి": 9, "పదింటికి": 10, "పదకొండింటికి": 11, "పన్నెండింటికి": 12,
+        "ontiki": 1, "ontigantaku": 1, "ontigantaki": 1, "ontiganta": 1,
+        "rendintiki": 2, "moodintiki": 3, "mudintiki": 3, "nalugintiki": 4, "naalugintiki": 4,
+        "aidintiki": 5, "ayidintiki": 5, "aarintiki": 6, "arintiki": 6, "edintiki": 7, "yedintiki": 7,
+        "enimidintiki": 8, "tommidintiki": 9, "thommidintiki": 9, "padintiki": 10, "padhintiki": 10,
+        "padakondintiki": 11, "pannendintiki": 12,
+    }.items()
+}
 
 _FUSED_DURATIONS: dict[str, Number] = {
     normalize_word(k): v
