@@ -9,6 +9,10 @@
 
 Answer the founder's question with evidence: does LiveKit SIP expose `Diversion` and `History-Info` in a way we can route on, before the call is answered?
 
+## Read-only Plivo lookups
+
+Using the founder's credentials in `D:\arohaa 2.0 ai\.env.local`, and checking Plivo's current official API reference first, make read-only lookups only: confirm the account's data region and KYC status if the API exposes them, and search for available Indian numbers in 040, 080, 022, 011 and 044. This closes the open item in SC-172. Hyderabad (040) matters most, because the company is in Hyderabad. Never buy or rent a number, change account settings, create a trunk or place a call. Never print the credentials.
+
 ## Experiments
 
 - **E-01.** INVITEs with `Diversion` and `History-Info`: one line, several lines, and comma-separated values. `include_headers: SIP_ALL_HEADERS`, an explicit `headers_to_attributes` map with non-`X-` names, and `lk.sip.GetRemoteHeaders`. Which value survives repeated lines, and is the original forwarded-from number preserved? `History-Info` commonly has several entries, so this decides whether the parser can work.

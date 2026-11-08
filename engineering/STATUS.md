@@ -19,7 +19,7 @@
 - This computer is short of memory. Heavy steps run one at a time and only with at least 1 GB free.
 
 ## Waiting on the founder
-- Whether the Plivo account was created under the India data region, and where the company is registered.
+- Plivo KYC status. The founder confirmed the India data region and a Hyderabad company registration (SC-170, SC-181).
 - The founder has a fluent Telugu and Hindi reviewer. A review sheet of number words and restricted words goes to them once the cross-check is done.
 
 ## Next step
