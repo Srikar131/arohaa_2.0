@@ -6,9 +6,9 @@ import copy
 from typing import Any
 
 import pytest
-from doc03_examples import doc_03_fact_graph_example, load_fixture
 
 from schema_tools.documents import validation_errors
+from tests.doc03_examples import doc_03_fact_graph_example, load_fixture
 
 FACT_GRAPH = "fact-graph.v2.json"
 CONTROL_HEADER = "control-header.v2.json"

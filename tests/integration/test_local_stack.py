@@ -138,7 +138,7 @@ def test_keys_without_a_shared_hash_tag_are_refused_by_the_server() -> None:
     node = redis.Redis(host="127.0.0.1", port=7001, decode_responses=True, socket_timeout=2)
     try:
         with pytest.raises(redis.ResponseError, match="CROSSSLOT"):
-            node.execute_command("EVAL", MULTI_KEY_SCRIPT, 2, first, second, 300)
+            node.eval(MULTI_KEY_SCRIPT, 2, first, second, 300)
     finally:
         node.close()
 

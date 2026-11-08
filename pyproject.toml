@@ -77,6 +77,8 @@ warn_unreachable = true
 explicit_package_bases = true
 namespace_packages = true
 plugins = ["pydantic.mypy"]
+# redis-py's synchronous cluster client has no annotations; integration tests call it from the host.
+untyped_calls_exclude = ["redis.cluster"]
 exclude = ['(^|/)\.venv/', '(^|/)node_modules/']
 
 [tool.pydantic-mypy]

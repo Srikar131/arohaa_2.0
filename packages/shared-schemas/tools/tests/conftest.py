@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from doc03_examples import apply_spec_corrections, doc_03_control_header_example, doc_03_fact_graph_example
+
+from tests.doc03_examples import (
+    apply_spec_corrections,
+    doc_03_control_header_example,
+    doc_03_fact_graph_example,
+)
 
 
 @pytest.fixture

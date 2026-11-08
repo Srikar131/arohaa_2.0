@@ -682,7 +682,7 @@ CASES: list[Case] = [
 def generated_class(dotted: str) -> type[BaseModel]:
     module_name, class_name = dotted.split(".")
     module = importlib.import_module(f"arohha_contracts.generated.{module_name}")
-    model = getattr(module, class_name)
+    model: type[BaseModel] = getattr(module, class_name)
     assert issubclass(model, BaseModel)
     return model
 

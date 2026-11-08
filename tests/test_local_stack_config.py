@@ -19,7 +19,8 @@ def compose() -> dict[str, Any]:
 
 
 def services() -> dict[str, dict[str, Any]]:
-    return compose()["services"]
+    declared: dict[str, dict[str, Any]] = compose()["services"]
+    return declared
 
 
 def parse_megabytes(limit: str) -> int:

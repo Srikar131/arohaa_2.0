@@ -140,7 +140,10 @@ STEP_NAMES = tuple(step.name for step in STEPS)
 
 def free_memory_mb() -> int | None:
     """Available physical memory in MB, or None where it cannot be determined."""
-    if sys.platform == "win32":
+    # Read into a variable so that type checkers do not treat either branch as unreachable,
+    # which they would otherwise do differently on Windows and on Linux.
+    platform_name: str = sys.platform
+    if platform_name == "win32":
         return _windows_free_memory_mb()
     try:
         for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
