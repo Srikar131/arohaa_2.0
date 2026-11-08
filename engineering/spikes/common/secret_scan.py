@@ -3,7 +3,8 @@
 Run this before committing spike results. It loads the values into memory only, and reports the names of
 any values it finds, never the values themselves.
 
-    python engineering/spikes/common/secret_scan.py --env-file "<path to .env.local>" --root engineering/spikes
+    python engineering/spikes/common/secret_scan.py \
+        --env-file "<path to .env.local>" --root engineering/spikes
 """
 
 from __future__ import annotations
