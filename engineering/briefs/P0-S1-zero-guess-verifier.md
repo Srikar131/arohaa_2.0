@@ -1,7 +1,7 @@
 # P0-S1: Zero-Guess Verifier and number normalizer
 
 **Owner:** Role 02 (Senior AI Engineer)
-**Read:** Docs 02, 03, 07, 11, 13; `engineering/spec-corrections.md` (FR-03, FR-12, SC-003, SC-029 to SC-038, SC-056, SC-060 to SC-068); `packages/shared-schemas/json/control-header.v2.json` and `compiled-maps.v2.json`
+**Read:** Docs 02, 03, 07, 11, 13; `engineering/spec-corrections.md` (FR-03, FR-12, SC-003, SC-029 to SC-038, SC-056, SC-060 to SC-068, and SC-143, which makes native script the primary form the LLM writes, so native script is the first case to handle and Roman script the second); `packages/shared-schemas/json/control-header.v2.json` and `compiled-maps.v2.json`
 **May change:** `apps/voice-orchestrator/pipeline/zero_guess_verifier.py`, `apps/voice-orchestrator/pipeline/number_normalizer.py`, `apps/voice-orchestrator/pipeline/restricted_lexicon.py`, `apps/voice-orchestrator/tests/`, `engineering/designs/zero-guess-verifier.md`
 **Contracts are read-only.** If the header or maps cannot express a rule, stop and tell the Chief Architect.
 
