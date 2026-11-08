@@ -1,5 +1,7 @@
 # Local development stack. Start and stop it with `corepack pnpm stack:up` and
 # `corepack pnpm stack:down`, which also create the local credentials file this stack needs.
+# `corepack pnpm stack:up data` starts only PostgreSQL and the Redis Cluster.
+# `corepack pnpm stack:up media` starts only the Redis Cluster, LiveKit server and LiveKit SIP.
 #
 # FR-14: this computer has 8 GB of RAM. Every container has a hard memory limit and no swap
 # (memswap_limit equals mem_limit), so going over budget ends in a visible out-of-memory kill
