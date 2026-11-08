@@ -5,10 +5,11 @@
   "description": "Deterministic verification maps compiled from a Fact-Graph. The verifier reads only these, from an in-memory snapshot loaded at call start (SC-035).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["fact_graph_id", "version_number", "entity_price_map", "policy_claim_map", "hours_map", "fact_map", "item_lexicon"],
+  "required": ["fact_graph_id", "version_number", "bargaining_policy", "entity_price_map", "policy_claim_map", "hours_map", "fact_map", "item_lexicon"],
   "properties": {
     "fact_graph_id": { "$ref": "common.v1.json#/$defs/Uuid" },
     "version_number": { "type": "integer", "minimum": 1 },
+    "bargaining_policy": { "type": "string", "enum": ["ZERO_DISCOUNT", "ALLOW_UP_TO_X_PCT"] },
     "entity_price_map": {
       "type": "object",
       "propertyNames": { "$ref": "common.v1.json#/$defs/ItemId" },
@@ -21,7 +22,7 @@
     },
     "hours_map": { "$ref": "#/$defs/HoursMap" },
     "fact_map": {
-      "description": "Other facts that may be spoken, such as the address and the callback promise, keyed by FACT.<name>.",
+      "description": "Other facts that may be spoken, keyed by FACT.<name>. Reserved keys (SC-223): FACT.address (ADDRESS), FACT.callback_sla_minutes (DURATION_MINUTES), FACT.business_phone (PHONE). Add-on names go in item_lexicon under their addon_id.",
       "type": "object",
       "propertyNames": { "$ref": "common.v1.json#/$defs/FactKey" },
       "additionalProperties": { "$ref": "#/$defs/TypedFact" }

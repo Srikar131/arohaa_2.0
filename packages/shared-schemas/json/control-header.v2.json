@@ -40,9 +40,24 @@
       "uniqueItems": true,
       "items": { "$ref": "common.v1.json#/$defs/FactKey" }
     },
+    "discount_claims": {
+      "description": "Any percentage discount spoken this turn (SC-222).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/DiscountClaim" }
+    },
     "escalation": { "type": "boolean" }
   },
   "$defs": {
+    "DiscountClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quoted_pct"],
+      "properties": {
+        "item_id": { "$ref": "common.v1.json#/$defs/ItemId" },
+        "quoted_pct": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    },
     "ItemPriceClaim": {
       "type": "object",
       "additionalProperties": false,

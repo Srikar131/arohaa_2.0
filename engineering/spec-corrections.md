@@ -333,3 +333,14 @@ This is an engineering reading of current official text, not legal advice. `engi
 | SC-212 | FR-09, FR-02 | Meta's Local Storage covers India at rest only. Message content may be processed elsewhere for up to 60 minutes, and the contact book is global. | Proposed: if WhatsApp ever goes live, the founder decides this exception first. The masked summary stays either way. | PROPOSED, needs Founder |
 | SC-213 | 05:21-31 | Razorpay's 2% plus 18% GST is missing from COGS. UPI AutoPay pricing is on request. | Cost model updated at list price. | Chief Architect |
 | SC-214 | 09:120-122 | Recording is processing under DPDP, and Telecom Act section 42 makes unlawful interception an offence without defining it for private monitoring. No rule covers supervisor whisper. `FLAG_FOR_FINETUNE` needs its own legal basis. | SC-039's safeguards stand as proposed, with recording and monitoring disclosure in the opening line. A lawyer confirms. | PROPOSED, needs Founder |
+
+## E. Rulings from building the verifier (P0-S1)
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-220 | 03:42, SC-062 | The compiled maps had no bargaining policy. | `compiled-maps.v2.json` gains a required `bargaining_policy`. | Chief Architect |
+| SC-221 | SC-038, 03:137 | "Free" had no defined policy key. | A "free" claim needs a true policy key whose name contains the word `free` (for example `parking_free`), or a price of zero on the cited item. Otherwise the clause is blocked. | Chief Architect (follows FR-03) |
+| SC-222 | 03:137, 13:50 | The header could not state a discount percentage. | The header gains `discount_claims`. A spoken percentage must be declared, must not exceed `max_discount_pct`, and is allowed only under `ALLOW_UP_TO_X_PCT`. | Chief Architect (follows FR-03) |
+| SC-223 | SC-032 | Facts in the compiled maps had no reserved names. | Reserved keys are `FACT.address`, `FACT.callback_sla_minutes` and `FACT.business_phone`. Add-on names go in `item_lexicon` under their `addon_id`. | Chief Architect |
+| SC-224 | SC-029 | The meaning of an opening-hours claim was not defined. | `state: OPEN` for `today` means open right now, checked against the current IST time. For any other day it means open at some time that day. | Chief Architect |
+| SC-225 | 02:85, SC-031, SC-056 | A range quote could be split into two clauses at "to", "se" or a dash, leaving a bound alone, which the verifier blocks. | The clause chunker never splits a number range. | Chief Architect |
