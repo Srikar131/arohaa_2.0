@@ -118,14 +118,18 @@ def summarize_samples(samples: list[ConnectSample]) -> dict[str, Any]:
     }
 
 
-def machine_snapshot() -> dict[str, float] | None:
-    """CPU and free memory at this moment, to show how busy the computer was. None without psutil."""
+def machine_snapshot(interval: float | None = 0.1) -> dict[str, float] | None:
+    """CPU and free memory, to show how busy the computer was. None without psutil.
+
+    With `interval=None` the CPU figure covers the time since the previous call and the call does not
+    block, which is what the benchmark uses after each turn.
+    """
     try:
         import psutil
     except ImportError:
         return None
     return {
-        "cpu_percent": float(psutil.cpu_percent(interval=0.1)),
+        "cpu_percent": float(psutil.cpu_percent(interval=interval)),
         "available_memory_mb": round(psutil.virtual_memory().available / (1024 * 1024), 1),
     }
 

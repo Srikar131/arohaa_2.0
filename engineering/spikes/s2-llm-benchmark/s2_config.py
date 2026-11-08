@@ -50,6 +50,9 @@ POOL_TIMEOUT_S: Final = 15.0
 
 #: The benchmark stops a model and cache mode after this many consecutive failed turns.
 MAX_CONSECUTIVE_FAILURES: Final = 5
+#: 429s are counted separately and allowed for longer, so the rate is measured across the mode. They are
+#: not billed and are never retried, and this cap stops a mode that is refused for a long stretch.
+MAX_CONSECUTIVE_429S: Final = 30
 
 #: Explicit cache lifetime in seconds. Long enough for a 200-turn run, short enough to expire if the
 #: process dies before it can delete the cache.

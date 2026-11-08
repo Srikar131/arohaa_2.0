@@ -17,15 +17,20 @@ finishes, so an interrupted run keeps what it measured.
 
 Latency is measured from this computer, which is the primary result. The "server-side estimate" subtracts
 one network round trip (the median TCP connect time) and is clearly labelled as secondary.
+
+Every turn carries a snapshot of CPU and available memory. Noisy stretches are flagged in the summary, and
+every turn stays in the results.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -41,6 +46,7 @@ from header_check import HeaderValidator
 from s2_billing import record_outcome
 from s2_config import (
     EXPLICIT_CACHE_TTL_S,
+    MAX_CONSECUTIVE_429S,
     MAX_CONSECUTIVE_FAILURES,
     MAX_OUTPUT_TOKENS,
     MODELS,
@@ -78,6 +84,26 @@ _STAGES: Final = ("ttft_ms", "header_ms", "first_clause_ms")
 _PROJECTED_PROMPT_TOKENS: Final = 8_000
 _PROJECTED_OUTPUT_TOKENS: Final = 150
 
+#: A turn counts as noisy when the computer was this busy during it. These only flag turns.
+_NOISY_CPU_PERCENT: Final = 60.0
+_NOISY_AVAILABLE_MEMORY_MB: Final = 400.0
+#: Noisy turns at most this many turns apart are reported as one stretch.
+_STRETCH_MERGE_GAP: Final = 3
+
+_TELUGU: Final = re.compile(r"[ఀ-౿]")
+_DEVANAGARI: Final = re.compile(r"[ऀ-ॿ]")
+_NATIVE_SCRIPT: Final = {
+    "te-IN": _TELUGU,
+    "tenglish": _TELUGU,
+    "hi-IN": _DEVANAGARI,
+    "hinglish": _DEVANAGARI,
+}
+
+
+def _turn_snapshot() -> dict[str, float] | None:
+    """CPU since the previous turn and available memory, without blocking."""
+    return connect_time.machine_snapshot(interval=None)
+
 
 @dataclass
 class Harness:
@@ -96,8 +122,8 @@ class Harness:
     catalog_items: int = DEFAULT_CATALOG_ITEMS
     sleep: Callable[[float], None] = time.sleep
     measure_connect: Callable[[], connect_time.ConnectSample] = connect_time.measure_once
+    snapshot: Callable[[], dict[str, float] | None] = _turn_snapshot
     connect_samples: list[connect_time.ConnectSample] = field(default_factory=list)
-    machine_snapshots: list[dict[str, float]] = field(default_factory=list)
     turns_done: int = 0
 
     def after_turn(self) -> None:
@@ -105,9 +131,6 @@ class Harness:
         self.turns_done += 1
         if self.connect_every and self.turns_done % self.connect_every == 0:
             self.connect_samples.append(self.measure_connect())
-            snapshot = connect_time.machine_snapshot()
-            if snapshot is not None:
-                self.machine_snapshots.append(snapshot)
         self.sleep(self.gap_seconds)
 
 
@@ -202,6 +225,7 @@ class ModeResult:
     records: list[dict[str, Any]]
     stopped_reason: str | None = None
     cache_note: str | None = None
+    cache_costs: dict[str, Any] | None = None
 
 
 def _run_turns(
@@ -213,6 +237,7 @@ def _run_turns(
     estimate_text: str,
 ) -> None:
     consecutive_failures = 0
+    consecutive_429s = 0
     for turn in turns:
         record = execute_turn(
             h,
@@ -223,9 +248,19 @@ def _run_turns(
             cache_name=cache_name,
             estimate_text=estimate_text,
         )
+        record["machine"] = h.snapshot()
         _append_jsonl(result.turns_path, record)
         result.records.append(record)
-        consecutive_failures = 0 if record["ok"] else consecutive_failures + 1
+        if record["ok"]:
+            consecutive_failures = 0
+            consecutive_429s = 0
+        elif record["status_code"] == 429:
+            consecutive_429s += 1
+        else:
+            consecutive_failures += 1
+        if consecutive_429s >= MAX_CONSECUTIVE_429S:
+            result.stopped_reason = f"stopped after {consecutive_429s} consecutive HTTP 429 responses"
+            return
         if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
             result.stopped_reason = (
                 f"stopped after {consecutive_failures} consecutive failed turns "
@@ -277,6 +312,7 @@ def run_explicit(h: Harness, result: ModeResult, turns: Sequence[Turn]) -> None:
     access_token = h.tokens.token()
     cache_name: str | None = None
     token_count = upper_bound
+    card = spend_guard.GEMINI_PRICES.card(spend_guard.VENDOR_VERTEX, model)
     try:
         with h.guard.paid_call(
             spend_guard.VENDOR_VERTEX,
@@ -290,7 +326,12 @@ def run_explicit(h: Harness, result: ModeResult, turns: Sequence[Turn]) -> None:
             if created.status_code == 200 and created.name and created.token_count is not None:
                 cache_name = created.name
                 token_count = created.token_count
-                call.actual({spend_guard.UNIT_INPUT_TOKENS: token_count})
+                create_units = {spend_guard.UNIT_INPUT_TOKENS: token_count}
+                call.actual(create_units)
+                result.cache_costs = {
+                    "cached_token_count": token_count,
+                    "create_inr": str(card.cost_inr(create_units)),
+                }
             else:
                 call.not_billed(f"cache create HTTP {created.status_code}")
                 result.stopped_reason = h.redactor.text(
@@ -313,18 +354,25 @@ def run_explicit(h: Harness, result: ModeResult, turns: Sequence[Turn]) -> None:
         except Exception as exc:
             # Cleanup must not hide the error that ended the run. The cache still expires with its TTL.
             result.cache_note = h.redactor.text(f"cache delete raised {type(exc).__name__}: {exc}")
-        elapsed_hours = Decimal(str(time.monotonic() - created_at)) / Decimal(3600)
+        elapsed_seconds = time.monotonic() - created_at
+        elapsed_hours = Decimal(str(elapsed_seconds)) / Decimal(3600)
         if deleted_status == 200:
-            h.guard.settle(
+            storage_cost = h.guard.settle(
                 storage,
                 {spend_guard.UNIT_CACHE_STORAGE_TOKEN_HOURS: Decimal(token_count) * elapsed_hours},
                 note="elapsed time from create to delete",
             )
             result.cache_note = "cache deleted"
         else:
-            h.guard.settle_worst_case(storage, note=f"cache delete status {deleted_status}, full TTL kept")
+            storage_cost = h.guard.settle_worst_case(
+                storage, note=f"cache delete status {deleted_status}, full TTL kept"
+            )
             if deleted_status is not None:
                 result.cache_note = f"cache delete failed with HTTP {deleted_status}; it expires with its TTL"
+        if result.cache_costs is not None:
+            result.cache_costs["seconds_alive"] = round(elapsed_seconds, 1)
+            result.cache_costs["storage_inr"] = str(storage_cost)
+            result.cache_costs["delete_status"] = deleted_status
 
 
 _RUNNERS: Final[dict[str, Callable[[Harness, ModeResult, Sequence[Turn]], None]]] = {
@@ -338,6 +386,127 @@ def _rtt_ms(samples: Sequence[connect_time.ConnectSample]) -> float | None:
     summary = connect_time.summarize_samples(list(samples))["tcp_connect_one_round_trip"]
     median = summary["p50_ms"]
     return float(median) if median is not None else None
+
+
+def _is_noisy(record: dict[str, Any]) -> bool:
+    machine = record.get("machine")
+    if not machine:
+        return False
+    return (
+        machine["cpu_percent"] >= _NOISY_CPU_PERCENT
+        or machine["available_memory_mb"] <= _NOISY_AVAILABLE_MEMORY_MB
+    )
+
+
+def noisy_stretches(records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Runs of turns during which the computer was busy. Flagged only: the turns stay in the results."""
+    indexes = [index for index, record in enumerate(records) if _is_noisy(record)]
+    if not indexes:
+        return []
+    groups: list[list[int]] = [[indexes[0]]]
+    for index in indexes[1:]:
+        if index - groups[-1][-1] <= _STRETCH_MERGE_GAP:
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    stretches: list[dict[str, Any]] = []
+    for group in groups:
+        members = [records[index] for index in range(group[0], group[-1] + 1)]
+        machines = [member["machine"] for member in members if member.get("machine")]
+        stretches.append(
+            {
+                "first_turn_index": group[0],
+                "last_turn_index": group[-1],
+                "turns_in_stretch": len(members),
+                "noisy_turns": len(group),
+                "start_utc": members[0]["time_utc"],
+                "end_utc": members[-1]["time_utc"],
+                "max_cpu_percent": max(machine["cpu_percent"] for machine in machines),
+                "min_available_memory_mb": min(machine["available_memory_mb"] for machine in machines),
+                "ttft_p50_ms_in_stretch": summarize_ms(
+                    [member["ttft_ms"] for member in members if member["ttft_ms"] is not None]
+                )["p50_ms"],
+            }
+        )
+    return stretches
+
+
+def _machine_summary(records: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    machines = [record["machine"] for record in records if record.get("machine")]
+    if not machines:
+        return None
+    noisy = [record for record in records if _is_noisy(record)]
+    quiet_ttft = [
+        record["ttft_ms"] for record in records if not _is_noisy(record) and record["ttft_ms"] is not None
+    ]
+    noisy_ttft = [record["ttft_ms"] for record in noisy if record["ttft_ms"] is not None]
+    return {
+        "noisy_thresholds": {
+            "cpu_percent_at_or_above": _NOISY_CPU_PERCENT,
+            "available_memory_mb_at_or_below": _NOISY_AVAILABLE_MEMORY_MB,
+        },
+        "cpu_percent": {
+            "p50": sorted(machine["cpu_percent"] for machine in machines)[len(machines) // 2],
+            "max": max(machine["cpu_percent"] for machine in machines),
+        },
+        "min_available_memory_mb": min(machine["available_memory_mb"] for machine in machines),
+        "noisy_turns": len(noisy),
+        "ttft_ms_on_quiet_turns": summarize_ms(quiet_ttft),
+        "ttft_ms_on_noisy_turns": summarize_ms(noisy_ttft),
+        "stretches": noisy_stretches(records),
+    }
+
+
+def _breakdown(ok: Sequence[dict[str, Any]], key: str) -> dict[str, dict[str, Any]]:
+    """Header compliance, status accuracy and TTFT for each value of `key`."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for record in ok:
+        groups.setdefault(str(record[key]), []).append(record)
+    summary: dict[str, dict[str, Any]] = {}
+    for name, members in sorted(groups.items()):
+        compliant = sum(1 for member in members if member["header_compliant"])
+        expected = sum(1 for member in members if member["header_status"] == member["expected_status"])
+        ttft = [member["ttft_ms"] for member in members if member["ttft_ms"] is not None]
+        summary[name] = {
+            "n": len(members),
+            "header_compliance_rate": round(compliant / len(members), 4),
+            "status_as_expected_rate": round(expected / len(members), 4),
+            "ttft_ms": summarize_ms(ttft),
+        }
+    return summary
+
+
+def _native_script_rates(ok: Sequence[dict[str, Any]]) -> dict[str, float]:
+    """Share of replies whose speech contains the language's native script (SC-143)."""
+    rates: dict[str, float] = {}
+    for language, pattern in _NATIVE_SCRIPT.items():
+        members = [record for record in ok if record["language_mode"] == language]
+        if members:
+            native = sum(
+                1 for member in members if pattern.search(member["response_text"].partition("\n")[2])
+            )
+            rates[language] = round(native / len(members), 4)
+    return rates
+
+
+def _cache_hit_split(ok: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Latency on turns that used cached tokens against turns that did not."""
+    hits = [record for record in ok if (record["cached_tokens"] or 0) > 0]
+    misses = [record for record in ok if (record["cached_tokens"] or 0) == 0]
+    return {
+        "turns_with_cached_tokens": len(hits),
+        "first_turn_index_with_cached_tokens": next(
+            (index for index, record in enumerate(ok) if (record["cached_tokens"] or 0) > 0), None
+        ),
+        "ttft_ms_when_cached": summarize_ms([r["ttft_ms"] for r in hits if r["ttft_ms"] is not None]),
+        "ttft_ms_when_not_cached": summarize_ms([r["ttft_ms"] for r in misses if r["ttft_ms"] is not None]),
+        "first_clause_ms_when_cached": summarize_ms(
+            [r["first_clause_ms"] for r in hits if r["first_clause_ms"] is not None]
+        ),
+        "first_clause_ms_when_not_cached": summarize_ms(
+            [r["first_clause_ms"] for r in misses if r["first_clause_ms"] is not None]
+        ),
+    }
 
 
 def summarize_mode(result: ModeResult, rtt_ms: float | None) -> dict[str, Any]:
@@ -366,9 +535,12 @@ def summarize_mode(result: ModeResult, rtt_ms: float | None) -> dict[str, Any]:
 
     by_history: dict[str, dict[str, int]] = {}
     for record in records:
-        counts = by_history.setdefault(record["history_kind"], {"attempted": 0, "ok": 0})
+        counts = by_history.setdefault(
+            record["history_kind"], {"attempted": 0, "ok": 0, "header_compliant": 0}
+        )
         counts["attempted"] += 1
         counts["ok"] += 1 if record["ok"] else 0
+        counts["header_compliant"] += 1 if record["ok"] and record["header_compliant"] else 0
 
     status_counts: dict[str, int] = {}
     for record in records:
@@ -381,9 +553,17 @@ def summarize_mode(result: ModeResult, rtt_ms: float | None) -> dict[str, Any]:
         "n_attempted": len(records),
         "n_ok": len(ok),
         "status_codes": status_counts,
+        "http_429_rate": round(status_counts.get("429", 0) / len(records), 4) if records else None,
         "stopped_reason": result.stopped_reason,
         "cache_note": result.cache_note,
+        "cache_costs": result.cache_costs,
         "traffic_types": sorted({str(record["traffic_type"]) for record in ok}),
+        "finish_reasons": dict(Counter(str(record["finish_reason"]) for record in ok)),
+        "cache_hit_split": _cache_hit_split(ok),
+        "by_language_mode": _breakdown(ok, "language_mode"),
+        "by_intent": _breakdown(ok, "intent"),
+        "speech_native_script_rate": _native_script_rates(ok),
+        "machine": _machine_summary(records),
         "stages": stages,
         "header_compliance_rate": round(compliant / len(ok), 4) if ok else None,
         "header_within_512_bytes_rate": round(within_limit / len(ok), 4) if ok else None,
@@ -483,7 +663,6 @@ def write_summary(h: Harness, results: Sequence[ModeResult], *, stopped: str | N
         ),
         "one_round_trip_ms": rtt_ms,
         "connect_time": connect_time.summarize_samples(h.connect_samples) if h.connect_samples else None,
-        "machine_snapshots": h.machine_snapshots,
         "spend": {
             "phase_total_inr": str(totals.phase_total_inr),
             "spike_total_inr": str(totals.spike_total_inr),
@@ -504,11 +683,13 @@ def write_summary(h: Harness, results: Sequence[ModeResult], *, stopped: str | N
 def run_benchmark(
     h: Harness, models: Sequence[str], modes: Sequence[str], turns: int
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """Run every model and mode. A spend refusal stops the run and the partial results are still written."""
+    """Run every model and mode. A spend refusal or an unexpected error stops the run, and what was
+    measured is still written."""
     plan = build_turn_plan(turns, h.catalog_items)
     h.results_dir.mkdir(parents=True, exist_ok=True)
     results: list[ModeResult] = []
     stopped: str | None = None
+    h.snapshot()  # The first CPU reading covers the time since this call.
     try:
         for model in models:
             for mode in modes:
@@ -516,8 +697,11 @@ def run_benchmark(
                 result = _new_result(h, model, mode)
                 results.append(result)
                 _RUNNERS[mode](h, result, plan)
+                print(f"finished {model} {mode}: {len(result.records)} turns", flush=True)
     except spend_guard.SpendGuardError as exc:
         stopped = f"{type(exc).__name__}: {exc}"
+    except Exception as exc:
+        stopped = h.redactor.text(f"unexpected {type(exc).__name__}: {exc}")
     return write_summary(h, results, stopped=stopped), stopped
 
 
