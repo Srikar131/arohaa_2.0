@@ -71,6 +71,7 @@ class RestrictedMention:
     start: int
     end: int
     text: str
+    denies_topic: bool = False  # the term itself says "no", as in "offer ledu"
 
 
 @dataclass(frozen=True, slots=True)
@@ -461,13 +462,6 @@ def _match_parts(tokens: Sequence[Token], i: int, parts: tuple[str, ...]) -> int
     return j
 
 
-_RESTRICTED_INDEX = PhraseIndex()
-for _category, _by_mode in _RESTRICTED_TERMS.items():
-    for _terms in _by_mode.values():
-        for _term in _terms:
-            _RESTRICTED_INDEX.add(_term, _category)
-_RESTRICTED_INDEX.finish()
-
 _EXCLUSION_INDEX = PhraseIndex()
 for _category, _phrases in _EXCLUSION_PHRASES.items():
     for _phrase in _phrases:
@@ -501,11 +495,12 @@ def find_restricted_mentions(tokens: Sequence[Token], text: str) -> list[Restric
             i += 1
             continue
         end, payload = hit
-        category = payload
+        assert isinstance(payload, tuple)
+        category, denies_topic = payload
         assert isinstance(category, RestrictedCategory)
         start_char = tokens[i].start
         end_char = tokens[end - 1].end
-        mentions.append(RestrictedMention(category, i, end, start_char, end_char, text[start_char:end_char]))
+        mentions.append(RestrictedMention(category, i, end, start_char, end_char, text[start_char:end_char], denies_topic))
         i = end
     return mentions
 
@@ -537,6 +532,36 @@ _NEGATION_WORDS = frozenset(
 )
 
 _NEGATION_SUFFIXES = ("లేదు", "లేవు", "లేము", "లేను", "కూడదు", "ledu", "levu", "lemu")
+
+# A restricted term can have a negation word inside it, and the polarity search
+# skips a term's own words, so a built-in negation is read here instead.
+#
+# By default it denies the term's own topic: "offer ledu" says there is no offer
+# and is read as "no", exactly as "discount ledu" is.
+#
+# The exceptions are terms where the negation is the claim. Every "free" term is
+# one: "charge ledu" and "no charge" deny a charge, which is what saying "free"
+# means. Reading one as a denial would let an unbacked promise through, because
+# a denial passes when the business says it is not free. "no cost emi" is the
+# same for instalments: it says they are on offer.
+#
+# test_term_negation.py lists every such term, so a new one has to be classified.
+_NEGATION_IS_THE_CLAIM = frozenset(("no cost emi",))
+
+
+def _term_denies_topic(category: RestrictedCategory, term: str) -> bool:
+    """Does this restricted term itself say that its topic is not available?"""
+    if category is RestrictedCategory.FREE or term in _NEGATION_IS_THE_CLAIM:
+        return False
+    return any(part in _NEGATION_WORDS or part.endswith(_NEGATION_SUFFIXES) for part in _phrase_parts(term))
+
+
+_RESTRICTED_INDEX = PhraseIndex()
+for _category, _by_mode in _RESTRICTED_TERMS.items():
+    for _terms in _by_mode.values():
+        for _term in _terms:
+            _RESTRICTED_INDEX.add(_term, (_category, _term_denies_topic(_category, _term)))
+_RESTRICTED_INDEX.finish()
 
 _DEFERRAL_INDEX = PhraseIndex()
 for _phrase in (
@@ -594,12 +619,15 @@ def polarity_of(
     token_end: int,
     segments: Sequence[int],
     other_spans: Iterable[tuple[int, int]],
+    *,
+    denies_topic: bool = False,
 ) -> Polarity:
     """Classify a restricted mention as affirmative, negative or deferred.
 
     Looks up to 3 tokens before and 6 tokens after the mention within its
     segment, and stops at any other restricted mention, so a negation for one
-    topic does not spill onto another.
+    topic does not spill onto another. The mention's own words are skipped, so
+    a term that carries its own denial says so through ``denies_topic``.
     """
     segment = segments[token_start]
     left = token_start - 1
@@ -624,6 +652,8 @@ def polarity_of(
                 if _DEFERRAL_INDEX.match_at(tokens, k) is not None:
                     return Polarity.DEFERRED
             k += 1
+    if denies_topic:
+        return Polarity.NEGATIVE
     for k in window:
         if token_start <= k < token_end or tokens[k].kind != 0:
             continue

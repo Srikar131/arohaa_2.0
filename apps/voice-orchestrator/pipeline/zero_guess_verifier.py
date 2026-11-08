@@ -1435,7 +1435,14 @@ class _ClauseChecker:
         declared_claims = dict(self.header.policy_claims)
         for mention in self.restricted:
             others = [span for span in spans if span != (mention.token_start, mention.token_end)]
-            polarity = polarity_of(self.tokens, mention.token_start, mention.token_end, self.segments, others)
+            polarity = polarity_of(
+                self.tokens,
+                mention.token_start,
+                mention.token_end,
+                self.segments,
+                others,
+                denies_topic=mention.denies_topic,
+            )
             keys = self.maps.policy_keys_by_category[mention.category]
             cited = [key for key in keys if key in declared_claims]
             result = self._policy_mention_verdict(mention, polarity, keys, cited, policy_map)
