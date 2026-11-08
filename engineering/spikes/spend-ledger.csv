@@ -1,0 +1,7 @@
+time_utc,spike,vendor,model,call_id,status,units,estimated_inr,running_total_inr,note
+2026-11-08T16:02:53.192+00:00,S2,google-vertex,gemini-3.5-flash-lite,d4dac70ded414ac2a5d3648eaedf236b,RESERVED,"{""input_tokens"":""19846"",""output_tokens"":""512""}",0.786546,0.786546,probe gemini-3.5-flash-lite
+2026-11-08T16:02:55.195+00:00,S2,google-vertex,gemini-3.5-flash-lite,d4dac70ded414ac2a5d3648eaedf236b,SETTLED,"{""cached_input_tokens"":""0"",""input_tokens"":""5500"",""output_tokens"":""79""}",0.200883,0.200883,trafficType=ON_DEMAND
+2026-11-08T16:02:55.302+00:00,S2,google-vertex,gemini-3.5-flash,16b73d355d73425f985997c6fbad66aa,RESERVED,"{""input_tokens"":""19846"",""output_tokens"":""512""}",3.737878,3.938761,probe gemini-3.5-flash
+2026-11-08T16:02:56.439+00:00,S2,google-vertex,gemini-3.5-flash,16b73d355d73425f985997c6fbad66aa,SETTLED,"{""cached_input_tokens"":""0"",""input_tokens"":""5504"",""output_tokens"":""90""}",0.985764,1.186647,trafficType=ON_DEMAND
+2026-11-08T16:02:56.947+00:00,S2,google-vertex,gemini-2.5-flash,c58eb7d43fc34f9795c062103543f320,RESERVED,"{""input_tokens"":""19846"",""output_tokens"":""512""}",0.715041,1.901688,probe gemini-2.5-flash
+2026-11-08T16:02:57.294+00:00,S2,google-vertex,gemini-2.5-flash,c58eb7d43fc34f9795c062103543f320,NOT_BILLED,{},0.000000,1.186647,HTTP 404
