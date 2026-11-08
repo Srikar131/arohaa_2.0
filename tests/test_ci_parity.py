@@ -70,6 +70,12 @@ def test_every_action_is_pinned_to_a_full_commit_hash() -> None:
         assert all(character in "0123456789abcdef" for character in reference)
 
 
+def test_memory_floor_has_no_off_switch() -> None:
+    # FR-14 is binding, so neither runner may offer a way to start a heavy step below the floor.
+    for script in (CI_LOCAL_SCRIPT, REPO_ROOT / "scripts" / "stack.mjs"):
+        assert "SKIP_MEMORY" not in script.read_text(encoding="utf-8"), f"{script.name} can skip FR-14"
+
+
 def test_gate_not_enforced_is_never_reported_as_passed() -> None:
     module = load_ci_local()
     step = next(item for item in module.STEPS if item.name == "production-mock-gate")

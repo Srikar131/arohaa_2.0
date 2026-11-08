@@ -178,9 +178,7 @@ def _windows_free_memory_mb() -> int | None:
 
 
 def enforce_memory_floor(step: Step) -> bool:
-    """Apply FR-14 before a heavy step. Returns False if the step must not start."""
-    if os.environ.get("AROHHA_CI_SKIP_MEMORY_CHECK") == "1":
-        return True
+    """Apply FR-14 before a heavy step. Returns False if the step must not start. No off switch."""
     available = free_memory_mb()
     if available is None or available >= MEMORY_FLOOR_MB:
         return True

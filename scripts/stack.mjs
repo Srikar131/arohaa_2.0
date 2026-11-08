@@ -58,12 +58,8 @@ function hasEnoughFreeMemory() {
 }
 
 // FR-14: below the floor, wait once and re-check. If it is still too low, stop rather than
-// push the machine into swap.
+// push the machine into swap. This check has no off switch.
 async function enforceMemoryFloor() {
-  if (process.env.AROHHA_STACK_SKIP_MEMORY_CHECK === "1") {
-    console.log("stack: memory check skipped (AROHHA_STACK_SKIP_MEMORY_CHECK=1)");
-    return;
-  }
   if (hasEnoughFreeMemory()) {
     return;
   }
@@ -73,10 +69,7 @@ async function enforceMemoryFloor() {
   if (hasEnoughFreeMemory()) {
     return;
   }
-  fail(
-    `only ${Math.round(freemem() / 1024 / 1024)} MB free, need ${MEMORY_FLOOR_MB} MB. ` +
-      "Close something heavy or set AROHHA_STACK_SKIP_MEMORY_CHECK=1 only if you accept swapping.",
-  );
+  fail(`only ${Math.round(freemem() / 1024 / 1024)} MB free, need ${MEMORY_FLOOR_MB} MB. Close something heavy and try again.`);
 }
 
 // Generated once, never printed. Plain hexadecimal, so the values need no quoting anywhere.
@@ -186,7 +179,12 @@ async function up() {
   requireDocker();
   await enforceMemoryFloor();
   ensureLocalCredentials();
-  // Images build one at a time (FR-14).
+  // Images are fetched and built one at a time (FR-14), so `up` below has nothing to download.
+  // Only images that are not already on this machine are fetched, so a restart works offline.
+  const pullStatus = run("docker", ["compose", "--parallel", "1", ...composeArgs("pull", "--policy", "missing", "--ignore-buildable").slice(1)]);
+  if (pullStatus !== 0) {
+    fail("downloading the local images failed");
+  }
   const buildStatus = run("docker", ["compose", "--parallel", "1", ...composeArgs("build").slice(1)]);
   if (buildStatus !== 0) {
     fail("building the local images failed");
