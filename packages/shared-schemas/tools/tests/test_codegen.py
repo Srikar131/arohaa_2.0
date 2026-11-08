@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+
 from schema_tools.codegen import find_drift, render_all
 from schema_tools.documents import JSON_SCHEMA_DIALECT, schema_file_names
 from schema_tools.paths import PYTHON_GENERATED_DIR
@@ -26,7 +27,7 @@ def test_generated_output_has_no_carriage_returns() -> None:
 
 
 def test_generator_covers_every_schema_file() -> None:
-    from schema_tools.emit_python import module_name  # noqa: PLC0415
+    from schema_tools.emit_python import module_name
 
     produced = {path.name for path in render_all() if path.parent == PYTHON_GENERATED_DIR}
     for file_name in schema_file_names():

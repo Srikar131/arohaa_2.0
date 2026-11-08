@@ -72,9 +72,7 @@ class TypeScriptEmitter:
 
     def _definition(self, definition: AliasDefinition | ObjectDefinition) -> str:
         if isinstance(definition, AliasDefinition):
-            comment = (
-                _block_comment(definition.description) + "\n" if definition.description else ""
-            )
+            comment = _block_comment(definition.description) + "\n" if definition.description else ""
             return f"{comment}export type {definition.name} = {self._type(definition.type)};\n"
         return self._object(definition)
 
@@ -101,9 +99,7 @@ class TypeScriptEmitter:
         union = " |\n  ".join(arms)
         return f"{base}\n{comment}export type {definition.name} = {definition.name}Base & (\n  {union}\n);\n"
 
-    def _branch_arm(
-        self, definition: ObjectDefinition, branch: ConditionalBranch, involved: set[str]
-    ) -> str:
+    def _branch_arm(self, definition: ObjectDefinition, branch: ConditionalBranch, involved: set[str]) -> str:
         conditional = definition.conditional
         assert conditional is not None
         by_name = {field.name: field for field in definition.fields}

@@ -8,6 +8,7 @@ import pytest
 import yaml
 from openapi_spec_validator import OpenAPIV31SpecValidator
 from openapi_spec_validator.readers import read_from_filename
+
 from schema_tools.documents import iter_local_refs, load_schema
 from schema_tools.paths import OPENAPI_FILE
 

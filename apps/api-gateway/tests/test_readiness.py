@@ -10,7 +10,14 @@ from readiness import PostgresProbe, RedisClusterProbe, check_all, run_check
 
 
 class StubProbe:
-    def __init__(self, name: str, *, detail: dict[str, Any] | None = None, error: Exception | None = None, delay: float = 0.0):
+    def __init__(
+        self,
+        name: str,
+        *,
+        detail: dict[str, Any] | None = None,
+        error: Exception | None = None,
+        delay: float = 0.0,
+    ):
         self.name = name
         self._detail = detail or {}
         self._error = error

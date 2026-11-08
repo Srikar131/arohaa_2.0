@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from doc03_examples import doc_03_fact_graph_example, load_fixture
+
 from schema_tools.documents import validation_errors
 
 FACT_GRAPH = "fact-graph.v2.json"
@@ -38,15 +39,27 @@ def _mutated(document: dict[str, Any], path: list[str | int], value: Any) -> dic
 @pytest.mark.parametrize(
     ("ruling", "path", "bad_value"),
     [
-        ("SC-061 UNSPECIFIED is not a value", ["verified_policy_claims", "cashless_insurance_accepted"], "UNSPECIFIED"),
-        ("SC-062 NEVER_DISCOUNT is not a value", ["commercial_guardrails", "bargaining_policy"], "NEVER_DISCOUNT"),
+        (
+            "SC-061 UNSPECIFIED is not a value",
+            ["verified_policy_claims", "cashless_insurance_accepted"],
+            "UNSPECIFIED",
+        ),
+        (
+            "SC-062 NEVER_DISCOUNT is not a value",
+            ["commercial_guardrails", "bargaining_policy"],
+            "NEVER_DISCOUNT",
+        ),
         ("SC-063 RANGE is not a value", ["catalog_and_pricing", 1, "price_type"], "RANGE"),
         ("SC-064 add-ons are objects", ["catalog_and_pricing", 0, "addons"], [300]),
         ("SC-066 overrides are objects", ["operating_hours", "holiday_overrides"], ["2026-11-08"]),
         ("SC-066 weekday keys only", ["operating_hours", "schedule"], {"mon_to_sat": []}),
         ("SC-067 prices are integer rupees", ["catalog_and_pricing", 0, "exact_price_inr"], 499.5),
         ("SC-067 prices are not strings", ["catalog_and_pricing", 0, "exact_price_inr"], "500"),
-        ("SC-068 the script is per language", ["commercial_guardrails", "bargaining_refusal_script"], "Sir, ma clinic"),
+        (
+            "SC-068 the script is per language",
+            ["commercial_guardrails", "bargaining_refusal_script"],
+            "Sir, ma clinic",
+        ),
     ],
 )
 def test_corrected_shape_rejects_the_old_shape(

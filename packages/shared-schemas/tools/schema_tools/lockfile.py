@@ -84,9 +84,7 @@ def read_lock(lock_path: Path = LOCK_FILE) -> dict[str, str]:
     return files
 
 
-def diff_against_lock(
-    lock_path: Path = LOCK_FILE, root: Path = SHARED_SCHEMAS_DIR
-) -> list[LockDifference]:
+def diff_against_lock(lock_path: Path = LOCK_FILE, root: Path = SHARED_SCHEMAS_DIR) -> list[LockDifference]:
     """Compare the contract files on disk with the lock. An empty list means they match."""
     locked = read_lock(lock_path)
     actual = compute_hashes(contract_files(root), root)

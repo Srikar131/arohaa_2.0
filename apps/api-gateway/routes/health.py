@@ -6,7 +6,6 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
-
 from readiness import check_all
 
 router = APIRouter(tags=["health"])

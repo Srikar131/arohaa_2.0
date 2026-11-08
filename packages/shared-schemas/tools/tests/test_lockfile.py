@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+
 from schema_tools.lockfile import contract_files, diff_against_lock, read_lock, render_lock, write_lock
 from schema_tools.paths import JSON_DIR, LOCK_FILE, OPENAPI_DIR
 

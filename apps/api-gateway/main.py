@@ -9,7 +9,6 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-
 from readiness import CHECK_TIMEOUT_SECONDS, DependencyProbe, default_probes
 from routes.health import router as health_router
 from settings import Settings, load_settings
@@ -31,7 +30,9 @@ def create_app(
             await probe.aclose()
 
     # The interactive docs stay off until there are public API routes to document.
-    app = FastAPI(title="Arohha API Gateway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="Arohha API Gateway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
     app.state.settings = resolved_settings
     app.state.probes = resolved_probes
     app.state.check_timeout_seconds = check_timeout_seconds

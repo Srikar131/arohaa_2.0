@@ -286,9 +286,7 @@ class _DocumentBuilder:
 
     @staticmethod
     def _is_object_with_fields(schema: dict[str, Any]) -> bool:
-        return schema.get("type") == "object" and (
-            "properties" in schema or "patternProperties" in schema
-        )
+        return schema.get("type") == "object" and ("properties" in schema or "patternProperties" in schema)
 
     def _object_definition(self, name: str, schema: dict[str, Any], pointer: str) -> ObjectDefinition:
         allowed = {
@@ -453,7 +451,9 @@ class _DocumentBuilder:
     ) -> TypeNode:
         if type_name == "string":
             self._allow_only(
-                schema, {"type", "description", "pattern", "minLength", "maxLength", "format", "default"}, pointer
+                schema,
+                {"type", "description", "pattern", "minLength", "maxLength", "format", "default"},
+                pointer,
             )
             fmt = schema.get("format")
             if fmt in ("uuid", "date", "date-time") and (
@@ -475,7 +475,9 @@ class _DocumentBuilder:
             return NullType()
         if type_name == "array":
             self._allow_only(
-                schema, {"type", "description", "items", "minItems", "maxItems", "uniqueItems", "default"}, pointer
+                schema,
+                {"type", "description", "items", "minItems", "maxItems", "uniqueItems", "default"},
+                pointer,
             )
             if "items" not in schema:
                 raise self.fail(pointer, "arrays need items")
@@ -492,7 +494,9 @@ class _DocumentBuilder:
                 self._register(definition)
                 return RefType(None, definition.name)
             self._allow_only(
-                schema, {"type", "description", "additionalProperties", "propertyNames", "minProperties"}, pointer
+                schema,
+                {"type", "description", "additionalProperties", "propertyNames", "minProperties"},
+                pointer,
             )
             key: TypeNode | None = None
             if "propertyNames" in schema:
@@ -502,7 +506,9 @@ class _DocumentBuilder:
             if isinstance(additional, dict):
                 value = self._type(additional, f"{hint}Value", f"{pointer}/additionalProperties")
             elif additional is False:
-                raise self.fail(pointer, "an object with no properties and additionalProperties false is not supported")
+                raise self.fail(
+                    pointer, "an object with no properties and additionalProperties false is not supported"
+                )
             return MapType(key, value, schema.get("minProperties"))
         raise self.fail(pointer, f"unsupported type {type_name!r}")
 

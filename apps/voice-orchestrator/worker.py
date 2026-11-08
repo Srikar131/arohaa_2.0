@@ -11,7 +11,6 @@ import logging
 import signal
 
 from aiohttp import web
-
 from health_server import WorkerStatus, build_health_app
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from settings import Settings, load_settings

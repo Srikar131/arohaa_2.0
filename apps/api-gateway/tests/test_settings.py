@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
-
 from settings import Settings, load_settings
 
 SECRET_DSN = "postgresql://arohha_app:s3cr3t-value@db.local:5432/arohha_local"

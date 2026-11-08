@@ -43,9 +43,7 @@ def load_json_file(path: Path) -> Any:
 def schema_file_names() -> list[str]:
     """Every file in ``json/`` that is a JSON Schema, excluding the keyspace data file."""
     return sorted(
-        path.name
-        for path in JSON_DIR.glob("*.json")
-        if path.is_file() and path.name != KEYSPACE_FILE_NAME
+        path.name for path in JSON_DIR.glob("*.json") if path.is_file() and path.name != KEYSPACE_FILE_NAME
     )
 
 
@@ -73,9 +71,7 @@ def validator_for(file_name: str) -> Draft202012Validator:
 
 
 def validator_for_schema(schema: dict[str, Any]) -> Draft202012Validator:
-    return Draft202012Validator(
-        schema, registry=CONTRACT_REGISTRY, format_checker=FormatChecker()
-    )
+    return Draft202012Validator(schema, registry=CONTRACT_REGISTRY, format_checker=FormatChecker())
 
 
 def validation_errors(file_name: str, instance: Any) -> list[ValidationError]:

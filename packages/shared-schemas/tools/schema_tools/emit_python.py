@@ -134,11 +134,51 @@ def _safe_field_name(json_name: str) -> str:
 
 _RESERVED_IDENTIFIERS = frozenset(
     {
-        "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class",
-        "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global",
-        "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return",
-        "try", "while", "with", "yield", "copy", "dict", "json", "schema", "validate", "construct",
-        "fields", "parse_obj", "parse_raw", "parse_file",
+        "False",
+        "None",
+        "True",
+        "and",
+        "as",
+        "assert",
+        "async",
+        "await",
+        "break",
+        "class",
+        "continue",
+        "def",
+        "del",
+        "elif",
+        "else",
+        "except",
+        "finally",
+        "for",
+        "from",
+        "global",
+        "if",
+        "import",
+        "in",
+        "is",
+        "lambda",
+        "nonlocal",
+        "not",
+        "or",
+        "pass",
+        "raise",
+        "return",
+        "try",
+        "while",
+        "with",
+        "yield",
+        "copy",
+        "dict",
+        "json",
+        "schema",
+        "validate",
+        "construct",
+        "fields",
+        "parse_obj",
+        "parse_raw",
+        "parse_file",
     }
 )
 
@@ -278,13 +318,15 @@ class PythonEmitter:
 
     def _branches_call(self, conditional: Conditional) -> str:
         branches = ", ".join(
-            "(" + ", ".join(
+            "("
+            + ", ".join(
                 [
                     _python_literal(branch.value),
                     repr(tuple(branch.required)),
                     repr(tuple(branch.forbidden)),
                 ]
-            ) + ")"
+            )
+            + ")"
             for branch in conditional.branches
         )
         return f"        check_branches(self, {conditional.discriminator!r}, ({branches},))"
@@ -295,9 +337,7 @@ class PythonEmitter:
             f"({rule.pattern!r}, TypeAdapter({self._annotation(rule.value)}))" for rule in rules.patterns
         )
         additional = (
-            f"TypeAdapter({self._annotation(rules.additional)})"
-            if rules.additional is not None
-            else "None"
+            f"TypeAdapter({self._annotation(rules.additional)})" if rules.additional is not None else "None"
         )
         return f"ExtraKeyRules(patterns=({patterns},), additional={additional})"
 
@@ -331,9 +371,7 @@ class PythonEmitter:
             case UnionType(members=members):
                 return " | ".join(self._annotation(member) for member in members)
 
-    def _string(
-        self, pattern: str | None, minimum: int | None, maximum: int | None, fmt: str | None
-    ) -> str:
+    def _string(self, pattern: str | None, minimum: int | None, maximum: int | None, fmt: str | None) -> str:
         if fmt == "uuid":
             self.needs_uuid = True
             return "_uuid.UUID"
@@ -344,9 +382,7 @@ class PythonEmitter:
             self.pydantic_names.add("AwareDatetime")
             return "AwareDatetime"
         self.pydantic_names.add("StrictStr")
-        constrained = self._constrained(
-            "StrictStr", pattern=pattern, min_length=minimum, max_length=maximum
-        )
+        constrained = self._constrained("StrictStr", pattern=pattern, min_length=minimum, max_length=maximum)
         if fmt == "uri":
             self.pydantic_names.add("AfterValidator")
             self.runtime_names.add("require_uri")
@@ -367,9 +403,7 @@ class PythonEmitter:
         return self._constrained(base, min_length=minimum)
 
     def _constrained(self, base: str, **constraints: Any) -> str:
-        arguments = ", ".join(
-            f"{name}={value!r}" for name, value in constraints.items() if value is not None
-        )
+        arguments = ", ".join(f"{name}={value!r}" for name, value in constraints.items() if value is not None)
         if not arguments:
             return base
         return f"Annotated[{base}, Field({arguments})]"

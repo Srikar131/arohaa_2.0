@@ -7,14 +7,20 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
-
 from main import create_app
+from pydantic import SecretStr
 from settings import Settings
 
 
 class FakeProbe:
-    def __init__(self, name: str, *, detail: dict[str, Any] | None = None, error: Exception | None = None, delay: float = 0.0):
+    def __init__(
+        self,
+        name: str,
+        *,
+        detail: dict[str, Any] | None = None,
+        error: Exception | None = None,
+        delay: float = 0.0,
+    ):
         self.name = name
         self.detail = detail or {}
         self.error = error
@@ -59,7 +65,10 @@ def test_healthz_reports_liveness(ok_probes: list[FakeProbe]) -> None:
 
 
 def test_healthz_does_not_touch_dependencies() -> None:
-    probes = [FakeProbe("postgresql", error=ConnectionError()), FakeProbe("redis_cluster", error=ConnectionError())]
+    probes = [
+        FakeProbe("postgresql", error=ConnectionError()),
+        FakeProbe("redis_cluster", error=ConnectionError()),
+    ]
     with TestClient(create_app(make_settings(), probes)) as client:
         assert client.get("/healthz").status_code == 200
 

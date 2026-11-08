@@ -5,9 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
-
 import livekit_probe
+import pytest
 from livekit_probe import LiveKitProbe
 
 

@@ -12,7 +12,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from aiohttp import web
-
 from livekit_probe import ProbeResult
 
 logger = logging.getLogger(__name__)

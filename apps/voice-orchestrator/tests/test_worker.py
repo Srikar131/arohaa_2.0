@@ -6,10 +6,9 @@ import asyncio
 
 import aiohttp
 from aiohttp import web
-from pydantic import SecretStr
-
 from health_server import WorkerStatus, build_health_app
 from livekit_probe import ProbeResult
+from pydantic import SecretStr
 from settings import Settings
 from worker import probe_loop, run_worker
 
@@ -154,7 +153,10 @@ async def test_run_worker_serves_health_and_closes_on_cancellation() -> None:
         for _ in range(100):
             await asyncio.sleep(0.02)
             try:
-                async with aiohttp.ClientSession() as session, session.get("http://127.0.0.1:18765/healthz") as response:
+                async with (
+                    aiohttp.ClientSession() as session,
+                    session.get("http://127.0.0.1:18765/healthz") as response,
+                ):
                     assert response.status == 200
                     break
             except aiohttp.ClientConnectorError:

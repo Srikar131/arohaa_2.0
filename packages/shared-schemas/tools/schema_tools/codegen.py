@@ -36,11 +36,15 @@ def load_keyspace() -> dict[str, Any]:
             )
         ttl = entry["ttl_seconds"]
         if ttl is not None and (not isinstance(ttl, int) or isinstance(ttl, bool) or ttl <= 0):
-            raise UnsupportedSchemaError(f"{KEYSPACE_FILE_NAME}: keys[{index}].ttl_seconds must be null or > 0")
+            raise UnsupportedSchemaError(
+                f"{KEYSPACE_FILE_NAME}: keys[{index}].ttl_seconds must be null or > 0"
+            )
         if not all(isinstance(entry[name], str) for name in ("name", "pattern", "type", "write")):
             raise UnsupportedSchemaError(f"{KEYSPACE_FILE_NAME}: keys[{index}] has a non-string field")
         if not isinstance(entry["fields"], list) or not all(isinstance(f, str) for f in entry["fields"]):
-            raise UnsupportedSchemaError(f"{KEYSPACE_FILE_NAME}: keys[{index}].fields must be a list of strings")
+            raise UnsupportedSchemaError(
+                f"{KEYSPACE_FILE_NAME}: keys[{index}].fields must be a list of strings"
+            )
     return document
 
 
@@ -57,9 +61,7 @@ def render_all() -> dict[Path, str]:
         output[ts_path] = emit_typescript.render_module(document)
 
     output[PYTHON_GENERATED_DIR / "__init__.py"] = emit_python.render_package_init(documents)
-    output[PYTHON_GENERATED_DIR / "_runtime.py"] = (
-        emit_python.GENERATED_HEADER + RUNTIME_MODULE
-    )
+    output[PYTHON_GENERATED_DIR / "_runtime.py"] = emit_python.GENERATED_HEADER + RUNTIME_MODULE
     output[PYTHON_GENERATED_DIR / "redis_keyspace_v1.py"] = emit_python.render_keyspace_module(keyspace)
     output[TS_GENERATED_DIR / "redis-keyspace.v1.ts"] = emit_typescript.render_keyspace_module(keyspace)
     output[TS_INDEX_FILE] = emit_typescript.render_index(documents)

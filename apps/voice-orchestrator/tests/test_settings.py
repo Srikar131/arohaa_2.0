@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
-
 from settings import Settings, load_settings
 
 
@@ -30,7 +29,9 @@ def test_secret_values_are_not_shown_in_repr() -> None:
 
 
 @pytest.mark.usefixtures("valid_environment")
-@pytest.mark.parametrize("missing", ["APP_ENV", "ALLOW_MOCK_PROVIDERS", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"])
+@pytest.mark.parametrize(
+    "missing", ["APP_ENV", "ALLOW_MOCK_PROVIDERS", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"]
+)
 def test_each_required_variable_is_enforced(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
     monkeypatch.delenv(missing)
     with pytest.raises(ValidationError):

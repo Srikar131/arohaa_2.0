@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from referencing import Resource
 from referencing.exceptions import Unresolvable
 from referencing.jsonschema import DRAFT202012
+
 from schema_tools.codegen import load_keyspace
 from schema_tools.documents import (
     CONTRACT_REGISTRY,

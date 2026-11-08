@@ -16,7 +16,6 @@ from typing import Any, Protocol
 
 import asyncpg
 from redis.asyncio.cluster import RedisCluster
-
 from settings import Settings
 
 logger = logging.getLogger(__name__)
