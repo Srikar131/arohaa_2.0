@@ -408,6 +408,10 @@ class PhraseIndex:
         for bucket in self._index.values():
             bucket.sort(key=lambda entry: -len(entry[0]))
 
+    def first_tokens(self) -> Iterable[str]:
+        """Every token that can begin a phrase in this index."""
+        return self._index.keys()
+
     def lookup(self, norm: str) -> list[tuple[tuple[str, ...], object]] | None:
         bucket = self._index.get(norm)
         if bucket is not None:
@@ -476,18 +480,19 @@ def find_restricted_mentions(tokens: Sequence[Token], text: str) -> list[Restric
     n = len(tokens)
     i = 0
     while i < n:
-        hit = _EXCLUSION_INDEX.match_at(tokens, i)
-        if hit is not None:
-            end, _ = hit
-            excluded.update(range(i, end))
-            i = end
-            continue
+        if _may_start_phrase(tokens[i].norm):
+            hit = _EXCLUSION_INDEX.match_at(tokens, i)
+            if hit is not None:
+                end, _ = hit
+                excluded.update(range(i, end))
+                i = end
+                continue
         i += 1
 
     mentions: list[RestrictedMention] = []
     i = 0
     while i < n:
-        if i in excluded or tokens[i].kind != 0:
+        if i in excluded or tokens[i].kind != 0 or not _may_start_phrase(tokens[i].norm):
             i += 1
             continue
         hit = _RESTRICTED_INDEX.match_at(tokens, i)
@@ -678,7 +683,7 @@ def find_hours_statements(tokens: Sequence[Token], text: str, segments: Sequence
     n = len(tokens)
     i = 0
     while i < n:
-        if tokens[i].kind != 0:
+        if tokens[i].kind != 0 or not _may_start_phrase(tokens[i].norm):
             i += 1
             continue
         hit = _OPEN_INDEX.match_at(tokens, i) or _CLOSED_INDEX.match_at(tokens, i)
@@ -727,7 +732,10 @@ _CALLBACK_INDEX.finish()
 
 def has_callback_cue(tokens: Sequence[Token]) -> bool:
     """True if the clause contains a callback promise."""
-    return any(tokens[i].kind == 0 and _CALLBACK_INDEX.match_at(tokens, i) is not None for i in range(len(tokens)))
+    return any(
+        tokens[i].kind == 0 and _may_start_phrase(tokens[i].norm) and _CALLBACK_INDEX.match_at(tokens, i) is not None
+        for i in range(len(tokens))
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -762,6 +770,22 @@ _UP_TO_INDEX = PhraseIndex()
 for _phrase in RANGE_UP_TO_CUES:
     _UP_TO_INDEX.add(_phrase, "UP_TO")
 _UP_TO_INDEX.finish()
+
+# The fast pre-filter: a token not on this list cannot start any phrase above,
+# so most tokens pay one cached set lookup instead of several index lookups.
+_ALL_FIRST_TOKENS = frozenset(
+    first
+    for index in (_RESTRICTED_INDEX, _EXCLUSION_INDEX, _OPEN_INDEX, _CLOSED_INDEX, _CALLBACK_INDEX, _FROM_INDEX, _UP_TO_INDEX, _DEFERRAL_INDEX)
+    for first in index.first_tokens()
+)
+
+
+@lru_cache(maxsize=16384)
+def _may_start_phrase(norm: str) -> bool:
+    """Could this token begin a phrase in any module-level index?"""
+    if norm in _ALL_FIRST_TOKENS:
+        return True
+    return any(base in _ALL_FIRST_TOKENS for base in _base_forms(norm))
 
 
 def qualifier_near(tokens: Sequence[Token], token_start: int, token_end: int) -> str | None:
