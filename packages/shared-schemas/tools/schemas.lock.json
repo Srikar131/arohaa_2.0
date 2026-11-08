@@ -12,7 +12,7 @@
     "json/sip-session-context.v1.json": "4340a46b49137f30034446c3f208aa2a3923e886b4a5e79fec6464240950243f",
     "json/tools.v1.json": "2719a0700c01160463b966552c70b302eb2903043d21fae5d49759e1cf5481ea",
     "json/webhooks.v1.json": "0507db9b5ba47712d6603d3926e6eba4a0c60750b87d69c67bf544843ceac0cd",
-    "json/whatsapp-cards.v1.json": "93ef34a789645c3dc96c25f264b8dd5090709f6e97a9a64742727f9900574521",
+    "json/whatsapp-cards.v1.json": "a2de64edf38233ea0f21483b65805cdabdb4bea5955c7409cad8e1a5668db111",
     "openapi/arohha-v1.yaml": "3af90b02478bacaac0a3641d9722c61fe41f67134a1baeb00fa878b920e97999"
   }
 }

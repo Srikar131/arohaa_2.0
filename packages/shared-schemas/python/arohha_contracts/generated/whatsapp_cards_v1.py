@@ -17,8 +17,8 @@ from ._runtime import ContractModel, require_uri
 MaskedSummaryLine = Annotated[StrictStr, Field(pattern='^[^\\n\\r]+$', min_length=1, max_length=160)]
 
 
-# Last 2 digits only, for example +91 XXXXX XXX23.
-MaskedPhone = Annotated[StrictStr, Field(pattern='^\\+91 XXXXX XXX[0-9]{2}$')]
+# Last 2 digits only, for example +91 XXXXX XXX23 or +1 XXXXXXXX23. WITHHELD when the network hides the number (SC-231).
+MaskedPhone = Annotated[StrictStr, Field(pattern='^(\\+91 XXXXX XXX[0-9]{2}|\\+[1-9][0-9]{0,2} X{4,12}[0-9]{2}|WITHHELD)$')]
 
 
 class QuickReply(ContractModel):
