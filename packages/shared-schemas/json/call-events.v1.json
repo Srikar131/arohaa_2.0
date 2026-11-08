@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/call-events/v1.json",
+  "$id": "https://arohha.ai/schemas/call-events.v1.json",
   "title": "CallEventsV1",
   "description": "Telemetry a voice worker emits for the X-Ray inspector (Doc 09 P04), A01 and post-call processing. Numbers are measured values, never defaults.",
   "$defs": {

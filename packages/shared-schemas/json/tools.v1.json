@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/tools/v1.json",
+  "$id": "https://arohha.ai/schemas/tools.v1.json",
   "title": "ToolsV1",
   "description": "Mid-call tool registration and results (Doc 07 section 3, corrected by SC-003, SC-087, SC-089, SC-090).",
   "$defs": {

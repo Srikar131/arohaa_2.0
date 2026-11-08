@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/common/v1.json",
+  "$id": "https://arohha.ai/schemas/common.v1.json",
   "title": "Common",
   "description": "Types shared by every Arohha contract.",
   "$defs": {

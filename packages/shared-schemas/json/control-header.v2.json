@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/control-header/v2.json",
+  "$id": "https://arohha.ai/schemas/control-header.v2.json",
   "title": "ControlHeaderV2",
   "description": "The 1-line JSON the LLM emits before every spoken utterance (Doc 03 layer 1, as corrected by SC-029, SC-032, SC-036). Fields with no claims are omitted. The whole line, including its newline, must fit in 512 bytes.",
   "type": "object",

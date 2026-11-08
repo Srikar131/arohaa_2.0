@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/compiled-maps/v2.json",
+  "$id": "https://arohha.ai/schemas/compiled-maps.v2.json",
   "title": "CompiledMapsV2",
   "description": "Deterministic verification maps compiled from a Fact-Graph. The verifier reads only these, from an in-memory snapshot loaded at call start (SC-035).",
   "type": "object",
