@@ -188,7 +188,7 @@ class TestIsParkingFree:
         "Yes sir, home visit undi.",
         "Credit lo kuda istam sir.",
         "Udhaar bhi mil jayega.",
-        "Ten percent discount istam sir.",
+        "Discount istam sir.",
     ],
 )
 def test_unverified_boolean_is_blocked(clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
@@ -234,33 +234,6 @@ def test_header_policy_claim_key_must_exist(maps: CompiledMaps, session: Session
     assert result.detail == "POLICY_KEY_UNKNOWN"
 
 
-def test_discount_percent_rules(session: SessionFacts) -> None:
-    maps = make_maps({"policy_claim_map": {"max_discount_pct": 10}})
-    allowed = header(policy_claims={"max_discount_pct": True})
-    assert verify(allowed, "Meeku 10% discount istam sir.", maps, session, context()).passed
-
-    over = verify(allowed, "Meeku 20% discount istam sir.", maps, session, context())
-    assert over.reason is BlockReason.BLOCKED_POLICY
-    assert over.detail == "DISCOUNT_OVER_LIMIT"
-
-    undeclared = verify(header(), "Meeku 10% discount istam sir.", maps, session, context())
-    assert undeclared.reason is BlockReason.BLOCKED_POLICY
-
-    zero_discount_maps = make_maps({"policy_claim_map": {"max_discount_pct": 0}})
-    no_discount = verify(
-        header(policy_claims={"max_discount_pct": False}), "Sorry, 5% discount kuda ledu sir.", zero_discount_maps, session, context()
-    )
-    assert no_discount.reason is BlockReason.BLOCKED_POLICY
-
-    assert verify(header(policy_claims={"max_discount_pct": False}), "Discount ledu sir.", zero_discount_maps, session, context()).passed
-
-
-def test_percent_outside_discount_needs_a_typed_fact(maps: CompiledMaps, session: SessionFacts) -> None:
-    undeclared = verify(header(), "GST 18% extra sir.", maps, session, context())
-    assert undeclared.reason is BlockReason.BLOCKED_ORPHAN_NUMBER
-    assert undeclared.detail == "PERCENT_NOT_DECLARED"
-    cited = verify(header(fact_claims=["SESSION.gst_pct"]), "GST 18% extra sir.", maps, session, context())
-    assert cited.passed, cited
 
 
 def test_explicit_yes_beside_a_deferral_still_counts_as_an_assertion(maps: CompiledMaps, session: SessionFacts) -> None:

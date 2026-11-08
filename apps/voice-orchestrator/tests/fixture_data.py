@@ -28,6 +28,7 @@ HOLIDAY_SUNDAY = datetime(2026, 11, 8, 12, 0, tzinfo=IST)
 CLINIC_MAPS: dict[str, Any] = {
     "fact_graph_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "version_number": 3,
+    "bargaining_policy": "ZERO_DISCOUNT",
     "entity_price_map": {
         "SRV_001": {
             "price_type": "FIXED",
@@ -82,7 +83,7 @@ CLINIC_MAPS: dict[str, Any] = {
             "value": "Plot 14, Road No 2, Banjara Hills, Hyderabad, Telangana 500034",
         },
         "FACT.callback_sla_minutes": {"fact_type": "DURATION_MINUTES", "value": 30},
-        "FACT.clinic_phone": {"fact_type": "PHONE", "value": "+914023456789"},
+        "FACT.business_phone": {"fact_type": "PHONE", "value": "+914023456789"},
         "FACT.parking_car_slots": {"fact_type": "COUNT", "value": 2},
     },
     "item_lexicon": {

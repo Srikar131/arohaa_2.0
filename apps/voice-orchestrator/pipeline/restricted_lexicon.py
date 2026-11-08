@@ -83,6 +83,7 @@ class HoursStatement:
     start: int
     end: int
     text: str
+    now: bool = False  # True when the clause says open or closed right now
 
 
 # ---------------------------------------------------------------------------
@@ -670,7 +671,29 @@ for _phrase in _CLOSED_PHRASES:
     _CLOSED_INDEX.add(_phrase, "CLOSED")
 _CLOSED_INDEX.finish()
 
+# Cues that a statement is about this moment, not the day (SC-224).
+_NOW_PHRASES = (
+    "now", "right now", "currently", "presently", "at the moment", "at this moment",
+    "abhi", "अभी", "is samay", "is waqt", "इस समय", "इस वक्त", "इस वक़्त",
+    "ippudu", "ippude", "ఇప్పుడు", "ఇప్పుడే", "prastutam", "ప్రస్తుతం", "ee samayam", "ఈ సమయంలో", "ఈ సమయం",
+)
+_NOW_INDEX = PhraseIndex()
+for _phrase in _NOW_PHRASES:
+    _NOW_INDEX.add(_phrase, True)
+_NOW_INDEX.finish()
+
 _CLOSE_NOT_HOURS_NEXT = frozenset(("to", "by"))
+
+
+def _now_cue_near(tokens: Sequence[Token], segments: Sequence[int], token_start: int, token_end: int) -> bool:
+    """Is a "right now" cue within 6 tokens of an hours phrase, in the same segment?"""
+    segment = segments[token_start]
+    first = max(token_start - 6, 0)
+    last = min(token_end + 6, len(tokens))
+    for index in range(first, last):
+        if segments[index] == segment and tokens[index].kind == 0 and _NOW_INDEX.match_at(tokens, index) is not None:
+            return True
+    return False
 
 
 def find_hours_statements(tokens: Sequence[Token], text: str, segments: Sequence[int]) -> list[HoursStatement]:
@@ -703,7 +726,8 @@ def find_hours_statements(tokens: Sequence[Token], text: str, segments: Sequence
         if polarity is Polarity.NEGATIVE:
             state = "CLOSED" if state == "OPEN" else "OPEN"
         start_char, end_char = tokens[i].start, tokens[end - 1].end
-        statements.append(HoursStatement(state, i, end, start_char, end_char, text[start_char:end_char]))
+        now = _now_cue_near(tokens, segments, i, end)
+        statements.append(HoursStatement(state, i, end, start_char, end_char, text[start_char:end_char], now))
         i = end
     return statements
 
@@ -775,7 +799,17 @@ _UP_TO_INDEX.finish()
 # so most tokens pay one cached set lookup instead of several index lookups.
 _ALL_FIRST_TOKENS = frozenset(
     first
-    for index in (_RESTRICTED_INDEX, _EXCLUSION_INDEX, _OPEN_INDEX, _CLOSED_INDEX, _CALLBACK_INDEX, _FROM_INDEX, _UP_TO_INDEX, _DEFERRAL_INDEX)
+    for index in (
+        _RESTRICTED_INDEX,
+        _EXCLUSION_INDEX,
+        _OPEN_INDEX,
+        _CLOSED_INDEX,
+        _CALLBACK_INDEX,
+        _FROM_INDEX,
+        _UP_TO_INDEX,
+        _DEFERRAL_INDEX,
+        _NOW_INDEX,
+    )
     for first in index.first_tokens()
 )
 

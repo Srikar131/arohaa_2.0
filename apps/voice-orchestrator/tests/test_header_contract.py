@@ -38,15 +38,9 @@ _COMMON = _load_schema("common.v1.json")
 _HEADER_SCHEMA = _load_schema("control-header.v2.json")
 _MAPS_SCHEMA = _load_schema("compiled-maps.v2.json")
 
-# The contracts reference common.v1.json relatively, which resolves against each
-# schema's own $id, so the common document is registered under those URIs too.
-_REGISTRY = Registry().with_resources(
-    [
-        ("https://arohha.ai/schemas/common/v1.json", Resource.from_contents(_COMMON)),
-        ("https://arohha.ai/schemas/control-header/common.v1.json", Resource.from_contents(_COMMON)),
-        ("https://arohha.ai/schemas/compiled-maps/common.v1.json", Resource.from_contents(_COMMON)),
-    ]
-)
+# The contracts reference common.v1.json relatively. Registering it under its
+# own $id and nothing else proves those references resolve as the files say.
+_REGISTRY = Registry().with_resources([(_COMMON["$id"], Resource.from_contents(_COMMON))])
 _HEADER_VALIDATOR = Draft202012Validator(_HEADER_SCHEMA, registry=_REGISTRY)
 _MAPS_VALIDATOR = Draft202012Validator(_MAPS_SCHEMA, registry=_REGISTRY)
 
@@ -99,6 +93,15 @@ def _blocked_header(line: str, maps: CompiledMaps, session: SessionFacts) -> Non
         '{"status":"VERIFIED","fact_claims":[]}\n',
         '{"status":"VERIFIED","fact_claims":["ADDRESS"]}\n',
         '{"status":"VERIFIED","fact_claims":["FACT.address","FACT.address"]}\n',
+        '{"status":"VERIFIED","discount_claims":[]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"item_id":"SRV_001"}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":0}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":101}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":"10"}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":true}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":10.5}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":10,"item_id":"srv_1"}]}\n',
+        '{"status":"VERIFIED","discount_claims":[{"quoted_pct":10,"note":"x"}]}\n',
         '{"status":"VERIFIED","escalation":"no"}\n',
         '{"status":"VERIFIED","status":"ESCALATE"}\n',
         '{"status":"VERIFIED","item_price_claims":[{"item_id":"SRV_001","quoted_inr":[NaN]}]}\n',
@@ -207,6 +210,10 @@ _FACT_CLAIMS = st.lists(
     max_size=3,
 )
 _STATUS = st.one_of(st.sampled_from(["VERIFIED", "ESCALATE"]), _SAFE_TEXT, st.booleans(), st.integers())
+_DISCOUNT_CLAIM = st.fixed_dictionaries(
+    {"quoted_pct": st.one_of(st.integers(min_value=-1, max_value=120), st.booleans(), _SAFE_TEXT)},
+    optional={"item_id": _ITEM_ID, "extra": st.integers()},
+)
 _HEADER_OBJECTS = st.fixed_dictionaries(
     {"status": _STATUS},
     optional={
@@ -215,6 +222,7 @@ _HEADER_OBJECTS = st.fixed_dictionaries(
         "policy_claims": st.one_of(_POLICY_CLAIMS, st.just("x")),
         "hours_claims": st.lists(_HOURS_CLAIM, min_size=0, max_size=2),
         "fact_claims": _FACT_CLAIMS,
+        "discount_claims": st.lists(_DISCOUNT_CLAIM, min_size=0, max_size=2),
         "escalation": st.one_of(st.booleans(), st.integers(0, 1)),
         "unknown": st.integers(),
     },
@@ -260,6 +268,8 @@ def test_fixture_maps_are_valid_under_the_contract() -> None:
         lambda m: m.update(extra_field=1),
         lambda m: m.update(fact_graph_id="not-a-uuid"),
         lambda m: m.update(version_number=0),
+        lambda m: m.pop("bargaining_policy"),
+        lambda m: m.update(bargaining_policy="NEVER_DISCOUNT"),
         lambda m: m["entity_price_map"].update(bad_id={"price_type": "FIXED", "exact": 1, "negotiable": False}),
         lambda m: m["entity_price_map"]["SRV_001"].update(price_type="MAYBE"),
         lambda m: m["entity_price_map"]["SRV_001"].update(exact=-1),
