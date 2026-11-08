@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
-from s2_config import INFERENCE_HOST
+from s2_config import CACHE_CREATE_READ_TIMEOUT_S, INFERENCE_HOST
 from vertex_client import (
     ConfigError,
     Redactor,
@@ -20,6 +20,7 @@ from vertex_client import (
     event_text,
     find_env_file,
     generation_config_for,
+    list_cached_contents,
     load_vertex_config,
     model_url,
     parse_env_file,
@@ -359,20 +360,54 @@ def test_cache_create_posts_to_the_india_host_with_a_ttl() -> None:
         )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        result = create_cached_content(client, "token", "p", "gemini-3.5-flash", "rules", 1800)
+        result = create_cached_content(client, "token", "p", "gemini-3.5-flash", "rules", 1800, "s2-test")
+    assert result.elapsed_s >= 0
     assert result.name == "projects/p/locations/asia-south1/cachedContents/9"
     assert result.token_count == 8000
     assert seen[0].url.host == INFERENCE_HOST
     assert json.loads(seen[0].content) == {
         "model": "projects/p/locations/asia-south1/publishers/google/models/gemini-3.5-flash",
+        "displayName": "s2-test",
         "systemInstruction": {"parts": [{"text": "rules"}]},
         "ttl": "1800s",
     }
 
 
+def test_cache_create_gets_a_longer_read_timeout_than_a_turn() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(400, text="no")
+
+    with httpx.Client(transport=httpx.MockTransport(handler), timeout=httpx.Timeout(5.0)) as client:
+        create_cached_content(client, "token", "p", "m", "rules", 60, "s2-test")
+    assert seen[0].extensions["timeout"]["read"] == CACHE_CREATE_READ_TIMEOUT_S
+
+
+def test_listing_follows_pages_on_the_india_host() -> None:
+    pages = iter(
+        [
+            {"cachedContents": [{"name": "a", "displayName": "x"}], "nextPageToken": "t"},
+            {"cachedContents": [{"name": "b", "displayName": "y"}]},
+        ]
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=next(pages))
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        items = list_cached_contents(client, "token", "p")
+    assert [item["name"] for item in items] == ["a", "b"]
+    assert all(request.url.host == INFERENCE_HOST for request in seen)
+    assert seen[1].url.params["pageToken"] == "t"
+
+
 def test_cache_create_failure_returns_the_error() -> None:
     with client_returning(400, b"too small") as client:
-        result = create_cached_content(client, "token", "p", "m", "rules", 60)
+        result = create_cached_content(client, "token", "p", "m", "rules", 60, "s2-test")
     assert result.status_code == 400
     assert result.name is None
     assert result.error_text == "too small"

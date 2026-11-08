@@ -1,0 +1,1202 @@
+[
+  {
+    "time_utc": "2026-11-08T16:56:51.448+00:00",
+    "dns_ms": 3.37,
+    "tcp_ms": 67.46,
+    "tls_ms": 74.8,
+    "tcp_plus_tls_ms": 142.56,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:57:22.652+00:00",
+    "dns_ms": 1.19,
+    "tcp_ms": 67.78,
+    "tls_ms": 90.04,
+    "tcp_plus_tls_ms": 158.04,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:57:45.224+00:00",
+    "dns_ms": 3.92,
+    "tcp_ms": 59.85,
+    "tls_ms": 84.22,
+    "tcp_plus_tls_ms": 144.28,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:58:05.108+00:00",
+    "dns_ms": 4.73,
+    "tcp_ms": 45.76,
+    "tls_ms": 81.45,
+    "tcp_plus_tls_ms": 127.71,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:58:37.111+00:00",
+    "dns_ms": 3.95,
+    "tcp_ms": 44.61,
+    "tls_ms": 95.61,
+    "tcp_plus_tls_ms": 140.37,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:58:57.014+00:00",
+    "dns_ms": 0.88,
+    "tcp_ms": 44.82,
+    "tls_ms": 77.46,
+    "tcp_plus_tls_ms": 122.43,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:59:15.561+00:00",
+    "dns_ms": 4.66,
+    "tcp_ms": 239.92,
+    "tls_ms": 162.92,
+    "tcp_plus_tls_ms": 403.19,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:59:35.809+00:00",
+    "dns_ms": 0.94,
+    "tcp_ms": 42.08,
+    "tls_ms": 55.43,
+    "tcp_plus_tls_ms": 97.7,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T16:59:57.483+00:00",
+    "dns_ms": 0.62,
+    "tcp_ms": 23.88,
+    "tls_ms": 52.7,
+    "tcp_plus_tls_ms": 76.84,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:00:15.815+00:00",
+    "dns_ms": 0.91,
+    "tcp_ms": 36.43,
+    "tls_ms": 57.5,
+    "tcp_plus_tls_ms": 94.14,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:00:32.500+00:00",
+    "dns_ms": 0.68,
+    "tcp_ms": 22.0,
+    "tls_ms": 44.5,
+    "tcp_plus_tls_ms": 66.73,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:00:55.441+00:00",
+    "dns_ms": 3.43,
+    "tcp_ms": 18.25,
+    "tls_ms": 50.97,
+    "tcp_plus_tls_ms": 69.36,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:01:10.972+00:00",
+    "dns_ms": 3.07,
+    "tcp_ms": 23.8,
+    "tls_ms": 60.03,
+    "tcp_plus_tls_ms": 84.04,
+    "remote_ip": "172.217.113.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:01:29.814+00:00",
+    "dns_ms": 58.96,
+    "tcp_ms": 48.1,
+    "tls_ms": 63.35,
+    "tcp_plus_tls_ms": 111.66,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:01:49.224+00:00",
+    "dns_ms": 3.16,
+    "tcp_ms": 20.78,
+    "tls_ms": 48.81,
+    "tcp_plus_tls_ms": 69.84,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:02:10.534+00:00",
+    "dns_ms": 0.48,
+    "tcp_ms": 43.55,
+    "tls_ms": 47.96,
+    "tcp_plus_tls_ms": 91.79,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:02:31.749+00:00",
+    "dns_ms": 0.55,
+    "tcp_ms": 18.42,
+    "tls_ms": 55.44,
+    "tcp_plus_tls_ms": 74.15,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:02:50.364+00:00",
+    "dns_ms": 0.52,
+    "tcp_ms": 24.82,
+    "tls_ms": 42.2,
+    "tcp_plus_tls_ms": 67.18,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:03:09.150+00:00",
+    "dns_ms": 0.52,
+    "tcp_ms": 21.87,
+    "tls_ms": 43.43,
+    "tcp_plus_tls_ms": 65.47,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:03:27.268+00:00",
+    "dns_ms": 0.59,
+    "tcp_ms": 18.19,
+    "tls_ms": 45.47,
+    "tcp_plus_tls_ms": 64.04,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:03:54.585+00:00",
+    "dns_ms": 0.82,
+    "tcp_ms": 45.17,
+    "tls_ms": 54.0,
+    "tcp_plus_tls_ms": 99.4,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:04:20.172+00:00",
+    "dns_ms": 1.97,
+    "tcp_ms": 45.74,
+    "tls_ms": 59.43,
+    "tcp_plus_tls_ms": 106.1,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:04:49.905+00:00",
+    "dns_ms": 1.74,
+    "tcp_ms": 47.59,
+    "tls_ms": 56.15,
+    "tcp_plus_tls_ms": 104.43,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:05:04.582+00:00",
+    "dns_ms": 0.68,
+    "tcp_ms": 36.03,
+    "tls_ms": 46.57,
+    "tcp_plus_tls_ms": 82.9,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:05:16.544+00:00",
+    "dns_ms": 1.0,
+    "tcp_ms": 23.84,
+    "tls_ms": 53.15,
+    "tcp_plus_tls_ms": 77.18,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:05:32.188+00:00",
+    "dns_ms": 0.78,
+    "tcp_ms": 39.24,
+    "tls_ms": 53.95,
+    "tcp_plus_tls_ms": 93.45,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:05:51.096+00:00",
+    "dns_ms": 0.62,
+    "tcp_ms": 18.84,
+    "tls_ms": 45.84,
+    "tcp_plus_tls_ms": 64.87,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:06:08.498+00:00",
+    "dns_ms": 0.72,
+    "tcp_ms": 22.02,
+    "tls_ms": 60.41,
+    "tcp_plus_tls_ms": 82.67,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:06:25.054+00:00",
+    "dns_ms": 0.59,
+    "tcp_ms": 21.88,
+    "tls_ms": 59.85,
+    "tcp_plus_tls_ms": 81.89,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:06:48.377+00:00",
+    "dns_ms": 1.05,
+    "tcp_ms": 19.6,
+    "tls_ms": 50.97,
+    "tcp_plus_tls_ms": 70.77,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:07:05.981+00:00",
+    "dns_ms": 0.52,
+    "tcp_ms": 41.66,
+    "tls_ms": 55.69,
+    "tcp_plus_tls_ms": 97.59,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:07:28.892+00:00",
+    "dns_ms": 0.75,
+    "tcp_ms": 18.47,
+    "tls_ms": 47.96,
+    "tcp_plus_tls_ms": 66.64,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:07:47.249+00:00",
+    "dns_ms": 3.58,
+    "tcp_ms": 22.61,
+    "tls_ms": 46.72,
+    "tcp_plus_tls_ms": 69.51,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:08:08.391+00:00",
+    "dns_ms": 1.35,
+    "tcp_ms": 21.83,
+    "tls_ms": 49.42,
+    "tcp_plus_tls_ms": 71.46,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:08:34.609+00:00",
+    "dns_ms": 1.36,
+    "tcp_ms": 22.72,
+    "tls_ms": 51.07,
+    "tcp_plus_tls_ms": 74.09,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:08:55.770+00:00",
+    "dns_ms": 1.03,
+    "tcp_ms": 52.25,
+    "tls_ms": 65.12,
+    "tcp_plus_tls_ms": 117.93,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:09:23.152+00:00",
+    "dns_ms": 4.01,
+    "tcp_ms": 44.94,
+    "tls_ms": 63.28,
+    "tcp_plus_tls_ms": 108.46,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:09:52.828+00:00",
+    "dns_ms": 4.74,
+    "tcp_ms": 59.91,
+    "tls_ms": 67.25,
+    "tcp_plus_tls_ms": 127.54,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:10:13.793+00:00",
+    "dns_ms": 0.84,
+    "tcp_ms": 46.95,
+    "tls_ms": 72.04,
+    "tcp_plus_tls_ms": 119.17,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:11:03.254+00:00",
+    "dns_ms": 3.07,
+    "tcp_ms": 39.72,
+    "tls_ms": 69.38,
+    "tcp_plus_tls_ms": 109.37,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:11:37.989+00:00",
+    "dns_ms": 1.89,
+    "tcp_ms": 74.23,
+    "tls_ms": 87.99,
+    "tcp_plus_tls_ms": 163.17,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:12:00.735+00:00",
+    "dns_ms": 0.58,
+    "tcp_ms": 58.53,
+    "tls_ms": 77.17,
+    "tcp_plus_tls_ms": 136.23,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:12:24.944+00:00",
+    "dns_ms": 3.37,
+    "tcp_ms": 42.77,
+    "tls_ms": 95.13,
+    "tcp_plus_tls_ms": 138.08,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:12:44.207+00:00",
+    "dns_ms": 4.14,
+    "tcp_ms": 46.99,
+    "tls_ms": 90.24,
+    "tcp_plus_tls_ms": 137.48,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:13:01.240+00:00",
+    "dns_ms": 4.55,
+    "tcp_ms": 36.65,
+    "tls_ms": 80.8,
+    "tcp_plus_tls_ms": 117.71,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:13:17.694+00:00",
+    "dns_ms": 5.29,
+    "tcp_ms": 42.4,
+    "tls_ms": 64.45,
+    "tcp_plus_tls_ms": 107.0,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:13:36.851+00:00",
+    "dns_ms": 0.55,
+    "tcp_ms": 60.21,
+    "tls_ms": 76.37,
+    "tcp_plus_tls_ms": 136.83,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:13:56.203+00:00",
+    "dns_ms": 0.75,
+    "tcp_ms": 55.58,
+    "tls_ms": 61.09,
+    "tcp_plus_tls_ms": 116.94,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:14:21.600+00:00",
+    "dns_ms": 0.98,
+    "tcp_ms": 31.97,
+    "tls_ms": 62.86,
+    "tcp_plus_tls_ms": 95.53,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:14:40.873+00:00",
+    "dns_ms": 3.33,
+    "tcp_ms": 119.47,
+    "tls_ms": 63.85,
+    "tcp_plus_tls_ms": 183.63,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:15:10.525+00:00",
+    "dns_ms": 0.6,
+    "tcp_ms": 33.38,
+    "tls_ms": 65.04,
+    "tcp_plus_tls_ms": 98.58,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:15:53.331+00:00",
+    "dns_ms": 5.57,
+    "tcp_ms": 45.82,
+    "tls_ms": 69.9,
+    "tcp_plus_tls_ms": 116.09,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:16:10.214+00:00",
+    "dns_ms": 4.98,
+    "tcp_ms": 46.38,
+    "tls_ms": 75.74,
+    "tcp_plus_tls_ms": 122.49,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:16:33.895+00:00",
+    "dns_ms": 0.97,
+    "tcp_ms": 45.18,
+    "tls_ms": 65.21,
+    "tcp_plus_tls_ms": 110.69,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:17:01.504+00:00",
+    "dns_ms": 0.66,
+    "tcp_ms": 37.55,
+    "tls_ms": 75.65,
+    "tcp_plus_tls_ms": 113.36,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:17:16.009+00:00",
+    "dns_ms": 0.49,
+    "tcp_ms": 46.64,
+    "tls_ms": 73.92,
+    "tcp_plus_tls_ms": 120.71,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:17:33.669+00:00",
+    "dns_ms": 0.55,
+    "tcp_ms": 63.11,
+    "tls_ms": 107.65,
+    "tcp_plus_tls_ms": 171.51,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:17:53.880+00:00",
+    "dns_ms": 3.76,
+    "tcp_ms": 52.3,
+    "tls_ms": 69.0,
+    "tcp_plus_tls_ms": 121.52,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:18:13.749+00:00",
+    "dns_ms": 0.62,
+    "tcp_ms": 107.33,
+    "tls_ms": 70.3,
+    "tcp_plus_tls_ms": 178.1,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:18:29.438+00:00",
+    "dns_ms": 3.52,
+    "tcp_ms": 30.28,
+    "tls_ms": 63.41,
+    "tcp_plus_tls_ms": 94.06,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:18:47.081+00:00",
+    "dns_ms": 4.23,
+    "tcp_ms": 68.21,
+    "tls_ms": 61.93,
+    "tcp_plus_tls_ms": 130.51,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:19:08.416+00:00",
+    "dns_ms": 0.86,
+    "tcp_ms": 42.95,
+    "tls_ms": 61.25,
+    "tcp_plus_tls_ms": 104.59,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:19:27.935+00:00",
+    "dns_ms": 4.11,
+    "tcp_ms": 52.29,
+    "tls_ms": 67.63,
+    "tcp_plus_tls_ms": 120.26,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:19:47.875+00:00",
+    "dns_ms": 0.5,
+    "tcp_ms": 37.05,
+    "tls_ms": 72.09,
+    "tcp_plus_tls_ms": 109.46,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:20:05.766+00:00",
+    "dns_ms": 3.78,
+    "tcp_ms": 30.58,
+    "tls_ms": 69.13,
+    "tcp_plus_tls_ms": 99.91,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:20:27.712+00:00",
+    "dns_ms": 0.73,
+    "tcp_ms": 32.45,
+    "tls_ms": 58.51,
+    "tcp_plus_tls_ms": 91.17,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:20:53.719+00:00",
+    "dns_ms": 1.04,
+    "tcp_ms": 50.24,
+    "tls_ms": 68.28,
+    "tcp_plus_tls_ms": 118.75,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:21:17.917+00:00",
+    "dns_ms": 4.05,
+    "tcp_ms": 69.27,
+    "tls_ms": 70.86,
+    "tcp_plus_tls_ms": 140.35,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:21:43.773+00:00",
+    "dns_ms": 1.34,
+    "tcp_ms": 65.82,
+    "tls_ms": 53.42,
+    "tcp_plus_tls_ms": 119.46,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:22:06.429+00:00",
+    "dns_ms": 0.73,
+    "tcp_ms": 150.79,
+    "tls_ms": 54.23,
+    "tcp_plus_tls_ms": 205.2,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:22:23.418+00:00",
+    "dns_ms": 4.15,
+    "tcp_ms": 30.05,
+    "tls_ms": 64.65,
+    "tcp_plus_tls_ms": 94.84,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:22:47.292+00:00",
+    "dns_ms": 0.68,
+    "tcp_ms": 40.01,
+    "tls_ms": 85.56,
+    "tcp_plus_tls_ms": 125.75,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:23:09.461+00:00",
+    "dns_ms": 3.28,
+    "tcp_ms": 60.42,
+    "tls_ms": 85.83,
+    "tcp_plus_tls_ms": 146.65,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:23:28.116+00:00",
+    "dns_ms": 6.05,
+    "tcp_ms": 123.24,
+    "tls_ms": 87.06,
+    "tcp_plus_tls_ms": 210.48,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:23:47.560+00:00",
+    "dns_ms": 6.03,
+    "tcp_ms": 150.48,
+    "tls_ms": 56.96,
+    "tcp_plus_tls_ms": 207.81,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:24:05.178+00:00",
+    "dns_ms": 3.67,
+    "tcp_ms": 281.57,
+    "tls_ms": 66.25,
+    "tcp_plus_tls_ms": 348.04,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:24:26.453+00:00",
+    "dns_ms": 3.58,
+    "tcp_ms": 37.29,
+    "tls_ms": 58.61,
+    "tcp_plus_tls_ms": 96.11,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:24:47.580+00:00",
+    "dns_ms": 4.16,
+    "tcp_ms": 111.5,
+    "tls_ms": 64.0,
+    "tcp_plus_tls_ms": 175.83,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:25:11.720+00:00",
+    "dns_ms": 3.72,
+    "tcp_ms": 39.83,
+    "tls_ms": 75.08,
+    "tcp_plus_tls_ms": 115.18,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:25:30.927+00:00",
+    "dns_ms": 0.79,
+    "tcp_ms": 60.1,
+    "tls_ms": 77.14,
+    "tcp_plus_tls_ms": 137.58,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:25:47.710+00:00",
+    "dns_ms": 4.9,
+    "tcp_ms": 35.39,
+    "tls_ms": 66.44,
+    "tcp_plus_tls_ms": 102.0,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:26:07.991+00:00",
+    "dns_ms": 0.53,
+    "tcp_ms": 31.26,
+    "tls_ms": 71.92,
+    "tcp_plus_tls_ms": 103.36,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:26:27.183+00:00",
+    "dns_ms": 0.54,
+    "tcp_ms": 69.68,
+    "tls_ms": 64.51,
+    "tcp_plus_tls_ms": 134.41,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:26:42.586+00:00",
+    "dns_ms": 4.38,
+    "tcp_ms": 38.65,
+    "tls_ms": 71.18,
+    "tcp_plus_tls_ms": 110.18,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:27:00.541+00:00",
+    "dns_ms": 4.05,
+    "tcp_ms": 33.65,
+    "tls_ms": 68.12,
+    "tcp_plus_tls_ms": 102.08,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:27:25.057+00:00",
+    "dns_ms": 3.26,
+    "tcp_ms": 95.57,
+    "tls_ms": 59.44,
+    "tcp_plus_tls_ms": 155.2,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:27:44.474+00:00",
+    "dns_ms": 4.1,
+    "tcp_ms": 66.11,
+    "tls_ms": 100.54,
+    "tcp_plus_tls_ms": 167.04,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:28:04.928+00:00",
+    "dns_ms": 4.38,
+    "tcp_ms": 92.37,
+    "tls_ms": 64.17,
+    "tcp_plus_tls_ms": 156.85,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:28:24.005+00:00",
+    "dns_ms": 12.61,
+    "tcp_ms": 194.79,
+    "tls_ms": 169.81,
+    "tcp_plus_tls_ms": 364.93,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:28:44.309+00:00",
+    "dns_ms": 3.21,
+    "tcp_ms": 104.03,
+    "tls_ms": 166.29,
+    "tcp_plus_tls_ms": 270.5,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:29:02.946+00:00",
+    "dns_ms": 4.0,
+    "tcp_ms": 40.78,
+    "tls_ms": 88.7,
+    "tcp_plus_tls_ms": 129.69,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:29:24.178+00:00",
+    "dns_ms": 4.75,
+    "tcp_ms": 52.3,
+    "tls_ms": 102.18,
+    "tcp_plus_tls_ms": 154.65,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:29:49.692+00:00",
+    "dns_ms": 3.9,
+    "tcp_ms": 125.62,
+    "tls_ms": 79.52,
+    "tcp_plus_tls_ms": 205.32,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:30:14.717+00:00",
+    "dns_ms": 1.76,
+    "tcp_ms": 123.74,
+    "tls_ms": 60.11,
+    "tcp_plus_tls_ms": 184.05,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:30:33.752+00:00",
+    "dns_ms": 0.59,
+    "tcp_ms": 40.9,
+    "tls_ms": 75.1,
+    "tcp_plus_tls_ms": 116.27,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:30:51.534+00:00",
+    "dns_ms": 3.13,
+    "tcp_ms": 52.14,
+    "tls_ms": 66.45,
+    "tcp_plus_tls_ms": 118.82,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:31:16.440+00:00",
+    "dns_ms": 4.27,
+    "tcp_ms": 53.71,
+    "tls_ms": 58.09,
+    "tcp_plus_tls_ms": 112.02,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:31:34.745+00:00",
+    "dns_ms": 3.53,
+    "tcp_ms": 63.23,
+    "tls_ms": 96.55,
+    "tcp_plus_tls_ms": 159.93,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:31:53.632+00:00",
+    "dns_ms": 3.72,
+    "tcp_ms": 52.49,
+    "tls_ms": 70.96,
+    "tcp_plus_tls_ms": 123.8,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:32:12.080+00:00",
+    "dns_ms": 4.55,
+    "tcp_ms": 33.9,
+    "tls_ms": 69.18,
+    "tcp_plus_tls_ms": 103.29,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:32:33.180+00:00",
+    "dns_ms": 3.43,
+    "tcp_ms": 30.63,
+    "tls_ms": 81.83,
+    "tcp_plus_tls_ms": 112.61,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:32:56.616+00:00",
+    "dns_ms": 5.23,
+    "tcp_ms": 59.73,
+    "tls_ms": 75.79,
+    "tcp_plus_tls_ms": 135.84,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:33:17.427+00:00",
+    "dns_ms": 5.27,
+    "tcp_ms": 43.73,
+    "tls_ms": 67.07,
+    "tcp_plus_tls_ms": 111.02,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:33:39.020+00:00",
+    "dns_ms": 4.36,
+    "tcp_ms": 50.62,
+    "tls_ms": 78.4,
+    "tcp_plus_tls_ms": 129.2,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:34:05.262+00:00",
+    "dns_ms": 5.48,
+    "tcp_ms": 58.07,
+    "tls_ms": 64.97,
+    "tcp_plus_tls_ms": 123.27,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:34:28.575+00:00",
+    "dns_ms": 4.67,
+    "tcp_ms": 44.76,
+    "tls_ms": 77.67,
+    "tcp_plus_tls_ms": 122.67,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:35:06.937+00:00",
+    "dns_ms": 3.51,
+    "tcp_ms": 59.82,
+    "tls_ms": 85.34,
+    "tcp_plus_tls_ms": 145.55,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:35:58.831+00:00",
+    "dns_ms": 2.99,
+    "tcp_ms": 59.25,
+    "tls_ms": 67.49,
+    "tcp_plus_tls_ms": 126.95,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:37:15.873+00:00",
+    "dns_ms": 0.63,
+    "tcp_ms": 37.3,
+    "tls_ms": 64.66,
+    "tcp_plus_tls_ms": 102.16,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:37:39.793+00:00",
+    "dns_ms": 3.52,
+    "tcp_ms": 32.02,
+    "tls_ms": 70.2,
+    "tcp_plus_tls_ms": 102.42,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:38:00.765+00:00",
+    "dns_ms": 0.71,
+    "tcp_ms": 31.48,
+    "tls_ms": 67.76,
+    "tcp_plus_tls_ms": 99.53,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:38:26.022+00:00",
+    "dns_ms": 0.57,
+    "tcp_ms": 59.73,
+    "tls_ms": 67.49,
+    "tcp_plus_tls_ms": 127.63,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:38:47.388+00:00",
+    "dns_ms": 3.36,
+    "tcp_ms": 36.15,
+    "tls_ms": 63.69,
+    "tcp_plus_tls_ms": 100.07,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:39:09.168+00:00",
+    "dns_ms": 4.93,
+    "tcp_ms": 61.45,
+    "tls_ms": 70.22,
+    "tcp_plus_tls_ms": 131.89,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:39:31.874+00:00",
+    "dns_ms": 0.79,
+    "tcp_ms": 56.5,
+    "tls_ms": 85.59,
+    "tcp_plus_tls_ms": 142.41,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:39:55.217+00:00",
+    "dns_ms": 3.67,
+    "tcp_ms": 41.85,
+    "tls_ms": 67.82,
+    "tcp_plus_tls_ms": 109.89,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:40:18.469+00:00",
+    "dns_ms": 0.54,
+    "tcp_ms": 32.44,
+    "tls_ms": 69.43,
+    "tcp_plus_tls_ms": 102.35,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:40:37.682+00:00",
+    "dns_ms": 0.48,
+    "tcp_ms": 35.83,
+    "tls_ms": 79.23,
+    "tcp_plus_tls_ms": 115.23,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:40:59.346+00:00",
+    "dns_ms": 0.51,
+    "tcp_ms": 31.79,
+    "tls_ms": 69.57,
+    "tcp_plus_tls_ms": 101.91,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  },
+  {
+    "time_utc": "2026-11-08T17:41:21.836+00:00",
+    "dns_ms": 3.32,
+    "tcp_ms": 54.7,
+    "tls_ms": 65.8,
+    "tcp_plus_tls_ms": 120.93,
+    "remote_ip": "172.217.114.4",
+    "tls_version": "TLSv1.3",
+    "error": null
+  }
+]

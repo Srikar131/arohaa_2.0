@@ -38,6 +38,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from s2_config import (
+    CACHE_CREATE_READ_TIMEOUT_S,
     CONNECT_TIMEOUT_S,
     INFERENCE_HOST,
     LOCATION,
@@ -416,6 +417,13 @@ class CacheCreated:
     name: str | None
     token_count: int | None
     error_text: str | None
+    elapsed_s: float
+
+
+def _cached_contents_url(project_id: str) -> str:
+    url = f"https://{INFERENCE_HOST}/v1/projects/{project_id}/locations/{LOCATION}/cachedContents"
+    assert_india_host(url)
+    return url
 
 
 def create_cached_content(
@@ -425,22 +433,56 @@ def create_cached_content(
     model: str,
     system_text: str,
     ttl_seconds: int,
+    display_name: str,
 ) -> CacheCreated:
-    """Create an explicit cache in asia-south1 holding the system instruction."""
-    url = f"https://{INFERENCE_HOST}/v1/projects/{project_id}/locations/{LOCATION}/cachedContents"
-    assert_india_host(url)
+    """Create an explicit cache in asia-south1 holding the system instruction.
+
+    Raises httpx.TimeoutException after `CACHE_CREATE_READ_TIMEOUT_S`. A timeout does not prove the cache
+    was not created, so `display_name` lets a leftover be found and removed.
+    """
     body = {
         "model": f"projects/{project_id}/locations/{LOCATION}/publishers/google/models/{model}",
+        "displayName": display_name,
         "systemInstruction": {"parts": [{"text": system_text}]},
         "ttl": f"{ttl_seconds}s",
     }
-    response = client.post(url, headers=_auth_headers(access_token), json=body)
+    timeout = httpx.Timeout(
+        connect=CONNECT_TIMEOUT_S,
+        read=CACHE_CREATE_READ_TIMEOUT_S,
+        write=WRITE_TIMEOUT_S,
+        pool=POOL_TIMEOUT_S,
+    )
+    started = perf_counter()
+    response = client.post(
+        _cached_contents_url(project_id), headers=_auth_headers(access_token), json=body, timeout=timeout
+    )
+    elapsed = round(perf_counter() - started, 2)
     if response.status_code != 200:
-        return CacheCreated(response.status_code, None, None, response.text)
+        return CacheCreated(response.status_code, None, None, response.text, elapsed)
     payload = response.json()
     usage = payload.get("usageMetadata") or {}
-    token_count = usage.get("totalTokenCount")
-    return CacheCreated(response.status_code, payload.get("name"), token_count, None)
+    return CacheCreated(
+        response.status_code, payload.get("name"), usage.get("totalTokenCount"), None, elapsed
+    )
+
+
+def list_cached_contents(client: httpx.Client, access_token: str, project_id: str) -> list[dict[str, Any]]:
+    """Every explicit cache in asia-south1. Only metadata comes back, never the cached text."""
+    items: list[dict[str, Any]] = []
+    page_token: str | None = None
+    while True:
+        params: dict[str, str] = {"pageSize": "100"}
+        if page_token:
+            params["pageToken"] = page_token
+        response = client.get(
+            _cached_contents_url(project_id), headers=_auth_headers(access_token), params=params
+        )
+        response.raise_for_status()
+        payload = response.json()
+        items.extend(payload.get("cachedContents", []))
+        page_token = payload.get("nextPageToken")
+        if not page_token:
+            return items
 
 
 def delete_cached_content(client: httpx.Client, access_token: str, cache_name: str) -> int:

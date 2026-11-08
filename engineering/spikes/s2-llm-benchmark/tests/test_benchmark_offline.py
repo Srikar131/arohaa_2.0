@@ -56,12 +56,20 @@ class FakeVertex:
     """Records every request and answers like the real service."""
 
     def __init__(
-        self, *, status: int = 200, cached: int = 0, create_status: int = 200, delete_status: int = 200
+        self,
+        *,
+        status: int = 200,
+        cached: int = 0,
+        create_status: int = 200,
+        delete_status: int = 200,
+        create_times_out: bool = False,
     ) -> None:
         self.status = status
         self.cached = cached
         self.create_status = create_status
         self.delete_status = delete_status
+        self.create_times_out = create_times_out
+        self.leftovers: list[dict[str, str]] = []
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -69,7 +77,18 @@ class FakeVertex:
         assert request.url.host == INFERENCE_HOST
         if request.method == "DELETE":
             return httpx.Response(self.delete_status, json={})
+        if request.method == "GET":
+            return httpx.Response(200, json={"cachedContents": self.leftovers})
         if request.url.path.endswith("/cachedContents"):
+            if self.create_times_out:
+                # As seen in the pre-flight run: the client times out, but the cache is still created.
+                self.leftovers.append(
+                    {
+                        "name": f"projects/{PROJECT}/locations/asia-south1/cachedContents/77",
+                        "displayName": json.loads(request.content)["displayName"],
+                    }
+                )
+                raise httpx.ReadTimeout("The read operation timed out", request=request)
             if self.create_status != 200:
                 return httpx.Response(self.create_status, text="cache refused")
             return httpx.Response(
@@ -127,6 +146,7 @@ def make_harness(tmp_path: Path, vertex: FakeVertex, guard: spend_guard.SpendGua
         connect_every=2,
         sleep=lambda _seconds: None,
         measure_connect=connect_sample,
+        snapshot=lambda: {"cpu_percent": 10.0, "available_memory_mb": 2000.0},
     )
 
 
@@ -260,6 +280,48 @@ def test_a_failed_cache_create_runs_no_turns_and_bills_nothing(tmp_path: Path) -
     assert guard.totals().phase_total_inr == Decimal(0)
 
 
+def test_a_create_that_times_out_keeps_the_worst_case_and_the_run_goes_on(tmp_path: Path) -> None:
+    vertex = FakeVertex(create_times_out=True)
+    ledger = tmp_path / "l.csv"
+    h = make_harness(tmp_path, vertex, make_guard(ledger))
+    summaries, stopped = benchmark.run_benchmark(
+        h, [MODEL], [benchmark.MODE_EXPLICIT, benchmark.MODE_NO_CACHE], 1
+    )
+    assert stopped is None
+    assert summaries[0]["n_attempted"] == 0
+    assert "cache create did not finish" in summaries[0]["stopped_reason"]
+    assert "found 1 leftover" in summaries[0]["cache_note"]
+    assert summaries[1]["n_ok"] == 1
+    # The leftover was found by its unique display name and deleted.
+    deletes = [request for request in vertex.requests if request.method == "DELETE"]
+    assert len(deletes) == 1
+    assert deletes[0].url.path.endswith("/cachedContents/77")
+    statuses = [row["status"] for row in ledger_rows(ledger)]
+    assert statuses.count("SETTLED_WORST_CASE") == 2
+    assert h.guard.totals().open_reservations == 0
+
+
+def test_only_the_cache_with_this_runs_display_name_is_removed(tmp_path: Path) -> None:
+    vertex = FakeVertex(create_times_out=True)
+    vertex.leftovers.append(
+        {"name": f"projects/{PROJECT}/locations/asia-south1/cachedContents/5", "displayName": "someone-else"}
+    )
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_EXPLICIT], 1)
+    deletes = [request.url.path for request in vertex.requests if request.method == "DELETE"]
+    assert len(deletes) == 1
+    assert deletes[0].endswith("/cachedContents/77")
+
+
+def test_cache_create_uses_a_run_specific_display_name(tmp_path: Path) -> None:
+    vertex = FakeVertex()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    result = benchmark._new_result(h, MODEL, benchmark.MODE_EXPLICIT)
+    benchmark.run_explicit(h, result, turns(1))
+    create = next(r for r in vertex.requests if r.method == "POST" and r.url.path.endswith("/cachedContents"))
+    assert json.loads(create.content)["displayName"] == f"s2-testrun-{MODEL}"
+
+
 def test_a_failed_delete_keeps_the_full_storage_estimate(tmp_path: Path) -> None:
     vertex = FakeVertex(delete_status=500)
     ledger = tmp_path / "l.csv"
@@ -321,14 +383,122 @@ def test_nothing_written_contains_the_project_id_or_the_token(tmp_path: Path) ->
 
 
 def test_consecutive_failures_stop_the_mode(tmp_path: Path) -> None:
-    vertex = FakeVertex(status=429)
+    vertex = FakeVertex(status=500)
     h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
     summaries, stopped = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 50)
     assert stopped is None
     assert summaries[0]["n_attempted"] == 5
     assert summaries[0]["n_ok"] == 0
-    assert "consecutive" in summaries[0]["stopped_reason"]
-    assert summaries[0]["status_codes"] == {"429": 5}
+    assert "consecutive failed" in summaries[0]["stopped_reason"]
+    assert summaries[0]["status_codes"] == {"500": 5}
+
+
+def test_429s_are_measured_for_longer_and_then_capped(tmp_path: Path) -> None:
+    vertex = FakeVertex(status=429)
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    summaries, stopped = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 60)
+    assert stopped is None
+    assert summaries[0]["n_attempted"] == 30
+    assert summaries[0]["status_codes"] == {"429": 30}
+    assert summaries[0]["http_429_rate"] == 1.0
+    assert "429" in summaries[0]["stopped_reason"]
+    assert h.guard.totals().phase_total_inr == Decimal(0)
+
+
+def test_a_429_is_not_retried_and_the_next_turn_goes_on(tmp_path: Path) -> None:
+    responses = iter([429, 200, 429, 200])
+
+    class Flaky(FakeVertex):
+        def __call__(self, request: httpx.Request) -> httpx.Response:
+            self.status = next(responses)
+            return super().__call__(request)
+
+    vertex = Flaky()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    summaries, _ = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 4)
+    assert len(vertex.requests) == 4
+    assert summaries[0]["n_attempted"] == 4
+    assert summaries[0]["n_ok"] == 2
+    assert summaries[0]["http_429_rate"] == 0.5
+
+
+def test_every_turn_record_carries_a_machine_snapshot(tmp_path: Path) -> None:
+    vertex = FakeVertex()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 3)
+    lines = (tmp_path / f"turns-testrun-{MODEL}-no_cache.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3
+    for line in lines:
+        assert json.loads(line)["machine"] == {"cpu_percent": 10.0, "available_memory_mb": 2000.0}
+
+
+def test_noisy_stretches_are_flagged_and_no_turn_is_dropped(tmp_path: Path) -> None:
+    quiet = {"cpu_percent": 10.0, "available_memory_mb": 2000.0}
+    busy = {"cpu_percent": 90.0, "available_memory_mb": 2000.0}
+    short_of_memory = {"cpu_percent": 10.0, "available_memory_mb": 300.0}
+    readings = iter(
+        [quiet, quiet, busy, quiet, busy, quiet, quiet, quiet, quiet, quiet, short_of_memory, quiet]
+    )
+    vertex = FakeVertex()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    h.snapshot = lambda: next(readings)
+    summaries, _ = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 11)
+    summary = summaries[0]
+    assert summary["n_ok"] == 11
+    machine = summary["machine"]
+    assert machine["noisy_turns"] == 3
+    assert [(s["first_turn_index"], s["last_turn_index"]) for s in machine["stretches"]] == [(1, 3), (9, 9)]
+    assert machine["ttft_ms_on_quiet_turns"]["n"] == 8
+    assert machine["ttft_ms_on_noisy_turns"]["n"] == 3
+    assert summary["stages"]["ttft_ms"]["measured_from_this_computer"]["n"] == 11
+
+
+def test_explicit_cache_costs_are_in_the_summary(tmp_path: Path) -> None:
+    vertex = FakeVertex(cached=8000)
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    summaries, _ = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_EXPLICIT], 2)
+    costs = summaries[0]["cache_costs"]
+    assert costs["cached_token_count"] == 8000
+    assert costs["delete_status"] == 200
+    assert Decimal(costs["create_inr"]) > 0
+    assert Decimal(costs["storage_inr"]) >= 0
+    assert summaries[0]["cache_note"] == "cache deleted"
+    assert summaries[0]["cache_hit_split"]["turns_with_cached_tokens"] == 2
+
+
+def test_an_unexpected_error_still_writes_the_summary(tmp_path: Path) -> None:
+    vertex = FakeVertex()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+
+    class FailsOnThird:
+        calls = 0
+
+        def token(self) -> str:
+            FailsOnThird.calls += 1
+            if FailsOnThird.calls == 3:
+                raise ConnectionError("token refresh failed for projects/synthetic-project")
+            return "fake-access-token"
+
+    h.tokens = FailsOnThird()
+    summaries, stopped = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 10)
+    assert stopped is not None
+    assert "ConnectionError" in stopped
+    assert PROJECT not in stopped
+    assert summaries[0]["n_attempted"] == 2
+    assert (tmp_path / "summary-testrun.json").exists()
+
+
+def test_the_summary_breaks_down_language_intent_and_native_script(tmp_path: Path) -> None:
+    vertex = FakeVertex()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    summaries, _ = benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_NO_CACHE], 25)
+    summary = summaries[0]
+    assert set(summary["by_language_mode"]) == {"en-IN", "hi-IN", "hinglish", "te-IN", "tenglish"}
+    assert set(summary["by_intent"]) == {"hours", "policy", "price", "small_talk", "unknown"}
+    assert summary["by_intent"]["unknown"]["status_as_expected_rate"] == 0.0
+    # The fake always answers in English, so no language mode reports native script.
+    assert summary["speech_native_script_rate"]["te-IN"] == 0.0
+    assert summary["finish_reasons"] == {"STOP": 25}
 
 
 def test_a_spend_stop_ends_the_run_and_keeps_partial_results(tmp_path: Path) -> None:
