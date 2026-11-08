@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/whatsapp-cards/v1.json",
+  "$id": "https://arohha.ai/schemas/whatsapp-cards.v1.json",
   "title": "WhatsappCardsV1",
   "description": "WhatsApp messages Arohha sends and receives (FR-09, FR-13, FR-16, Doc 06 section 3). Sent through the local mock until the founder approves live traffic.",
   "$defs": {

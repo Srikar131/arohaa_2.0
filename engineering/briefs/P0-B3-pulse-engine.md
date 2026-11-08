@@ -16,7 +16,7 @@ Implement ADR-005 exactly, and prove it on a real Redis Cluster and real Postgre
 
 ## Acceptance tests (paste real output)
 
-All on the local 6-node Redis Cluster and PostgreSQL 16, with no mocks of either.
+All on the local 6-node Redis Cluster and PostgreSQL 16, with no mocks of either. Production will run on Valkey 7.2 or later (SC-185), so after the suite passes on Redis 7.2, run it again on a local Valkey cluster with the same memory limits, and report both results.
 
 1. **No CROSSSLOT.** All scripts run on the cluster. A negative test shows Doc 05's original key shapes do fail with CROSSSLOT.
 2. **Race.** 20 concurrent reservations and, separately, 25 concurrent reservations on a wallet holding exactly 300 paise: exactly 1 succeeds, every other returns `INSUFFICIENT_FUNDS`, and the balance is exactly 0. Repeat 100 times and report any failure.

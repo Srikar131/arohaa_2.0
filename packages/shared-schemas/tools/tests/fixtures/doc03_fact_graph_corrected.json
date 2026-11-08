@@ -1,0 +1,84 @@
+{
+  "$schema": "https://arohha.ai/schemas/fact-graph/v2.json",
+  "business_identity": {
+    "legal_name": "Sri Sai Super Speciality Dental Clinic",
+    "spoken_brand_name": "Sri Sai Dental Clinic",
+    "category": "HEALTHCARE_CLINIC",
+    "primary_language": "te-IN",
+    "supported_languages": ["te-IN", "en-IN", "hi-IN"],
+    "ai_persona_name": "Meera",
+    "honest_disclosure_enabled": true,
+    "address": {
+      "line1": "Plot 12, Example Layout",
+      "landmark": "Opposite Example Park",
+      "city": "Hyderabad",
+      "state": "Telangana",
+      "pincode": "500001"
+    }
+  },
+  "operating_hours": {
+    "timezone": "Asia/Kolkata",
+    "schedule": {
+      "mon": [{ "open": "09:30", "close": "13:30" }, { "open": "17:00", "close": "21:00" }],
+      "tue": [{ "open": "09:30", "close": "13:30" }, { "open": "17:00", "close": "21:00" }],
+      "wed": [{ "open": "09:30", "close": "13:30" }, { "open": "17:00", "close": "21:00" }],
+      "thu": [{ "open": "09:30", "close": "13:30" }, { "open": "17:00", "close": "21:00" }],
+      "fri": [{ "open": "09:30", "close": "13:30" }, { "open": "17:00", "close": "21:00" }],
+      "sat": [{ "open": "09:30", "close": "13:30" }, { "open": "17:00", "close": "21:00" }],
+      "sun": [{ "open": "10:00", "close": "13:00" }]
+    },
+    "holiday_overrides": [{ "date": "2026-11-08", "windows": [] }]
+  },
+  "verified_policy_claims": {
+    "parking_available": true,
+    "parking_details": "Cellar parking available for two-wheelers and 2 cars",
+    "wheelchair_accessible": true,
+    "home_visit_available": false,
+    "cashless_insurance_accepted": "UNSPECIFIED_ESCALATE",
+    "credit_or_udhaar_allowed": false,
+    "max_discount_pct": 0
+  },
+  "catalog_and_pricing": [
+    {
+      "item_id": "SRV_001",
+      "name": "General Dental Consultation",
+      "synonyms": ["consultation", "doctor checkup", "OP fee", "tapsana"],
+      "exact_price_inr": 500,
+      "addons": [
+        {
+          "addon_id": "ADD_XRAY",
+          "name": "Digital X-ray",
+          "synonyms": ["X-ray", "xray"],
+          "price_inr": 300
+        }
+      ],
+      "price_type": "FIXED",
+      "duration_mins": 20,
+      "inclusions": ["Digital X-ray checkup if advised by doctor costs extra ₹300"],
+      "negotiable": false
+    },
+    {
+      "item_id": "SRV_002",
+      "name": "Root Canal Treatment (RCT)",
+      "synonyms": ["root canal", "RCT", "panti noppi surgery"],
+      "min_price_inr": 4500,
+      "max_price_inr": 6500,
+      "price_type": "RANGE_REQUIRES_INSPECTION",
+      "price_condition": "Depends on tooth position; crown charges separate",
+      "negotiable": false
+    }
+  ],
+  "commercial_guardrails": {
+    "bargaining_policy": "ZERO_DISCOUNT",
+    "bargaining_refusal_script": {
+      "te-IN": "Sir, ma clinic lo fixed transparent pricing untundi. Doctor consultation taruvatha treatment plan batti exact estimate istaru.",
+      "hi-IN": "Sir, hamare clinic mein fixed transparent pricing hai. Doctor consultation ke baad treatment plan ke hisaab se exact estimate denge.",
+      "en-IN": "Sir, our clinic has fixed, transparent pricing. After the doctor's consultation we will give you an exact estimate based on the treatment plan."
+    },
+    "payment_methods_accepted": ["UPI", "Cash", "Credit/Debit Cards"]
+  },
+  "unverified_query_protocol": {
+    "action": "LOG_NEEDS_YOU_AND_PROMISE_CALLBACK",
+    "callback_sla_minutes": 30
+  }
+}

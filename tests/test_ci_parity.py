@@ -1,0 +1,76 @@
+"""CI on GitHub and the local runner stay the same list of steps, in the same order."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+CI_LOCAL_SCRIPT = REPO_ROOT / "scripts" / "ci_local.py"
+
+EXPECTED_ORDER = (
+    "install",
+    "lint-python",
+    "lint-js",
+    "types-python",
+    "types-ts",
+    "test-python",
+    "test-js",
+    "contract-lock",
+    "contract-drift",
+    "production-mock-gate",
+)
+
+
+def load_ci_local() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("ci_local", CI_LOCAL_SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # dataclasses resolves annotations through sys.modules, so the module must be registered.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def workflow_steps() -> list[dict[str, Any]]:
+    workflow = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["ci"]["steps"]
+    assert isinstance(steps, list)
+    return steps
+
+
+def test_workflow_runs_exactly_the_local_steps_in_order() -> None:
+    commands = [step["run"] for step in workflow_steps() if "run" in step]
+    assert commands == [f"python3 scripts/ci_local.py --step {name}" for name in EXPECTED_ORDER]
+
+
+def test_local_runner_has_the_same_steps_in_the_same_order() -> None:
+    assert load_ci_local().STEP_NAMES == EXPECTED_ORDER
+
+
+def test_workflow_step_names_match_the_step_they_run() -> None:
+    for step in workflow_steps():
+        if "run" in step:
+            assert step["run"].endswith(f"--step {step['name']}")
+
+
+def test_every_action_is_pinned_to_a_full_commit_hash() -> None:
+    for step in workflow_steps():
+        if "uses" not in step:
+            continue
+        _, _, reference = str(step["uses"]).partition("@")
+        assert len(reference) == 40, f"{step['uses']} is not pinned to a commit hash"
+        assert all(character in "0123456789abcdef" for character in reference)
+
+
+def test_gate_not_enforced_is_never_reported_as_passed() -> None:
+    module = load_ci_local()
+    step = next(item for item in module.STEPS if item.name == "production-mock-gate")
+    assert module.run_step(step) == "NOT ENFORCED"

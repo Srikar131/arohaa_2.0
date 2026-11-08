@@ -22,7 +22,8 @@ Doc 10's 14; `api_keys`, `webhook_endpoints`, `webhook_deliveries`, `campaigns`,
 - **No lying defaults (SC-017, SC-018, SC-019).** Quality metrics nullable with no default. `ai_disclosure_played` and `disclosure_timestamp_ms` have no defaults. Carrier and forwarding method nullable.
 - **Foreign keys.** No `ON DELETE CASCADE` from `tenants` (SC-020). Foreign keys added per SC-082, SC-105. `caller_e164` is nullable (withheld caller, or erased).
 - **Erasure (ADR-007, draft in SC-040).** `data_principal_keys` holds a wrapped per-principal key that can be destroyed. `dpdp_consent_audit_ledger` stores no plaintext PII, uses a keyed `data_principal_phone_hash` (SC-041), and its chain covers no PII. Mutable tables holding PII have a clear erased state.
-- **Fixes:** SC-007, SC-008, SC-009 (usage columns, subpaise definition in a comment), SC-016, SC-080, SC-081, SC-086, SC-087 and every other correction that touches the schema.
+- **Retention (SC-207).** `retention_expires_at` has no 7-year default. The application sets it by purpose.
+- **Fixes:** SC-007, SC-008 (`dl_template_id` nullable, SC-209), SC-009 (usage columns, subpaise definition in a comment), SC-016, SC-080, SC-081, SC-086, SC-087, SC-209 (`a2p_declaration_ref`, and the `A2P_DECLARED_NUMBER` route) and every other correction that touches the schema.
 - **Indexes** for the queries the pages need: the ledger by tenant and time, escalations by status, consent by phone hash, calls by tenant and status, outbox pending, webhook deliveries by endpoint.
 
 ## Acceptance tests (real PostgreSQL 16 in the local stack; paste output)

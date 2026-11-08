@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/sip-session-context/v1.json",
+  "$id": "https://arohha.ai/schemas/sip-session-context.v1.json",
   "title": "SipSessionContextV1",
   "description": "Everything a voice worker needs to know about a call before it speaks (Doc 02 section 2, Doc 04 section 2).",
   "type": "object",

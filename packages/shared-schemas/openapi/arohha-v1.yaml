@@ -432,7 +432,10 @@ components:
         to_number: { $ref: '../json/common.v1.json#/$defs/E164' }
         from_channel_type:
           type: string
-          enum: [TRAI_1601_TRANSACTIONAL, TRAI_1600_TRANSACTIONAL, TRAI_140_PROMOTIONAL]
+          description: >
+            Series is limited by the tenant's eligibility (SC-201). An outbound AI call also
+            needs an A2P declaration on file (SC-203).
+          enum: [TRAI_1601_TRANSACTIONAL, TRAI_1600_TRANSACTIONAL, TRAI_140_PROMOTIONAL, A2P_DECLARED_SERVICE]
         fact_graph_id: { type: string, pattern: '^fg_[0-9a-f]{32}$' }
         language_preference:
           description: auto, or a launch language.

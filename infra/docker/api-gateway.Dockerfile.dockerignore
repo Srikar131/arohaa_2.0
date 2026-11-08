@@ -1,0 +1,13 @@
+# An allow-list: only what the image needs enters the build context, so env files, secrets,
+# documents and local tool output can never reach an image layer.
+*
+!pyproject.toml
+!uv.lock
+!apps/api-gateway
+!packages/shared-schemas/python
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/tests
+**/*.pyc

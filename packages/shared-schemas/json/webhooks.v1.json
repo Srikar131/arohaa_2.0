@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/webhooks/v1.json",
+  "$id": "https://arohha.ai/schemas/webhooks.v1.json",
   "title": "WebhooksV1",
   "description": "Signed post-call webhooks (Doc 07 section 2, corrected by SC-002, SC-006, SC-085). Signature: X-Arohha-Signature-256 = HMAC-SHA256(X-Arohha-Timestamp + \".\" + raw_body, webhook_secret). Receivers reject timestamps older than 5 minutes. Deliveries are at-least-once, so receivers deduplicate on event_id.",
   "$defs": {

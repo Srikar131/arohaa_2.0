@@ -1,0 +1,30 @@
+[project]
+name = "arohha-api-gateway"
+version = "0.1.0"
+description = "Arohha control-plane API gateway."
+requires-python = "==3.12.*"
+dependencies = [
+  "arohha-contracts",
+  "asyncpg==0.32.0",
+  "fastapi==0.162.2",
+  "pydantic==2.14.3",
+  "pydantic-settings==2.16.2",
+  "redis==8.1.0",
+  "uvicorn==0.54.0",
+]
+
+[tool.uv]
+# The app runs from its own directory (`uvicorn main:create_app --factory`). It is not
+# installed as a package because its top-level names (`routes`, `mocks`, ...) follow the
+# Doc 12 layout and repeat between apps.
+package = false
+
+[tool.uv.sources]
+arohha-contracts = { workspace = true }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["--import-mode=importlib", "--strict-markers", "-ra"]

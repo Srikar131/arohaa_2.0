@@ -1,0 +1,78 @@
+"""The worker's health endpoints.
+
+``/healthz`` answers while the process and its event loop are alive. ``/readyz`` answers
+200 only when the most recent LiveKit check succeeded and is recent enough to be trusted.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from aiohttp import web
+from livekit_probe import ProbeResult
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class WorkerStatus:
+    """The latest LiveKit check, shared between the probe loop and the health endpoints."""
+
+    max_age_seconds: float
+    last_result: ProbeResult | None = None
+    clock: Callable[[], float] = field(default=time.monotonic)
+
+    def record(self, result: ProbeResult) -> None:
+        previous = self.last_result
+        if previous is None or previous.reachable != result.reachable:
+            logger.info("livekit reachable=%s detail=%s", result.reachable, result.detail)
+        self.last_result = result
+
+    def age_seconds(self) -> float | None:
+        if self.last_result is None:
+            return None
+        return self.clock() - self.last_result.checked_at
+
+    def is_ready(self) -> bool:
+        age = self.age_seconds()
+        return (
+            self.last_result is not None
+            and self.last_result.reachable
+            and age is not None
+            and age <= self.max_age_seconds
+        )
+
+
+async def _healthz(_: web.Request) -> web.Response:
+    return web.json_response({"status": "ok", "service": "voice-orchestrator"})
+
+
+async def _readyz(request: web.Request) -> web.Response:
+    status: WorkerStatus = request.app[STATUS_KEY]
+    result = status.last_result
+    age = status.age_seconds()
+    ready = status.is_ready()
+    body = {
+        "status": "ready" if ready else "not_ready",
+        "livekit": {
+            "reachable": result.reachable if result is not None else False,
+            "latency_ms": result.latency_ms if result is not None else None,
+            "checked_seconds_ago": round(age, 1) if age is not None else None,
+            **(result.detail if result is not None else {"error": "no_check_yet"}),
+        },
+    }
+    return web.json_response(body, status=200 if ready else 503)
+
+
+STATUS_KEY: web.AppKey[WorkerStatus] = web.AppKey("worker_status", WorkerStatus)
+
+
+def build_health_app(status: WorkerStatus) -> web.Application:
+    app = web.Application()
+    app[STATUS_KEY] = status
+    app.router.add_get("/healthz", _healthz)
+    app.router.add_get("/readyz", _readyz)
+    return app
