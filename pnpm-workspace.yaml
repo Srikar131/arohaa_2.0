@@ -1,0 +1,13 @@
+packages:
+  - apps/customer-web
+  - apps/superadmin-web
+  - packages/shared-schemas/ts
+  - packages/shared-schemas/tools
+
+# pnpm refuses unreviewed dependency install scripts by default (strictDepBuilds).
+# None of these is needed for a working build: esbuild and the native resolvers ship their
+# binaries through optional dependencies, and the web apps do not use `sharp` image processing.
+allowBuilds:
+  esbuild: false
+  sharp: false
+  unrs-resolver: false
