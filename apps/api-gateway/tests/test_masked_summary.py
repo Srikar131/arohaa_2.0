@@ -42,7 +42,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _CONTRACTS = _REPO_ROOT / "packages" / "shared-schemas" / "json"
 _CARDS: dict[str, Any] = json.loads((_CONTRACTS / "whatsapp-cards.v1.json").read_text(encoding="utf-8"))
 _COMMON: dict[str, Any] = json.loads((_CONTRACTS / "common.v1.json").read_text(encoding="utf-8"))
-_REGISTRY: Registry = Registry().with_resources(
+_REGISTRY: Registry[Any] = Registry().with_resources(
     [
         (_CARDS["$id"], Resource.from_contents(_CARDS)),
         (_COMMON["$id"], Resource.from_contents(_COMMON)),
