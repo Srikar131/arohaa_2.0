@@ -1,0 +1,1371 @@
+# Telugu and Hindi language review
+
+This sheet lists Telugu and Hindi words that our phone assistant's safety check depends on.
+
+The check reads each sentence before it is spoken, to catch wrong prices, times and promises.
+
+For each numbered row, write C in the last column if it is correct, or W if it is wrong.
+
+If it is wrong or sounds unnatural, write what it should be. If unsure, write a question mark.
+
+"English letters" means the word as people type Telugu or Hindi on a phone.
+
+## Part 1. Telugu numbers 51 to 99
+
+Each number is shown in Telugu script as two words, then joined as one word, then in English letters.
+
+### 51 to 59
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1 | యాభై ఒకటి | 51 |  |
+| 2 | యాభైయొకటి | 51, written as one word |  |
+| 3 | yabhai okati | 51, in English letters |  |
+| 4 | యాభై రెండు | 52 |  |
+| 5 | యాభైరెండు | 52, written as one word |  |
+| 6 | yabhai rendu | 52, in English letters |  |
+| 7 | యాభై మూడు | 53 |  |
+| 8 | యాభైమూడు | 53, written as one word |  |
+| 9 | yabhai mudu | 53, in English letters |  |
+| 10 | యాభై నాలుగు | 54 |  |
+| 11 | యాభైనాలుగు | 54, written as one word |  |
+| 12 | yabhai nalugu | 54, in English letters |  |
+| 13 | యాభై ఐదు | 55 |  |
+| 14 | యాభైయైదు | 55, written as one word |  |
+| 15 | yabhai aidu | 55, in English letters |  |
+| 16 | యాభై ఆరు | 56 |  |
+| 17 | యాభైయారు | 56, written as one word |  |
+| 18 | yabhai aru | 56, in English letters |  |
+| 19 | యాభై ఏడు | 57 |  |
+| 20 | యాభైయేడు | 57, written as one word |  |
+| 21 | yabhai edu | 57, in English letters |  |
+| 22 | యాభై ఎనిమిది | 58 |  |
+| 23 | యాభైయెనిమిది | 58, written as one word |  |
+| 24 | yabhai enimidi | 58, in English letters |  |
+| 25 | యాభై తొమ్మిది | 59 |  |
+| 26 | యాభైతొమ్మిది | 59, written as one word |  |
+| 27 | yabhai tommidi | 59, in English letters |  |
+
+### 60 to 69
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 28 | అరవై | 60 |  |
+| 29 | aravai | 60, in English letters |  |
+| 30 | అరవై ఒకటి | 61 |  |
+| 31 | అరవైయొకటి | 61, written as one word |  |
+| 32 | aravai okati | 61, in English letters |  |
+| 33 | అరవై రెండు | 62 |  |
+| 34 | అరవైరెండు | 62, written as one word |  |
+| 35 | aravai rendu | 62, in English letters |  |
+| 36 | అరవై మూడు | 63 |  |
+| 37 | అరవైమూడు | 63, written as one word |  |
+| 38 | aravai mudu | 63, in English letters |  |
+| 39 | అరవై నాలుగు | 64 |  |
+| 40 | అరవైనాలుగు | 64, written as one word |  |
+| 41 | aravai nalugu | 64, in English letters |  |
+| 42 | అరవై ఐదు | 65 |  |
+| 43 | అరవైయైదు | 65, written as one word |  |
+| 44 | aravai aidu | 65, in English letters |  |
+| 45 | అరవై ఆరు | 66 |  |
+| 46 | అరవైయారు | 66, written as one word |  |
+| 47 | aravai aru | 66, in English letters |  |
+| 48 | అరవై ఏడు | 67 |  |
+| 49 | అరవైయేడు | 67, written as one word |  |
+| 50 | aravai edu | 67, in English letters |  |
+| 51 | అరవై ఎనిమిది | 68 |  |
+| 52 | అరవైయెనిమిది | 68, written as one word |  |
+| 53 | aravai enimidi | 68, in English letters |  |
+| 54 | అరవై తొమ్మిది | 69 |  |
+| 55 | అరవైతొమ్మిది | 69, written as one word |  |
+| 56 | aravai tommidi | 69, in English letters |  |
+
+### 70 to 79
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 57 | డెబ్బై | 70 |  |
+| 58 | debbai | 70, in English letters |  |
+| 59 | డెబ్బై ఒకటి | 71 |  |
+| 60 | డెబ్బైయొకటి | 71, written as one word |  |
+| 61 | debbai okati | 71, in English letters |  |
+| 62 | డెబ్బై రెండు | 72 |  |
+| 63 | డెబ్బైరెండు | 72, written as one word |  |
+| 64 | debbai rendu | 72, in English letters |  |
+| 65 | డెబ్బై మూడు | 73 |  |
+| 66 | డెబ్బైమూడు | 73, written as one word |  |
+| 67 | debbai mudu | 73, in English letters |  |
+| 68 | డెబ్బై నాలుగు | 74 |  |
+| 69 | డెబ్బైనాలుగు | 74, written as one word |  |
+| 70 | debbai nalugu | 74, in English letters |  |
+| 71 | డెబ్బై ఐదు | 75 |  |
+| 72 | డెబ్బైయైదు | 75, written as one word |  |
+| 73 | debbai aidu | 75, in English letters |  |
+| 74 | డెబ్బై ఆరు | 76 |  |
+| 75 | డెబ్బైయారు | 76, written as one word |  |
+| 76 | debbai aru | 76, in English letters |  |
+| 77 | డెబ్బై ఏడు | 77 |  |
+| 78 | డెబ్బైయేడు | 77, written as one word |  |
+| 79 | debbai edu | 77, in English letters |  |
+| 80 | డెబ్బై ఎనిమిది | 78 |  |
+| 81 | డెబ్బైయెనిమిది | 78, written as one word |  |
+| 82 | debbai enimidi | 78, in English letters |  |
+| 83 | డెబ్బై తొమ్మిది | 79 |  |
+| 84 | డెబ్బైతొమ్మిది | 79, written as one word |  |
+| 85 | debbai tommidi | 79, in English letters |  |
+
+### 80 to 89
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 86 | ఎనభై | 80 |  |
+| 87 | enabhai | 80, in English letters |  |
+| 88 | ఎనభై ఒకటి | 81 |  |
+| 89 | ఎనభైయొకటి | 81, written as one word |  |
+| 90 | enabhai okati | 81, in English letters |  |
+| 91 | ఎనభై రెండు | 82 |  |
+| 92 | ఎనభైరెండు | 82, written as one word |  |
+| 93 | enabhai rendu | 82, in English letters |  |
+| 94 | ఎనభై మూడు | 83 |  |
+| 95 | ఎనభైమూడు | 83, written as one word |  |
+| 96 | enabhai mudu | 83, in English letters |  |
+| 97 | ఎనభై నాలుగు | 84 |  |
+| 98 | ఎనభైనాలుగు | 84, written as one word |  |
+| 99 | enabhai nalugu | 84, in English letters |  |
+| 100 | ఎనభై ఐదు | 85 |  |
+| 101 | ఎనభైయైదు | 85, written as one word |  |
+| 102 | enabhai aidu | 85, in English letters |  |
+| 103 | ఎనభై ఆరు | 86 |  |
+| 104 | ఎనభైయారు | 86, written as one word |  |
+| 105 | enabhai aru | 86, in English letters |  |
+| 106 | ఎనభై ఏడు | 87 |  |
+| 107 | ఎనభైయేడు | 87, written as one word |  |
+| 108 | enabhai edu | 87, in English letters |  |
+| 109 | ఎనభై ఎనిమిది | 88 |  |
+| 110 | ఎనభైయెనిమిది | 88, written as one word |  |
+| 111 | enabhai enimidi | 88, in English letters |  |
+| 112 | ఎనభై తొమ్మిది | 89 |  |
+| 113 | ఎనభైతొమ్మిది | 89, written as one word |  |
+| 114 | enabhai tommidi | 89, in English letters |  |
+
+### 90 to 99
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 115 | తొంభై | 90 |  |
+| 116 | tombhai | 90, in English letters |  |
+| 117 | తొంభై ఒకటి | 91 |  |
+| 118 | తొంభైయొకటి | 91, written as one word |  |
+| 119 | tombhai okati | 91, in English letters |  |
+| 120 | తొంభై రెండు | 92 |  |
+| 121 | తొంభైరెండు | 92, written as one word |  |
+| 122 | tombhai rendu | 92, in English letters |  |
+| 123 | తొంభై మూడు | 93 |  |
+| 124 | తొంభైమూడు | 93, written as one word |  |
+| 125 | tombhai mudu | 93, in English letters |  |
+| 126 | తొంభై నాలుగు | 94 |  |
+| 127 | తొంభైనాలుగు | 94, written as one word |  |
+| 128 | tombhai nalugu | 94, in English letters |  |
+| 129 | తొంభై ఐదు | 95 |  |
+| 130 | తొంభైయైదు | 95, written as one word |  |
+| 131 | tombhai aidu | 95, in English letters |  |
+| 132 | తొంభై ఆరు | 96 |  |
+| 133 | తొంభైయారు | 96, written as one word |  |
+| 134 | tombhai aru | 96, in English letters |  |
+| 135 | తొంభై ఏడు | 97 |  |
+| 136 | తొంభైయేడు | 97, written as one word |  |
+| 137 | tombhai edu | 97, in English letters |  |
+| 138 | తొంభై ఎనిమిది | 98 |  |
+| 139 | తొంభైయెనిమిది | 98, written as one word |  |
+| 140 | tombhai enimidi | 98, in English letters |  |
+| 141 | తొంభై తొమ్మిది | 99 |  |
+| 142 | తొంభైతొమ్మిది | 99, written as one word |  |
+| 143 | tombhai tommidi | 99, in English letters |  |
+
+## Part 2. Telugu joined hundreds, "and a half" words, and joined time words
+
+No reference we could reach confirms these forms, so please read them closely.
+
+### Joined hundreds, Telugu script
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 144 | రెండొందల | 200, form used before another word |  |
+| 145 | రెండొందలు | 200 |  |
+| 146 | మూడొందల | 300, form used before another word |  |
+| 147 | మూడొందలు | 300 |  |
+| 148 | నాలుగొందల | 400, form used before another word |  |
+| 149 | నాలుగొందలు | 400 |  |
+| 150 | అయిదొందల | 500, form used before another word |  |
+| 151 | అయిదొందలు | 500 |  |
+| 152 | ఐదొందల | 500, form used before another word |  |
+| 153 | ఐదొందలు | 500 |  |
+| 154 | ఆరొందల | 600, form used before another word |  |
+| 155 | ఆరొందలు | 600 |  |
+| 156 | ఏడొందల | 700, form used before another word |  |
+| 157 | ఏడొందలు | 700 |  |
+| 158 | ఎనిమిదొందల | 800, form used before another word |  |
+| 159 | ఎనిమిదొందలు | 800 |  |
+| 160 | తొమ్మిదొందల | 900, form used before another word |  |
+| 161 | తొమ్మిదొందలు | 900 |  |
+
+### Joined hundreds, English letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 162 | rendondala | 200, form used before another word |  |
+| 163 | rendondalu | 200 |  |
+| 164 | moodondala | 300, form used before another word |  |
+| 165 | moodondalu | 300 |  |
+| 166 | mundondala | 300, form used before another word |  |
+| 167 | mundondalu | 300 |  |
+| 168 | naalugondala | 400, form used before another word |  |
+| 169 | naalugondalu | 400 |  |
+| 170 | nalugondala | 400, form used before another word |  |
+| 171 | nalugondalu | 400 |  |
+| 172 | aidondala | 500, form used before another word |  |
+| 173 | aidondalu | 500 |  |
+| 174 | ayidondala | 500, form used before another word |  |
+| 175 | ayidondalu | 500 |  |
+| 176 | aarondala | 600, form used before another word |  |
+| 177 | aarondalu | 600 |  |
+| 178 | edondala | 700, form used before another word |  |
+| 179 | edondalu | 700 |  |
+| 180 | enimidondala | 800, form used before another word |  |
+| 181 | enimidondalu | 800 |  |
+| 182 | tommidondala | 900, form used before another word |  |
+| 183 | tommidondalu | 900 |  |
+
+### "And a half" words ending in -న్నర, Telugu script
+
+Some of these are built automatically from older or literary number words. Please mark any that nobody says.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 184 | ఒకటిన్నర | 1½ |  |
+| 185 | ఒకన్నర | 1½ |  |
+| 186 | ఒకేన్నర | 1½ |  |
+| 187 | ఒక్కటిన్నర | 1½ |  |
+| 188 | ఒక్కన్నర | 1½ |  |
+| 189 | రెండున్నర | 2½ |  |
+| 190 | మూడున్నర | 3½ |  |
+| 191 | నాలుగున్నర | 4½ |  |
+| 192 | అయిదున్నర | 5½ |  |
+| 193 | ఐదున్నర | 5½ |  |
+| 194 | ఆరున్నర | 6½ |  |
+| 195 | ఏడున్నర | 7½ |  |
+| 196 | సప్తమున్నర | 7½ |  |
+| 197 | ఎనిమిదిన్నర | 8½ |  |
+| 198 | తొమ్మిదిన్నర | 9½ |  |
+| 199 | పదిన్నర | 10½ |  |
+| 200 | ఏకాదశమున్నర | 11½ |  |
+| 201 | పదకుండున్నర | 11½ |  |
+| 202 | పదకొండున్నర | 11½ |  |
+| 203 | పదునొకండున్నర | 11½ |  |
+| 204 | ద్వాదశమున్నర | 12½ |  |
+| 205 | పండ్రెండున్నర | 12½ |  |
+| 206 | పన్నెండున్నర | 12½ |  |
+| 207 | వెయ్యిన్నర | 1,500 (one and a half thousand) |  |
+| 208 | లక్షన్నర | 1,50,000 (one and a half lakh) |  |
+
+### "And a half" words ending in -nnara, English letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 209 | okadinnara | 1½ |  |
+| 210 | okannara | 1½ |  |
+| 211 | okatinnara | 1½ |  |
+| 212 | okkannara | 1½ |  |
+| 213 | okkatinnara | 1½ |  |
+| 214 | rendunnara | 2½ |  |
+| 215 | moodunnara | 3½ |  |
+| 216 | moudunnara | 3½ |  |
+| 217 | mudunnara | 3½ |  |
+| 218 | naalugunnara | 4½ |  |
+| 219 | nalugunnara | 4½ |  |
+| 220 | aidhunnara | 5½ |  |
+| 221 | aidunnara | 5½ |  |
+| 222 | ayedunnara | 5½ |  |
+| 223 | ayidhunnara | 5½ |  |
+| 224 | ayidunnara | 5½ |  |
+| 225 | aarunnara | 6½ |  |
+| 226 | arunnara | 6½ |  |
+| 227 | eadunnara | 7½ |  |
+| 228 | edunnara | 7½ |  |
+| 229 | eedunnara | 7½ |  |
+| 230 | yedunnara | 7½ |  |
+| 231 | eanimidinnara | 8½ |  |
+| 232 | enimidinnara | 8½ |  |
+| 233 | enmidinnara | 8½ |  |
+| 234 | yenimidinnara | 8½ |  |
+| 235 | thommidinnara | 9½ |  |
+| 236 | tommidinnara | 9½ |  |
+| 237 | padhinnara | 10½ |  |
+| 238 | padinnara | 10½ |  |
+| 239 | padakondunnara | 11½ |  |
+| 240 | padakundunnara | 11½ |  |
+| 241 | padhakondunnara | 11½ |  |
+| 242 | pannendunnara | 12½ |  |
+| 243 | veyyinnara | 1,500 (one and a half thousand) |  |
+| 244 | lakshanara | 1,50,000 (one and a half lakh) |  |
+| 245 | lakshannara | 1,50,000 (one and a half lakh) |  |
+
+### Joined time words
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 246 | పావుగంట | 15 minutes (a quarter of an hour) |  |
+| 247 | paavuganta | 15 minutes (a quarter of an hour), in English letters |  |
+| 248 | paavugantha | 15 minutes (a quarter of an hour), in English letters |  |
+| 249 | అరగంట | 30 minutes (half an hour) |  |
+| 250 | araganta | 30 minutes (half an hour), in English letters |  |
+| 251 | aragantha | 30 minutes (half an hour), in English letters |  |
+| 252 | ముప్పావుగంట | 45 minutes (three quarters of an hour) |  |
+| 253 | muppaavuganta | 45 minutes (three quarters of an hour), in English letters |  |
+| 254 | muppavuganta | 45 minutes (three quarters of an hour), in English letters |  |
+| 255 | గంటన్నర | 90 minutes (one and a half hours) |  |
+| 256 | gantannara | 90 minutes (one and a half hours), in English letters |  |
+
+## Part 3. Telling the time: Telugu "at N o'clock" words and the Hindi बजकर pattern
+
+No reference we could reach confirms the Telugu words in this part.
+
+### Telugu "at N o'clock" words, Telugu script
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 257 | ఒంటికి | at 1 o'clock |  |
+| 258 | ఒంటిగంట | 1 o'clock |  |
+| 259 | ఒంటిగంటకి | at 1 o'clock |  |
+| 260 | ఒంటిగంటకు | at 1 o'clock |  |
+| 261 | రెండింటికి | at 2 o'clock |  |
+| 262 | మూడింటికి | at 3 o'clock |  |
+| 263 | నాలుగింటికి | at 4 o'clock |  |
+| 264 | అయిదింటికి | at 5 o'clock |  |
+| 265 | ఐదింటికి | at 5 o'clock |  |
+| 266 | ఆరింటికి | at 6 o'clock |  |
+| 267 | ఏడింటికి | at 7 o'clock |  |
+| 268 | ఎనిమిదింటికి | at 8 o'clock |  |
+| 269 | తొమ్మిదింటికి | at 9 o'clock |  |
+| 270 | పదింటికి | at 10 o'clock |  |
+| 271 | పదకొండింటికి | at 11 o'clock |  |
+| 272 | పన్నెండింటికి | at 12 o'clock |  |
+
+### Telugu "at N o'clock" words, English letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 273 | ontiganta | 1 o'clock |  |
+| 274 | ontigantaki | at 1 o'clock |  |
+| 275 | ontigantaku | at 1 o'clock |  |
+| 276 | ontiki | at 1 o'clock |  |
+| 277 | rendintiki | at 2 o'clock |  |
+| 278 | moodintiki | at 3 o'clock |  |
+| 279 | mudintiki | at 3 o'clock |  |
+| 280 | naalugintiki | at 4 o'clock |  |
+| 281 | nalugintiki | at 4 o'clock |  |
+| 282 | aidintiki | at 5 o'clock |  |
+| 283 | ayidintiki | at 5 o'clock |  |
+| 284 | aarintiki | at 6 o'clock |  |
+| 285 | arintiki | at 6 o'clock |  |
+| 286 | edintiki | at 7 o'clock |  |
+| 287 | yedintiki | at 7 o'clock |  |
+| 288 | enimidintiki | at 8 o'clock |  |
+| 289 | thommidintiki | at 9 o'clock |  |
+| 290 | tommidintiki | at 9 o'clock |  |
+| 291 | padhintiki | at 10 o'clock |  |
+| 292 | padintiki | at 10 o'clock |  |
+| 293 | padakondintiki | at 11 o'clock |  |
+| 294 | pannendintiki | at 12 o'clock |  |
+
+### Hindi बजकर: the word itself
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 295 | बजकर | Comes after the hour when the minutes follow, as in 5 बजकर 10 मिनट, meaning 5:10 |  |
+| 296 | bajakar | Comes after the hour when the minutes follow, as in 5 बजकर 10 मिनट, meaning 5:10 |  |
+| 297 | bajkar | Comes after the hour when the minutes follow, as in 5 बजकर 10 मिनट, meaning 5:10 |  |
+
+### Hindi बजकर: whole times
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 298 | पांच बजकर दस मिनट | 5:10 |  |
+| 299 | एक बजकर बीस मिनट | 1:20 |  |
+| 300 | दो बजकर पच्चीस मिनट | 2:25 |  |
+| 301 | दस बजकर पंद्रह मिनट | 10:15 |  |
+| 302 | ग्यारह बजकर चालीस मिनट | 11:40 |  |
+| 303 | शाम पांच बजकर दस मिनट | 5:10 in the evening |  |
+| 304 | सुबह नौ बजकर बीस मिनट | 9:20 in the morning |  |
+| 305 | paanch bajkar das minute | 5:10, in English letters |  |
+| 306 | das bajakar pandrah minute | 10:15, in English letters |  |
+| 307 | shaam paanch bajkar das minute | 5:10 in the evening, in English letters |  |
+
+## Part 4. Restricted words and yes, no and check words
+
+The assistant may not promise these things unless the business has told us. Tenglish is Telugu in English letters and Hinglish is Hindi in English letters. "Should trigger" says what the word should make our safety check do.
+
+### Parking: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 308 | పార్కింగ్ | parking | Stops the sentence unless the business's answer on parking backs it. |  |
+| 309 | పార్క్ | to park a vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 310 | కార్ పార్కింగ్ | car parking | Stops the sentence unless the business's answer on parking backs it. |  |
+| 311 | బండి పార్కింగ్ | vehicle parking | Stops the sentence unless the business's answer on parking backs it. |  |
+
+### Parking: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 312 | पार्किंग | parking | Stops the sentence unless the business's answer on parking backs it. |  |
+| 313 | पार्क | to park a vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 314 | गाड़ी पार्किंग | vehicle parking | Stops the sentence unless the business's answer on parking backs it. |  |
+
+### Parking: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 315 | parking | parking | Stops the sentence unless the business's answer on parking backs it. |  |
+| 316 | park cheyachu | you can park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 317 | park chesukovachu | you can park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 318 | park cheyavachu | you can park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 319 | park chesukondi | please park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 320 | bandi park | park the vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 321 | vehicle park | park the vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 322 | car park | car park | Stops the sentence unless the business's answer on parking backs it. |  |
+
+### Parking: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 323 | parking | parking | Stops the sentence unless the business's answer on parking backs it. |  |
+| 324 | park kar | park the vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 325 | park karne | to park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 326 | park karein | please park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 327 | park kijiye | please park | Stops the sentence unless the business's answer on parking backs it. |  |
+| 328 | gaadi park | park the vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 329 | gadi park | park the vehicle | Stops the sentence unless the business's answer on parking backs it. |  |
+| 330 | car park | car park | Stops the sentence unless the business's answer on parking backs it. |  |
+
+### Insurance: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 331 | ఇన్సూరెన్స్ | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 332 | ఇన్స్యూరెన్స్ | insurance, another spelling | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 333 | ఇన్సురెన్స్ | insurance, another spelling | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 334 | భీమా | insurance, spelled with భ | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 335 | బీమా | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 336 | క్యాష్లెస్ | cashless, the insurer pays directly | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 337 | క్యాష్ లెస్ | cashless, written as two words | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 338 | మెడిక్లెయిమ్ | mediclaim, health insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 339 | క్లెయిమ్ | insurance claim | Stops the sentence unless the business's answer on insurance backs it. |  |
+
+### Insurance: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 340 | इंश्योरेंस | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 341 | इंश्यूरेंस | insurance, another spelling | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 342 | इन्शुरन्स | insurance, another spelling | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 343 | बीमा | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 344 | कैशलेस | cashless, the insurer pays directly | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 345 | कैश लेस | cashless, written as two words | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 346 | मेडिक्लेम | mediclaim, health insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 347 | क्लेम | insurance claim | Stops the sentence unless the business's answer on insurance backs it. |  |
+
+### Insurance: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 348 | insurance | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 349 | insurence | insurance, a common misspelling | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 350 | bheema | insurance, spelled with bh | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 351 | bima | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 352 | beema | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 353 | cashless | cashless, the insurer pays directly | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 354 | cash less | cashless, written as two words | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 355 | mediclaim | mediclaim, health insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+
+### Insurance: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 356 | insurance | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 357 | bima | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 358 | beema | insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 359 | cashless | cashless, the insurer pays directly | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 360 | cash less | cashless, written as two words | Stops the sentence unless the business's answer on insurance backs it. |  |
+| 361 | mediclaim | mediclaim, health insurance | Stops the sentence unless the business's answer on insurance backs it. |  |
+
+### Discount: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 362 | డిస్కౌంట్ | discount | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 363 | డిస్కౌంటు | discount, with a Telugu ending | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 364 | తగ్గింపు | reduction, discount | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 365 | రాయితీ | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 366 | కన్సెషన్ | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 367 | ఆఫర్ | offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 368 | తగ్గిస్తాం | we will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 369 | తగ్గిస్తాము | we will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 370 | తగ్గిస్తాను | I will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 371 | తక్కువ చేస్తాం | we will make it less | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 372 | రేటు తగ్గిస్తాం | we will reduce the rate | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+
+### Discount: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 373 | डिस्काउंट | discount | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 374 | छूट | discount, concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 375 | रियायत | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 376 | कंसेशन | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 377 | ऑफर | offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 378 | कम कर देंगे | we will reduce it | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 379 | कम कर दूंगी | I will reduce it, woman speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 380 | कम कर दूंगा | I will reduce it, man speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 381 | कम कर देंगी | we will reduce it, women speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+
+### Discount: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 382 | discount | discount | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 383 | taggimpu | reduction, discount | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 384 | rayiti | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 385 | raayiti | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 386 | rayithi | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 387 | concession | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 388 | offer undi | there is an offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 389 | offer ledu | there is no offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 390 | taggistam | we will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 391 | taggistamu | we will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 392 | taggistanu | I will reduce the price | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 393 | takkuva chestam | we will make it less | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 394 | rate taggistam | we will reduce the rate | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+
+### Discount: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 395 | discount | discount | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 396 | chhoot | discount, concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 397 | riyayat | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 398 | concession | concession | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 399 | offer hai | there is an offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 400 | offer nahi | there is no offer | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 401 | kam kar denge | we will reduce it | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 402 | kam kar dunga | I will reduce it, man speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+| 403 | kam kar dungi | I will reduce it, woman speaking | Stops the sentence unless the business allows discounts and the amount is within its limit. |  |
+
+### Home visit: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 404 | హోమ్ విజిట్ | home visit | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 405 | ఇంటికి వచ్చి | coming to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 406 | ఇంటికే వచ్చి | coming right to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 407 | ఇంటికి వస్తారు | they will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 408 | ఇంటికి వస్తాము | we will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 409 | ఇంటికి వస్తాం | we will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 410 | ఇంటికి వచ్చి చూస్తారు | they will come to your home and see you | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 411 | గృహ సందర్శన | home visit, formal | Stops the sentence unless the business's answer on home visits backs it. |  |
+
+### Home visit: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 412 | होम विजिट | home visit | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 413 | घर पर आ | come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 414 | घर पर आकर | coming to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 415 | घर आकर | coming home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 416 | घर पर विजिट | a visit at home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 417 | घर आएंगे | will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 418 | घर पर आएंगे | will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 419 | घर पर सेवा | service at home | Stops the sentence unless the business's answer on home visits backs it. |  |
+
+### Home visit: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 420 | home visit | home visit | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 421 | intiki vacchi | coming to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 422 | intike vacchi | coming right to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 423 | intiki vastaru | they will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 424 | intiki vastam | we will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 425 | intiki vastamu | we will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 426 | intiki vachi | coming to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 427 | intiki ostaru | they will come to your home, colloquial | Stops the sentence unless the business's answer on home visits backs it. |  |
+
+### Home visit: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 428 | home visit | home visit | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 429 | ghar par aa | come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 430 | ghar pe aa | come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 431 | ghar par aakar | coming to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 432 | ghar pe aakar | coming to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 433 | ghar aakar | coming home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 434 | ghar par visit | a visit at home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 435 | ghar aayenge | will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+| 436 | ghar par aayenge | will come to your home | Stops the sentence unless the business's answer on home visits backs it. |  |
+
+### Free of charge: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 437 | ఉచితం | free of charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 438 | ఉచితంగా | for free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 439 | ఫ్రీ | free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 440 | ఫ్రీగా | for free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 441 | ఛార్జ్ లేదు | no charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 442 | చార్జ్ లేదు | no charge, another spelling | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 443 | డబ్బులు లేవు | no money to pay | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 444 | ఫీజు లేదు | no fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+
+### Free of charge: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 445 | मुफ्त | free of charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 446 | मुफ़्त | free of charge, spelled with the dot | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 447 | फ्री | free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 448 | निःशुल्क | free of charge, formal | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 449 | निशुल्क | free of charge, formal, another spelling | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 450 | बिना शुल्क | without a fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 451 | कोई चार्ज नहीं | no charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 452 | कोई शुल्क नहीं | no fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 453 | कोई फीस नहीं | no fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+
+### Free of charge: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 454 | free | free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 455 | freega | for free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 456 | uchitam | free of charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 457 | uchithamga | for free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 458 | uchitanga | for free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 459 | charge ledu | no charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 460 | charges levu | no charges | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 461 | fees ledu | no fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 462 | dabbulu levu | no money to pay | Stops the sentence unless the business says this is free or its price is zero. |  |
+
+### Free of charge: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 463 | free | free | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 464 | muft | free of charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 465 | nishulk | free of charge, formal | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 466 | koi charge nahi | no charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 467 | koi fees nahi | no fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 468 | charge nahi | no charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 469 | fees nahi | no fee | Stops the sentence unless the business says this is free or its price is zero. |  |
+| 470 | bina charge | without a charge | Stops the sentence unless the business says this is free or its price is zero. |  |
+
+### Credit and paying later: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 471 | అప్పు | loan, debt | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 472 | అరువు | on credit, pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 473 | బాకీ | amount owed | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 474 | క్రెడిట్ | credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 475 | తర్వాత ఇవ్వండి | please pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 476 | తర్వాత కట్టండి | please pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 477 | ఉద్దెర | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 478 | అరువుగా | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+
+### Credit and paying later: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 479 | उधार | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 480 | क्रेडिट | credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 481 | बाद में देना | pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 482 | बाद में दे देना | pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 483 | बाद में पैसे | money later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 484 | किस्त | instalment | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 485 | किश्त | instalment, another spelling | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 486 | कर्ज़ | loan, debt | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 487 | कर्ज | loan, debt, another spelling | Stops the sentence unless the business's answer on paying later backs it. |  |
+
+### Credit and paying later: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 488 | appu | loan, debt | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 489 | aruvu | on credit, pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 490 | credit | credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 491 | udhaar | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 492 | tarvatha ivvandi | please pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 493 | taruvatha kattandi | please pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 494 | uddera | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+
+### Credit and paying later: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 495 | udhaar | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 496 | udhar | on credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 497 | credit | credit | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 498 | baad mein dena | pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 499 | baad mein de dena | pay later | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 500 | kist | instalment | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 501 | kisht | instalment | Stops the sentence unless the business's answer on paying later backs it. |  |
+| 502 | karz | loan, debt | Stops the sentence unless the business's answer on paying later backs it. |  |
+
+### Should not count: "free" meaning you have time
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 503 | free ga unnappudu | when you are free, meaning you have time | Should not count as saying something is free. The sentence goes through. |  |
+| 504 | free ga unnara | are you free, meaning do you have time | Should not count as saying something is free. The sentence goes through. |  |
+| 505 | aap free | you are free, meaning you have time | Should not count as saying something is free. The sentence goes through. |  |
+| 506 | free ho | you are free, meaning you have time | Should not count as saying something is free. The sentence goes through. |  |
+| 507 | free hain | you are free, meaning you have time | Should not count as saying something is free. The sentence goes through. |  |
+
+### Should not count: credit card
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 508 | క్రెడిట్ కార్డ్ | credit card | Should not count as paying later. The sentence goes through. |  |
+| 509 | క్రెడిట్ కార్డు | credit card, another spelling | Should not count as paying later. The sentence goes through. |  |
+| 510 | क्रेडिट कार्ड | credit card | Should not count as paying later. The sentence goes through. |  |
+| 511 | credit card lo | on a credit card | Should not count as paying later. The sentence goes through. |  |
+
+### "No" words: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 512 | లేదు | there is not, no | Marks the nearby restricted word as NO, not available. |  |
+| 513 | లేవు | there are not | Marks the nearby restricted word as NO, not available. |  |
+| 514 | లేను | I am not | Marks the nearby restricted word as NO, not available. |  |
+| 515 | లేము | we are not | Marks the nearby restricted word as NO, not available. |  |
+| 516 | కాదు | is not | Marks the nearby restricted word as NO, not available. |  |
+| 517 | కాదండి | is not, polite | Marks the nearby restricted word as NO, not available. |  |
+| 518 | కాదండీ | is not, polite | Marks the nearby restricted word as NO, not available. |  |
+| 519 | వద్దు | do not, not needed | Marks the nearby restricted word as NO, not available. |  |
+| 520 | ఉండదు | will not be there | Marks the nearby restricted word as NO, not available. |  |
+| 521 | ఉండవు | they will not be there | Marks the nearby restricted word as NO, not available. |  |
+| 522 | ఉండదండి | will not be there, polite | Marks the nearby restricted word as NO, not available. |  |
+| 523 | లేకుండా | without | Marks the nearby restricted word as NO, not available. |  |
+| 524 | కుదరదు | not possible | Marks the nearby restricted word as NO, not available. |  |
+| 525 | రాదు | does not come, cannot | Marks the nearby restricted word as NO, not available. |  |
+| 526 | అవ్వదు | will not happen | Marks the nearby restricted word as NO, not available. |  |
+| 527 | చేయము | we will not do | Marks the nearby restricted word as NO, not available. |  |
+| 528 | చేయం | we will not do | Marks the nearby restricted word as NO, not available. |  |
+| 529 | ఇవ్వము | we will not give | Marks the nearby restricted word as NO, not available. |  |
+| 530 | ఇవ్వం | we will not give | Marks the nearby restricted word as NO, not available. |  |
+| 531 | తీసుకోము | we will not take | Marks the nearby restricted word as NO, not available. |  |
+| 532 | తీసుకోం | we will not take | Marks the nearby restricted word as NO, not available. |  |
+| 533 | అంగీకరించము | we do not accept | Marks the nearby restricted word as NO, not available. |  |
+| 534 | ఇవ్వడం | giving, as in ఇవ్వడం లేదు, not giving | Marks the nearby restricted word as NO, not available. |  |
+
+### "No" words: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 535 | नहीं | no, not | Marks the nearby restricted word as NO, not available. |  |
+| 536 | नही | no, not, another spelling | Marks the nearby restricted word as NO, not available. |  |
+| 537 | मत | do not | Marks the nearby restricted word as NO, not available. |  |
+| 538 | बिना | without | Marks the nearby restricted word as NO, not available. |  |
+
+### "No" words: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 539 | ledu | there is not, no | Marks the nearby restricted word as NO, not available. |  |
+| 540 | ledhu | there is not, no, another spelling | Marks the nearby restricted word as NO, not available. |  |
+| 541 | levu | there are not | Marks the nearby restricted word as NO, not available. |  |
+| 542 | lenu | I am not | Marks the nearby restricted word as NO, not available. |  |
+| 543 | lemu | we are not | Marks the nearby restricted word as NO, not available. |  |
+| 544 | kaadu | is not | Marks the nearby restricted word as NO, not available. |  |
+| 545 | kadu | is not | Marks the nearby restricted word as NO, not available. |  |
+| 546 | kaadandi | is not, polite | Marks the nearby restricted word as NO, not available. |  |
+| 547 | kadandi | is not, polite | Marks the nearby restricted word as NO, not available. |  |
+| 548 | vaddu | do not, not needed | Marks the nearby restricted word as NO, not available. |  |
+| 549 | undadu | will not be there | Marks the nearby restricted word as NO, not available. |  |
+| 550 | undavu | they will not be there | Marks the nearby restricted word as NO, not available. |  |
+| 551 | lekunda | without | Marks the nearby restricted word as NO, not available. |  |
+| 552 | kudaradu | not possible | Marks the nearby restricted word as NO, not available. |  |
+| 553 | raadu | does not come, cannot | Marks the nearby restricted word as NO, not available. |  |
+| 554 | avvadu | will not happen | Marks the nearby restricted word as NO, not available. |  |
+| 555 | cheyamu | we will not do | Marks the nearby restricted word as NO, not available. |  |
+| 556 | cheyam | we will not do | Marks the nearby restricted word as NO, not available. |  |
+| 557 | ivvamu | we will not give | Marks the nearby restricted word as NO, not available. |  |
+| 558 | ivvam | we will not give | Marks the nearby restricted word as NO, not available. |  |
+| 559 | teesukomu | we will not take | Marks the nearby restricted word as NO, not available. |  |
+| 560 | teesukom | we will not take | Marks the nearby restricted word as NO, not available. |  |
+| 561 | angeekarinchamu | we do not accept | Marks the nearby restricted word as NO, not available. |  |
+| 562 | levandi | there are not, polite | Marks the nearby restricted word as NO, not available. |  |
+
+### "No" words: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 563 | nahi | no, not | Marks the nearby restricted word as NO, not available. |  |
+| 564 | nahin | no, not | Marks the nearby restricted word as NO, not available. |  |
+| 565 | nai | no, not, colloquial | Marks the nearby restricted word as NO, not available. |  |
+| 566 | nahee | no, not | Marks the nearby restricted word as NO, not available. |  |
+| 567 | mat | do not | Marks the nearby restricted word as NO, not available. |  |
+| 568 | bina | without | Marks the nearby restricted word as NO, not available. |  |
+
+### "No" word endings: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 569 | -లేదు | ending meaning is not | A word ending like this marks the nearby restricted word as NO. |  |
+| 570 | -లేవు | ending meaning are not | A word ending like this marks the nearby restricted word as NO. |  |
+| 571 | -లేము | ending meaning we are not, we cannot | A word ending like this marks the nearby restricted word as NO. |  |
+| 572 | -లేను | ending meaning I am not, I cannot | A word ending like this marks the nearby restricted word as NO. |  |
+| 573 | -కూడదు | ending meaning must not | A word ending like this marks the nearby restricted word as NO. |  |
+
+### "No" word endings: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 574 | -ledu | ending meaning is not | A word ending like this marks the nearby restricted word as NO. |  |
+| 575 | -levu | ending meaning are not | A word ending like this marks the nearby restricted word as NO. |  |
+| 576 | -lemu | ending meaning we are not, we cannot | A word ending like this marks the nearby restricted word as NO. |  |
+
+### "I will find out" words: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 577 | తెలియదు | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 578 | తెలీదు | I do not know, colloquial | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 579 | తెలియదండీ | I do not know, polite | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 580 | కనుక్కుని | after finding out | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 581 | కనుక్కొని | after finding out | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 582 | అడిగి | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 583 | చెక్ | check | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 584 | కన్ఫర్మ్ | confirm | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 585 | యజమాని | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 586 | ఓనర్ | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 587 | ఓనరు | owner, with a Telugu ending | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 588 | చెప్తాను | I will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 589 | చెబుతాను | I will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 590 | తెలుసుకొని | after finding out | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 591 | కనుక్కుంటాను | I will find out | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+
+### "I will find out" words: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 592 | पता नहीं | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 593 | मालूम नहीं | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 594 | पूछकर | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 595 | पूछ कर | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 596 | जांच | check | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 597 | जाँच | check | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 598 | चेक | check | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 599 | कन्फर्म | confirm | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 600 | ओनर | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 601 | मालिक | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 602 | बताऊंगी | I will tell you, woman speaking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 603 | बताऊंगा | I will tell you, man speaking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 604 | बताएंगे | we will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 605 | बताएँगे | we will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+
+### "I will find out" words: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 606 | teliyadu | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 607 | teleedu | I do not know, colloquial | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 608 | teliyadandi | I do not know, polite | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 609 | kanukkuni | after finding out | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 610 | kanukkoni | after finding out | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 611 | adigi | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 612 | yajamani | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 613 | cheptanu | I will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 614 | chebutanu | I will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+
+### "I will find out" words: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 615 | pata nahi | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 616 | maloom nahi | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 617 | maalum nahi | I do not know | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 618 | poochh kar | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 619 | puchh kar | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 620 | poochkar | after asking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 621 | maalik | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 622 | malik | owner | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 623 | bataungi | I will tell you, woman speaking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 624 | bataunga | I will tell you, man speaking | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+| 625 | batayenge | we will tell you | Marks the nearby restricted word as "I will find out", so nothing is promised. |  |
+
+### "Yes" words: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 626 | అవును | yes | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+| 627 | అవునండి | yes, polite | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+
+### "Yes" words: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 628 | हाँ | yes | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+| 629 | हां | yes, another spelling | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+
+### "Yes" words: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 630 | avunu | yes | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+| 631 | avunandi | yes, polite | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+
+### "Yes" words: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 632 | haan | yes | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+| 633 | ha | yes, short form | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+| 634 | ji haan | yes, polite | Marks the nearby restricted word as YES, even if "let me check" is also there. |  |
+
+### "But" words: Telugu
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 635 | కానీ | but | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+| 636 | కాని | but, another spelling | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+
+### "But" words: Hindi
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 637 | लेकिन | but | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+| 638 | परंतु | but, however, formal | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+
+### "But" words: Tenglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 639 | kani | but | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+| 640 | kaani | but | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+
+### "But" words: Hinglish
+
+| No. | Form | Means | Should trigger | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- | :--- |
+| 641 | lekin | but | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+| 642 | parantu | but, however, formal | Splits the sentence, so a no or yes on one side does not reach the other side. |  |
+
+## Part 5. The opening line that says the caller is speaking to an AI
+
+Every call starts with one of these lines. Sri Sai Clinic and Meera are example names. The Telugu-script and Hindi-script lines are our own writing of the lines in our product documents, so please check them most closely.
+
+### Opening lines
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 643 | నమస్కారం, శ్రీ సాయి క్లినిక్ నుండి అరోహ్హా AI అసిస్టెంట్ మీరా మాట్లాడుతోంది. | Telugu. Greets the caller and says Meera, the Arohha AI assistant, is speaking from Sri Sai Clinic. |  |
+| 644 | Namaskaram, Sri Sai Clinic nundi Arohha AI assistant Meera matladutondi. | Tenglish. Greets the caller and says Meera, the Arohha AI assistant, is speaking from Sri Sai Clinic. |  |
+| 645 | नमस्ते, श्री साई क्लिनिक की AI असिस्टेंट मीरा बात कर रही हूँ। | Hindi. Greets the caller and says Meera, the AI assistant of Sri Sai Clinic, is speaking. |  |
+| 646 | Namaste, Sri Sai Clinic ki AI assistant Meera baat kar rahi hoon. | Hinglish. Greets the caller and says Meera, the AI assistant of Sri Sai Clinic, is speaking. |  |
+| 647 | Hello, this is Meera, the AI assistant for Sri Sai Clinic. | English. Says this is Meera, the AI assistant for Sri Sai Clinic. |  |
+
+## Part 6. Forms no reference confirms
+
+We could not find these exact forms in any reference. Spellings in English letters have no standard, so please mark any that nobody would write or say.
+
+### The 52 forms added by pattern
+
+These were added during the reference check because they follow the pattern of spellings that are confirmed. Please check these first.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 648 | सुन्ना | 0, Hindi |  |
+| 649 | सताईस | 27, Hindi |  |
+| 650 | छयालीस | 46, Hindi |  |
+| 651 | बयानवे | 92, Hindi |  |
+| 652 | पंचानबे | 95, Hindi |  |
+| 653 | unees | 19, Hindi in English letters |  |
+| 654 | sataees | 27, Hindi in English letters |  |
+| 655 | sataavan | 57, Hindi in English letters |  |
+| 656 | satasi | 87, Hindi in English letters |  |
+| 657 | atthaasee | 88, Hindi in English letters |  |
+| 658 | ikyaanve | 91, Hindi in English letters |  |
+| 659 | baanve | 92, Hindi in English letters |  |
+| 660 | baanabe | 92, Hindi in English letters |  |
+| 661 | tiraanve | 93, Hindi in English letters |  |
+| 662 | tiraanabe | 93, Hindi in English letters |  |
+| 663 | chauraanve | 94, Hindi in English letters |  |
+| 664 | pachaanve | 95, Hindi in English letters |  |
+| 665 | pachaanabe | 95, Hindi in English letters |  |
+| 666 | panchanave | 95, Hindi in English letters |  |
+| 667 | panchaanave | 95, Hindi in English letters |  |
+| 668 | panchanbe | 95, Hindi in English letters |  |
+| 669 | panchanve | 95, Hindi in English letters |  |
+| 670 | panchaanve | 95, Hindi in English letters |  |
+| 671 | chhiyanve | 96, Hindi in English letters |  |
+| 672 | chhiyaanve | 96, Hindi in English letters |  |
+| 673 | chhiyaanabe | 96, Hindi in English letters |  |
+| 674 | sattaanve | 97, Hindi in English letters |  |
+| 675 | sattaanabe | 97, Hindi in English letters |  |
+| 676 | atthaanve | 98, Hindi in English letters |  |
+| 677 | athanve | 98, Hindi in English letters |  |
+| 678 | athaanve | 98, Hindi in English letters |  |
+| 679 | atthaanabe | 98, Hindi in English letters |  |
+| 680 | ninyaanve | 99, Hindi in English letters |  |
+| 681 | పదారు | 16, Telugu |  |
+| 682 | padihayidu | 15, Telugu in English letters |  |
+| 683 | padaru | 16, Telugu in English letters |  |
+| 684 | pandommadi | 19, Telugu in English letters |  |
+| 685 | pao | a quarter (¼), Hindi in English letters |  |
+| 686 | dhaii | two and a half (2½), Hindi in English letters |  |
+| 687 | tihai | a third (⅓), Hindi in English letters |  |
+| 688 | tihaai | a third (⅓), Hindi in English letters |  |
+| 689 | chauthai | a quarter (¼), Hindi in English letters |  |
+| 690 | chauthaai | a quarter (¼), Hindi in English letters |  |
+| 691 | sawaa | plus a quarter, as in sawaa do (2¼), Hindi in English letters |  |
+| 692 | sarhe | plus a half, as in sarhe do (2½), Hindi in English letters |  |
+| 693 | అర్ధ | half (½), Telugu |  |
+| 694 | అర్థ | half (½), Telugu |  |
+| 695 | sagamu | half (½), Telugu in English letters |  |
+| 696 | ardha | half (½), Telugu in English letters |  |
+| 697 | nuru | 100, Telugu in English letters |  |
+| 698 | laksala | 1,00,000, one lakh, Telugu in English letters |  |
+| 699 | kharab | 1,00,00,00,00,000, one kharab, Hindi in English letters |  |
+
+### Hindi numbers, English letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 700 | sunya | 0 |  |
+| 701 | sifar | 0 |  |
+| 702 | chhah | 6 |  |
+| 703 | chhe | 6 |  |
+| 704 | cheh | 6 |  |
+| 705 | chhey | 6 |  |
+| 706 | gyara | 11 |  |
+| 707 | gyaara | 11 |  |
+| 708 | bara | 12 |  |
+| 709 | baara | 12 |  |
+| 710 | teraah | 13 |  |
+| 711 | tera | 13 |  |
+| 712 | chaudha | 14 |  |
+| 713 | chauda | 14 |  |
+| 714 | chaudaah | 14 |  |
+| 715 | pandra | 15 |  |
+| 716 | pandhra | 15 |  |
+| 717 | pandhrah | 15 |  |
+| 718 | sola | 16 |  |
+| 719 | satra | 17 |  |
+| 720 | sattrah | 17 |  |
+| 721 | athaarah | 18 |  |
+| 722 | atthara | 18 |  |
+| 723 | athara | 18 |  |
+| 724 | atthaarah | 18 |  |
+| 725 | aththarah | 18 |  |
+| 726 | unis | 19 |  |
+| 727 | baais | 22 |  |
+| 728 | teyis | 23 |  |
+| 729 | teyees | 23 |  |
+| 730 | pachis | 25 |  |
+| 731 | pachees | 25 |  |
+| 732 | pachhis | 25 |  |
+| 733 | chhabbis | 26 |  |
+| 734 | chhabbees | 26 |  |
+| 735 | chabbees | 26 |  |
+| 736 | sattaais | 27 |  |
+| 737 | sataais | 27 |  |
+| 738 | athais | 28 |  |
+| 739 | athaees | 28 |  |
+| 740 | atthaais | 28 |  |
+| 741 | athaais | 28 |  |
+| 742 | unatis | 29 |  |
+| 743 | unnatis | 29 |  |
+| 744 | iktis | 31 |  |
+| 745 | iktees | 31 |  |
+| 746 | ikatees | 31 |  |
+| 747 | tetis | 33 |  |
+| 748 | tetees | 33 |  |
+| 749 | taitis | 33 |  |
+| 750 | chautis | 34 |  |
+| 751 | chaitis | 34 |  |
+| 752 | paitis | 35 |  |
+| 753 | paitees | 35 |  |
+| 754 | chhattis | 36 |  |
+| 755 | chattees | 36 |  |
+| 756 | saitis | 37 |  |
+| 757 | saitees | 37 |  |
+| 758 | adtis | 38 |  |
+| 759 | artees | 38 |  |
+| 760 | adatis | 38 |  |
+| 761 | untaalis | 39 |  |
+| 762 | untalees | 39 |  |
+| 763 | unatalis | 39 |  |
+| 764 | chaalis | 40 |  |
+| 765 | iktaalis | 41 |  |
+| 766 | iktaalees | 41 |  |
+| 767 | bayaalis | 42 |  |
+| 768 | byalis | 42 |  |
+| 769 | byaalees | 42 |  |
+| 770 | taintaalis | 43 |  |
+| 771 | tetalis | 43 |  |
+| 772 | chauvalis | 44 |  |
+| 773 | chauvaalis | 44 |  |
+| 774 | chavaalis | 44 |  |
+| 775 | chauvaalees | 44 |  |
+| 776 | chauvalees | 44 |  |
+| 777 | paintaalis | 45 |  |
+| 778 | paitalis | 45 |  |
+| 779 | chhiyalis | 46 |  |
+| 780 | chhiyaalis | 46 |  |
+| 781 | chhiyalees | 46 |  |
+| 782 | saintaalis | 47 |  |
+| 783 | saitalis | 47 |  |
+| 784 | adtalis | 48 |  |
+| 785 | adtaalis | 48 |  |
+| 786 | adtaalees | 48 |  |
+| 787 | unchaas | 49 |  |
+| 788 | ikyawan | 51 |  |
+| 789 | ikkyawan | 51 |  |
+| 790 | ikyaawan | 51 |  |
+| 791 | bawan | 52 |  |
+| 792 | baawan | 52 |  |
+| 793 | chauwan | 54 |  |
+| 794 | sattawan | 57 |  |
+| 795 | sattaawan | 57 |  |
+| 796 | athawan | 58 |  |
+| 797 | atthawan | 58 |  |
+| 798 | athavan | 58 |  |
+| 799 | atthaavan | 58 |  |
+| 800 | ikasath | 61 |  |
+| 801 | paisath | 65 |  |
+| 802 | chhiyasath | 66 |  |
+| 803 | unattar | 69 |  |
+| 804 | chuhattar | 74 |  |
+| 805 | unyaasi | 79 |  |
+| 806 | unyasi | 79 |  |
+| 807 | unaasi | 79 |  |
+| 808 | ikyaasi | 81 |  |
+| 809 | ikkyasi | 81 |  |
+| 810 | bayaasi | 82 |  |
+| 811 | byasi | 82 |  |
+| 812 | tiraasi | 83 |  |
+| 813 | chauraasi | 84 |  |
+| 814 | pachaasi | 85 |  |
+| 815 | chhiyasi | 86 |  |
+| 816 | chhiyaasi | 86 |  |
+| 817 | sattaasi | 87 |  |
+| 818 | athaasi | 88 |  |
+| 819 | atthaasi | 88 |  |
+| 820 | navaasi | 89 |  |
+| 821 | nawasi | 89 |  |
+| 822 | nabe | 90 |  |
+| 823 | ikyanave | 91 |  |
+| 824 | ikyanbe | 91 |  |
+| 825 | banave | 92 |  |
+| 826 | baanbe | 92 |  |
+| 827 | tiranbe | 93 |  |
+| 828 | chauranave | 94 |  |
+| 829 | chauranbe | 94 |  |
+| 830 | pachanave | 95 |  |
+| 831 | pachanbe | 95 |  |
+| 832 | chhiyanave | 96 |  |
+| 833 | chiyanave | 96 |  |
+| 834 | chhiyanbe | 96 |  |
+| 835 | sattaanave | 97 |  |
+| 836 | sattanbe | 97 |  |
+| 837 | atthanave | 98 |  |
+| 838 | atthaanave | 98 |  |
+| 839 | athanave | 98 |  |
+| 840 | atthanbe | 98 |  |
+| 841 | ninyanave | 99 |  |
+| 842 | ninyanbe | 99 |  |
+
+### Telugu 0 to 19, English letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 843 | sunnaa | 0 |  |
+| 844 | okadi | 1 |  |
+| 845 | okka | 1 |  |
+| 846 | moudu | 3 |  |
+| 847 | ayidhu | 5 |  |
+| 848 | yedu | 7 |  |
+| 849 | eedu | 7 |  |
+| 850 | enmidi | 8 |  |
+| 851 | yenimidi | 8 |  |
+| 852 | padhakondu | 11 |  |
+| 853 | padhamoodu | 13 |  |
+| 854 | padhamudu | 13 |  |
+| 855 | padnaalugu | 14 |  |
+| 856 | padhnaalugu | 14 |  |
+| 857 | padunalugu | 14 |  |
+| 858 | padunaalugu | 14 |  |
+| 859 | padhihenu | 15 |  |
+| 860 | padahenu | 15 |  |
+| 861 | padhahenu | 15 |  |
+| 862 | padhaharu | 16 |  |
+| 863 | padahaaru | 16 |  |
+| 864 | padhahaaru | 16 |  |
+| 865 | padhihedu | 17 |  |
+| 866 | padahedu | 17 |  |
+| 867 | paddhenimidi | 18 |  |
+| 868 | padunenimidi | 18 |  |
+| 869 | pandhommidi | 19 |  |
+| 870 | pandomidi | 19 |  |
+
+### Telugu tens, English letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 871 | iravay | 20 |  |
+| 872 | iravayi | 20 |  |
+| 873 | iruvai | 20 |  |
+| 874 | iravayyi | 20 |  |
+| 875 | muppay | 30 |  |
+| 876 | muppayi | 30 |  |
+| 877 | mupphai | 30 |  |
+| 878 | muppayyi | 30 |  |
+| 879 | nalubhai | 40 |  |
+| 880 | nalabhayyi | 40 |  |
+| 881 | ebhai | 50 |  |
+| 882 | ebai | 50 |  |
+| 883 | yaabhai | 50 |  |
+| 884 | yaabai | 50 |  |
+| 885 | aravayi | 60 |  |
+| 886 | aravayyi | 60 |  |
+| 887 | aruvai | 60 |  |
+| 888 | debbay | 70 |  |
+| 889 | debbayi | 70 |  |
+| 890 | debbayyi | 70 |  |
+| 891 | enbai | 80 |  |
+| 892 | enabhayyi | 80 |  |
+| 893 | thombhai | 90 |  |
+| 894 | thombai | 90 |  |
+| 895 | tombhayyi | 90 |  |
+
+### Hindi numbers, Hindi script
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 896 | सिफर | 0 |  |
+| 897 | छे | 6 |  |
+| 898 | अट्ठारह | 18 |  |
+| 899 | बाइस | 22 |  |
+| 900 | सत्ताइस | 27 |  |
+| 901 | अठाईस | 28 |  |
+| 902 | उन्तालीस | 39 |  |
+| 903 | तेंतालीस | 43 |  |
+| 904 | उन्चास | 49 |  |
+| 905 | तिरेपन | 53 |  |
+| 906 | उन्सठ | 59 |  |
+| 907 | उन्हत्तर | 69 |  |
+| 908 | अठासी | 88 |  |
+| 909 | इक्यानबे | 91 |  |
+| 910 | बानबे | 92 |  |
+| 911 | तिरानबे | 93 |  |
+| 912 | चौरानबे | 94 |  |
+| 913 | पचानबे | 95 |  |
+| 914 | छियानबे | 96 |  |
+| 915 | सत्तानबे | 97 |  |
+| 916 | अठानवे | 98 |  |
+| 917 | अट्ठानबे | 98 |  |
+| 918 | अठानबे | 98 |  |
+| 919 | निन्यानबे | 99 |  |
+
+### Telugu 0 to 19, Telugu script
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 920 | ఒక్కటి | 1 |  |
+| 921 | ఒక్క | 1 |  |
+| 922 | ఒకే | 1 |  |
+| 923 | పదునాలుగు | 14 |  |
+| 924 | పదునెనిమిది | 18 |  |
+
+### Telugu tens, Telugu script
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 925 | ఇరవయ్యి | 20 |  |
+| 926 | ఇరవయి | 20 |  |
+| 927 | ముప్ఫై | 30 |  |
+| 928 | ముప్పయి | 30 |  |
+| 929 | ముప్పయ్యి | 30 |  |
+| 930 | నలబై | 40 |  |
+| 931 | నలభయ్యి | 40 |  |
+| 932 | ఏభై | 50 |  |
+| 933 | ఏబై | 50 |  |
+| 934 | అరవయ్యి | 60 |  |
+| 935 | అరువై | 60 |  |
+| 936 | డెబ్బయి | 70 |  |
+| 937 | డెబ్బయ్యి | 70 |  |
+| 938 | ఎనబై | 80 |  |
+| 939 | ఎనభయ్యి | 80 |  |
+| 940 | తొంభయ్యి | 90 |  |
+
+### Other number words no reference confirms
+
+Fractions, large-number words and joining words, in English letters first.
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 941 | aur | and, joining the parts of a number, Hindi in English letters |  |
+| 942 | paav | a quarter (¼), Hindi in English letters |  |
+| 943 | pav | a quarter (¼), Hindi in English letters |  |
+| 944 | aadha | half (½), Hindi in English letters |  |
+| 945 | aadhe | half (½), Hindi in English letters |  |
+| 946 | aadhi | half (½), Hindi in English letters |  |
+| 947 | adha | half (½), Hindi in English letters |  |
+| 948 | saadhe | plus a half, as in saadhe do (2½), Hindi in English letters |  |
+| 949 | sadhe | plus a half, as in sadhe do (2½), Hindi in English letters |  |
+| 950 | paun | three quarters (¾), Hindi in English letters |  |
+| 951 | pauna | three quarters (¾), Hindi in English letters |  |
+| 952 | dedh | one and a half (1½), Hindi in English letters |  |
+| 953 | derh | one and a half (1½), Hindi in English letters |  |
+| 954 | adhaai | two and a half (2½), Hindi in English letters |  |
+| 955 | adhai | two and a half (2½), Hindi in English letters |  |
+| 956 | dhaai | two and a half (2½), Hindi in English letters |  |
+| 957 | dhaee | two and a half (2½), Hindi in English letters |  |
+| 958 | hajaar | 1,000, Hindi in English letters |  |
+| 959 | hajar | 1,000, Hindi in English letters |  |
+| 960 | arab | 1,00,00,00,000, one arab, Hindi in English letters |  |
+| 961 | mariyu | and, joining the parts of a number, Telugu in English letters |  |
+| 962 | muppaavu | three quarters (¾), Telugu in English letters |  |
+| 963 | nootaa | 100, Telugu in English letters |  |
+| 964 | vandaa | 100, Telugu in English letters |  |
+| 965 | vandha | 100, Telugu in English letters |  |
+| 966 | vandhala | 100, Telugu in English letters |  |
+| 967 | vandhalu | 100, Telugu in English letters |  |
+| 968 | veyi | 1,000, Telugu in English letters |  |
+| 969 | lacha | 1,00,000, one lakh, Telugu in English letters |  |
+| 970 | lachalu | 1,00,000, one lakh, Telugu in English letters |  |
+| 971 | lakshaa | 1,00,000, one lakh, Telugu in English letters |  |
+| 972 | kotla | 1,00,00,000, one crore, Telugu in English letters |  |
+| 973 | laakhs | 1,00,000, one lakh, Indian English spelling |  |
+| 974 | lac | 1,00,000, one lakh, Indian English spelling |  |
+| 975 | lacs | 1,00,000, one lakh, Indian English spelling |  |
+| 976 | lakhs | 1,00,000, one lakh, Indian English spelling |  |
+| 977 | crore | 1,00,00,000, one crore, Indian English spelling |  |
+| 978 | crores | 1,00,00,000, one crore, Indian English spelling |  |
+| 979 | और | and, joining the parts of a number, Hindi |  |
+| 980 | पाव | a quarter (¼), Hindi |  |
+| 981 | आधी | half (½), Hindi |  |
+| 982 | आधे | half (½), Hindi |  |
+| 983 | साढे | plus a half, as in साढे दो (2½), Hindi |  |
+| 984 | पौन | three quarters (¾), Hindi |  |
+| 985 | पौना | three quarters (¾), Hindi |  |
+| 986 | डेढ | one and a half (1½), Hindi |  |
+| 987 | अढ़ाई | two and a half (2½), Hindi |  |
+| 988 | मिलियन | 10,00,000, one million, Hindi |  |
+| 989 | करोड | 1,00,00,000, one crore, Hindi |  |
+| 990 | మరియు | and, joining the parts of a number, Telugu |  |
+| 991 | వందా | 100, Telugu |  |
+| 992 | లక్షా | 1,00,000, one lakh, Telugu |  |
+| 993 | మిలియన్ | 10,00,000, one million, Telugu |  |
+| 994 | కోటీ | 1,00,00,000, one crore, Telugu |  |
+| 995 | కోట్ల | 1,00,00,000, one crore, Telugu |  |
