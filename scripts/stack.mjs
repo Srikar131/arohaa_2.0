@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // One command for the local stack: `corepack pnpm stack:up`, `stack:down`, `stack:status`.
+// `stack:up data` and `stack:up media` start only part of it (see scripts/stack-lib.mjs).
 // Uses only Node's standard library, so it works before `pnpm install` has run.
 
 import { spawnSync } from "node:child_process";
@@ -10,12 +11,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const COMPOSE_FILE = join(REPO_ROOT, "infra", "docker", "docker-compose.local.yml");
-// Local-only credentials, generated on first use. Git ignores this file (`.env.*`).
-const LOCAL_ENV_FILE = join(REPO_ROOT, "infra", "docker", ".env.local-stack");
+import { planStack } from "./stack-lib.mjs";
 
-const MEMORY_FLOOR_MB = 1024;
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PROJECT_NAME = "arohha-local";
+const COMPOSE_DIR = join(REPO_ROOT, "infra", "docker");
+const COMPOSE_FILE = join(COMPOSE_DIR, "docker-compose.local.yml");
+// Local-only credentials, generated on first use. Git ignores this file (`.env.*`).
+const LOCAL_ENV_FILE = join(COMPOSE_DIR, ".env.local-stack");
+
 const MEMORY_RECHECK_WAIT_MS = 30_000;
 const TOTAL_MEMORY_BUDGET_MIB = 1536;
 const READY_URL = "http://127.0.0.1:8000/readyz";
@@ -27,7 +31,34 @@ function fail(message) {
 }
 
 function composeArgs(...args) {
-  return ["compose", "--project-name", "arohha-local", "--env-file", LOCAL_ENV_FILE, "-f", COMPOSE_FILE, ...args];
+  return ["compose", "--project-name", PROJECT_NAME, "--env-file", LOCAL_ENV_FILE, "-f", COMPOSE_FILE, ...args];
+}
+
+// One thing at a time, for steps that fetch or build images (FR-14).
+function sequentialComposeArgs(...args) {
+  return ["compose", "--parallel", "1", ...composeArgs(...args).slice(1)];
+}
+
+// The service definitions, with `${...}` left unresolved. Reading them needs no credentials
+// and never loads one, and the project directory keeps Compose away from any root `.env` file.
+function readComposeConfig() {
+  const result = capture("docker", [
+    "compose",
+    "--project-name",
+    PROJECT_NAME,
+    "--project-directory",
+    COMPOSE_DIR,
+    "-f",
+    COMPOSE_FILE,
+    "config",
+    "--no-interpolate",
+    "--format",
+    "json",
+  ]);
+  if (result.status !== 0) {
+    fail("could not read the compose file");
+  }
+  return JSON.parse(result.stdout);
 }
 
 function run(command, args, options = {}) {
@@ -53,30 +84,22 @@ function requireDocker() {
   }
 }
 
-function hasEnoughFreeMemory() {
-  return freemem() / 1024 / 1024 >= MEMORY_FLOOR_MB;
+function freeMemoryMb() {
+  return freemem() / 1024 / 1024;
 }
 
 // FR-14: below the floor, wait once and re-check. If it is still too low, stop rather than
-// push the machine into swap.
-async function enforceMemoryFloor() {
-  if (process.env.AROHHA_STACK_SKIP_MEMORY_CHECK === "1") {
-    console.log("stack: memory check skipped (AROHHA_STACK_SKIP_MEMORY_CHECK=1)");
+// push the machine into swap. This check has no off switch.
+async function enforceMemoryFloor(floorMb) {
+  if (freeMemoryMb() >= floorMb) {
     return;
   }
-  if (hasEnoughFreeMemory()) {
-    return;
-  }
-  const freeMb = Math.round(freemem() / 1024 / 1024);
-  console.log(`stack: only ${freeMb} MB free, waiting ${MEMORY_RECHECK_WAIT_MS / 1000}s to re-check`);
+  console.log(`stack: only ${Math.round(freeMemoryMb())} MB free, waiting ${MEMORY_RECHECK_WAIT_MS / 1000}s to re-check`);
   await sleep(MEMORY_RECHECK_WAIT_MS);
-  if (hasEnoughFreeMemory()) {
+  if (freeMemoryMb() >= floorMb) {
     return;
   }
-  fail(
-    `only ${Math.round(freemem() / 1024 / 1024)} MB free, need ${MEMORY_FLOOR_MB} MB. ` +
-      "Close something heavy or set AROHHA_STACK_SKIP_MEMORY_CHECK=1 only if you accept swapping.",
-  );
+  fail(`only ${Math.round(freeMemoryMb())} MB free, need ${floorMb} MB. Close something heavy and try again.`);
 }
 
 // Generated once, never printed. Plain hexadecimal, so the values need no quoting anywhere.
@@ -182,24 +205,53 @@ async function confirmGatewayReady() {
   }
 }
 
-async function up() {
-  requireDocker();
-  await enforceMemoryFloor();
-  ensureLocalCredentials();
-  // Images build one at a time (FR-14).
-  const buildStatus = run("docker", ["compose", "--parallel", "1", ...composeArgs("build").slice(1)]);
-  if (buildStatus !== 0) {
-    fail("building the local images failed");
+function resolvePlan(args) {
+  try {
+    return planStack(args, readComposeConfig());
+  } catch (error) {
+    fail(error.message);
   }
-  const upStatus = run("docker", composeArgs("up", "-d", "--no-build", "--wait", "--wait-timeout", String(WAIT_TIMEOUT_SECONDS)));
+}
+
+async function up(args) {
+  requireDocker();
+  const plan = resolvePlan(args);
+  if (plan.isPartial) {
+    console.log(`stack: partial stack "${plan.name}" (${plan.services.join(", ")}), memory floor ${plan.floorMb} MB`);
+  }
+  await enforceMemoryFloor(plan.floorMb);
+  ensureLocalCredentials();
+  // Images are fetched and built one at a time (FR-14), so `up` below has nothing to download.
+  // Only images that are not already on this machine are fetched, so a restart works offline.
+  const pullStatus = run("docker", sequentialComposeArgs("pull", "--policy", "missing", "--ignore-buildable", ...plan.services));
+  if (pullStatus !== 0) {
+    fail("downloading the local images failed");
+  }
+  // Partial stacks use registry images only (tests/test_stack_partial.py keeps it that way).
+  if (!plan.isPartial) {
+    const buildStatus = run("docker", sequentialComposeArgs("build"));
+    if (buildStatus !== 0) {
+      fail("building the local images failed");
+    }
+  }
+  const upStatus = run("docker", composeArgs("up", "-d", "--no-build", "--wait", "--wait-timeout", String(WAIT_TIMEOUT_SECONDS), ...plan.upServices));
   if (upStatus !== 0) {
     run("docker", composeArgs("ps", "-a"));
     fail("the stack did not become healthy");
   }
+  for (const job of plan.jobs) {
+    const jobStatus = run("docker", composeArgs("run", "--rm", "--no-deps", "-T", job));
+    if (jobStatus !== 0) {
+      run("docker", composeArgs("ps", "-a"));
+      fail(`the ${job} job failed`);
+    }
+  }
   assertNoOutOfMemoryKills();
-  await confirmGatewayReady();
+  if (!plan.isPartial) {
+    await confirmGatewayReady();
+  }
   reportMemory();
-  console.log("stack: up and healthy");
+  console.log(plan.isPartial ? `stack: ${plan.name} stack up and healthy` : "stack: up and healthy");
 }
 
 function down(extraArgs) {
@@ -236,7 +288,7 @@ function status() {
 const [command, ...rest] = process.argv.slice(2);
 switch (command) {
   case "up":
-    await up();
+    await up(rest);
     break;
   case "down":
     down(rest);
@@ -245,5 +297,5 @@ switch (command) {
     status();
     break;
   default:
-    fail("usage: node scripts/stack.mjs up | down [--volumes] | status");
+    fail("usage: node scripts/stack.mjs up [data | media] | down [--volumes] | status");
 }

@@ -1,0 +1,494 @@
+{
+  "probe_time_utc": "2026-11-08T16:02:57.331+00:00",
+  "note": "Unedited apart from redaction: the project ID, project number, service-account email and bearer tokens are replaced by placeholders. No retries were made.",
+  "library_versions": {
+    "httpx": "0.28.1",
+    "httpcore": "1.0.9",
+    "google-auth": "2.62.1",
+    "jsonschema": "4.26.0",
+    "referencing": "0.37.0"
+  },
+  "concurrency": 1,
+  "records": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "time_utc": "2026-11-08T16:02:55.280+00:00",
+      "request": {
+        "host": "asia-south1-aiplatform.googleapis.com",
+        "path": "/v1/projects/<project-id>/locations/asia-south1/publishers/google/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+        "generation_config": {
+          "maxOutputTokens": 256,
+          "thinkingConfig": {
+            "thinkingLevel": "MINIMAL"
+          }
+        },
+        "user_text": "రూట్ కెనాల్ చికిత్స ధర ఎంత?",
+        "system_instruction_chars": 16573,
+        "system_instruction_utf8_bytes": 19647,
+        "catalog_items": 44,
+        "retries": "none"
+      },
+      "status_code": 200,
+      "exception": null,
+      "error_text": null,
+      "traffic_type": "ON_DEMAND",
+      "usage_metadata": {
+        "promptTokenCount": 5500,
+        "candidatesTokenCount": 79,
+        "totalTokenCount": 5579,
+        "trafficType": "ON_DEMAND",
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 5500
+          }
+        ],
+        "candidatesTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 79
+          }
+        ]
+      },
+      "finish_reason": "STOP",
+      "model_version": "gemini-3.5-flash-lite",
+      "response_id": "Lp3wasb9A-6E5uEPxeb-4AE",
+      "prompt_feedback": null,
+      "response_headers": {
+        "content-type": "text/event-stream",
+        "content-disposition": "attachment",
+        "vary": "Origin, X-Origin, Referer",
+        "transfer-encoding": "chunked",
+        "date": "Sun, 08 Nov 2026 16:02:54 GMT",
+        "server": "scaffolding on HTTPServer2",
+        "x-xss-protection": "0",
+        "x-frame-options": "SAMEORIGIN",
+        "x-content-type-options": "nosniff",
+        "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
+      },
+      "location_indicator_headers": {},
+      "response_text": "{\"status\":\"VERIFIED\",\"item_price_claims\":[{\"item_id\":\"SRV_010\",\"quoted_inr\":[4500,6500]}],\"escalation\":false}\nరూట్ కెనాల్ చికిత్స ధర ₹4500 నుండి ₹6500 వరకు ఉంటుంది, పంటి పరిస్థితిని బట్టి మారుతుంది.",
+      "timings_ms_not_a_benchmark": {
+        "ttft": 567.0,
+        "header": 815.1,
+        "first_clause": 928.2,
+        "new_connection": 424.7
+      },
+      "header": {
+        "line": "{\"status\":\"VERIFIED\",\"item_price_claims\":[{\"item_id\":\"SRV_010\",\"quoted_inr\":[4500,6500]}],\"escalation\":false}",
+        "compliant": true,
+        "within_512_bytes": true,
+        "errors": []
+      },
+      "first_clause_text": "రూట్ కెనాల్ చికిత్స ధర ₹4500 నుండి ₹6500 వరకు ఉంటుంది,",
+      "billing": {
+        "outcome": "actual",
+        "reason": "trafficType=ON_DEMAND",
+        "reserved_inr": "0.786546",
+        "cost_inr": "0.200883"
+      },
+      "raw_stream_events": [
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "{\"status\":\"VERIFIED\",\"item_price_claims\":[{\"item_id\":\""
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "createTime": "2026-11-08T16:02:54.065222Z",
+          "responseId": "Lp3wasb9A-6E5uEPxeb-4AE"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "SRV_010\",\"quoted_inr\":[4500,6500]}],\"escal"
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "createTime": "2026-11-08T16:02:54.065222Z",
+          "responseId": "Lp3wasb9A-6E5uEPxeb-4AE"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "ation\":false}\nరూట్ కెనాల్ చికిత్స ధర ₹4500 నుండి ₹650"
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "createTime": "2026-11-08T16:02:54.065222Z",
+          "responseId": "Lp3wasb9A-6E5uEPxeb-4AE"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "0 వరకు ఉంటుంది, పంటి పరిస్థితిని బట్టి మారుతుంది."
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "createTime": "2026-11-08T16:02:54.065222Z",
+          "responseId": "Lp3wasb9A-6E5uEPxeb-4AE"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "",
+                    "thoughtSignature": "AY89a18Y57kSSs030p4cBf+QNScYBbPFZHCbHZmUNBdFRwZqhRapOlml1B8JDBar/oWfpjkq/L2YVrIOlnNmahCHjbzqbpx7PYFgiP0uwSuNS7EMEcW6zLk97kE="
+                  }
+                ]
+              },
+              "finishReason": "STOP"
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 5500,
+            "candidatesTokenCount": 79,
+            "totalTokenCount": 5579,
+            "trafficType": "ON_DEMAND",
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 5500
+              }
+            ],
+            "candidatesTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 79
+              }
+            ]
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "createTime": "2026-11-08T16:02:54.065222Z",
+          "responseId": "Lp3wasb9A-6E5uEPxeb-4AE"
+        }
+      ]
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "time_utc": "2026-11-08T16:02:56.927+00:00",
+      "request": {
+        "host": "asia-south1-aiplatform.googleapis.com",
+        "path": "/v1/projects/<project-id>/locations/asia-south1/publishers/google/models/gemini-3.5-flash:streamGenerateContent?alt=sse",
+        "generation_config": {
+          "maxOutputTokens": 256,
+          "thinkingConfig": {
+            "thinkingLevel": "MINIMAL"
+          }
+        },
+        "user_text": "రూట్ కెనాల్ చికిత్స ధర ఎంత?",
+        "system_instruction_chars": 16573,
+        "system_instruction_utf8_bytes": 19647,
+        "catalog_items": 44,
+        "retries": "none"
+      },
+      "status_code": 200,
+      "exception": null,
+      "error_text": null,
+      "traffic_type": "ON_DEMAND",
+      "usage_metadata": {
+        "promptTokenCount": 5504,
+        "candidatesTokenCount": 90,
+        "totalTokenCount": 5594,
+        "trafficType": "ON_DEMAND",
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 5504
+          }
+        ],
+        "candidatesTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 90
+          }
+        ]
+      },
+      "finish_reason": "STOP",
+      "model_version": "gemini-3.5-flash",
+      "response_id": "L53wapfECofQ5uEP8KLy0Aw",
+      "prompt_feedback": null,
+      "response_headers": {
+        "content-type": "text/event-stream",
+        "content-disposition": "attachment",
+        "vary": "Origin, X-Origin, Referer",
+        "transfer-encoding": "chunked",
+        "date": "Sun, 08 Nov 2026 16:02:55 GMT",
+        "server": "scaffolding on HTTPServer2",
+        "x-xss-protection": "0",
+        "x-frame-options": "SAMEORIGIN",
+        "x-content-type-options": "nosniff",
+        "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
+      },
+      "location_indicator_headers": {},
+      "response_text": "{\"status\":\"VERIFIED\",\"item_price_claims\":[{\"item_id\":\"SRV_010\",\"quoted_inr\":[4500,6500]}],\"escalation\":false}\nరూట్ కెనాల్ చికిత్స ఖర్చు ₹4,500 నుండి ₹6,500 వరకు ఉంటుంది సార్, పంటి స్థానాన్ని బట్టి డాక్టర్ పరీక్షించి సరిగ్గా చెబుతారు.",
+      "timings_ms_not_a_benchmark": {
+        "ttft": 670.3,
+        "header": 785.1,
+        "first_clause": 1030.8,
+        "new_connection": null
+      },
+      "header": {
+        "line": "{\"status\":\"VERIFIED\",\"item_price_claims\":[{\"item_id\":\"SRV_010\",\"quoted_inr\":[4500,6500]}],\"escalation\":false}",
+        "compliant": true,
+        "within_512_bytes": true,
+        "errors": []
+      },
+      "first_clause_text": "రూట్ కెనాల్ చికిత్స ఖర్చు ₹4,500 నుండి ₹6,500 వరకు ఉంటుంది సార్,",
+      "billing": {
+        "outcome": "actual",
+        "reason": "trafficType=ON_DEMAND",
+        "reserved_inr": "3.737878",
+        "cost_inr": "0.985764"
+      },
+      "raw_stream_events": [
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "{\"status"
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash",
+          "createTime": "2026-11-08T16:02:55.172567Z",
+          "responseId": "L53wapfECofQ5uEP8KLy0Aw"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "\":\"VERIFIED\",\"item_price_claims\":[{\"item_id\":\"SRV_0"
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash",
+          "createTime": "2026-11-08T16:02:55.172567Z",
+          "responseId": "L53wapfECofQ5uEP8KLy0Aw"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "10\",\"quoted_inr\":[4500,6500]}],\"escalation\":false}\nరూ"
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash",
+          "createTime": "2026-11-08T16:02:55.172567Z",
+          "responseId": "L53wapfECofQ5uEP8KLy0Aw"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "ట్ కెనాల్ చికిత్స ఖర్చు ₹4,500 నుండి ₹6,500 వరకు ఉంటుంది"
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash",
+          "createTime": "2026-11-08T16:02:55.172567Z",
+          "responseId": "L53wapfECofQ5uEP8KLy0Aw"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": " సార్, పంటి స్థానాన్ని బట్టి డాక్టర్ పరీక్షించి సరిగ్గా చెబుతారు."
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "trafficType": "ON_DEMAND"
+          },
+          "modelVersion": "gemini-3.5-flash",
+          "createTime": "2026-11-08T16:02:55.172567Z",
+          "responseId": "L53wapfECofQ5uEP8KLy0Aw"
+        },
+        {
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "",
+                    "thoughtSignature": "AY89a188xZz5h3wcIsvQX7XPT6pDRoiBBNFAbzJCZu5ZubVZEtLRbqfE+MpnVbBd8rKsJyrPNHNsGKsYqvh2OA5jWc59rsP53kO7VRkVLI4Tg72J"
+                  }
+                ]
+              },
+              "finishReason": "STOP"
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 5504,
+            "candidatesTokenCount": 90,
+            "totalTokenCount": 5594,
+            "trafficType": "ON_DEMAND",
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 5504
+              }
+            ],
+            "candidatesTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 90
+              }
+            ]
+          },
+          "modelVersion": "gemini-3.5-flash",
+          "createTime": "2026-11-08T16:02:55.172567Z",
+          "responseId": "L53wapfECofQ5uEP8KLy0Aw"
+        }
+      ]
+    },
+    {
+      "model": "gemini-2.5-flash",
+      "time_utc": "2026-11-08T16:02:57.330+00:00",
+      "request": {
+        "host": "asia-south1-aiplatform.googleapis.com",
+        "path": "/v1/projects/<project-id>/locations/asia-south1/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+        "generation_config": {
+          "maxOutputTokens": 256,
+          "thinkingConfig": {
+            "thinkingBudget": 0
+          }
+        },
+        "user_text": "రూట్ కెనాల్ చికిత్స ధర ఎంత?",
+        "system_instruction_chars": 16573,
+        "system_instruction_utf8_bytes": 19647,
+        "catalog_items": 44,
+        "retries": "none"
+      },
+      "status_code": 404,
+      "exception": null,
+      "error_text": "{\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"Publisher model `projects/<project-id>/locations/asia-south1/publishers/google/models/gemini-2.5-flash` was not found or your project does not have access to it. Ensure you are using a valid model name and that the model is available in the specified region. For more information, see: https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/locations.\",\n    \"status\": \"NOT_FOUND\"\n  }\n}\n",
+      "traffic_type": null,
+      "usage_metadata": null,
+      "finish_reason": null,
+      "model_version": null,
+      "response_id": null,
+      "prompt_feedback": null,
+      "response_headers": {
+        "x-goog-request-id": "MJ3wapvIOrPs5uEPx7bEqAE",
+        "vary": "Origin, X-Origin, Referer",
+        "content-type": "text/event-stream",
+        "date": "Sun, 08 Nov 2026 16:02:56 GMT",
+        "server": "scaffolding on HTTPServer2",
+        "content-length": "447",
+        "x-xss-protection": "0",
+        "x-frame-options": "SAMEORIGIN",
+        "x-content-type-options": "nosniff",
+        "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
+      },
+      "location_indicator_headers": {
+        "x-goog-request-id": "MJ3wapvIOrPs5uEPx7bEqAE"
+      },
+      "response_text": "",
+      "timings_ms_not_a_benchmark": {
+        "ttft": null,
+        "header": null,
+        "first_clause": null,
+        "new_connection": null
+      },
+      "header": {
+        "line": null,
+        "compliant": false,
+        "within_512_bytes": null,
+        "errors": [
+          "no newline in the response"
+        ]
+      },
+      "first_clause_text": null,
+      "billing": {
+        "outcome": "not_billed",
+        "reason": "HTTP 404",
+        "reserved_inr": "0.715041",
+        "cost_inr": "0"
+      },
+      "raw_stream_events": []
+    }
+  ]
+}

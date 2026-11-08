@@ -85,6 +85,7 @@ TOOL: dict[str, Any] = {
 MAPS: dict[str, Any] = {
     "fact_graph_id": OTHER_ID,
     "version_number": 1,
+    "bargaining_policy": "ZERO_DISCOUNT",
     "entity_price_map": {
         "SRV_001": {"price_type": "FIXED", "exact": 500, "extra": {"ADD_XRAY": 300}, "negotiable": False}
     },
@@ -328,6 +329,102 @@ CASES: list[Case] = [
         False,
     ),
     (
+        "header discount claim for an item",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"item_id": "SRV_001", "quoted_pct": 10}]),
+        True,
+    ),
+    (
+        "header discount claim without an item",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"quoted_pct": 100}]),
+        True,
+    ),
+    (
+        "header discount zero percent",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"quoted_pct": 0}]),
+        False,
+    ),
+    (
+        "header discount over one hundred percent",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"quoted_pct": 101}]),
+        False,
+    ),
+    (
+        "header discount fractional percent",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"quoted_pct": 10.5}]),
+        False,
+    ),
+    (
+        "header discount percent as text",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"quoted_pct": "10"}]),
+        False,
+    ),
+    (
+        "header discount missing percent",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"item_id": "SRV_001"}]),
+        False,
+    ),
+    (
+        "header discount bad item id",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"item_id": "srv", "quoted_pct": 10}]),
+        False,
+    ),
+    (
+        "header discount null item id",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"item_id": None, "quoted_pct": 10}]),
+        False,
+    ),
+    (
+        "header discount unknown field",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[{"quoted_pct": 10, "reason": "loyal customer"}]),
+        False,
+    ),
+    (
+        "header discount empty list",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=[]),
+        False,
+    ),
+    (
+        "header discount explicit null",
+        "control-header.v2.json",
+        None,
+        "control_header_v2.ControlHeaderV2",
+        mutated(HEADER, discount_claims=None),
+        False,
+    ),
+    (
         "header missing status",
         "control-header.v2.json",
         None,
@@ -516,6 +613,38 @@ CASES: list[Case] = [
     ),
     ("maps valid", "compiled-maps.v2.json", None, "compiled_maps_v2.CompiledMapsV2", MAPS, True),
     (
+        "maps allow up to a percent",
+        "compiled-maps.v2.json",
+        None,
+        "compiled_maps_v2.CompiledMapsV2",
+        mutated(MAPS, bargaining_policy="ALLOW_UP_TO_X_PCT"),
+        True,
+    ),
+    (
+        "maps missing bargaining policy",
+        "compiled-maps.v2.json",
+        None,
+        "compiled_maps_v2.CompiledMapsV2",
+        without(MAPS, "bargaining_policy"),
+        False,
+    ),
+    (
+        "maps uncorrected bargaining policy",
+        "compiled-maps.v2.json",
+        None,
+        "compiled_maps_v2.CompiledMapsV2",
+        mutated(MAPS, bargaining_policy="NEVER_DISCOUNT"),
+        False,
+    ),
+    (
+        "maps null bargaining policy",
+        "compiled-maps.v2.json",
+        None,
+        "compiled_maps_v2.CompiledMapsV2",
+        mutated(MAPS, bargaining_policy=None),
+        False,
+    ),
+    (
         "maps window not a pair",
         "compiled-maps.v2.json",
         None,
@@ -682,7 +811,7 @@ CASES: list[Case] = [
 def generated_class(dotted: str) -> type[BaseModel]:
     module_name, class_name = dotted.split(".")
     module = importlib.import_module(f"arohha_contracts.generated.{module_name}")
-    model = getattr(module, class_name)
+    model: type[BaseModel] = getattr(module, class_name)
     assert issubclass(model, BaseModel)
     return model
 

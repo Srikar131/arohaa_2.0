@@ -90,6 +90,10 @@ STEPS: tuple[Step, ...] = (
         (
             Command(("uv", "sync", "--frozen", "--all-packages")),
             Command(("corepack", "pnpm", "install", "--frozen-lockfile")),
+            # Turbo needs a `pnpm` binary on PATH. This puts corepack's shim in node_modules/.bin,
+            # which stays local to the project (no global install). The root `postinstall` does
+            # the same on a fresh install, but it does not run when the install is already current.
+            Command(("corepack", "enable", "pnpm", "--install-directory", "node_modules/.bin")),
         ),
         heavy=True,
     ),
@@ -136,7 +140,10 @@ STEP_NAMES = tuple(step.name for step in STEPS)
 
 def free_memory_mb() -> int | None:
     """Available physical memory in MB, or None where it cannot be determined."""
-    if sys.platform == "win32":
+    # Read into a variable so that type checkers do not treat either branch as unreachable,
+    # which they would otherwise do differently on Windows and on Linux.
+    platform_name: str = sys.platform
+    if platform_name == "win32":
         return _windows_free_memory_mb()
     try:
         for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
@@ -171,9 +178,7 @@ def _windows_free_memory_mb() -> int | None:
 
 
 def enforce_memory_floor(step: Step) -> bool:
-    """Apply FR-14 before a heavy step. Returns False if the step must not start."""
-    if os.environ.get("AROHHA_CI_SKIP_MEMORY_CHECK") == "1":
-        return True
+    """Apply FR-14 before a heavy step. Returns False if the step must not start. No off switch."""
     available = free_memory_mb()
     if available is None or available >= MEMORY_FLOOR_MB:
         return True
@@ -236,7 +241,15 @@ def run_all() -> int:
     return exit_code
 
 
+def apply_ci_environment() -> None:
+    """Keep tool prompts and telemetry out of CI runs, locally and on GitHub."""
+    os.environ.setdefault("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0")
+    os.environ.setdefault("TURBO_TELEMETRY_DISABLED", "1")
+    os.environ.setdefault("NEXT_TELEMETRY_DISABLED", "1")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    apply_ci_environment()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

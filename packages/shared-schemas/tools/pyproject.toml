@@ -18,7 +18,7 @@ package = false
 arohha-contracts = { workspace = true }
 
 [tool.pytest.ini_options]
-pythonpath = [".", "tests"]
+pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["--import-mode=importlib", "--strict-markers", "-ra"]

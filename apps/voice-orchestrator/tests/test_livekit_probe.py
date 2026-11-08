@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
-import livekit_probe
 import pytest
+from livekit import api as livekit_api
 from livekit_probe import LiveKitProbe
 
 
@@ -33,10 +34,12 @@ class Rooms:
 
 
 @pytest.fixture
-def probe_with(monkeypatch: pytest.MonkeyPatch):
+def probe_with(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[..., tuple[LiveKitProbe, FakeClient]]:
     def factory(behaviour: Any, timeout: float = 0.1) -> tuple[LiveKitProbe, FakeClient]:
         client = FakeClient(behaviour)
-        monkeypatch.setattr(livekit_probe.livekit_api, "LiveKitAPI", lambda **_: client)
+        monkeypatch.setattr(livekit_api, "LiveKitAPI", lambda **_: client)
         return LiveKitProbe("ws://livekit.test:7880", "key", "secret", timeout), client
 
     return factory
@@ -90,7 +93,7 @@ async def test_client_is_built_with_the_configured_credentials(monkeypatch: pyte
         captured.update(kwargs)
         return FakeClient(respond)
 
-    monkeypatch.setattr(livekit_probe.livekit_api, "LiveKitAPI", factory)
+    monkeypatch.setattr(livekit_api, "LiveKitAPI", factory)
     probe = LiveKitProbe("ws://livekit.test:7880", "key-1", "secret-1", 0.5)
 
     await probe.check()

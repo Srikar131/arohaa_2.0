@@ -19,7 +19,8 @@ def compose() -> dict[str, Any]:
 
 
 def services() -> dict[str, dict[str, Any]]:
-    return compose()["services"]
+    declared: dict[str, dict[str, Any]] = compose()["services"]
+    return declared
 
 
 def parse_megabytes(limit: str) -> int:
@@ -69,6 +70,13 @@ def test_postgres_is_version_16() -> None:
     assert services()["postgres"]["image"].startswith("postgres:16.")
 
 
+def test_postgres_health_check_cannot_pass_during_first_time_setup() -> None:
+    # The image's temporary setup server listens on the Unix socket only, so a TCP check
+    # succeeds only once the database and roles exist and the real server is running.
+    command = " ".join(services()["postgres"]["healthcheck"]["test"])
+    assert "-h 127.0.0.1" in command
+
+
 def test_published_ports_are_loopback_only() -> None:
     for name, service in services().items():
         for mapping in service.get("ports", []):
@@ -82,6 +90,14 @@ def test_images_are_pinned_to_a_digest_or_built_locally() -> None:
         if "build" in service:
             continue
         assert "@sha256:" in service["image"], f"{name} image is not pinned to a digest"
+
+
+def test_sip_health_check_does_not_need_tools_missing_from_its_image() -> None:
+    # The livekit/sip image ships neither wget nor curl, so a check that calls them never passes.
+    command = " ".join(services()["livekit-sip"]["healthcheck"]["test"])
+    assert "wget" not in command
+    assert "curl" not in command
+    assert "/dev/tcp/127.0.0.1/8081" in command
 
 
 def test_sip_rtp_range_is_narrow() -> None:

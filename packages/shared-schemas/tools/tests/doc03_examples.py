@@ -27,20 +27,22 @@ def doc_03_fact_graph_example() -> dict[str, Any]:
     section = text.split("## 3. Canonical Fact-Graph JSON Schema Structure (v2)", maxsplit=1)[1]
     match = re.search(r"```json\s*\n(\{.*?\n\})\s*\n```", section, flags=re.DOTALL)
     assert match is not None, "Doc 03 section 3 no longer contains the JSON example"
-    return json.loads(match.group(1))
+    example: dict[str, Any] = json.loads(match.group(1))
+    return example
 
 
 def doc_03_control_header_example() -> dict[str, Any]:
     """The control header exactly as printed in Doc 03 layer 1 (Doc 03 line 125)."""
     for line in doc_03_text().splitlines():
         if line.startswith('{"status":"VERIFIED"'):
-            return json.loads(line)
+            header: dict[str, Any] = json.loads(line)
+            return header
     raise AssertionError("Doc 03 no longer contains the control header example")
 
 
 def apply_spec_corrections(example: dict[str, Any]) -> dict[str, Any]:
     """Apply SC-060 to SC-068 to Doc 03's printed example, one correction at a time."""
-    document = json.loads(json.dumps(example))
+    document: dict[str, Any] = json.loads(json.dumps(example))
 
     # SC-060 and SC-061: the printed example already uses the canonical policy keys and
     # UNSPECIFIED_ESCALATE, so nothing changes here.

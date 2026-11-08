@@ -4,22 +4,26 @@
 **Last updated:** 2026-11-08
 
 ## Done
-- All 13 documents read.
-- Founder rulings recorded (`engineering/spec-corrections.md` section A).
-- Git initialized on `main`, with local excludes. Role definitions written.
-- Spec audit written (sections B and C of `engineering/spec-corrections.md`). Items that depend on vendor facts stay open until the vendor checks report.
-- Draft contracts in `packages/shared-schemas/` (not frozen yet). ADR-005 on billing accepted.
-- Briefs written: P0-V1 to V6, P0-B1 to B3.
+- Founder rulings recorded (`engineering/spec-corrections.md` section A). Spec audit and vendor rulings in sections B to E.
+- All 6 vendor checks finished and merged (`engineering/vendor-check/`).
+- Architecture, service designs, decision records (ADR-001, 003, 004, 005, 006, 009), sprint plan.
+- Draft contracts in `packages/shared-schemas/` (freeze comes after the verifier follow-up).
+- Founder's keys are in `.env.local` and `.secrets/gcp-vertex.json`. The Supabase containers were stopped with the founder's approval.
 
 ## In progress
-- Vendor checks P0-V1 (Gemini on Vertex), P0-V2 (speech), P0-V3 (LiveKit, Pipecat, Krisp), each in its own worktree.
+- P0-B1 monorepo skeleton: code committed on `main`, heavy steps (installs, web builds, local stack, full CI) running.
+- P0-S1 verifier: 932 tests pass on its branch. Follow-up in progress: contract rulings SC-220 to SC-225 and cross-checking the number tables against public references.
+- P0-S2 Gemini: spend guard, harness and one probe call per model. The full benchmark waits for a quiet machine.
 
 ## Blockers
-- Live API tests wait for the founder's keys in `.env.local` and `.secrets/gcp-vertex.json`.
-- This computer is short of memory (about 0.8 GB free, paging in use). Heavy builds run one at a time and only when at least 1 GB is free.
+- This computer is short of memory. Heavy steps run one at a time and only with at least 1 GB free.
+
+## Waiting on the founder
+- Plivo KYC status. The founder confirmed the India data region and a Hyderabad company registration (SC-170, SC-181).
+- The founder has a fluent Telugu and Hindi reviewer. A review sheet of number words and restricted words goes to them once the cross-check is done.
 
 ## Next step
-1. Finish vendor checks P0-V4 (Plivo and telecom), P0-V5 (regulation), P0-V6 (infra and cost).
-2. Fold vendor findings into the spec corrections, then freeze contracts.
-3. Monorepo skeleton (P0-B1), database (P0-B2), pulse engine (P0-B3), compliance review, mock adapters, risk spikes.
-4. Architecture, sprint plan, red-team review, founder package. Then stop.
+1. Finish P0-B1, then P0-B2 database, P0-B3 pulse engine, P0-B4 mock adapters, P0-B5 compliance, in that order.
+2. P0-S2 benchmark and P0-S3 latency run on a quiet machine, then P0-S4 and P0-S5 local experiments.
+3. Pin the model (ADR-002), write `engineering/measurements.md` and `engineering/cost-model.md`, freeze contracts.
+4. Red-Team review, fixes, founder review package. Then stop.

@@ -50,11 +50,12 @@ export interface TypedFact {
 export interface CompiledMapsV2 {
   fact_graph_id: Uuid;
   version_number: number;
+  bargaining_policy: "ZERO_DISCOUNT" | "ALLOW_UP_TO_X_PCT";
   entity_price_map: Partial<Record<ItemId, EntityPrice>>;
   /** Same shape as verified_policy_claims in the Fact-Graph. */
   policy_claim_map: Partial<Record<PolicyKey, unknown>>;
   hours_map: HoursMap;
-  /** Other facts that may be spoken, such as the address and the callback promise, keyed by FACT.<name>. */
+  /** Other facts that may be spoken, keyed by FACT.<name>. Reserved keys (SC-223): FACT.address (ADDRESS), FACT.callback_sla_minutes (DURATION_MINUTES), FACT.business_phone (PHONE). Add-on names go in item_lexicon under their addon_id. */
   fact_map: Partial<Record<FactKey, TypedFact>>;
   /** Names, synonyms and generated Telugu and Devanagari spellings per item, for matching items in spoken text (SC-034). */
   item_lexicon: Partial<Record<ItemId, Array<string>>>;
