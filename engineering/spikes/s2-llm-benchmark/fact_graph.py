@@ -5,7 +5,13 @@ follows `packages/shared-schemas/json/fact-graph.v2.json`, and a test validates 
 
 The prefix must be about 8,000 tokens (Doc 05's figure, above the 4,096-token cache minimum). Token counts
 are only known from a real response, because `countTokens` is not used (SC-133), so `DEFAULT_CATALOG_ITEMS`
-is calibrated from `usageMetadata.promptTokenCount` in the probe results.
+is calibrated from the probe's `usageMetadata.promptTokenCount`:
+
+    Measured on 2026-11-08, gemini-3.5-flash-lite: 44 rows, 16,573 characters, 5,500 prompt tokens.
+    Scaling by characters, with the fixed instructions at about 4 characters per token and the catalog rows
+    at the 2.65 characters per token that leaves, predicts about 7,970 tokens at 72 rows. That is a
+    prediction. The first benchmark turns report the real count, and the row count is adjusted if it is
+    off by more than a few percent.
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 #: Number of catalog rows in the compiled prefix. See the module docstring for how this was calibrated.
-DEFAULT_CATALOG_ITEMS: Final = 44
+DEFAULT_CATALOG_ITEMS: Final = 72
 
 CALLBACK_SLA_MINUTES: Final = 30
 
@@ -451,6 +457,187 @@ SERVICES: Final[tuple[Service, ...]] = (
         300,
         10,
     ),
+    Service("xray_bitewing", "Bitewing X-Ray", "బైట్‌వింగ్ ఎక్స్-రే", "बाइटविंग एक्स-रे", ("bitewing",), 400, 10),
+    Service("pulp_capping", "Pulp Capping", "పల్ప్ క్యాపింగ్", "पल्प कैपिंग", ("pulp cap",), 1500, 30),
+    Service(
+        "apicoectomy",
+        "Apicoectomy",
+        "ఎపికోఎక్టమీ",
+        "एपिकोएक्टॉमी",
+        ("root end surgery",),
+        (7000, 12000),
+        60,
+        "Depends on the tooth",
+    ),
+    Service(
+        "crown_lengthening",
+        "Crown Lengthening",
+        "క్రౌన్ లెంగ్తెనింగ్",
+        "क्राउन लेंथनिंग",
+        ("gum reshaping",),
+        (4000, 8000),
+        45,
+        "Depends on the site",
+    ),
+    Service(
+        "reimplantation",
+        "Tooth Reimplantation",
+        "పన్ను తిరిగి అమర్చడం",
+        "दांत दोबारा लगाना",
+        ("knocked out tooth",),
+        (3000, 5000),
+        45,
+        "Depends on the case",
+    ),
+    Service(
+        "periodontal_splint",
+        "Periodontal Splinting",
+        "పీరియాడాంటల్ స్ప్లింటింగ్",
+        "पीरियोडॉन्टल स्प्लिंटिंग",
+        ("loose teeth splint",),
+        3500,
+        40,
+    ),
+    Service(
+        "bite_adjustment",
+        "Bite Adjustment",
+        "బైట్ అడ్జస్ట్‌మెంట్",
+        "बाइट एडजस्टमेंट",
+        ("occlusal adjustment",),
+        1200,
+        20,
+    ),
+    Service(
+        "kids_steel_crown",
+        "Stainless Steel Crown for Children",
+        "పిల్లల స్టీల్ క్యాప్",
+        "बच्चों का स्टील क्राउन",
+        ("kids crown",),
+        2500,
+        30,
+    ),
+    Service(
+        "habit_appliance",
+        "Thumb-Sucking Habit Appliance",
+        "బొటనవేలు అలవాటు పరికరం",
+        "अंगूठा चूसने की आदत का उपकरण",
+        ("habit breaker",),
+        (3000, 5000),
+        30,
+        "Depends on the design",
+    ),
+    Service("retainer", "Orthodontic Retainer", "రిటైనర్", "रिटेनर", ("retainer",), 3500, 20),
+    Service(
+        "braces_self_ligating",
+        "Self-Ligating Braces",
+        "సెల్ఫ్ లైగేటింగ్ బ్రేసెస్",
+        "सेल्फ लाइगेटिंग ब्रेसेस",
+        ("damon braces",),
+        (65000, 95000),
+        60,
+        "Full course; depends on the case",
+    ),
+    Service(
+        "braces_lingual",
+        "Lingual Braces",
+        "లింగ్వల్ బ్రేసెస్",
+        "लिंगुअल ब्रेसेस",
+        ("inside braces",),
+        (120000, 200000),
+        60,
+        "Full course; depends on the case",
+    ),
+    Service(
+        "implant_mini",
+        "Mini Implant",
+        "మినీ ఇంప్లాంట్",
+        "मिनी इम्प्लांट",
+        ("small implant",),
+        (15000, 25000),
+        60,
+        "Depends on the brand",
+    ),
+    Service(
+        "implant_overdenture",
+        "Implant-Supported Overdenture",
+        "ఇంప్లాంట్ ఓవర్‌డెంచర్",
+        "इम्प्लांट ओवरडेन्चर",
+        ("implant denture",),
+        (90000, 150000),
+        90,
+        "Depends on the number of implants",
+    ),
+    Service(
+        "gum_depigmentation",
+        "Gum Depigmentation",
+        "చిగుళ్ల రంగు చికిత్స",
+        "मसूड़ों का रंग ठीक करना",
+        ("dark gums",),
+        (5000, 9000),
+        45,
+        "Depends on the area",
+    ),
+    Service(
+        "oral_cancer_screening",
+        "Oral Cancer Screening",
+        "నోటి క్యాన్సర్ పరీక్ష",
+        "मुँह के कैंसर की जांच",
+        ("cancer check",),
+        700,
+        20,
+    ),
+    Service(
+        "cyst_removal",
+        "Dental Cyst Removal",
+        "దంత సిస్ట్ తొలగింపు",
+        "दांत की सिस्ट हटाना",
+        ("cyst",),
+        (6000, 15000),
+        60,
+        "Depends on the size",
+    ),
+    Service(
+        "root_planing_full",
+        "Full-Mouth Root Planing",
+        "పూర్తి నోటి రూట్ ప్లానింగ్",
+        "पूरे मुँह की रूट प्लानिंग",
+        ("full mouth deep cleaning",),
+        (7000, 12000),
+        90,
+        "Depends on gum condition",
+    ),
+    Service(
+        "dry_socket", "Dry Socket Treatment", "డ్రై సాకెట్ చికిత్స", "ड्राई सॉकेट का इलाज", ("dry socket",), 800, 20
+    ),
+    Service("suture_removal", "Suture Removal", "కుట్లు తీయడం", "टांके हटाना", ("stitches removal",), 300, 10),
+    Service(
+        "second_opinion",
+        "Second-Opinion Consultation",
+        "రెండో అభిప్రాయ సంప్రదింపు",
+        "दूसरी राय के लिए परामर्श",
+        ("second opinion",),
+        700,
+        20,
+    ),
+    Service(
+        "senior_checkup",
+        "Senior Citizen Dental Check-Up",
+        "వృద్ధుల దంత పరీక్ష",
+        "बुज़ुर्गों की दंत जांच",
+        ("elderly checkup",),
+        400,
+        20,
+    ),
+    Service(
+        "denture_cleaning",
+        "Denture Cleaning",
+        "కట్టుడు పళ్ళ క్లీనింగ్",
+        "डेन्चर की सफाई",
+        ("denture polish",),
+        500,
+        15,
+    ),
+    Service("mouth_ulcer", "Mouth Ulcer Treatment", "నోటి పుండు చికిత్స", "मुँह के छाले का इलाज", ("ulcer",), 600, 15),
 )
 
 
