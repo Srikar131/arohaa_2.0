@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TURBO_TELEMETRY_DISABLED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.15.0"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.12.1"
+
+      # Each step below calls scripts/ci_local.py, so these steps and the local run are
+      # the same commands in the same order. tests/test_ci_parity.py keeps it that way.
+      - name: install
+        run: python3 scripts/ci_local.py --step install
+
+      - name: lint-python
+        run: python3 scripts/ci_local.py --step lint-python
+
+      - name: lint-js
+        run: python3 scripts/ci_local.py --step lint-js
+
+      - name: types-python
+        run: python3 scripts/ci_local.py --step types-python
+
+      - name: types-ts
+        run: python3 scripts/ci_local.py --step types-ts
+
+      - name: test-python
+        run: python3 scripts/ci_local.py --step test-python
+
+      - name: test-js
+        run: python3 scripts/ci_local.py --step test-js
+
+      - name: contract-lock
+        run: python3 scripts/ci_local.py --step contract-lock
+
+      - name: contract-drift
+        run: python3 scripts/ci_local.py --step contract-drift
+
+      - name: production-mock-gate
+        run: python3 scripts/ci_local.py --step production-mock-gate
