@@ -39,3 +39,193 @@ Recorded by the Chief Architect so the exception stays as narrow as the founder 
 ### Scope note on FR-09 and FR-13 (sprint boundaries)
 
 Doc 08 §4 places the WhatsApp bridge in Sprint 2 and the 14-page UI in Sprint 3, and only Phase 0 is authorized. Phase 0 therefore delivers the WhatsApp mock adapter, its database tables and contract, and the one-line masked summary payload builder. The end-to-end loop and the dashboard UI are tasks in the Sprint 2 and Sprint 3 plan.
+
+## B. Known problems from the founder's brief
+
+### B1. Latency
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-001 | 02:12, 02:14-22 | The budget stops at the LLM's first token. Speech cannot start until the whole 1-line JSON control header and the first spoken clause are generated and verified, and those stages are missing. | The formula gains `T_header`, `T_first_clause`, `T_verify` and `T_normalize`. The target stays P50 ≤ 655 ms and P95 ≤ 920 ms and may not be lowered by any agent. If measurement shows it does not hold, options with numbers go to the founder. | Chief Architect |
+
+### B2. Stale or conflicting values
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-002 | 07:74 | `charged_amount_inr: 5.99` is stale and a float. | Replaced by integer `charged_amount_paise`. The example (48 s) is 2 started pulses, 600 paise. | Chief Architect (follows FR-01) |
+| SC-003 | 07:138, 03:135 | `allowed_numeric_values` was removed. A flat whitelist is what Doc 03:9 forbids, and session facts have no `item_id`, which FR-03 requires. | Tool results and `dynamic_session_facts` are compiled at injection into a per-call typed fact map. Each value gets a key (`SESSION.<name>`, `TOOL.<tool>.<field>`) that serves as its `item_id` for currency values. The control header must cite that key. | Chief Architect (follows FR-03) |
+| SC-004 | 06:84 and 01:3, 10:3 against 08:4, 08:10 | Doc 06 says Mumbai only, Doc 08 allows Hyderabad and Delhi. | FR-02 governs. Any of the 4 Indian regions is allowed. Primary is Mumbai. Failover regions are used only where the vendor check confirms processing stays in India. | Chief Architect (follows FR-02) |
+| SC-005 | 01:96 against 02:42, 04:4, 04:54, 04:85, 10:12; 09:68 | SIP lookup is 2.0 ms in one place, 1.2 ms in others, 0.9 ms in another. | Target is P50 ≤ 1.2 ms and P95 ≤ 2.0 ms, measured at the SIP router including the network hop to Redis. A hypothesis until measured. The UI shows the measured value, and Doc 09:68's 0.9 ms is only an example. | Chief Architect |
+| SC-006 | 07:18, 07:47, 07:64, 07:67 against 10:181 and all UUID keys | API examples use `fg_` and `call_` IDs that do not match UUID keys. | The database stores UUIDs. The API exposes `<prefix>_<32 lowercase hex>`, a reversible encoding of the same UUID, so no extra column is needed. Doc 07's sample values are illustrative only. | Chief Architect |
+| SC-007 | 10:241-259 against 05:88 | `razorpay_mandate_id` is missing from Doc 10. | Added to `billing_accounts`. | Chief Architect |
+| SC-008 | 10:296-311 against 06:98 | `dl_template_id` is missing from Doc 10. | Added to `dpdp_consent_audit_ledger`. | Chief Architect |
+| SC-009 | 10:274-291 against 09:107 | A04 needs per-unit cost inputs, but only cost totals are stored. The `subpaise` unit is undefined. | `call_cogs_audit` gains `telco_pulses`, `asr_audio_seconds`, `asr_speech_seconds`, `llm_input_tokens_uncached`, `llm_input_tokens_cached`, `llm_output_tokens`, `llm_model_id`, `tts_characters`, `tts_provider`, `infra_worker_seconds`, `whatsapp_templates_sent` and `rate_card_version`. 1 paisa = 10,000 subpaise. | Chief Architect |
+| SC-010 | 01:47, 01:10, 09:34, 09:75, 11:23-24 | Launch languages differ. | See FR-12. The voice-note recorder in Doc 09:34 accepts all 8 ingestion languages. | Founder |
+
+### B3. Database
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-011 | 13:62 against Doc 10 | Doc 13 says 22 tables and Doc 10 defines 14. | Both numbers are superseded. The migration has 31 tables: Doc 10's 14, the 11 in SC-012, and the 6 in SC-013. | Chief Architect |
+| SC-012 | 10:20-339, 07:39, 07:59, 09:77, 09:85-87 | Nothing stores API keys, webhook endpoints and deliveries, campaigns and leads, integrations, WhatsApp messages, payments, idempotency keys, uploads or audit logs. | Add `api_keys`, `webhook_endpoints`, `webhook_deliveries`, `campaigns`, `campaign_leads`, `integrations`, `whatsapp_messages`, `payments`, `idempotency_keys`, `uploads` and `audit_logs`. | Chief Architect |
+| SC-013 | 04:73-74, 06:106, 07:138, 09:70, 09:87; FR-17 | Other features the documents need have no table: per-principal encryption keys for erasure, erasure requests, loopback results, GST invoices, a reliable outbox, tool call logs. | Add `data_principal_keys`, `dpdp_erasure_requests`, `loopback_verifications`, `gst_invoices`, `outbox_events` and `mcp_tool_invocations`. | Chief Architect |
+| SC-014 | 10:331-338 | RLS is enabled on 5 tables and has a policy on 1. | Every tenant-owned table has RLS enabled and forced, a policy, and a cross-tenant test. The application connects as a role with no `BYPASSRLS`. The policy reads `NULLIF(current_setting('app.current_tenant_id', true), '')::uuid`, so an unset tenant returns no rows rather than an error or everything. Platform jobs use a separate role. | Chief Architect |
+| SC-015 | 10:261-272, 10:296-311, 06:89-108 | The ledger and consent tables are called immutable, but nothing enforces it. | Triggers block `UPDATE` and `DELETE` on `ledger_journal_entries` and `dpdp_consent_audit_ledger`, and `TRUNCATE` is blocked too. Corrections are new reversing entries. | Chief Architect |
+| SC-016 | 06:106, 10:309 | `erasure_requested_at` is a column on an immutable table, so it could never be set. | Removed from the ledger. Requests live in `dpdp_erasure_requests`. | Chief Architect |
+| SC-017 | 10:91-96 | MOS and voice quality fields default to passing scores. | `mos_overall`, `mos_code_switch`, `mos_8khz_cellular`, `p50_ttfb_ms`, `caller_repeat_ask_rate_pct` and `caller_hangup_under_5s_pct` are nullable with no default. A release gate treats NULL as failing. | Chief Architect |
+| SC-018 | 06:100-101, 10:304-305 | `ai_disclosure_played DEFAULT TRUE` and `disclosure_timestamp_ms DEFAULT 0` claim compliance that may not have happened. | No defaults. Both are written from the actual playout event. | Chief Architect |
+| SC-019 | 10:39, 10:40, 10:46 | `carrier_operator DEFAULT 'JIO'`, `forwarding_setup_method DEFAULT 'NATIVE_OS_SETTINGS'` and `active_voice_model_id DEFAULT 'vm_ananya_v4'` state things that may be untrue. | Carrier and forwarding method are NULL until known. The voice model default comes from the release gate's current `PRODUCTION_GA` model and is a foreign key to `voice_model_registry`. | Chief Architect |
+| SC-020 | 03:22, 10:141, 10:243, 10:315 | `ON DELETE CASCADE` from `tenants` conflicts with immutable and retained records. | Tenants are never hard-deleted. Foreign keys to `tenants` use `ON DELETE RESTRICT`. Offboarding is a status change. | Chief Architect |
+
+### B4. Billing script
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-021 | 05:41-42 | `wallet:bal:{tenant_id}` and `call:lease:{call_id}` hash to different slots and fail with CROSSSLOT on Redis Cluster. | Keys follow FR-18: `wallet:{<tenant>}:bal` and `call:{<tenant>}:lease:<call>`. Tested on a real Redis Cluster. | Founder (FR-18) |
+| SC-022 | 05:47 | A missing wallet key reads as 0, so losing Redis would look like every customer has no money. | The script returns a distinct `WALLET_NOT_LOADED` code that triggers a rebuild, not low-balance routing. | Chief Architect |
+| SC-023 | 05:60-63 | A retry after a timeout charges a second pulse. | Reservation is idempotent per `(call_id, pulse_number)`. | Chief Architect |
+| SC-024 | 05:63 | A 60-second lease `EXPIRE` loses the only record of reserved money if a worker dies. | The lease carries a heartbeat and a long TTL. A reconciler settles abandoned calls from the lease. Decision record ADR-005. | Chief Architect |
+| SC-025 | Docs 05, 10; Founder's brief | How balances are rebuilt from the ledger if Redis loses them is undefined. | Spendable balance = ledger balance minus open reservations. Rebuild is defined and tested in ADR-005. | Chief Architect |
+| SC-026 | 05:79-83, 10:252 | `wallet_balance_paise`, Redis and the ledger each hold a balance, and which one is true is undefined. | The ledger is the system of record. Redis is the live spendable counter. `wallet_balance_paise` is a reporting copy that is never used to authorize spending. | Chief Architect |
+| SC-027 | 05:80-81, 10:249-250 | `pulse_duration_seconds` can change while `pulse_cost_paise` is fixed at rate / 2. | `CHECK (pulse_duration_seconds = 30)`. | Chief Architect (follows FR-01) |
+| SC-028 | 05:12-13, 07:72-73; FR-17 | "Unused reserved paise" and the charging rule at call end are not defined. | Billing is per started 30-second pulse with no proration. `billed_pulses = ceil(answered_seconds / 30)`, minimum 1 for an answered call. Unused means a reserved pulse that never started. | Chief Architect (follows FR-01 and FR-17) |
+
+### B5. Verifier gaps
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-029 | 03:65-72, 03:125, 03:142 | Operating hours are promised but have no map or header field. | Compile an `hours_map` (per-weekday windows, holiday overrides, timezone). The header gains `hours_claims`. Spoken opening hours and "open now" are checked against the map and the current IST time. | Chief Architect (follows FR-03) |
+| SC-030 | 03:132, 02:81 | Numbers spoken as words bypass digit parsing. | Every clause passes a deterministic number normalizer before checking. It covers digits in Latin, Devanagari and Telugu script and number words in `en-IN`, `hi-IN`, `te-IN`, Tenglish and Hinglish, in native and Roman script, including compounds and Indian forms such as "paanch sau", "aidu vandalu", "dedh hazaar", "twenty-four hundred", lakh and crore. Any numeric-looking token that cannot be parsed fails closed. | Chief Architect (follows FR-03, FR-12) |
+| SC-031 | 03:11, 03:98-100, 03:133 | Prices inside a range have no rule. | For a `RANGE_REQUIRES_INSPECTION` item the AI may say the full range (both bounds) or one bound with a "from" or "up to" qualifier. Any other number, including one inside the range ("around 5,000"), is blocked, because it reads as an exact quote the Fact-Graph does not hold. | Chief Architect (follows FR-03) |
+| SC-032 | 03:11, 03:90, 03:132, 03:135 | Durations, dates, addresses, callback times and everyday counts have no rule, so legitimate numbers either trip the verifier or pass unchecked. | Durations must match `duration_mins` of the cited item. Dates and weekdays must come from the hours map, a session fact or a tool result. Addresses, pincodes and phone numbers must match the Fact-Graph or a session fact, or be the caller's own number being read back. Callback promises must equal `callback_sla_minutes`. A short per-language allow-list covers idioms such as "ek minute" and "okka nimisham". Everything else fails closed. | Chief Architect (follows FR-03) |
+| SC-033 | 03:137, 13:51 | Restricted-word detection is English only. | Detection covers parking, insurance, discount, home visit, free and credit (udhaar) in `en-IN`, `hi-IN`, `te-IN`, Tenglish and Hinglish, in native and Roman script. | Chief Architect (follows FR-03, FR-12) |
+| SC-034 | 03:133, 03:125 | The LLM can lie in the header: cite the right number against the wrong item, and name the item in a way the verifier does not recognize. | The verifier adds three checks. Items are matched in text using names, synonyms and generated Telugu and Devanagari spellings. A number near a named item must belong to that item. If the caller's last turn named an item, the header must cite that item for any price quoted. Red-Team attacks this directly. | Chief Architect (follows FR-03) |
+| SC-035 | 03:132 | The check says "in Redis/PostgreSQL", but a network call cannot meet the 0.5 ms target. | The verifier uses an in-memory snapshot loaded at call start. No network in the speech path. | Chief Architect |
+| SC-036 | 03:122, 03:125 | Missing, malformed or endless headers are not covered. | Absent or invalid JSON, or no newline within 512 bytes, is treated as a verifier failure. Header fields with no claims are omitted to save generation time. | Chief Architect |
+| SC-037 | 13:104 against 03:137 | Doc 13 expects "Is parking free?" to escalate when `parking_available` is false, but Doc 03 only trips on an affirmative claim. | `false` plus a correct "no" is allowed with no escalation. `false` plus an affirmative claim trips the verifier and escalates. `UNSPECIFIED_ESCALATE` always escalates. | Chief Architect |
+| SC-038 | 03:74-75, 03:137 | `parking_available: true` says nothing about whether parking is free, so "free" must not ride on it. | A "free" claim needs its own policy key or an explicit price of zero. Otherwise it trips. | Chief Architect (follows FR-03) |
+
+### B6. Compliance
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-039 | 09:120-122 | Live tap and whisper have no consent, disclosure, staff-access or audit rules. | Proposed: recording and monitoring disclosure in the opening line, access limited to named QA and compliance roles, a stated reason for each session, time-limited sessions, an audit row for every start, stop and whisper, whisper text subject to the same verifier, and no tap on tenants that have not opted in. Finalized after P0-V5. | PROPOSED, needs Founder |
+| SC-040 | 06:105-106, 06:75 | Seven-year immutable records must coexist with the right to erasure. | Proposed: PII is encrypted with a per-principal key. Erasure destroys the key. Audit metadata and the hash chain stay, and the chain covers no PII. The legal basis for 7 years is checked in P0-V5. | PROPOSED, needs Founder |
+| SC-041 | 06:92 | A plain SHA-256 of a phone number is reversible by brute force (only about 10 billion possibilities). | `data_principal_phone_hash` becomes a keyed HMAC. | Chief Architect |
+| SC-042 | 04:11, 04:14 | "Works on 100% of SIMs" is unproven. | Treated as a hypothesis until the Doc 04 §3 SIM matrix passes. No product copy may claim it. | Chief Architect |
+
+## C. Other findings from the cross-document audit
+
+### Doc 01
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-050 | 01:82 | The SDK size limit (<45 KB gzipped) is unmeasured and may be unreachable with LiveKit's client library. | Hypothesis. Measured when the SDK is built in Sprint 4. | Chief Architect |
+| SC-051 | 01:21-41 against 09:33-39 | The 7-step onboarding and the 4-step wizard differ in order and content. Doc 01 has sign-up and separates wallet from forwarding. | Doc 01's order governs. P01 steps map to it, with sign-up before the wizard. | Chief Architect |
+| SC-052 | 01:62 | A 4-second dial must still pass the full compliance gate and consent checks. | The gate is never skipped to meet the 4 seconds. If it cannot finish in time the call is late. | Chief Architect |
+
+### Doc 02
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-053 | 02:92 against 02:99-106, 13:80 | The heading says sub-150 ms, but the two-tier sequence runs to 280 ms. | The sequence governs: duck within 120 ms of voice energy, decide within 280 ms, flush immediately after. | Chief Architect |
+| SC-054 | 02:19, 09:51 | "Warm in VRAM" and `WARM_PINNED` describe something a hosted API does not offer. | Wording replaced by what P0-V1 confirms about context caching. | Chief Architect |
+| SC-055 | 02:59 | Speculative prefetch has no specification or budget. | Fact maps are already in worker memory at call start, so prefetch is limited to tool results that are safe to fetch early. Tenants opt in per tool, because tools can have side effects. | Chief Architect |
+| SC-056 | 02:85 | Clause boundaries on `.` split "Dr. Ramesh", "10 a.m." and "₹1,500.50". | Boundary detection skips abbreviations and numbers. A number is never split from its unit or currency. | Chief Architect |
+| SC-057 | 02:16, 02:68, 11:30 | Codec is PCMA or PCMU in one place, μ-law in others. | Negotiate with the trunk, preferring whatever it offers. Audio stages must support both. | Chief Architect |
+| SC-058 | 02:21, 02:12 | Adding P50s and adding P95s stage by stage does not give the end-to-end P50 and P95. | Stage figures are budgets only. Pass or fail is the end-to-end measured distribution. | Chief Architect |
+
+### Doc 03
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-060 | 03:12, 03:39, 03:78-79, 09:50 | Policy keys drift (`insurance_cashless`, `cashless_insurance`, `cashless_insurance_accepted`; `credit_udhaar_allowed`, `credit_or_udhaar_allowed`). | Canonical keys are those in the JSON schema at 03:74-80: `cashless_insurance_accepted` and `credit_or_udhaar_allowed`. | Chief Architect |
+| SC-061 | 03:39 against 03:78, 03:137 | `UNSPECIFIED` and `UNSPECIFIED_ESCALATE` both appear. | `UNSPECIFIED_ESCALATE` only. | Chief Architect |
+| SC-062 | 03:42, 03:106, 09:50 | `ZERO_DISCOUNT`, `NEVER_DISCOUNT` and `ALLOW_UP_TO_X_PCT` are mixed. | Enum is `ZERO_DISCOUNT` or `ALLOW_UP_TO_X_PCT`, with `max_discount_pct`. | Chief Architect |
+| SC-063 | 03:89, 03:100, 09:49 | `RANGE_REQUIRES_INSPECTION` and `RANGE` are both used. | Enum is `FIXED` or `RANGE_REQUIRES_INSPECTION`. | Chief Architect |
+| SC-064 | 03:88, 03:91, 03:125 | Add-on prices are a bare list, so nothing binds ₹300 to "X-ray". | Add-ons become objects with their own `addon_id`, `name` and `price_inr`. | Chief Architect (follows FR-03) |
+| SC-065 | 03:56-64 | The schema has no address, though callers will ask where the business is. | `business_identity` gains a structured `address`. | Chief Architect |
+| SC-066 | 03:68-71 | `mon_to_sat` and `sunday` are irregular keys, and `holiday_overrides` cannot say whether a holiday is closed or has special hours. | Schedule is keyed by weekday. Overrides are objects with a date and windows (empty means closed). | Chief Architect |
+| SC-067 | 03:87 and catalog fields | Prices may be fractional for some businesses, but the verifier needs exact comparison. | Catalog prices are integer rupees at launch. A fractional price is a compile error shown to the owner. | Chief Architect |
+| SC-068 | 03:107 | The refusal script exists in one language only. | Scripts are stored per launch language. | Chief Architect (follows FR-12) |
+
+### Doc 04
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-070 | 04:54 against FR-18 | Doc 04 shows `GET diversion:e164:...`, but FR-18 makes it a hash. | FR-18 governs (`HGETALL` or `HMGET`). | Founder (FR-18) |
+| SC-071 | 04:45, 04:64, 04:68 | The parser must handle `tel:` and `sip:` forms and national number formats, and History-Info needs correct index handling. | Parser normalizes to E.164 and picks the earliest diverting target by RFC 7044 index. Malformed headers fail to the next priority. | Chief Architect |
+| SC-072 | 04:47-54 | Security gap: anyone who can reach our SIP edge could send a forged Diversion header and be answered as another business. | Diversion and History-Info are trusted only from allow-listed trunk IPs. BYOT tenants are limited to numbers they own. The Call Lab spoofer (09:58) works only in the simulator path. | Chief Architect |
+
+### Doc 05
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-075 | 05:4, 01:35 | Whether ₹6.00/min includes 18% GST is undefined. It moves net revenue from ₹6.00 to about ₹5.08 per minute. | Needs a founder decision. | PROPOSED, needs Founder |
+| SC-076 | 05:21-31 | COGS leaves out payment gateway fees, context-cache storage, GPUs and other fixed costs. | Rebuilt from official prices and measurements in the Phase 0 cost model. | Chief Architect |
+
+### Doc 06
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-080 | 06:96 against 10:302 | `direction` is `VARCHAR(10)` with a CHECK in one, `VARCHAR(12)` without one in the other. | Enum `INBOUND`, `OUTBOUND`, `WEBRTC_SIM` with a CHECK. | Chief Architect |
+| SC-081 | 06:103 against 09:110, 13:95 | Chain is HMAC-SHA256 in Doc 06, SHA-256 elsewhere. | HMAC-SHA256, because a bare hash can be recomputed by anyone who edits the records. | Chief Architect |
+| SC-082 | 06:95 against 10:301 | `call_id` has no foreign key in Doc 06. | Foreign key to `call_sessions`. | Chief Architect |
+
+### Doc 07
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-085 | 07:59 | The signature uses a timestamp, but no timestamp header is defined, so replay protection cannot work. | Add `X-Arohha-Timestamp` (Unix seconds). Receivers reject anything older than 5 minutes. | Chief Architect |
+| SC-086 | 07:48 against 10:192-195 | `QUEUED_COMPLIANCE_VERIFIED` is not a valid call status. Rejected and blocked outcomes are also missing. | `call_status` gains `QUEUED_COMPLIANCE_VERIFIED`, `BLOCKED_BY_COMPLIANCE`, `REJECTED_INSUFFICIENT_FUNDS` and `NO_ANSWER`. | Chief Architect |
+| SC-087 | 07:121-122, 07:130 against 10:313-326 | Field names differ, and `response_mapping` has no column. | Doc 07's names govern: `acoustic_filler_threshold_ms`, `parameters_schema`, and a new `response_mapping`. | Chief Architect |
+| SC-088 | Doc 07 title and 01:77 | The document is titled OpenAPI 3.1 but has only 3 endpoints, with no OpenAPI file, error model, auth scopes, rate limits, pagination or `/v1/fact-graphs` definition. | The OpenAPI 3.1 contract in `packages/shared-schemas/` is the definition, including these. | Chief Architect |
+| SC-089 | Doc 07 title, 01:83 | MCP is named but never specified. | Defined in the contract as MCP over Streamable HTTP, with the same timeout, filler and schema rules as HTTP tools. | Chief Architect |
+| SC-090 | 07:39, 07:119 | Tenant-supplied URLs allow requests into our private network (SSRF). | HTTPS only, with private and metadata address ranges refused at registration and re-checked at connect time. | Chief Architect |
+| SC-091 | 07:39, 07:119, 06:85 | Webhook and tool URLs are chosen by tenants and could carry transcripts out of India. | Needs a founder decision on whether these destinations must be in India. | PROPOSED, needs Founder |
+
+### Doc 08
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-095 | 08:17, 08:41, 09:100, 11:13 | The TTS fallback model differs by document. | One list, set after P0-V2. | Chief Architect |
+| SC-096 | Doc 12 title against Doc 12 content | Doc 12 is titled a CI/CD spec but defines no pipeline. | CI is defined in Phase 0. It runs lint, type checks, tests and the mock gate. Deployment steps come with Sprint 4. | Chief Architect |
+
+### Doc 09
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-100 | 09:72 against 02:14-21 | The 6-stage waterfall does not match the Doc 02 stages. | The waterfall shows the stages in SC-001, including header, first clause, verifier and egress. | Chief Architect |
+| SC-101 | 09:122 | A whisper could inject unverified numbers into the call. | Whisper text cannot add facts. Anything spoken after a whisper still passes the verifier. | Chief Architect (follows FR-03) |
+
+### Doc 10
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-105 | 10:120 | `source_call_id` has no foreign key. | Foreign key to `call_sessions`. | Chief Architect |
+| SC-106 | Doc 10 title | The document promises a Redis keyspace and S3 layout but defines neither. | Redis follows FR-18. The S3 layout is defined in the architecture document. | Chief Architect |
+| SC-107 | 10:37, 10:68-69 | A global `UNIQUE` on owner mobile, user phone and email stops one person running two businesses. | Kept for launch as the simplest correct behaviour. Recorded as a known limit in the architecture document. | Chief Architect |
+
+### Doc 11
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-110 | 11:3 against 11:55 | Target MOS is ≥ 4.75 and the gate is ≥ 4.60. | 4.75 is the goal for `PRODUCTION_GA`, and 4.60 is the bar to leave `INTERNAL_LAB`. | Chief Architect |
+| SC-111 | 11:17, 11:29-30 | Stage 4 is an audio filter, but it sits inside a "pre-TTS text" normalizer with a 1.8 ms budget. | Stage 4 runs on TTS output. The 1.8 ms budget covers stages 1 to 3 only. | Chief Architect |
+| SC-112 | 11:45 | LoRA checkpoints are stored in the same bucket as call recordings. | Stored separately, so training jobs cannot reach recordings. | Chief Architect |
+| SC-113 | 11:55 | The 500-utterance Golden Suite does not exist. | Created in Sprint 1 as a tracked task. | Chief Architect |
+
+### Doc 12
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-115 | 12:9-40 against 13:31 | `tests/adversarial/` and `tests/integration/` are not in the tree. | Added at the repository root. | Chief Architect |
+| SC-116 | 12:7, 12:10 | The tree is rooted at `arohha-core/`. | This repository root is `arohha-core/`. | Chief Architect |
+| SC-117 | 12:50-51 | `NODE_ENV` is not a reliable production signal for Python services. | `APP_ENV` is the production signal. The gate refuses mocks when `APP_ENV=production`, whatever `ALLOW_MOCK_PROVIDERS` says. | Chief Architect |
+
+### Doc 13
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-120 | 13:65 against 13:105 | The wallet race test is 20 calls in one place and 25 in another. | Both are run. | Chief Architect |
+| SC-121 | 13:22 | Role 01 owns `docs/`, but the founder forbids editing them. | `docs/` is read-only. Corrections go in this file. | Founder |
