@@ -2,17 +2,17 @@
   "version": 1,
   "algorithm": "sha256",
   "files": {
-    "json/billing.v1.json": "2babcea85a2f04e1f549f105a5cc32ce2d35ecb485eea8e08cdb321e4657063d",
-    "json/call-events.v1.json": "2a19238639a1e09e67cc379c6d722eb1d73a4d190a00d7261383273dcfadf5f4",
-    "json/common.v1.json": "940279de87f97ff5f4575bb64951e636a66ec4174e0d6c3f5847823e3eaf0dfd",
-    "json/compiled-maps.v2.json": "033bb05faa24f8d4eef5071b9e71825cd70a5ae0f78861fb49683e6486034223",
-    "json/control-header.v2.json": "3de4f6f6b036a128d6a30f75d386478d6bf0441cd438fab626ab3475c65cb5b3",
-    "json/fact-graph.v2.json": "98a706c9c87f6ee92bcadfcebd4617172f00fa3f78b5c1d0374dfeeda198db1f",
+    "json/billing.v1.json": "35495597dd91e6b99dc6bde5069e39d3b5d74290cc648547d906a816e83e80c6",
+    "json/call-events.v1.json": "e53de4ce768a64a90af433ed41f5393d4eac29cb41cd14d09a4cd8dfef592ebf",
+    "json/common.v1.json": "ed0913e1ef1415e52b8f7ea4ef75a7aa6b0f8d05d27647c122392cbc2f6067ba",
+    "json/compiled-maps.v2.json": "2a3b129fca4da3b6d16df922a4681dad7f788a60de02bc8412449059f480ead6",
+    "json/control-header.v2.json": "5b0b7edc5d58fac93b099a7b0a3caa4785a126aed467aad23d92bd526a712865",
+    "json/fact-graph.v2.json": "9f9608b76fa9871531bc4ccd401f93875b9cfbaa5dc01d7deb1470ba9071331c",
     "json/redis-keyspace.v1.json": "97ccd55affdfb3d3eb1a6e2b21c02de9609488003267cc756fc72e673cff9de5",
-    "json/sip-session-context.v1.json": "9f68cb956b8816ddabe74d98c595837a2bc08dde773014b6d431541bba2623da",
-    "json/tools.v1.json": "e4736d30b1bccee215c79399bf5a5c2aae0942a46ff0af95fafea12b4b3fc753",
-    "json/webhooks.v1.json": "933337fd8f549f4511fb785d95a2fa9d67c3a35616df9dd6323d11f28c694e1c",
-    "json/whatsapp-cards.v1.json": "35d614bb2f502b4fde16140fbe76773ba2a6132ead428be1af381c22acbfc78d",
-    "openapi/arohha-v1.yaml": "1b731f29ae79aa7c9dd9464e345ef29c167be278c9721eedb76d1d21facc5f7b"
+    "json/sip-session-context.v1.json": "4340a46b49137f30034446c3f208aa2a3923e886b4a5e79fec6464240950243f",
+    "json/tools.v1.json": "2719a0700c01160463b966552c70b302eb2903043d21fae5d49759e1cf5481ea",
+    "json/webhooks.v1.json": "0507db9b5ba47712d6603d3926e6eba4a0c60750b87d69c67bf544843ceac0cd",
+    "json/whatsapp-cards.v1.json": "93ef34a789645c3dc96c25f264b8dd5090709f6e97a9a64742727f9900574521",
+    "openapi/arohha-v1.yaml": "3af90b02478bacaac0a3641d9722c61fe41f67134a1baeb00fa878b920e97999"
   }
 }

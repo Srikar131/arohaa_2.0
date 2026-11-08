@@ -165,7 +165,7 @@ def schema_for(file_name: str, def_name: str | None) -> dict[str, Any]:
     fragment = f"#/$defs/{def_name}" if def_name else ""
     return {
         "$schema": JSON_SCHEMA_DIALECT,
-        "$id": "https://arohha.ai/schemas/test-harness/wrapper.json",
+        "$id": "https://arohha.ai/schemas/test-harness-wrapper.json",
         "$ref": f"{file_name}{fragment}",
     }
 

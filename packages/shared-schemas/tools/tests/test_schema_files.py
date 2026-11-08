@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import pytest
 from jsonschema import Draft202012Validator
-from referencing import Resource
 from referencing.exceptions import Unresolvable
-from referencing.jsonschema import DRAFT202012
 
 from schema_tools.codegen import load_keyspace
 from schema_tools.documents import (
@@ -52,13 +50,14 @@ def test_schema_files_declare_the_2020_12_dialect(file_name: str) -> None:
 
 
 @pytest.mark.parametrize("file_name", schema_file_names())
+def test_id_matches_the_file_name_so_relative_references_resolve(file_name: str) -> None:
+    assert load_schema(file_name)["$id"] == f"https://arohha.ai/schemas/{file_name}"
+
+
+@pytest.mark.parametrize("file_name", schema_file_names())
 def test_every_reference_resolves(file_name: str) -> None:
-    schema = load_schema(file_name)
-    registry = CONTRACT_REGISTRY.with_resource(
-        schema["$id"], Resource.from_contents(schema, default_specification=DRAFT202012)
-    )
-    resolver = registry.resolver(base_uri=schema["$id"])
-    for ref in iter_local_refs(schema):
+    resolver = CONTRACT_REGISTRY.resolver(base_uri=load_schema(file_name)["$id"])
+    for ref in iter_local_refs(load_schema(file_name)):
         try:
             resolver.lookup(ref)
         except Unresolvable as error:

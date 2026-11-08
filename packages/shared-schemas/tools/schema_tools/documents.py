@@ -1,11 +1,9 @@
 """Loading the contract files and validating documents against them.
 
-The schema files reference each other with relative paths such as
-``common.v1.json#/$defs/Uuid``, while their ``$id`` values have the form
-``https://arohha.ai/schemas/fact-graph/v2.json``. Resolving such a reference against the
-``$id`` gives ``https://arohha.ai/schemas/fact-graph/common.v1.json``, a URI no schema
-declares. The retriever below resolves by file name so that the references work exactly
-as written, without reaching the network and without touching the contract files.
+Every schema's ``$id`` is ``https://arohha.ai/schemas/<file name>``, so a relative reference
+such as ``common.v1.json#/$defs/Uuid`` resolves the standard way: against the ``$id`` of the
+schema it appears in. The registry below holds every schema under its ``$id``, so validation
+never reaches the network.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from typing import Any
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
 from referencing import Registry, Resource
-from referencing.exceptions import NoSuchResource
 from referencing.jsonschema import DRAFT202012
 
 from schema_tools.paths import JSON_DIR, KEYSPACE_FILE_NAME
@@ -54,15 +51,15 @@ def load_schema(file_name: str) -> dict[str, Any]:
     return document
 
 
-def _retrieve_by_file_name(uri: str) -> Resource[Any]:
-    file_name = uri.rsplit("/", maxsplit=1)[-1]
-    path = JSON_DIR / file_name
-    if not path.is_file():
-        raise NoSuchResource(ref=uri)
-    return Resource.from_contents(load_json_file(path), default_specification=DRAFT202012)
+def _contract_resources() -> list[tuple[str, Resource[Any]]]:
+    resources: list[tuple[str, Resource[Any]]] = []
+    for file_name in schema_file_names():
+        schema = load_schema(file_name)
+        resources.append((schema["$id"], Resource.from_contents(schema, default_specification=DRAFT202012)))
+    return resources
 
 
-CONTRACT_REGISTRY: Registry[Any] = Registry(retrieve=_retrieve_by_file_name)
+CONTRACT_REGISTRY: Registry[Any] = Registry().with_resources(_contract_resources())
 
 
 def validator_for(file_name: str) -> Draft202012Validator:

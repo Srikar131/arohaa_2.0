@@ -41,7 +41,7 @@ export type CallStatus = "QUEUED_COMPLIANCE_VERIFIED" | "BLOCKED_BY_COMPLIANCE" 
 
 
 /** Number series or inbound path used for a call. */
-export type TraiRoute = "140" | "1600" | "1601" | "INBOUND_DIVERSION" | "INBOUND_DEDICATED_DID" | "INBOUND_BYOT" | "WEBRTC";
+export type TraiRoute = "140" | "1600" | "1601" | "A2P_DECLARED_NUMBER" | "INBOUND_DIVERSION" | "INBOUND_DEDICATED_DID" | "INBOUND_BYOT" | "WEBRTC";
 
 
 export type BillingMode = "PREPAID_WALLET" | "POSTPAID_ENTERPRISE";
