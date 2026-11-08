@@ -74,3 +74,18 @@ Recorded here and in the task report because they need a ruling outside this mod
 3. "Free" needs a policy key of its own (SC-038). There is no reserved name; the verifier requires a key containing the token `free`.
 4. `fact_map` has no reserved key names. The compiler must emit the callback SLA as a `DURATION_MINUTES` fact whose key contains `callback`, and the address as an `ADDRESS` fact.
 5. `item_lexicon` must carry add-on names under their `addon_id` so a price near an add-on binds to the add-on, not the parent.
+6. The contracts' relative `$ref` values (`common.v1.json#/...`) resolve against each schema's own `$id`, which yields a path that does not match `common.v1.json`'s `$id` (`.../control-header/common.v1.json` against `.../common/v1.json`). The differential test registers the file under both URIs; a generic resolver would fail.
+7. Clause chunking must not split a range quote at a comma (Doc 02:85 lists the comma as a boundary, SC-056 keeps numbers whole but not number pairs). Under SC-031 a bound spoken alone without a "from" or "up to" qualifier blocks, so "Root canal ₹4,500" and "₹6,500 varaku" arriving as separate clauses block on the first.
+
+## 11. Measured results (2026-11-08, this computer, 8 GB, CPython 3.12)
+
+`verify` over 100,000 runs on 12 typical clauses, single process, with the header re-validated every run (the conservative case). Doc 03 targets under 0.5 ms.
+
+| Run | P50 | P95 | P99 |
+| :--- | :--- | :--- | :--- |
+| Isolated, run 1 | 108.4 µs | 234.2 µs | 348.9 µs |
+| Isolated, run 2 | 90.7 µs | 146.7 µs | 219.9 µs |
+| Isolated, run 3 | 91.1 µs | 144.9 µs | 219.6 µs |
+| Inside the full test suite | 92.8 µs | 144.5 µs | 203.2 µs |
+
+The first isolated run is the slowest of the set each time, which points at start-up effects on a loaded machine. In a run where the whole suite ran first and free memory was below 800 MB (before an optimization pre-filter on the phrase indexes), the same measurement inside the suite showed P95 540.8 µs; numbers depend on machine load. The target was met in every run after the pre-filter, but production headroom on a shared worker is not measured here.
