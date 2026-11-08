@@ -230,3 +230,21 @@ Doc 08 §4 places the WhatsApp bridge in Sprint 2 and the 14-page UI in Sprint 3
 | :--- | :--- | :--- | :--- | :--- |
 | SC-120 | 13:65 against 13:105 | The wallet race test is 20 calls in one place and 25 in another. | Both are run. | Chief Architect |
 | SC-121 | 13:22 | Role 01 owns `docs/`, but the founder forbids editing them. | `docs/` is read-only. Corrections go in this file. | Founder |
+
+## D. Rulings from the vendor reality check
+
+Evidence is in `engineering/vendor-check/`. Each file cites the official source and the date it was checked.
+
+### D1. Gemini on Vertex AI (P0-V1)
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-130 | 01:29, 02:19, 02:62, 03:122, 05:27, 08:16, 12:94-95 | `gemini-2.5-flash` and `gemini-2.5-pro` are past their published retirement date of 2026-10-20. | Neither is a design target. Models are pinned in ADR-002 after the benchmark. The India candidates are `gemini-3.5-flash` and `gemini-3.5-flash-lite`, because no other active model is available in `asia-south1`. `gemini-2.5-flash` may be used once as a measurement baseline if it still answers. | Chief Architect |
+| SC-131 | 08:4, 08:16, 12:93 | `asia-south2` (Delhi) is not listed for any Gemini model, so the Tier-1 failover cannot exist. | Tier-1 is removed. An LLM failure goes to the India self-hosted fallback, or to the Doc 08 §2 human bypass. `GOOGLE_VERTEX_FALLBACK_LOCATION` is dropped for LLM use. | Chief Architect (follows FR-02) |
+| SC-132 | 06:84, 08:4, FR-02 | Google documents an India ML-processing commitment only for Single Zone Provisioned Throughput and Batch. On-demand requests to `asia-south1` have no documented commitment, the model pages list on-demand only on global, `us` and `eu`, and the contract text says "Multi-Region". | Proposed: production use of Gemini stays blocked until Google confirms in writing that on-demand `asia-south1` requests are processed in India, or the founder approves Single Zone Provisioned Throughput (about $1,319 minimum for 1 unit for 1 week). Phase 0 tests send synthetic data only. | PROPOSED, needs Founder |
+| SC-133 | Docs 02, 08, FR-02 | Several Google features move data out of region. | Inference uses only `asia-south1` hostnames, enforced by a build-time check. Never on the live path: the global or multi-region endpoints, Grounding, RAG Engine, Live API, request-response logging, thought summaries, `countTokens` with caller content, the Interactions API. | Chief Architect (follows FR-02) |
+| SC-134 | 02:19, 09:51 | "Warm in VRAM" and `WARM_PINNED` are not real. Implicit caching is best-effort. Explicit caching is a stored object with a TTL and an hourly storage price. | Cache status values are `IMPLICIT_ONLY`, `EXPLICIT_ACTIVE`, `EXPLICIT_EXPIRED` and `CACHE_INELIGIBLE` (under 4,096 tokens). Every cache and implicit prefix is per tenant. Every Fact-Graph change creates a new cache and deletes the old one. Default strategy is set by the benchmark. | Chief Architect |
+| SC-135 | 03:122, 02:62 | The header-then-speech format cannot be enforced by the API, and `responseSchema` cannot produce it. | Header-then-speech stays as a prompted plain-text format. The verifier treats a malformed header as a block. `responseSchema` is not used on the live path. `thinkingLevel: MINIMAL` is set explicitly. SDK automatic retries are off on the voice path. Streams are parsed through `finish_reason`. | Chief Architect |
+| SC-136 | 05:27 | The LLM cost row uses a retired model and no turns-per-minute assumption. | Restated from measured usage in the cost model. The non-global rate for the pinned model applies. | Chief Architect |
+| SC-137 | 08:3, 01:95 | Google's SLA for this API is 99.5%, and 429 errors do not count against it. The platform target is 99.95%. | The target stands as a platform goal. It depends on the human bypass absorbing LLM outages, and is unmeasured. Google's advice to retry on the global endpoint is forbidden by FR-02. | Chief Architect |
+| SC-138 | 01:29, 01:47, 12:95 | No active Pro-class model is available in India, and Google warns of hallucination on handwriting. | Ingestion uses `gemini-3.5-flash` or `gemini-3.5-flash-lite`, set in ADR-002. Every field extracted from handwriting requires owner approval before compile. | Chief Architect |
