@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
+import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,7 @@ import pytest
 from fact_graph import compile_prompt_prefix
 from header_check import HeaderValidator
 from s2_billing import KIND_ACTUAL, KIND_NOT_BILLED, KIND_WORST_CASE, record_outcome
-from s2_config import INFERENCE_HOST, MODELS, SCHEMA_DIR, spend_guard
+from s2_config import INFERENCE_HOST, MODELS, SCHEMA_DIR, spend_guard, use_utf8_console
 from vertex_client import Redactor, StreamCapture, VertexConfig
 
 PROJECT = "synthetic-project"
@@ -523,5 +525,27 @@ def test_probe_refuses_to_run_twice(
 
 
 def test_location_hints_pick_out_only_relevant_headers() -> None:
-    headers = {"server": "scaffolding", "x-goog-foo": "1", "x-served-by": "a", "date": "today", "via": "b"}
+    headers = {
+        "server": "scaffolding",
+        "x-goog-foo": "1",
+        "x-goog-request-id": "abc",
+        "x-served-by": "a",
+        "date": "today",
+        "via": "b",
+    }
     assert set(probe.location_indicator_headers(headers)) == {"x-goog-foo", "x-served-by", "via"}
+
+
+def test_console_output_survives_telugu_on_a_legacy_code_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Part 1 probe crashed printing Telugu to a cp1252 console after writing its results."""
+    legacy = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", legacy)
+    use_utf8_console()
+    print("రూట్ కెనాల్")
+    legacy.flush()
+    assert legacy.buffer.getvalue().decode("utf-8").strip() == "రూట్ కెనాల్"
+
+
+def test_console_setup_tolerates_a_stream_without_reconfigure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stdout", object())
+    use_utf8_console()

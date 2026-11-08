@@ -38,6 +38,7 @@ from s2_config import (
     SPIKE_LIMIT_INR,
     SPIKE_NAME,
     spend_guard,
+    use_utf8_console,
 )
 from turn_metrics import analyze_capture
 from vertex_client import (
@@ -67,6 +68,8 @@ _LOCATION_HINTS: Final = (
     "via",
     "server-timing",
 )
+#: Matches a hint but says nothing about where the request was served.
+_NOT_LOCATION: Final = frozenset({"x-goog-request-id"})
 _LIBRARIES: Final = ("httpx", "httpcore", "google-auth", "jsonschema", "referencing")
 
 
@@ -75,7 +78,7 @@ def location_indicator_headers(headers: dict[str, str]) -> dict[str, str]:
     return {
         name: value
         for name, value in headers.items()
-        if any(hint in name.lower() for hint in _LOCATION_HINTS)
+        if name.lower() not in _NOT_LOCATION and any(hint in name.lower() for hint in _LOCATION_HINTS)
     }
 
 
@@ -193,6 +196,7 @@ def _print_summary(records: list[dict[str, Any]], totals: spend_guard.Totals) ->
 
 
 def main(argv: list[str] | None = None) -> int:
+    use_utf8_console()
     parser = argparse.ArgumentParser(description="Probe each model once against asia-south1.")
     parser.add_argument("--env-file", type=Path, default=None, help="path to .env.local")
     parser.add_argument("--force", action="store_true", help="run even though probe results already exist")

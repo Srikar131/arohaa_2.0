@@ -17,6 +17,14 @@ if str(SPIKES_ROOT) not in sys.path:
 # Re-exported so the rest of the spike has one import path that cannot run before the line above.
 from common import spend_guard  # noqa: E402, F401
 
+
+def use_utf8_console() -> None:
+    """Make printing safe for Telugu and Hindi. A Windows console defaults to a legacy code page."""
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8", errors="replace")
+
+
 RESULTS_DIR: Final = S2_DIR / "results"
 SCHEMA_DIR: Final = REPO_ROOT / "packages" / "shared-schemas" / "json"
 

@@ -50,6 +50,7 @@ from s2_config import (
     SPIKE_LIMIT_INR,
     SPIKE_NAME,
     spend_guard,
+    use_utf8_console,
 )
 from s2_stats import summarize_ms
 from turn_metrics import analyze_capture
@@ -521,6 +522,7 @@ def run_benchmark(
 
 
 def main(argv: list[str] | None = None) -> int:
+    use_utf8_console()
     parser = argparse.ArgumentParser(description="Benchmark Gemini models in asia-south1.")
     parser.add_argument("--env-file", type=Path, default=None, help="path to .env.local")
     parser.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
