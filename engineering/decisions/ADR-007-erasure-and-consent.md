@@ -90,8 +90,7 @@ States of a `dpdp_erasure_requests` row: `RECEIVED`, `RESTRICTED`, `SCHEDULED`, 
 3. **Schedule.** `destroy_at = max(now, latest processing timestamp + floor)`. The floor is the Rule 8(3) one year. A named law can extend it, and then the citation is recorded on the request. Inside the floor the person gets a dated answer, not silence (wording is a lawyer's call).
 4. **Destroy, at `destroy_at`,** in one database transaction: wipe the mutable PII of this principal in the tables of section 5, and in `data_principal_keys` set `wrapped_key` and `phone_lookup_hash` to NULL and record `destroyed_at`. The row stays as a tombstone with no way back to a number.
 5. **Delete objects** (recordings) outside the transaction, with bounded retries and an alarm. Each object's status is recorded on the request.
-6. **Append one ledger row** for the event, as a new entry, with no personal data (SC-015: corrections are new entries).
-7. **Verify.** Decryption of a sample row now fails. The chain over the tenant's rows still verifies.
+6. **Verify.** Decryption of a sample row now fails. The chain over the tenant's rows still verifies. The request row and an `audit_logs` entry record the outcome. No ledger row is added or changed: the ledger records consent, and erasure is not a correction of a consent record.
 
 A person who rings again after erasing gets a new principal with a new key and token. Nothing connects the two.
 
@@ -160,7 +159,7 @@ The migration is Role 04's, and I may not change it (brief P0-B5). Part 2 reads 
 
 ## 12. Questions for the founder's lawyer
 
-Q1 to Q6 are this design's own. They expand P0-V5 List 2 items 5, 6, 9 and 10.
+These expand and add to P0-V5 List 2 (items 5, 6, 8, 9, 10 and 11). Q3, Q6 and Q7 are new, raised by this design.
 
 | # | Question |
 | :--- | :--- |
