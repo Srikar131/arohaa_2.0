@@ -44,7 +44,7 @@ Roles: R02 AI Engineer, R03 AI Research, R04 Backend, R05 Full-Stack, R06 Voice 
 | S2-06 | Human bypass: worker-side transfer and fallback responder (08 §2; SC-158, SC-175) | R07 | S2-01 | Transfer works. Loop guard proven. Timing measured. |
 | S2-07 | Outbound dial path (06 §2) | R07 | S2-01 | Dial only after gate approval. Unanswered result codes captured. |
 | S2-08 | WhatsApp bridge against the mock: owner card, replies, customer confirmation, Fact-Graph update and recompile (FR-09, FR-13, FR-16) | R04 | Phase 0 | Escalation row and card within 2 seconds, measured. Owner reply updates Fact-Graph when approved. |
-| S2-09 | 160-series missed-call bridge against the mock (06 §3; FR-13) | R09 | S2-07, S2-08 | Card within 800 ms of call end, measured. Callback within 3 seconds, measured on a mock. |
+| S2-09 | Missed-call bridge against the mock, for eligible outbound service calls (06 §3; FR-13, SC-208) | R09 | S2-07, S2-08 | Card within 800 ms of call end, measured. Callback within 3 seconds, measured on a mock. |
 | S2-10 | Post-call worker: redaction, storage, webhook queue (06 §4.2) | R09 | S2-08 | PII masked before storage and webhooks. |
 | S2-11 | Vendor circuit breakers, India only (08 §1; SC-131, SC-151) | R08 | S1-01, S1-04, S1-05 | Trips within budget. No path leaves India. Unavailable fallback goes to a human. |
 | S2-12 | India fallback candidates evaluated `[GATE]` for any paid GPU or new vendor (SC-148, SC-151) | R03 | S2-11 | Measured verdict for each candidate. |
@@ -60,7 +60,7 @@ Roles: R02 AI Engineer, R03 AI Research, R04 Backend, R05 Full-Stack, R06 Voice 
 | S3-04 | Journal views and GST invoices (09 P07; SC-075) | R04 | S3-02, founder decision on GST | Invoices reconcile to the ledger. |
 | S3-05 | COGS auditor (05 §2; 09 A04; SC-009) | R04 | S1-19 | Per-call cost from real usage. Flags tenants under the margin line. |
 | S3-06 | Web app API contracts | R01 | Phase 0 | Frozen before UI work. |
-| S3-07 | Compliance gate (06 §2, corrected by P0-V5) | R09 | S2-07 | Promotional script blocked on a service line. Hours and DND enforced. Blocked attempts logged. |
+| S3-07 | Compliance gate (06 §2; SC-201 to SC-204, SC-209, SC-210) | R09 | S2-07 | Series limited by tenant eligibility. No outbound AI call without an A2P declaration. Promotional script blocked on a service line. 10:00 to 21:00 IST and preference bands enforced. Blocked attempts logged. |
 | S3-08 | Consent ledger and erasure in service (ADR-007) | R09 | P0-B5 | Chain verifies after erasure. |
 | S3-09 | PII redaction: regex and NER in te, hi, en (06 §4.2) | R09 | S2-10 | Adversarial suite passes. |
 | S3-10 | Live tap and whisper rules enforced (SC-039, SC-101) | R09 | founder decision | Every action audited. Whisper cannot add facts. |
@@ -88,7 +88,7 @@ Roles: R02 AI Engineer, R03 AI Research, R04 Backend, R05 Full-Stack, R06 Voice 
 | S4-02 | Signed webhooks with retries (07 §2; SC-085) | R04 | S4-01 | Replay rejected. At-least-once delivery proven. |
 | S4-03 | Mid-call tools and MCP (07 §3; SC-003, SC-089, SC-090) | R04 | S1-03 | Filler at 450 ms, timeout at 1,500 ms. Numbers spoken only from mapped fields. SSRF refused. |
 | S4-04 | Connectors: Shopify, WooCommerce, Zoho, LeadSquared, Freshdesk, Practo (01 §3; 09 P07) | R04 | S4-01 | Each passes against the vendor's sandbox, or a tagged mock where none exists. |
-| S4-05 | Playbooks: speed-to-lead, COD verification, appointments (01 §3.1) | R04 | S4-04, S3-07 | Each runs through the compliance gate. |
+| S4-05 | Playbooks: speed-to-lead, COD verification, appointments (01 §3.1) `[GATE]` until a lawyer rules (SC-201) | R04 | S4-04, S3-07 | Each runs through the compliance gate. Real outbound stays off until the founder approves it. |
 | S4-06 | WebRTC SDKs: TypeScript, Swift, Kotlin (01:82; SC-050) | R05 | S4-01 | Size measured. Works against the local stack. |
 | S4-07 | BYOT SIP (01:79; SC-156) `[GATE]` for real trunks | R07 | S2-02 | Allow-listed trunk works, forged trunk refused. |
 | S4-08 | Open-weight LoRA pipeline `[GATE]` for GPUs (11 §3; FR-05, SC-149, SC-152) | R03 | founder decisions | Training on an open-weight model. Never a closed API. |

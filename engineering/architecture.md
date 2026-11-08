@@ -85,7 +85,9 @@ Voice energy ducks the output within 120 ms. Interim ASR decides within 280 ms w
 
 ### Outbound
 
-`POST /v1/calls`, then idempotency check, compliance gate (series, hours, consent, DND), then queue. At dial time the call is placed through the SIP trunk. On answer, the same flow runs from step 4. If unanswered, the missed-call bridge sends the card (Doc 06 §3), through the mock until the founder approves live WhatsApp.
+`POST /v1/calls`, then idempotency check, compliance gate (tenant's series eligibility, A2P declaration on file, hours, consent and preference records), then queue. At dial time the call is placed through the SIP trunk. On answer, the same flow runs from step 4. If an eligible service call goes unanswered, the missed-call bridge sends the card (SC-208), through the mock until the founder approves live WhatsApp.
+
+Clinics, coaching institutes and D2C brands cannot get 1600 or 1601 today (SC-201), so outbound for those tenants waits on a lawyer's opinion. Inbound does not depend on this.
 
 ## 5. Latency budget
 
