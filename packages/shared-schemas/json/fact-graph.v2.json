@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/fact-graph/v2.json",
+  "$id": "https://arohha.ai/schemas/fact-graph.v2.json",
   "title": "FactGraphV2",
   "description": "Canonical business Fact-Graph (Doc 03 section 3, as corrected by SC-029, SC-060 to SC-068). Every price is bound to an item_id and every policy to a policy_key.",
   "type": "object",

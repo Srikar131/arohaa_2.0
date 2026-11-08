@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arohha.ai/schemas/billing/v1.json",
+  "$id": "https://arohha.ai/schemas/billing.v1.json",
   "title": "BillingV1",
   "description": "Live pulse reservation results and call settlement (Doc 05, FR-17, ADR-005). All money is whole paise.",
   "$defs": {
