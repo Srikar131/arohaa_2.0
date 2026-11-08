@@ -243,7 +243,15 @@ def run_all() -> int:
     return exit_code
 
 
+def apply_ci_environment() -> None:
+    """Keep tool prompts and telemetry out of CI runs, locally and on GitHub."""
+    os.environ.setdefault("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0")
+    os.environ.setdefault("TURBO_TELEMETRY_DISABLED", "1")
+    os.environ.setdefault("NEXT_TELEMETRY_DISABLED", "1")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    apply_ci_environment()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
