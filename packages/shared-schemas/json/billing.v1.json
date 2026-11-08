@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/billing/v1.json",
+  "title": "BillingV1",
+  "description": "Live pulse reservation results and call settlement (Doc 05, FR-17, ADR-005). All money is whole paise.",
+  "$defs": {
+    "ReserveCode": {
+      "type": "string",
+      "enum": ["PULSE_RESERVED_OK", "PULSE_ALREADY_RESERVED", "INSUFFICIENT_FUNDS", "WALLET_NOT_LOADED", "LEASE_SETTLED"]
+    },
+    "ReserveResult": {
+      "description": "Result of reserve_pulse.lua, keyed idempotently by call and pulse number (SC-023).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "balance_paise", "reserved_pulses"],
+      "properties": {
+        "code": { "$ref": "#/$defs/ReserveCode" },
+        "balance_paise": { "$ref": "common.v1.json#/$defs/SignedPaise" },
+        "reserved_pulses": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "CallSettlement": {
+      "description": "Durable record that a call is finished, consumed outside the call loop to write the immutable journal entry (FR-17).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "tenant_id",
+        "call_id",
+        "billing_mode",
+        "pulse_cost_paise",
+        "reserved_pulses",
+        "billed_pulses",
+        "charged_paise",
+        "refund_paise",
+        "answered_seconds",
+        "ended_at",
+        "settled_by"
+      ],
+      "properties": {
+        "event_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "call_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "billing_mode": { "$ref": "common.v1.json#/$defs/BillingMode" },
+        "pulse_cost_paise": { "$ref": "common.v1.json#/$defs/Paise" },
+        "reserved_pulses": { "type": "integer", "minimum": 0 },
+        "billed_pulses": { "type": "integer", "minimum": 0 },
+        "charged_paise": { "$ref": "common.v1.json#/$defs/Paise" },
+        "refund_paise": { "$ref": "common.v1.json#/$defs/Paise" },
+        "answered_seconds": { "type": "integer", "minimum": 0 },
+        "ended_at": { "$ref": "common.v1.json#/$defs/IsoDateTime" },
+        "settled_by": { "type": "string", "enum": ["WORKER", "RECONCILER"] }
+      }
+    }
+  }
+}

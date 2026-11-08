@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/call-events/v1.json",
+  "title": "CallEventsV1",
+  "description": "Telemetry a voice worker emits for the X-Ray inspector (Doc 09 P04), A01 and post-call processing. Numbers are measured values, never defaults.",
+  "$defs": {
+    "TurnStageLatencies": {
+      "description": "One turn's waterfall in milliseconds (SC-001, SC-100). A stage that was not measured is null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "telco_in_ms",
+        "vad_ms",
+        "asr_final_ms",
+        "llm_ttft_ms",
+        "header_ms",
+        "first_clause_ms",
+        "verify_ms",
+        "normalize_ms",
+        "tts_ttfb_ms",
+        "telco_out_ms",
+        "total_ms"
+      ],
+      "properties": {
+        "telco_in_ms": { "type": ["number", "null"], "minimum": 0 },
+        "vad_ms": { "type": ["number", "null"], "minimum": 0 },
+        "asr_final_ms": { "type": ["number", "null"], "minimum": 0 },
+        "llm_ttft_ms": { "type": ["number", "null"], "minimum": 0 },
+        "header_ms": { "type": ["number", "null"], "minimum": 0 },
+        "first_clause_ms": { "type": ["number", "null"], "minimum": 0 },
+        "verify_ms": { "type": ["number", "null"], "minimum": 0 },
+        "normalize_ms": { "type": ["number", "null"], "minimum": 0 },
+        "tts_ttfb_ms": { "type": ["number", "null"], "minimum": 0 },
+        "telco_out_ms": { "type": ["number", "null"], "minimum": 0 },
+        "total_ms": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "TurnCompleted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tenant_id", "turn_index", "latency", "verifier_outcome"],
+      "properties": {
+        "call_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "turn_index": { "type": "integer", "minimum": 0 },
+        "latency": { "$ref": "#/$defs/TurnStageLatencies" },
+        "verifier_outcome": {
+          "type": "string",
+          "enum": ["PASSED", "BLOCKED_PRICE", "BLOCKED_ORPHAN_NUMBER", "BLOCKED_POLICY", "BLOCKED_HOURS", "BLOCKED_HEADER_INVALID", "ESCALATED"]
+        },
+        "barge_in": { "type": "boolean" },
+        "played_words": { "type": "integer", "minimum": 0 },
+        "usage": { "$ref": "#/$defs/TurnUsage" }
+      }
+    },
+    "TurnUsage": {
+      "description": "Vendor usage for A04's cost audit (SC-009).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "llm_input_tokens_uncached": { "type": "integer", "minimum": 0 },
+        "llm_input_tokens_cached": { "type": "integer", "minimum": 0 },
+        "llm_output_tokens": { "type": "integer", "minimum": 0 },
+        "tts_characters": { "type": "integer", "minimum": 0 },
+        "asr_audio_ms": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

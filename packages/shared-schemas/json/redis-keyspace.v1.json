@@ -1,0 +1,86 @@
+{
+  "description": "Machine-readable Redis keyspace (FR-18, ADR-005). Multi-key Lua scripts only touch keys that share the {<tenant>} hash tag. Times are seconds.",
+  "version": 1,
+  "keys": [
+    {
+      "name": "diversion",
+      "pattern": "diversion:e164:<number>",
+      "type": "hash",
+      "ttl_seconds": 86400,
+      "write": "write-through from PostgreSQL",
+      "fields": ["tenant_id", "active_fact_graph_id", "cache_name", "voice_model_id", "prosody"]
+    },
+    {
+      "name": "wallet_balance",
+      "pattern": "wallet:{<tenant>}:bal",
+      "type": "integer-string",
+      "ttl_seconds": null,
+      "write": "reserve_pulse.lua, settle_call.lua, credit_wallet.lua, rebuild",
+      "fields": []
+    },
+    {
+      "name": "call_lease",
+      "pattern": "call:{<tenant>}:lease:<call>",
+      "type": "hash",
+      "ttl_seconds": 3600,
+      "write": "reserve_pulse.lua and the worker heartbeat, which renews the TTL",
+      "fields": ["reserved_paise", "reserved_pulses", "pulse_<n>", "turn_count", "worker_address", "heartbeat_ms", "settled"]
+    },
+    {
+      "name": "open_calls",
+      "pattern": "calls:{<tenant>}:open",
+      "type": "zset",
+      "ttl_seconds": null,
+      "write": "reserve_pulse.lua adds, settle_call.lua removes; score is the last heartbeat in milliseconds",
+      "fields": []
+    },
+    {
+      "name": "settlement_stream",
+      "pattern": "billing:{<tenant>}:settlements",
+      "type": "stream",
+      "ttl_seconds": null,
+      "write": "settle_call.lua appends; the billing settler consumes and writes the journal outside the call loop",
+      "fields": ["event"]
+    },
+    {
+      "name": "credit_applied",
+      "pattern": "wallet:{<tenant>}:applied:<event>",
+      "type": "string",
+      "ttl_seconds": 604800,
+      "write": "credit_wallet.lua and load_wallet.lua mark a top-up event as applied, so it applies exactly once",
+      "fields": []
+    },
+    {
+      "name": "wallet_rebuilt_flag",
+      "pattern": "wallet:{<tenant>}:rebuilt",
+      "type": "string",
+      "ttl_seconds": null,
+      "write": "load_wallet.lua sets it; the reconciler clears it after the true-up",
+      "fields": []
+    },
+    {
+      "name": "tenants_with_activity",
+      "pattern": "billing:tenants",
+      "type": "set",
+      "ttl_seconds": null,
+      "write": "written separately from the tenant-tagged scripts; used by the settler and reconciler to find tenants",
+      "fields": []
+    },
+    {
+      "name": "phoneme_lexicon",
+      "pattern": "phoneme:lex:<tenant>",
+      "type": "hash",
+      "ttl_seconds": 43200,
+      "write": "write-through from PostgreSQL",
+      "fields": ["<word>"]
+    },
+    {
+      "name": "vendor_circuit",
+      "pattern": "circuit:vendor:<layer>",
+      "type": "string",
+      "ttl_seconds": 60,
+      "write": "circuit breaker",
+      "fields": []
+    }
+  ]
+}

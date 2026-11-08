@@ -183,6 +183,7 @@ Doc 08 §4 places the WhatsApp bridge in Sprint 2 and the 14-page UI in Sprint 3
 | SC-089 | Doc 07 title, 01:83 | MCP is named but never specified. | Defined in the contract as MCP over Streamable HTTP, with the same timeout, filler and schema rules as HTTP tools. | Chief Architect |
 | SC-090 | 07:39, 07:119 | Tenant-supplied URLs allow requests into our private network (SSRF). | HTTPS only, with private and metadata address ranges refused at registration and re-checked at connect time. | Chief Architect |
 | SC-091 | 07:39, 07:119, 06:85 | Webhook and tool URLs are chosen by tenants and could carry transcripts out of India. | Needs a founder decision on whether these destinations must be in India. | PROPOSED, needs Founder |
+| SC-092 | 07:51 against FR-17 | The 202 response shows `reserved_pulse_paise: 300`, but FR-17 reserves at call start. | The field states what will be reserved at call start. No money is held when a call is queued. | Chief Architect (follows FR-17) |
 
 ### Doc 08
 

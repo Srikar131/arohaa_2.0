@@ -1,0 +1,559 @@
+openapi: 3.1.0
+info:
+  title: Arohha Developer API
+  version: 1.0.0
+  description: >
+    Surface B and Surface C REST API (Doc 07, corrected by SC-002, SC-006, SC-085 to SC-092).
+    Identifiers are `<prefix>_<32 lowercase hex>`, a reversible encoding of the stored UUID.
+    All money is whole paise. Errors follow RFC 9457 (application/problem+json).
+servers:
+  - url: https://api.arohha.ai/v1
+security:
+  - bearerApiKey: []
+tags:
+  - name: Calls
+  - name: FactGraphs
+  - name: Tools
+  - name: Webhooks
+  - name: Wallet
+paths:
+  /calls:
+    post:
+      tags: [Calls]
+      operationId: createCall
+      summary: Trigger an immediate or scheduled outbound call
+      description: >
+        Every request passes the compliance gate before any dial. A repeat with the same
+        idempotency_key returns the original result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCallRequest' }
+      responses:
+        '202':
+          description: Accepted and compliance verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateCallResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '402': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [Calls]
+      operationId: listCalls
+      summary: List calls
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - name: direction
+          in: query
+          schema: { $ref: '../json/common.v1.json#/$defs/CallDirection' }
+        - name: status
+          in: query
+          schema: { $ref: '../json/common.v1.json#/$defs/CallStatus' }
+        - name: language
+          in: query
+          schema: { $ref: '../json/common.v1.json#/$defs/SpokenLanguage' }
+        - name: started_after
+          in: query
+          schema: { type: string, format: date-time }
+        - name: started_before
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: One page of calls
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CallSummary' }
+                  next_cursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /calls/{call_id}:
+    get:
+      tags: [Calls]
+      operationId: getCall
+      summary: Get one call
+      parameters:
+        - { $ref: '#/components/parameters/CallId' }
+      responses:
+        '200':
+          description: The call
+          content:
+            application/json:
+              schema: { $ref: '../json/webhooks.v1.json#/$defs/CallCompletedData' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /fact-graphs:
+    post:
+      tags: [FactGraphs]
+      operationId: createFactGraph
+      summary: Create a draft Fact-Graph version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../json/fact-graph.v2.json' }
+      responses:
+        '201':
+          description: Draft created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FactGraphVersion' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [FactGraphs]
+      operationId: listFactGraphs
+      summary: List Fact-Graph versions
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: One page of versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FactGraphVersion' }
+                  next_cursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
+  /fact-graphs/{fact_graph_id}:
+    get:
+      tags: [FactGraphs]
+      operationId: getFactGraph
+      summary: Get one Fact-Graph version
+      parameters:
+        - { $ref: '#/components/parameters/FactGraphId' }
+      responses:
+        '200':
+          description: The version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FactGraphVersion' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /fact-graphs/{fact_graph_id}/compile:
+    post:
+      tags: [FactGraphs]
+      operationId: compileFactGraph
+      summary: Compile verification maps and refresh the LLM cache
+      parameters:
+        - { $ref: '#/components/parameters/FactGraphId' }
+      responses:
+        '200':
+          description: Compiled maps
+          content:
+            application/json:
+              schema: { $ref: '../json/compiled-maps.v2.json' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /fact-graphs/{fact_graph_id}/activate:
+    post:
+      tags: [FactGraphs]
+      operationId: activateFactGraph
+      summary: Make this version live. Activating an older version is the rollback.
+      parameters:
+        - { $ref: '#/components/parameters/FactGraphId' }
+      responses:
+        '200':
+          description: Activated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FactGraphVersion' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /tools:
+    post:
+      tags: [Tools]
+      operationId: registerTool
+      summary: Register a mid-call HTTP or MCP tool
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../json/tools.v1.json#/$defs/ToolRegistration' }
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tool' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Tools]
+      operationId: listTools
+      summary: List tools
+      responses:
+        '200':
+          description: All tools
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Tool' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /tools/{tool_id}:
+    get:
+      tags: [Tools]
+      operationId: getTool
+      summary: Get one tool
+      parameters:
+        - { $ref: '#/components/parameters/ToolId' }
+      responses:
+        '200':
+          description: The tool
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tool' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Tools]
+      operationId: deleteTool
+      summary: Deactivate a tool
+      parameters:
+        - { $ref: '#/components/parameters/ToolId' }
+      responses:
+        '204': { description: Deactivated }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /webhook-endpoints:
+    post:
+      tags: [Webhooks]
+      operationId: createWebhookEndpoint
+      summary: Register a webhook endpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url, events]
+              properties:
+                url: { type: string, format: uri, pattern: '^https://' }
+                events:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [call.completed] }
+      responses:
+        '201':
+          description: Created. The signing secret is shown once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookEndpointCreated' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookEndpoints
+      summary: List webhook endpoints
+      responses:
+        '200':
+          description: All endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /webhook-endpoints/{webhook_endpoint_id}:
+    delete:
+      tags: [Webhooks]
+      operationId: deleteWebhookEndpoint
+      summary: Disable a webhook endpoint
+      parameters:
+        - name: webhook_endpoint_id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^whe_[0-9a-f]{32}$' }
+      responses:
+        '204': { description: Disabled }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /webhook-deliveries:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookDeliveries
+      summary: Inspect signed webhook delivery attempts
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: One page of deliveries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/WebhookDelivery' }
+                  next_cursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
+  /wallet:
+    get:
+      tags: [Wallet]
+      operationId: getWallet
+      summary: Current spendable balance and rate
+      responses:
+        '200':
+          description: The wallet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wallet' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /wallet/journal:
+    get:
+      tags: [Wallet]
+      operationId: listJournal
+      summary: Double-entry journal
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: One page of journal entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/JournalEntry' }
+                  next_cursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerApiKey:
+      type: http
+      scheme: bearer
+      description: API key of the form `arohha_live_...`
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, maxLength: 512 }
+    CallId:
+      name: call_id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^call_[0-9a-f]{32}$' }
+    FactGraphId:
+      name: fact_graph_id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^fg_[0-9a-f]{32}$' }
+    ToolId:
+      name: tool_id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^tool_[0-9a-f]{32}$' }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code, request_id]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - INSUFFICIENT_FUNDS
+            - COMPLIANCE_BLOCKED
+            - RATE_LIMITED
+            - INTERNAL
+        request_id: { type: string }
+    CreateCallRequest:
+      type: object
+      additionalProperties: false
+      required: [to_number, from_channel_type, fact_graph_id, call_objective, idempotency_key]
+      properties:
+        to_number: { $ref: '../json/common.v1.json#/$defs/E164' }
+        from_channel_type:
+          type: string
+          enum: [TRAI_1601_TRANSACTIONAL, TRAI_1600_TRANSACTIONAL, TRAI_140_PROMOTIONAL]
+        fact_graph_id: { type: string, pattern: '^fg_[0-9a-f]{32}$' }
+        language_preference:
+          description: auto, or a launch language.
+          oneOf:
+            - { type: string, const: auto }
+            - { $ref: '../json/common.v1.json#/$defs/SpokenLanguage' }
+        regional_hint: { $ref: '../json/common.v1.json#/$defs/SpokenLanguage' }
+        dynamic_session_facts:
+          description: Per-call values. Only values with a known type can be spoken (SC-003).
+          type: object
+          additionalProperties:
+            oneOf:
+              - { type: string, maxLength: 300 }
+              - { type: integer }
+              - { type: array, items: { type: string, maxLength: 300 } }
+        dynamic_fact_types:
+          description: >
+            Spoken type per session fact. A key without an entry here is typed by its
+            suffix (_inr, _date, _time, _address, _id). Otherwise it cannot be spoken.
+          type: object
+          additionalProperties:
+            type: string
+            enum: [CURRENCY_INR, DURATION_MINUTES, CLOCK_TIME, DATE, ADDRESS, PHONE, IDENTIFIER, COUNT, TEXT]
+        call_objective: { type: string, minLength: 1, maxLength: 2000 }
+        structured_output_schema: { type: object }
+        missed_call_whatsapp_bridge:
+          type: object
+          additionalProperties: false
+          required: [enabled]
+          properties:
+            enabled: { type: boolean }
+            template_name: { type: string, maxLength: 80 }
+        webhook_url: { type: string, format: uri, pattern: '^https://' }
+        scheduled_at: { type: string, format: date-time }
+        idempotency_key: { type: string, minLength: 1, maxLength: 200 }
+    CreateCallResponse:
+      type: object
+      additionalProperties: false
+      required: [call_id, status, trai_route, reserved_pulse_paise]
+      properties:
+        call_id: { type: string, pattern: '^call_[0-9a-f]{32}$' }
+        status: { $ref: '../json/common.v1.json#/$defs/CallStatus' }
+        trai_route: { $ref: '../json/common.v1.json#/$defs/TraiRoute' }
+        estimated_dial_ms: { type: [integer, 'null'], minimum: 0 }
+        reserved_pulse_paise:
+          description: The amount that will be reserved when the call starts (SC-092). No money is held yet.
+          $ref: '../json/common.v1.json#/$defs/Paise'
+    CallSummary:
+      type: object
+      additionalProperties: false
+      required: [call_id, direction, status, started_at, duration_seconds, billed_pulses, charged_amount_paise]
+      properties:
+        call_id: { type: string, pattern: '^call_[0-9a-f]{32}$' }
+        direction: { $ref: '../json/common.v1.json#/$defs/CallDirection' }
+        status: { $ref: '../json/common.v1.json#/$defs/CallStatus' }
+        started_at: { type: string, format: date-time }
+        duration_seconds: { type: integer, minimum: 0 }
+        billed_pulses: { type: integer, minimum: 0 }
+        charged_amount_paise: { $ref: '../json/common.v1.json#/$defs/Paise' }
+    FactGraphVersion:
+      type: object
+      additionalProperties: false
+      required: [fact_graph_id, version_number, status, canonical_json, created_at]
+      properties:
+        fact_graph_id: { type: string, pattern: '^fg_[0-9a-f]{32}$' }
+        version_number: { type: integer, minimum: 1 }
+        status: { type: string, enum: [DRAFT, PREFLIGHT_VERIFIED, ACTIVE, ARCHIVED] }
+        canonical_json: { $ref: '../json/fact-graph.v2.json' }
+        created_at: { type: string, format: date-time }
+    Tool:
+      allOf:
+        - $ref: '../json/tools.v1.json#/$defs/ToolRegistration'
+        - type: object
+          required: [tool_id, is_active]
+          properties:
+            tool_id: { type: string, pattern: '^tool_[0-9a-f]{32}$' }
+            is_active: { type: boolean }
+    WebhookEndpoint:
+      type: object
+      additionalProperties: false
+      required: [webhook_endpoint_id, url, events, is_active]
+      properties:
+        webhook_endpoint_id: { type: string, pattern: '^whe_[0-9a-f]{32}$' }
+        url: { type: string, format: uri }
+        events: { type: array, items: { type: string } }
+        is_active: { type: boolean }
+    WebhookEndpointCreated:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEndpoint'
+        - type: object
+          required: [signing_secret]
+          properties:
+            signing_secret: { type: string }
+    WebhookDelivery:
+      type: object
+      additionalProperties: false
+      required: [event_id, webhook_endpoint_id, attempt, response_status, delivered_at]
+      properties:
+        event_id: { type: string, pattern: '^evt_[0-9a-f]{32}$' }
+        webhook_endpoint_id: { type: string, pattern: '^whe_[0-9a-f]{32}$' }
+        attempt: { type: integer, minimum: 1 }
+        response_status: { type: [integer, 'null'] }
+        delivered_at: { type: [string, 'null'], format: date-time }
+    Wallet:
+      type: object
+      additionalProperties: false
+      required: [billing_mode, balance_paise, rate_per_minute_paise, pulse_cost_paise]
+      properties:
+        billing_mode: { $ref: '../json/common.v1.json#/$defs/BillingMode' }
+        balance_paise: { $ref: '../json/common.v1.json#/$defs/SignedPaise' }
+        rate_per_minute_paise: { $ref: '../json/common.v1.json#/$defs/Paise' }
+        pulse_cost_paise: { $ref: '../json/common.v1.json#/$defs/Paise' }
+    JournalEntry:
+      type: object
+      additionalProperties: false
+      required: [entry_id, reference_type, debit_account, credit_account, amount_paise, balance_after_paise, created_at]
+      properties:
+        entry_id: { type: string, pattern: '^jrnl_[0-9a-f]{32}$' }
+        reference_type: { type: string }
+        debit_account: { type: string }
+        credit_account: { type: string }
+        amount_paise: { $ref: '../json/common.v1.json#/$defs/Paise' }
+        balance_after_paise: { $ref: '../json/common.v1.json#/$defs/SignedPaise' }
+        created_at: { type: string, format: date-time }

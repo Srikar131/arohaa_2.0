@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/sip-session-context/v1.json",
+  "title": "SipSessionContextV1",
+  "description": "Everything a voice worker needs to know about a call before it speaks (Doc 02 section 2, Doc 04 section 2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "call_id",
+    "tenant_id",
+    "direction",
+    "trai_route",
+    "from_e164",
+    "to_e164",
+    "routing",
+    "trunk",
+    "fact_graph_id",
+    "voice_model_id",
+    "prosody",
+    "billing",
+    "fallback_human_e164"
+  ],
+  "properties": {
+    "call_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+    "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+    "direction": { "$ref": "common.v1.json#/$defs/CallDirection" },
+    "trai_route": { "$ref": "common.v1.json#/$defs/TraiRoute" },
+    "from_e164": {
+      "description": "Caller number. Null when the network withholds it.",
+      "oneOf": [{ "$ref": "common.v1.json#/$defs/E164" }, { "type": "null" }]
+    },
+    "to_e164": { "$ref": "common.v1.json#/$defs/E164" },
+    "routing": { "$ref": "#/$defs/Routing" },
+    "trunk": { "$ref": "#/$defs/Trunk" },
+    "negotiated_codec": { "type": "string", "enum": ["PCMA", "PCMU", "OPUS"] },
+    "fact_graph_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+    "llm_cache_name": {
+      "description": "Provider context-cache resource, if one is warm for this Fact-Graph version.",
+      "type": ["string", "null"],
+      "maxLength": 255
+    },
+    "voice_model_id": { "type": "string", "maxLength": 64 },
+    "prosody": { "$ref": "#/$defs/Prosody" },
+    "language_hint": { "$ref": "common.v1.json#/$defs/SpokenLanguage" },
+    "billing": { "$ref": "#/$defs/BillingSnapshot" },
+    "fallback_human_e164": { "$ref": "common.v1.json#/$defs/E164" },
+    "dynamic_session_facts": {
+      "description": "Per-call values, compiled to a typed fact map on injection (SC-003).",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "Routing": {
+      "description": "How the tenant was resolved (Doc 04 section 2.1 priority order).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "trusted_source"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["DIVERSION", "HISTORY_INFO", "CPAAS_HEADER", "DEDICATED_DID", "BYOT_TRUNK", "OUTBOUND_API", "WEBRTC_SIM"]
+        },
+        "diverted_from_e164": {
+          "description": "The owner's number the call was forwarded from.",
+          "oneOf": [{ "$ref": "common.v1.json#/$defs/E164" }, { "type": "null" }]
+        },
+        "diversion_reason": {
+          "type": ["string", "null"],
+          "enum": ["busy", "no-answer", "unconditional", "unavailable", "unknown", null]
+        },
+        "trusted_source": {
+          "description": "True only when the headers came from an allow-listed trunk (SC-072).",
+          "type": "boolean"
+        }
+      }
+    },
+    "Trunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["PLIVO", "AIRTEL_IQ", "TATA_TELE", "BYOT", "WEBRTC"]
+        },
+        "trunk_id": { "type": "string", "maxLength": 80 }
+      }
+    },
+    "Prosody": {
+      "description": "Doc 10 tenants.prosody_config.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["speed", "warmth_pitch", "code_switch_ratio", "backchannel_enabled", "breathing_pauses"],
+      "properties": {
+        "speed": {
+          "description": "Speaking pace, 0.85 to 1.20 (Doc 09). The one float here is not money.",
+          "type": "number",
+          "minimum": 0.85,
+          "maximum": 1.2
+        },
+        "warmth_pitch": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "code_switch_ratio": { "type": "integer", "minimum": 20, "maximum": 90 },
+        "backchannel_enabled": { "type": "boolean" },
+        "breathing_pauses": { "type": "boolean" }
+      }
+    },
+    "BillingSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "pulse_cost_paise", "credit_limit_paise"],
+      "properties": {
+        "mode": { "$ref": "common.v1.json#/$defs/BillingMode" },
+        "pulse_cost_paise": { "$ref": "common.v1.json#/$defs/Paise" },
+        "credit_limit_paise": { "$ref": "common.v1.json#/$defs/Paise" }
+      }
+    }
+  }
+}

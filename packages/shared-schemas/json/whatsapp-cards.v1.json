@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/whatsapp-cards/v1.json",
+  "title": "WhatsappCardsV1",
+  "description": "WhatsApp messages Arohha sends and receives (FR-09, FR-13, FR-16, Doc 06 section 3). Sent through the local mock until the founder approves live traffic.",
+  "$defs": {
+    "MaskedSummaryLine": {
+      "description": "One line for the owner. Contains no audio, no transcript, no caller name and no full phone number (FR-13). The payload builder enforces the content rules, because a schema cannot.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[^\\n\\r]+$"
+    },
+    "MaskedPhone": {
+      "description": "Last 2 digits only, for example +91 XXXXX XXX23.",
+      "type": "string",
+      "pattern": "^\\+91 XXXXX XXX[0-9]{2}$"
+    },
+    "QuickReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 20 }
+      }
+    },
+    "NeedsYouOwnerCard": {
+      "description": "Sent to the owner within 2 seconds after the call (FR-16).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_type", "tenant_id", "escalation_id", "call_id", "to_e164", "summary_line", "caller_masked", "caller_language", "quick_replies", "detail_url"],
+      "properties": {
+        "card_type": { "type": "string", "const": "NEEDS_YOU_OWNER" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "escalation_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "call_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "to_e164": { "$ref": "common.v1.json#/$defs/E164" },
+        "summary_line": { "$ref": "#/$defs/MaskedSummaryLine" },
+        "caller_masked": { "$ref": "#/$defs/MaskedPhone" },
+        "caller_language": { "$ref": "common.v1.json#/$defs/SpokenLanguage" },
+        "quick_replies": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/QuickReply" }
+        },
+        "detail_url": {
+          "description": "Link to the full text in the India-hosted app.",
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "OwnerReply": {
+      "description": "The owner's answer, from WhatsApp or the web UI.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenant_id", "escalation_id", "reply_text", "save_to_fact_graph", "source"],
+      "properties": {
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "escalation_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "reply_text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "save_to_fact_graph": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["WHATSAPP", "WEB_UI"] }
+      }
+    },
+    "CustomerConfirmation": {
+      "description": "Polite confirmation to the caller in their language (FR-16).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_type", "tenant_id", "escalation_id", "to_e164", "language", "body"],
+      "properties": {
+        "card_type": { "type": "string", "const": "CUSTOMER_CONFIRMATION" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "escalation_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "to_e164": { "$ref": "common.v1.json#/$defs/E164" },
+        "language": { "$ref": "common.v1.json#/$defs/SpokenLanguage" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      }
+    },
+    "MissedCallCard": {
+      "description": "Sent to the customer after an unanswered service call (Doc 06 section 3). It addresses the recipient about their own appointment or order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_type", "tenant_id", "call_id", "to_e164", "template_name", "business_name", "context_line", "buttons"],
+      "properties": {
+        "card_type": { "type": "string", "const": "MISSED_SERVICE_CALL" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "call_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "to_e164": { "$ref": "common.v1.json#/$defs/E164" },
+        "template_name": { "type": "string", "maxLength": 80 },
+        "business_name": { "type": "string", "maxLength": 120 },
+        "customer_name": { "type": "string", "maxLength": 120 },
+        "context_line": { "type": "string", "maxLength": 160 },
+        "buttons": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/QuickReply" }
+        }
+      }
+    },
+    "PostCallSummaryCard": {
+      "description": "Short post-call summary to the owner (Doc 01 step 7). Same masking as NeedsYouOwnerCard.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_type", "tenant_id", "call_id", "to_e164", "summary_line", "caller_masked", "detail_url"],
+      "properties": {
+        "card_type": { "type": "string", "const": "POST_CALL_SUMMARY" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "call_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "to_e164": { "$ref": "common.v1.json#/$defs/E164" },
+        "summary_line": { "$ref": "#/$defs/MaskedSummaryLine" },
+        "caller_masked": { "$ref": "#/$defs/MaskedPhone" },
+        "detail_url": { "type": "string", "format": "uri" }
+      }
+    },
+    "WalletAlertCard": {
+      "description": "Tells the owner a call could not start because the wallet was empty (FR-17).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_type", "tenant_id", "to_e164", "balance_paise", "caller_masked"],
+      "properties": {
+        "card_type": { "type": "string", "const": "WALLET_EMPTY_ALERT" },
+        "tenant_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+        "to_e164": { "$ref": "common.v1.json#/$defs/E164" },
+        "balance_paise": { "$ref": "common.v1.json#/$defs/SignedPaise" },
+        "caller_masked": { "$ref": "#/$defs/MaskedPhone" }
+      }
+    }
+  }
+}

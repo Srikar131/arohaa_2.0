@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/fact-graph/v2.json",
+  "title": "FactGraphV2",
+  "description": "Canonical business Fact-Graph (Doc 03 section 3, as corrected by SC-029, SC-060 to SC-068). Every price is bound to an item_id and every policy to a policy_key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "business_identity",
+    "operating_hours",
+    "verified_policy_claims",
+    "catalog_and_pricing",
+    "commercial_guardrails",
+    "unverified_query_protocol"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "business_identity": { "$ref": "#/$defs/BusinessIdentity" },
+    "operating_hours": { "$ref": "#/$defs/OperatingHours" },
+    "verified_policy_claims": { "$ref": "#/$defs/VerifiedPolicyClaims" },
+    "catalog_and_pricing": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/CatalogItem" }
+    },
+    "commercial_guardrails": { "$ref": "#/$defs/CommercialGuardrails" },
+    "unverified_query_protocol": { "$ref": "#/$defs/UnverifiedQueryProtocol" }
+  },
+  "$defs": {
+    "BusinessIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "legal_name",
+        "spoken_brand_name",
+        "category",
+        "primary_language",
+        "supported_languages",
+        "ai_persona_name",
+        "honest_disclosure_enabled",
+        "address"
+      ],
+      "properties": {
+        "legal_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "spoken_brand_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "primary_language": { "$ref": "common.v1.json#/$defs/SpokenLanguage" },
+        "supported_languages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "common.v1.json#/$defs/SpokenLanguage" }
+        },
+        "ai_persona_name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "honest_disclosure_enabled": {
+          "description": "The AI disclosure cannot be turned off (Doc 06 section 4.1).",
+          "type": "boolean",
+          "const": true
+        },
+        "address": { "$ref": "#/$defs/Address" }
+      }
+    },
+    "Address": {
+      "description": "Structured business address (SC-065). Spoken addresses must match it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line1", "city", "state", "pincode"],
+      "properties": {
+        "line1": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "line2": { "type": "string", "maxLength": 200 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "pincode": { "type": "string", "pattern": "^[1-9][0-9]{5}$" }
+      }
+    },
+    "TimeWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["open", "close"],
+      "properties": {
+        "open": { "$ref": "common.v1.json#/$defs/ClockTime" },
+        "close": { "$ref": "common.v1.json#/$defs/ClockTime" }
+      }
+    },
+    "DaySchedule": {
+      "description": "Opening windows for one weekday. An empty list means closed that day.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/TimeWindow" }
+    },
+    "HolidayOverride": {
+      "description": "A date with special hours (SC-066). An empty windows list means closed all day.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "windows"],
+      "properties": {
+        "date": { "$ref": "common.v1.json#/$defs/IsoDate" },
+        "label": { "type": "string", "maxLength": 80 },
+        "windows": { "$ref": "#/$defs/DaySchedule" }
+      }
+    },
+    "OperatingHours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timezone", "schedule", "holiday_overrides"],
+      "properties": {
+        "timezone": { "type": "string", "const": "Asia/Kolkata" },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+          "properties": {
+            "mon": { "$ref": "#/$defs/DaySchedule" },
+            "tue": { "$ref": "#/$defs/DaySchedule" },
+            "wed": { "$ref": "#/$defs/DaySchedule" },
+            "thu": { "$ref": "#/$defs/DaySchedule" },
+            "fri": { "$ref": "#/$defs/DaySchedule" },
+            "sat": { "$ref": "#/$defs/DaySchedule" },
+            "sun": { "$ref": "#/$defs/DaySchedule" }
+          }
+        },
+        "holiday_overrides": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/HolidayOverride" }
+        }
+      }
+    },
+    "VerifiedPolicyClaims": {
+      "description": "Policy map. Keys ending in _details hold owner-approved text, max_discount_pct holds the discount limit, and every other key holds a PolicyValue.",
+      "type": "object",
+      "required": ["max_discount_pct"],
+      "properties": {
+        "max_discount_pct": { "type": "integer", "minimum": 0, "maximum": 100 }
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9_]{0,55}_details$": { "type": "string", "maxLength": 300 }
+      },
+      "additionalProperties": { "$ref": "common.v1.json#/$defs/PolicyValue" }
+    },
+    "Addon": {
+      "description": "Optional paid extra bound to its parent item (SC-064).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addon_id", "name", "price_inr"],
+      "properties": {
+        "addon_id": { "$ref": "common.v1.json#/$defs/ItemId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "synonyms": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+        },
+        "price_inr": { "$ref": "common.v1.json#/$defs/WholeRupees" }
+      }
+    },
+    "CatalogItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id", "name", "synonyms", "price_type", "negotiable"],
+      "properties": {
+        "item_id": { "$ref": "common.v1.json#/$defs/ItemId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "synonyms": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+        },
+        "price_type": {
+          "type": "string",
+          "enum": ["FIXED", "RANGE_REQUIRES_INSPECTION"]
+        },
+        "exact_price_inr": { "$ref": "common.v1.json#/$defs/WholeRupees" },
+        "min_price_inr": { "$ref": "common.v1.json#/$defs/WholeRupees" },
+        "max_price_inr": { "$ref": "common.v1.json#/$defs/WholeRupees" },
+        "price_condition": { "type": "string", "maxLength": 300 },
+        "addons": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Addon" }
+        },
+        "duration_mins": { "type": "integer", "minimum": 1, "maximum": 1440 },
+        "inclusions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "negotiable": { "type": "boolean" }
+      },
+      "oneOf": [
+        {
+          "properties": { "price_type": { "const": "FIXED" } },
+          "required": ["exact_price_inr"],
+          "not": {
+            "anyOf": [
+              { "required": ["min_price_inr"] },
+              { "required": ["max_price_inr"] }
+            ]
+          }
+        },
+        {
+          "properties": { "price_type": { "const": "RANGE_REQUIRES_INSPECTION" } },
+          "required": ["min_price_inr", "max_price_inr"],
+          "not": { "required": ["exact_price_inr"] }
+        }
+      ]
+    },
+    "CommercialGuardrails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bargaining_policy", "bargaining_refusal_script", "payment_methods_accepted"],
+      "properties": {
+        "bargaining_policy": {
+          "type": "string",
+          "enum": ["ZERO_DISCOUNT", "ALLOW_UP_TO_X_PCT"]
+        },
+        "bargaining_refusal_script": {
+          "description": "Refusal line per spoken language (SC-068).",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "common.v1.json#/$defs/SpokenLanguage" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "payment_methods_accepted": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      }
+    },
+    "UnverifiedQueryProtocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "callback_sla_minutes"],
+      "properties": {
+        "action": { "type": "string", "const": "LOG_NEEDS_YOU_AND_PROMISE_CALLBACK" },
+        "callback_sla_minutes": { "type": "integer", "minimum": 1, "maximum": 1440 }
+      }
+    }
+  }
+}

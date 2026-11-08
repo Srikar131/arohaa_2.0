@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/compiled-maps/v2.json",
+  "title": "CompiledMapsV2",
+  "description": "Deterministic verification maps compiled from a Fact-Graph. The verifier reads only these, from an in-memory snapshot loaded at call start (SC-035).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fact_graph_id", "version_number", "entity_price_map", "policy_claim_map", "hours_map", "fact_map", "item_lexicon"],
+  "properties": {
+    "fact_graph_id": { "$ref": "common.v1.json#/$defs/Uuid" },
+    "version_number": { "type": "integer", "minimum": 1 },
+    "entity_price_map": {
+      "type": "object",
+      "propertyNames": { "$ref": "common.v1.json#/$defs/ItemId" },
+      "additionalProperties": { "$ref": "#/$defs/EntityPrice" }
+    },
+    "policy_claim_map": {
+      "description": "Same shape as verified_policy_claims in the Fact-Graph.",
+      "type": "object",
+      "propertyNames": { "$ref": "common.v1.json#/$defs/PolicyKey" }
+    },
+    "hours_map": { "$ref": "#/$defs/HoursMap" },
+    "fact_map": {
+      "description": "Other facts that may be spoken, such as the address and the callback promise, keyed by FACT.<name>.",
+      "type": "object",
+      "propertyNames": { "$ref": "common.v1.json#/$defs/FactKey" },
+      "additionalProperties": { "$ref": "#/$defs/TypedFact" }
+    },
+    "item_lexicon": {
+      "description": "Names, synonyms and generated Telugu and Devanagari spellings per item, for matching items in spoken text (SC-034).",
+      "type": "object",
+      "propertyNames": { "$ref": "common.v1.json#/$defs/ItemId" },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    }
+  },
+  "$defs": {
+    "EntityPrice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["price_type", "negotiable"],
+      "properties": {
+        "price_type": { "type": "string", "enum": ["FIXED", "RANGE_REQUIRES_INSPECTION"] },
+        "exact": { "$ref": "common.v1.json#/$defs/WholeRupees" },
+        "min": { "$ref": "common.v1.json#/$defs/WholeRupees" },
+        "max": { "$ref": "common.v1.json#/$defs/WholeRupees" },
+        "extra": {
+          "description": "Add-on prices keyed by addon_id (SC-064).",
+          "type": "object",
+          "propertyNames": { "$ref": "common.v1.json#/$defs/ItemId" },
+          "additionalProperties": { "$ref": "common.v1.json#/$defs/WholeRupees" }
+        },
+        "duration_mins": { "type": "integer", "minimum": 1 },
+        "negotiable": { "type": "boolean" }
+      }
+    },
+    "HoursMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timezone", "weekly", "overrides"],
+      "properties": {
+        "timezone": { "type": "string", "const": "Asia/Kolkata" },
+        "weekly": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+          "properties": {
+            "mon": { "$ref": "#/$defs/Windows" },
+            "tue": { "$ref": "#/$defs/Windows" },
+            "wed": { "$ref": "#/$defs/Windows" },
+            "thu": { "$ref": "#/$defs/Windows" },
+            "fri": { "$ref": "#/$defs/Windows" },
+            "sat": { "$ref": "#/$defs/Windows" },
+            "sun": { "$ref": "#/$defs/Windows" }
+          }
+        },
+        "overrides": {
+          "description": "Date to windows. An empty list means closed.",
+          "type": "object",
+          "propertyNames": { "$ref": "common.v1.json#/$defs/IsoDate" },
+          "additionalProperties": { "$ref": "#/$defs/Windows" }
+        }
+      }
+    },
+    "Windows": {
+      "description": "List of [open, close] pairs in 24-hour clock.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": { "$ref": "common.v1.json#/$defs/ClockTime" }
+      }
+    },
+    "TypedFact": {
+      "description": "A value that may be spoken during a call, with its type. Used for the Fact-Graph, session facts and tool results (SC-003).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact_type", "value"],
+      "properties": {
+        "fact_type": {
+          "type": "string",
+          "enum": [
+            "CURRENCY_INR",
+            "DURATION_MINUTES",
+            "CLOCK_TIME",
+            "DATE",
+            "ADDRESS",
+            "PHONE",
+            "IDENTIFIER",
+            "COUNT",
+            "TEXT"
+          ]
+        },
+        "value": {
+          "oneOf": [
+            { "type": "integer" },
+            { "type": "string", "maxLength": 300 },
+            {
+              "type": "array",
+              "items": { "oneOf": [{ "type": "integer" }, { "type": "string", "maxLength": 300 }] }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

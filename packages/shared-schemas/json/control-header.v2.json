@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/control-header/v2.json",
+  "title": "ControlHeaderV2",
+  "description": "The 1-line JSON the LLM emits before every spoken utterance (Doc 03 layer 1, as corrected by SC-029, SC-032, SC-036). Fields with no claims are omitted. The whole line, including its newline, must fit in 512 bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status"],
+  "properties": {
+    "status": {
+      "description": "VERIFIED means every claim is declared below. ESCALATE means the AI will use the safe escalation path.",
+      "type": "string",
+      "enum": ["VERIFIED", "ESCALATE"]
+    },
+    "item_price_claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/ItemPriceClaim" }
+    },
+    "duration_claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/DurationClaim" }
+    },
+    "policy_claims": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "common.v1.json#/$defs/PolicyKey" },
+      "additionalProperties": { "$ref": "common.v1.json#/$defs/PolicyValue" }
+    },
+    "hours_claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/HoursClaim" }
+    },
+    "fact_claims": {
+      "description": "Non-price facts spoken this turn, such as a date from a tool or the address.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "common.v1.json#/$defs/FactKey" }
+    },
+    "escalation": { "type": "boolean" }
+  },
+  "$defs": {
+    "ItemPriceClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id", "quoted_inr"],
+      "properties": {
+        "item_id": {
+          "description": "A catalog item, or a FactKey for a session or tool value (SC-003).",
+          "oneOf": [
+            { "$ref": "common.v1.json#/$defs/ItemId" },
+            { "$ref": "common.v1.json#/$defs/FactKey" }
+          ]
+        },
+        "quoted_inr": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "common.v1.json#/$defs/WholeRupees" }
+        },
+        "qualifier": {
+          "description": "Required when one bound of a range is quoted alone (SC-031).",
+          "type": "string",
+          "enum": ["FROM", "UP_TO"]
+        }
+      }
+    },
+    "DurationClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id", "quoted_mins"],
+      "properties": {
+        "item_id": { "$ref": "common.v1.json#/$defs/ItemId" },
+        "quoted_mins": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "HoursClaim": {
+      "description": "A statement about opening hours (SC-029).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["day"],
+      "properties": {
+        "day": {
+          "description": "A weekday, today, tomorrow or an ISO date.",
+          "type": "string",
+          "pattern": "^(mon|tue|wed|thu|fri|sat|sun|today|tomorrow|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "open": { "$ref": "common.v1.json#/$defs/ClockTime" },
+        "close": { "$ref": "common.v1.json#/$defs/ClockTime" },
+        "state": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"]
+        }
+      }
+    }
+  }
+}

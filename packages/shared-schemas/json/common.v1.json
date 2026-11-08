@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/common/v1.json",
+  "title": "Common",
+  "description": "Types shared by every Arohha contract.",
+  "$defs": {
+    "Uuid": { "type": "string", "format": "uuid" },
+    "E164": {
+      "description": "International phone number in E.164 form.",
+      "type": "string",
+      "pattern": "^\\+[1-9][0-9]{7,14}$"
+    },
+    "Paise": {
+      "description": "Whole paise, never negative. Billing never uses floating point.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "SignedPaise": {
+      "description": "Whole paise that may be negative, for postpaid balances only.",
+      "type": "integer"
+    },
+    "WholeRupees": {
+      "description": "Catalog price in whole rupees (SC-067).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "SpokenLanguage": {
+      "description": "Spoken call languages at launch (FR-12).",
+      "type": "string",
+      "enum": ["te-IN", "hi-IN", "en-IN"]
+    },
+    "IngestionLanguage": {
+      "description": "Languages accepted for document, image and voice-note ingestion (FR-12).",
+      "type": "string",
+      "enum": ["te-IN", "hi-IN", "ta-IN", "kn-IN", "ml-IN", "mr-IN", "bn-IN", "en-IN"]
+    },
+    "CodeMix": {
+      "description": "Code-switching mode for a spoken call.",
+      "type": "string",
+      "enum": ["NONE", "TENGLISH", "HINGLISH"]
+    },
+    "CallDirection": {
+      "type": "string",
+      "enum": ["INBOUND", "OUTBOUND", "WEBRTC_SIM"]
+    },
+    "CallStatus": {
+      "type": "string",
+      "enum": [
+        "QUEUED_COMPLIANCE_VERIFIED",
+        "BLOCKED_BY_COMPLIANCE",
+        "RINGING",
+        "IN_PROGRESS",
+        "COMPLETED_RESOLVED",
+        "ESCALATED_NEEDS_YOU",
+        "MISSED_1601_WA_SENT",
+        "NO_ANSWER",
+        "BYPASSED_TO_HUMAN",
+        "REJECTED_INSUFFICIENT_FUNDS",
+        "FAILED"
+      ]
+    },
+    "TraiRoute": {
+      "description": "Number series or inbound path used for a call.",
+      "type": "string",
+      "enum": [
+        "140",
+        "1600",
+        "1601",
+        "INBOUND_DIVERSION",
+        "INBOUND_DEDICATED_DID",
+        "INBOUND_BYOT",
+        "WEBRTC"
+      ]
+    },
+    "BillingMode": {
+      "type": "string",
+      "enum": ["PREPAID_WALLET", "POSTPAID_ENTERPRISE"]
+    },
+    "IsoDate": { "type": "string", "format": "date" },
+    "IsoDateTime": { "type": "string", "format": "date-time" },
+    "ClockTime": {
+      "description": "24-hour clock time, IST unless a timezone is stated.",
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "ItemId": {
+      "description": "Catalog item identifier from the tenant's Fact-Graph.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{2,39}$"
+    },
+    "PolicyKey": {
+      "description": "Policy identifier in the tenant's Fact-Graph.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,63}$"
+    },
+    "FactKey": {
+      "description": "Per-call fact key, for values that come from session facts, tool results or the Fact-Graph (SC-003). Acts as the item_id for currency values.",
+      "type": "string",
+      "pattern": "^(SESSION\\.[a-z][a-z0-9_]{0,63}|TOOL\\.[a-z][a-z0-9_]{0,63}\\.[a-z][a-z0-9_]{0,63}|FACT\\.[a-z][a-z0-9_]{0,63})$"
+    },
+    "PolicyValue": {
+      "description": "A policy either holds, does not hold, or must be escalated to the owner.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "string", "const": "UNSPECIFIED_ESCALATE" }
+      ]
+    }
+  }
+}
