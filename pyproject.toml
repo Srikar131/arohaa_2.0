@@ -91,5 +91,9 @@ pythonpath = ["tests"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["stack: needs the local Docker stack running (corepack pnpm stack:up)"]
+markers = [
+  "stack: needs the local Docker stack running (corepack pnpm stack:up)",
+  "stack_data: also runs against the partial data stack (corepack pnpm stack:up data)",
+  "stack_media: also runs against the partial media stack (corepack pnpm stack:up media)",
+]
 addopts = ["--import-mode=importlib", "--strict-markers", "-ra", "-m", "not stack"]
