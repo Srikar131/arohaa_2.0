@@ -48,6 +48,10 @@ READ_TIMEOUT_S: Final = 60.0
 WRITE_TIMEOUT_S: Final = 15.0
 POOL_TIMEOUT_S: Final = 15.0
 
+#: Creating an explicit cache is not on the speech path and Google documents no latency for it. The pre-flight
+#: run timed out at the 60-second read timeout, so this call gets its own, longer limit.
+CACHE_CREATE_READ_TIMEOUT_S: Final = 300.0
+
 #: The benchmark stops a model and cache mode after this many consecutive failed turns.
 MAX_CONSECUTIVE_FAILURES: Final = 5
 #: 429s are counted separately and allowed for longer, so the rate is measured across the mode. They are

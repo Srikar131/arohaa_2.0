@@ -69,6 +69,7 @@ from vertex_client import (
     delete_cached_content,
     find_env_file,
     generation_config_for,
+    list_cached_contents,
     load_vertex_config,
     model_url,
     new_http_client,
@@ -313,6 +314,8 @@ def run_explicit(h: Harness, result: ModeResult, turns: Sequence[Turn]) -> None:
     cache_name: str | None = None
     token_count = upper_bound
     card = spend_guard.GEMINI_PRICES.card(spend_guard.VENDOR_VERTEX, model)
+    display_name = f"s2-{h.run_id}-{model}"
+    create_did_not_finish = False
     try:
         with h.guard.paid_call(
             spend_guard.VENDOR_VERTEX,
@@ -320,26 +323,39 @@ def run_explicit(h: Harness, result: ModeResult, turns: Sequence[Turn]) -> None:
             {spend_guard.UNIT_INPUT_TOKENS: upper_bound},
             note=f"explicit cache create {model}",
         ) as call:
-            created = create_cached_content(
-                h.client, access_token, h.project_id, model, prefix, EXPLICIT_CACHE_TTL_S
-            )
-            if created.status_code == 200 and created.name and created.token_count is not None:
-                cache_name = created.name
-                token_count = created.token_count
-                create_units = {spend_guard.UNIT_INPUT_TOKENS: token_count}
-                call.actual(create_units)
-                result.cache_costs = {
-                    "cached_token_count": token_count,
-                    "create_inr": str(card.cost_inr(create_units)),
-                }
-            else:
-                call.not_billed(f"cache create HTTP {created.status_code}")
-                result.stopped_reason = h.redactor.text(
-                    f"cache create failed: HTTP {created.status_code}: {created.error_text}"
+            try:
+                created = create_cached_content(
+                    h.client, access_token, h.project_id, model, prefix, EXPLICIT_CACHE_TTL_S, display_name
                 )
+            except httpx.HTTPError as exc:
+                # It may still have been created and billed, so the worst case stays recorded.
+                create_did_not_finish = True
+                result.stopped_reason = h.redactor.text(
+                    f"cache create did not finish: {type(exc).__name__}: {exc}"
+                )
+            else:
+                if created.status_code == 200 and created.name and created.token_count is not None:
+                    cache_name = created.name
+                    token_count = created.token_count
+                    create_units = {spend_guard.UNIT_INPUT_TOKENS: token_count}
+                    call.actual(create_units)
+                    result.cache_costs = {
+                        "cached_token_count": token_count,
+                        "create_seconds": created.elapsed_s,
+                        "create_inr": str(card.cost_inr(create_units)),
+                    }
+                else:
+                    call.not_billed(f"cache create HTTP {created.status_code}")
+                    result.stopped_reason = h.redactor.text(
+                        f"cache create failed: HTTP {created.status_code}: {created.error_text}"
+                    )
     except BaseException:
         h.guard.settle_worst_case(storage, note="the cache create step did not finish")
         raise
+    if create_did_not_finish:
+        h.guard.settle_worst_case(storage, note="the create call did not finish, so a cache may exist")
+        result.cache_note = _remove_leftover_caches(h, display_name)
+        return
     if cache_name is None:
         h.guard.not_billed(storage, note="no cache was created")
         return
@@ -373,6 +389,17 @@ def run_explicit(h: Harness, result: ModeResult, turns: Sequence[Turn]) -> None:
             result.cache_costs["seconds_alive"] = round(elapsed_seconds, 1)
             result.cache_costs["storage_inr"] = str(storage_cost)
             result.cache_costs["delete_status"] = deleted_status
+
+
+def _remove_leftover_caches(h: Harness, display_name: str) -> str:
+    """After a create call that did not finish: find any cache it made, by name, and delete it."""
+    try:
+        listed = list_cached_contents(h.client, h.tokens.token(), h.project_id)
+        matching = [item for item in listed if item.get("displayName") == display_name]
+        statuses = [delete_cached_content(h.client, h.tokens.token(), item["name"]) for item in matching]
+    except Exception as exc:
+        return h.redactor.text(f"could not check for a leftover cache: {type(exc).__name__}: {exc}")
+    return f"found {len(matching)} leftover cache(s) after the failed create; delete statuses {statuses}"
 
 
 _RUNNERS: Final[dict[str, Callable[[Harness, ModeResult, Sequence[Turn]], None]]] = {

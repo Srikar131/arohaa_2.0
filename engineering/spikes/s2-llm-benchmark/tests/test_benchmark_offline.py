@@ -56,12 +56,20 @@ class FakeVertex:
     """Records every request and answers like the real service."""
 
     def __init__(
-        self, *, status: int = 200, cached: int = 0, create_status: int = 200, delete_status: int = 200
+        self,
+        *,
+        status: int = 200,
+        cached: int = 0,
+        create_status: int = 200,
+        delete_status: int = 200,
+        create_times_out: bool = False,
     ) -> None:
         self.status = status
         self.cached = cached
         self.create_status = create_status
         self.delete_status = delete_status
+        self.create_times_out = create_times_out
+        self.leftovers: list[dict[str, str]] = []
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -69,7 +77,18 @@ class FakeVertex:
         assert request.url.host == INFERENCE_HOST
         if request.method == "DELETE":
             return httpx.Response(self.delete_status, json={})
+        if request.method == "GET":
+            return httpx.Response(200, json={"cachedContents": self.leftovers})
         if request.url.path.endswith("/cachedContents"):
+            if self.create_times_out:
+                # As seen in the pre-flight run: the client times out, but the cache is still created.
+                self.leftovers.append(
+                    {
+                        "name": f"projects/{PROJECT}/locations/asia-south1/cachedContents/77",
+                        "displayName": json.loads(request.content)["displayName"],
+                    }
+                )
+                raise httpx.ReadTimeout("The read operation timed out", request=request)
             if self.create_status != 200:
                 return httpx.Response(self.create_status, text="cache refused")
             return httpx.Response(
@@ -259,6 +278,48 @@ def test_a_failed_cache_create_runs_no_turns_and_bills_nothing(tmp_path: Path) -
     assert result.stopped_reason is not None
     assert "cache refused" in result.stopped_reason
     assert guard.totals().phase_total_inr == Decimal(0)
+
+
+def test_a_create_that_times_out_keeps_the_worst_case_and_the_run_goes_on(tmp_path: Path) -> None:
+    vertex = FakeVertex(create_times_out=True)
+    ledger = tmp_path / "l.csv"
+    h = make_harness(tmp_path, vertex, make_guard(ledger))
+    summaries, stopped = benchmark.run_benchmark(
+        h, [MODEL], [benchmark.MODE_EXPLICIT, benchmark.MODE_NO_CACHE], 1
+    )
+    assert stopped is None
+    assert summaries[0]["n_attempted"] == 0
+    assert "cache create did not finish" in summaries[0]["stopped_reason"]
+    assert "found 1 leftover" in summaries[0]["cache_note"]
+    assert summaries[1]["n_ok"] == 1
+    # The leftover was found by its unique display name and deleted.
+    deletes = [request for request in vertex.requests if request.method == "DELETE"]
+    assert len(deletes) == 1
+    assert deletes[0].url.path.endswith("/cachedContents/77")
+    statuses = [row["status"] for row in ledger_rows(ledger)]
+    assert statuses.count("SETTLED_WORST_CASE") == 2
+    assert h.guard.totals().open_reservations == 0
+
+
+def test_only_the_cache_with_this_runs_display_name_is_removed(tmp_path: Path) -> None:
+    vertex = FakeVertex(create_times_out=True)
+    vertex.leftovers.append(
+        {"name": f"projects/{PROJECT}/locations/asia-south1/cachedContents/5", "displayName": "someone-else"}
+    )
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    benchmark.run_benchmark(h, [MODEL], [benchmark.MODE_EXPLICIT], 1)
+    deletes = [request.url.path for request in vertex.requests if request.method == "DELETE"]
+    assert len(deletes) == 1
+    assert deletes[0].endswith("/cachedContents/77")
+
+
+def test_cache_create_uses_a_run_specific_display_name(tmp_path: Path) -> None:
+    vertex = FakeVertex()
+    h = make_harness(tmp_path, vertex, make_guard(tmp_path / "l.csv"))
+    result = benchmark._new_result(h, MODEL, benchmark.MODE_EXPLICIT)
+    benchmark.run_explicit(h, result, turns(1))
+    create = next(r for r in vertex.requests if r.method == "POST" and r.url.path.endswith("/cachedContents"))
+    assert json.loads(create.content)["displayName"] == f"s2-testrun-{MODEL}"
 
 
 def test_a_failed_delete_keeps_the_full_storage_estimate(tmp_path: Path) -> None:
