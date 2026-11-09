@@ -39,7 +39,7 @@ async def foreign_keys(superuser: asyncpg.Connection) -> list[asyncpg.Record]:
 
 async def test_no_foreign_key_to_tenants_cascades(superuser: asyncpg.Connection) -> None:
     keys = [key for key in await foreign_keys(superuser) if key["target_table"] == "tenants"]
-    assert len(keys) >= 29
+    assert len(keys) >= 30
     cascading = [f"{key['source_table']}.{key['conname']}" for key in keys if key["confdeltype"] == CASCADE]
     print(f"\nforeign keys to tenants: {len(keys)}, cascading: {len(cascading)}")
     assert cascading == []
