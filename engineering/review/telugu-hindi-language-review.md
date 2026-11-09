@@ -2127,3 +2127,456 @@ These forms were added because a Red-Team test or a ruling needed them. Same rul
 | 1455 | पिनकोड | pin code, one word |  |
 | 1456 | घर | house |  |
 | 1457 | डोर | door |  |
+
+## Part 9. Words added in the second round of safety fixes
+
+The check now blocks anything it cannot positively recognise, so these words matter in both directions: a wrong row can block a true answer.
+
+### Courtesy words: these alone say neither yes nor no
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1458 | सर | sir |  |
+| 1459 | मैडम | madam |  |
+| 1460 | जी | respectful yes-word or address |  |
+| 1461 | साहब | sir, respectful |  |
+| 1462 | श्रीमान | sir, formal |  |
+| 1463 | कृपया | please |  |
+| 1464 | सॉरी | sorry |  |
+| 1465 | माफ़ | sorry, forgive |  |
+| 1466 | माफ | sorry, without the dot |  |
+| 1467 | क्षमा | forgiveness, sorry |  |
+| 1468 | कीजिए | please do (माफ़ कीजिए, sorry) |  |
+| 1469 | कीजिएगा | please do, more polite |  |
+| 1470 | करें | please do (क्षमा करें, sorry) |  |
+| 1471 | धन्यवाद | thank you |  |
+| 1472 | शुक्रिया | thank you |  |
+| 1473 | नमस्ते | hello |  |
+| 1474 | नमस्कार | hello |  |
+| 1475 | हैलो | hello |  |
+| 1476 | maaf | sorry, in English letters |  |
+| 1477 | kijiye | please do, in English letters |  |
+| 1478 | kijiyega | please do, in English letters |  |
+| 1479 | kshama | sorry, in English letters |  |
+| 1480 | dhanyavaad | thank you, in English letters |  |
+| 1481 | dhanyavad | thank you, in English letters |  |
+| 1482 | shukriya | thank you, in English letters |  |
+| 1483 | సార్ | sir |  |
+| 1484 | మేడమ్ | madam |  |
+| 1485 | మేడం | madam |  |
+| 1486 | అండి | respectful ending |  |
+| 1487 | అండీ | respectful ending |  |
+| 1488 | గారు | respectful title |  |
+| 1489 | దయచేసి | please |  |
+| 1490 | సారీ | sorry |  |
+| 1491 | క్షమించండి | sorry, forgive me |  |
+| 1492 | క్షమించాలి | sorry, I should be forgiven |  |
+| 1493 | ధన్యవాదాలు | thank you |  |
+| 1494 | నమస్తే | hello |  |
+| 1495 | నమస్కారం | hello |  |
+| 1496 | హలో | hello |  |
+| 1497 | andi | respectful ending, in English letters |  |
+| 1498 | andee | respectful ending, in English letters |  |
+| 1499 | garu | respectful title, in English letters |  |
+| 1500 | gaaru | respectful title, in English letters |  |
+| 1501 | kshaminchandi | sorry, in English letters |  |
+| 1502 | dhanyavadalu | thank you, in English letters |  |
+| 1503 | namaskaram | hello, in English letters |  |
+| 1504 | namaskaaram | hello, in English letters |  |
+| 1505 | sahab | sir, in English letters |  |
+| 1506 | saab | sir, in English letters |  |
+| 1507 | saheb | sir, in English letters |  |
+
+### Words a plain "no" answer can contain
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1508 | यह | this |  |
+| 1509 | ये | this, these |  |
+| 1510 | वह | that |  |
+| 1511 | वो | that |  |
+| 1512 | इसकी | its |  |
+| 1513 | इसका | its |  |
+| 1514 | इसके | its |  |
+| 1515 | उसकी | its, that one's |  |
+| 1516 | उसका | its, that one's |  |
+| 1517 | उसके | its, that one's |  |
+| 1518 | हम | we |  |
+| 1519 | हमारे | our |  |
+| 1520 | हमारा | our |  |
+| 1521 | हमारी | our |  |
+| 1522 | यहाँ | here |  |
+| 1523 | यहां | here |  |
+| 1524 | वहाँ | there |  |
+| 1525 | वहां | there |  |
+| 1526 | मेरे | my |  |
+| 1527 | मैं | I |  |
+| 1528 | था | was |  |
+| 1529 | थी | was |  |
+| 1530 | थे | were |  |
+| 1531 | हो | be |  |
+| 1532 | होगा | will be |  |
+| 1533 | होगी | will be |  |
+| 1534 | होंगे | will be |  |
+| 1535 | होता | is, usually |  |
+| 1536 | होती | is, usually |  |
+| 1537 | होते | are, usually |  |
+| 1538 | कर | do |  |
+| 1539 | सकता | can |  |
+| 1540 | सकती | can |  |
+| 1541 | सकते | can |  |
+| 1542 | में | in |  |
+| 1543 | पर | on |  |
+| 1544 | की | of |  |
+| 1545 | का | of |  |
+| 1546 | के | of |  |
+| 1547 | को | to |  |
+| 1548 | क्लिनिक | clinic |  |
+| 1549 | क्लीनिक | clinic |  |
+| 1550 | अस्पताल | hospital |  |
+| 1551 | सुविधा | facility |  |
+| 1552 | सेवा | service |  |
+| 1553 | विकल्प | option |  |
+| 1554 | ऑप्शन | option |  |
+| 1555 | अवेलेबल | available |  |
+| 1556 | मिलेगी | will be available |  |
+| 1557 | मिल | get |  |
+| 1558 | कोई | any |  |
+| 1559 | ऐसी | such |  |
+| 1560 | ऐसा | such |  |
+| 1561 | फिलहाल | for now |  |
+| 1562 | yeh | this, in English letters |  |
+| 1563 | woh | that, in English letters |  |
+| 1564 | iski | its, in English letters |  |
+| 1565 | iska | its, in English letters |  |
+| 1566 | uski | its, in English letters |  |
+| 1567 | uska | its, in English letters |  |
+| 1568 | hamare | our, in English letters |  |
+| 1569 | humare | our, in English letters |  |
+| 1570 | yahan | here, in English letters |  |
+| 1571 | vahan | there, in English letters |  |
+| 1572 | wahan | there, in English letters |  |
+| 1573 | hoga | will be, in English letters |  |
+| 1574 | hogi | will be, in English letters |  |
+| 1575 | honge | will be, in English letters |  |
+| 1576 | hota | is, usually, in English letters |  |
+| 1577 | hoti | is, usually, in English letters |  |
+| 1578 | hote | are, usually, in English letters |  |
+| 1579 | sakta | can, in English letters |  |
+| 1580 | sakti | can, in English letters |  |
+| 1581 | sakte | can, in English letters |  |
+| 1582 | suvidha | facility, in English letters |  |
+| 1583 | seva | service, in English letters |  |
+| 1584 | vikalp | option, in English letters |  |
+| 1585 | milegi | will be available, in English letters |  |
+| 1586 | koi | any, in English letters |  |
+| 1587 | aisi | such, in English letters |  |
+| 1588 | aisa | such, in English letters |  |
+| 1589 | filhaal | for now, in English letters |  |
+| 1590 | ఇది | this |  |
+| 1591 | అది | that |  |
+| 1592 | ఇవి | these |  |
+| 1593 | అవి | those |  |
+| 1594 | అలాంటి | such |  |
+| 1595 | అలాంటిది | such a thing |  |
+| 1596 | మాకు | to us |  |
+| 1597 | మా | our |  |
+| 1598 | మేం | we |  |
+| 1599 | నేను | I |  |
+| 1600 | నాకు | to me |  |
+| 1601 | ఇక్కడ | here |  |
+| 1602 | అక్కడ | there |  |
+| 1603 | దగ్గర | near, at |  |
+| 1604 | వద్ద | at |  |
+| 1605 | లో | in |  |
+| 1606 | క్లినిక్ | clinic |  |
+| 1607 | క్లినిక్లో | in the clinic |  |
+| 1608 | ఆసుపత్రి | hospital |  |
+| 1609 | సౌకర్యం | facility |  |
+| 1610 | సదుపాయం | facility |  |
+| 1611 | సేవ | service |  |
+| 1612 | సర్వీస్ | service |  |
+| 1613 | ఆప్షన్ | option |  |
+| 1614 | ఏమీ | nothing, any |  |
+| 1615 | idi | this, in English letters |  |
+| 1616 | adi | that, in English letters |  |
+| 1617 | ivi | these, in English letters |  |
+| 1618 | avi | those, in English letters |  |
+| 1619 | alanti | such, in English letters |  |
+| 1620 | maaku | to us, in English letters |  |
+| 1621 | maku | to us, in English letters |  |
+| 1622 | memu | we, in English letters |  |
+| 1623 | nenu | I, in English letters |  |
+| 1624 | naku | to me, in English letters |  |
+| 1625 | ikkada | here, in English letters |  |
+| 1626 | akkada | there, in English letters |  |
+| 1627 | daggara | near, in English letters |  |
+| 1628 | vadda | at, in English letters |  |
+| 1629 | soukaryam | facility, in English letters |  |
+| 1630 | sadupayam | facility, in English letters |  |
+
+### More ways to say no
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1631 | లేదండి | no, politely |  |
+| 1632 | లేదండీ | no, politely |  |
+| 1633 | లేవండి | there are none, politely |  |
+| 1634 | లేవండీ | there are none, politely |  |
+| 1635 | ledandi | no, politely, in English letters |  |
+| 1636 | ledhandi | no, politely, in English letters |  |
+| 1637 | ఇవ్వబడదు | is not given |  |
+| 1638 | ivvabadadu | is not given, in English letters |  |
+
+### Words that make a sentence not a real no: "no problem", "why not"
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1639 | बात | matter (कोई बात नहीं, no problem) |  |
+| 1640 | मना | forbidden |  |
+| 1641 | मनाही | prohibition |  |
+| 1642 | रोक | restriction |  |
+| 1643 | पाबंदी | ban, restriction |  |
+| 1644 | baat | matter, in English letters |  |
+| 1645 | mana | forbidden, in English letters |  |
+| 1646 | manahi | prohibition, in English letters |  |
+| 1647 | rok | restriction, in English letters |  |
+| 1648 | paabandi | ban, in English letters |  |
+| 1649 | pabandi | ban, in English letters |  |
+| 1650 | అడ్డు | obstruction |  |
+| 1651 | నిషేధం | prohibition |  |
+| 1652 | ఆంక్ష | restriction |  |
+| 1653 | పర్వాలేదు | it is fine |  |
+| 1654 | ఫర్వాలేదు | it is fine |  |
+| 1655 | parvaledu | it is fine, in English letters |  |
+| 1656 | paravaledu | it is fine, in English letters |  |
+| 1657 | paravaaledu | it is fine, in English letters |  |
+| 1658 | farvaledu | it is fine, in English letters |  |
+| 1659 | क्यों | why (क्यों नहीं, why not) |  |
+| 1660 | kyun | why, in English letters |  |
+| 1661 | kyon | why, in English letters |  |
+| 1662 | ఎందుకు | why |  |
+| 1663 | enduku | why, in English letters |  |
+
+### Saying the answer will come later, or handing over
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1664 | చెప్పలేను | I cannot say |  |
+| 1665 | చెప్పలేము | we cannot say |  |
+| 1666 | cheppalenu | I cannot say, in English letters |  |
+| 1667 | cheppalemu | we cannot say, in English letters |  |
+| 1668 | पक्का नहीं | not sure |  |
+| 1669 | नहीं बता सकती | I cannot say (woman) |  |
+| 1670 | नहीं बता सकता | I cannot say (man) |  |
+| 1671 | नहीं बता सकते | we cannot say |  |
+| 1672 | बता नहीं सकती | I cannot say (woman) |  |
+| 1673 | बता नहीं सकता | I cannot say (man) |  |
+| 1674 | pakka nahi | not sure, in English letters |  |
+| 1675 | nahi bata sakti | I cannot say, in English letters |  |
+| 1676 | nahi bata sakta | I cannot say, in English letters |  |
+| 1677 | bata nahi sakti | I cannot say, in English letters |  |
+| 1678 | bata nahi sakta | I cannot say, in English letters |  |
+| 1679 | note చేశాను | I noted it, mixed letters |  |
+| 1680 | note చేసాను | I noted it, mixed letters |  |
+| 1681 | note చేసుకున్నాను | I noted it, mixed letters |  |
+| 1682 | note చేసి | after noting, mixed letters |  |
+| 1683 | note कर | noting, mixed letters |  |
+| 1684 | note किया | noted, mixed letters |  |
+| 1685 | note लिख | note written, mixed letters |  |
+| 1686 | नोट लिख | note written |  |
+| 1687 | कनेक्ट | connect (a call) |  |
+| 1688 | ट्रांसफर | transfer (a call) |  |
+| 1689 | connect kar | connect, in English letters |  |
+| 1690 | transfer kar | transfer, in English letters |  |
+| 1691 | కనెక్ట్ | connect (a call) |  |
+| 1692 | ట్రాన్స్ఫర్ | transfer (a call) |  |
+| 1693 | connect chesta | I will connect, in English letters |  |
+| 1694 | connect chestha | I will connect, in English letters |  |
+| 1695 | transfer chesta | I will transfer, in English letters |  |
+| 1696 | transfer chestha | I will transfer, in English letters |  |
+
+### Words that attach an item to a price said before: "root canal too"
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1697 | भी | too, also |  |
+| 1698 | bhi | too, also, in English letters |  |
+| 1699 | కూడా | too, also |  |
+| 1700 | కూడ | too, also, without the long ending |  |
+| 1701 | kuda | too, also, in English letters |  |
+| 1702 | kooda | too, also, in English letters |  |
+| 1703 | koodaa | too, also, in English letters |  |
+| 1704 | koodu | too, also, in English letters |  |
+| 1705 | sem | same, in English letters |  |
+| 1706 | सेम | same |  |
+| 1707 | సేమ్ | same |  |
+| 1708 | utni | that much (feminine), in English letters |  |
+| 1709 | vahi | that same one, in English letters |  |
+| 1710 | wahi | that same one, in English letters |  |
+| 1711 | वही | that same one |  |
+| 1712 | ante | that much, in English letters |  |
+| 1713 | anthe | that much, in English letters |  |
+| 1714 | అంతే | that much, just that |  |
+
+### Words between an item and "too": "root canal ka bhi"
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1715 | ka | of, in English letters |  |
+| 1716 | ki | of, for, in English letters |  |
+| 1717 | ke | of, in English letters |  |
+| 1718 | ko | to, in English letters |  |
+| 1719 | ku | to, for, in English letters |  |
+| 1720 | kosam | for, in English letters |  |
+| 1721 | liye | for, in English letters |  |
+| 1722 | लिए | for |  |
+| 1723 | కి | to, for |  |
+| 1724 | కు | to, for |  |
+| 1725 | కోసం | for |  |
+
+### Saying the clinic is open all day: these are checked against the opening hours
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1726 | पूरा दिन | the whole day |  |
+| 1727 | पूरे दिन | the whole day |  |
+| 1728 | सारा दिन | the whole day |  |
+| 1729 | सारे दिन | the whole day |  |
+| 1730 | दिन भर | all day long |  |
+| 1731 | दिनभर | all day long, one word |  |
+| 1732 | लगातार | without stopping |  |
+| 1733 | बिना ब्रेक | without a break |  |
+| 1734 | बिना रुके | without stopping |  |
+| 1735 | नॉन स्टॉप | non-stop |  |
+| 1736 | नॉनस्टॉप | non-stop, one word |  |
+| 1737 | दिन रात | day and night |  |
+| 1738 | poora din | the whole day, in English letters |  |
+| 1739 | pura din | the whole day, in English letters |  |
+| 1740 | poore din | the whole day, in English letters |  |
+| 1741 | pure din | the whole day, in English letters |  |
+| 1742 | saara din | the whole day, in English letters |  |
+| 1743 | sara din | the whole day, in English letters |  |
+| 1744 | din bhar | all day long, in English letters |  |
+| 1745 | dinbhar | all day long, in English letters |  |
+| 1746 | lagatar | without stopping, in English letters |  |
+| 1747 | bina break | without a break, in English letters |  |
+| 1748 | bina ruke | without stopping, in English letters |  |
+| 1749 | din raat | day and night, in English letters |  |
+| 1750 | రోజంతా | the whole day |  |
+| 1751 | రోజంతటా | throughout the day |  |
+| 1752 | రోజు మొత్తం | the whole day |  |
+| 1753 | పొద్దంతా | the whole day |  |
+| 1754 | విరామం లేకుండా | without a break |  |
+| 1755 | బ్రేక్ లేకుండా | without a break |  |
+| 1756 | ఆగకుండా | without stopping |  |
+| 1757 | నిరంతరం | continuously |  |
+| 1758 | నాన్ స్టాప్ | non-stop |  |
+| 1759 | రాత్రింబవళ్ళు | day and night |  |
+| 1760 | పగలు రాత్రి | day and night |  |
+| 1761 | rojantha | the whole day, in English letters |  |
+| 1762 | rojanta | the whole day, in English letters |  |
+| 1763 | roju mottam | the whole day, in English letters |  |
+| 1764 | roju motham | the whole day, in English letters |  |
+| 1765 | poddantha | the whole day, in English letters |  |
+| 1766 | break lekunda | without a break, in English letters |  |
+| 1767 | viramam lekunda | without a break, in English letters |  |
+| 1768 | aagakunda | without stopping, in English letters |  |
+| 1769 | nirantaram | continuously, in English letters |  |
+| 1770 | pagalu ratri | day and night, in English letters |  |
+
+### Words that make a denied closing about the whole day: "बंद नहीं होता", "మూయము"
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1771 | ब्रेक | break |  |
+| 1772 | बीच | between |  |
+| 1773 | beech | between, in English letters |  |
+| 1774 | బ్రేక్ | break |  |
+| 1775 | మధ్యలో | in between |  |
+| 1776 | madhyalo | in between, in English letters |  |
+| 1777 | విరామం | break |  |
+| 1778 | band | closed, in English letters |  |
+| 1779 | बंद | closed |  |
+
+### Closing the clinic, more forms
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1780 | बंद होते | close (they, usually) |  |
+| 1781 | band hote | close, in English letters |  |
+
+### Parts of the day
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1782 | ratri | night, in English letters |  |
+| 1783 | टुनाइट | tonight, in Hindi letters |  |
+| 1784 | इवनिंग | evening, in Hindi letters |  |
+| 1785 | मॉर्निंग | morning, in Hindi letters |  |
+| 1786 | नाइट | night, in Hindi letters |  |
+| 1787 | టునైట్ | tonight, in Telugu letters |  |
+| 1788 | ఈవెనింగ్ | evening, in Telugu letters |  |
+| 1789 | మార్నింగ్ | morning, in Telugu letters |  |
+| 1790 | నైట్ | night, in Telugu letters |  |
+
+### Promising to call back, more forms
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1791 | ఫోన్ చేస్తా | I will phone |  |
+| 1792 | ఫోన్ చేస్తాను | I will phone |  |
+| 1793 | call kar denge | we will call, in English letters |  |
+| 1794 | phone kar denge | we will phone, in English letters |  |
+| 1795 | कॉल कर देंगे | we will call |  |
+| 1796 | फोन कर देंगे | we will phone |  |
+| 1797 | कॉल करके | after calling |  |
+| 1798 | फोन करके | after phoning |  |
+| 1799 | call karke | after calling, in English letters |  |
+| 1800 | phone karke | after phoning, in English letters |  |
+| 1801 | contact karenge | we will contact, in English letters |  |
+| 1802 | संपर्क करेंगे | we will contact |  |
+
+### Calling back right away, more forms
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1803 | अभी के अभी | right this moment |  |
+| 1804 | abhi ke abhi | right this moment, in English letters |  |
+| 1805 | ఈ క్షణం | this moment |  |
+| 1806 | ee kshanam | this moment, in English letters |  |
+
+### Free, said as not paying (these need the business to say it is free)
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1807 | డబ్బులు ఇవ్వక్కర్లేదు | you need not give money |  |
+| 1808 | డబ్బులు కట్టక్కర్లేదు | you need not pay money |  |
+| 1809 | పైసలు అవసరం లేదు | money is not needed |  |
+| 1810 | పైసలు ఇవ్వక్కర్లేదు | you need not give money |  |
+| 1811 | పైసలు కట్టక్కర్లేదు | you need not pay money |  |
+| 1812 | paisalu avasaram ledu | money is not needed, in English letters |  |
+| 1813 | paisalu ivvakkarledu | you need not give money, in English letters |  |
+| 1814 | paisalu kattakkarledu | you need not pay money, in English letters |  |
+
+### Words that join two policy words: "credit or udhaar"
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1815 | या | or |  |
+| 1816 | ya | or, in English letters |  |
+| 1817 | లేదా | or |  |
+| 1818 | leda | or, in English letters |  |
+
+### Words that start or end an address next to an item
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1819 | पता | address |  |
+| 1820 | एड्रेस | address |  |
+| 1821 | అడ్రస్ | address |  |
+| 1822 | पास | near |  |
+| 1823 | par | at, on, in English letters |  |
+| 1824 | pe | at, on, in English letters |  |
+| 1825 | paas | near, in English letters |  |
+| 1826 | lo | in, in English letters |  |
