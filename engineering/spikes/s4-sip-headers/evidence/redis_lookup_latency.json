@@ -1,0 +1,41 @@
+{
+  "label": "LOCAL ONLY (SC-005). Windows host client to Docker Desktop published ports to Redis Cluster containers.",
+  "measured_at_unix": 1794214815.0988348,
+  "keys": 1000,
+  "warmup_discarded_per_run": 500,
+  "results": [
+    {
+      "name": "hgetall_round_trip",
+      "n": 10000,
+      "p50_ms": 0.837,
+      "p95_ms": 1.652,
+      "p99_ms": 2.689,
+      "mean_ms": 0.965,
+      "min_ms": 0.531,
+      "max_ms": 39.194,
+      "wrong_or_missing_values": 0
+    },
+    {
+      "name": "router_resolve_dedicated_did",
+      "n": 10000,
+      "p50_ms": 1.037,
+      "p95_ms": 1.903,
+      "p99_ms": 2.957,
+      "mean_ms": 1.151,
+      "min_ms": 0.606,
+      "max_ms": 32.583,
+      "not_routed": 0
+    },
+    {
+      "name": "router_resolve_shared_did_with_diversion",
+      "n": 10000,
+      "p50_ms": 1.157,
+      "p95_ms": 2.096,
+      "p99_ms": 3.119,
+      "mean_ms": 1.275,
+      "min_ms": 0.643,
+      "max_ms": 43.554,
+      "not_routed": 0
+    }
+  ]
+}

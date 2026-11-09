@@ -1,0 +1,143 @@
+# Containers for the local SIP experiments in brief P0-S4. Nothing here reaches the internet and no
+# real calls are placed: every peer is on the local Docker network created by the main stack.
+#
+# Usage (run the stack first with `corepack pnpm stack:up` from the main checkout):
+#   docker compose --env-file "D:\arohaa 2.0 ai\infra\docker\.env.local-stack" \
+#       -f docker-compose.s4.yml up -d --build tls-init ua-a ua-b
+#   docker compose --env-file "..." -f docker-compose.s4.yml run --rm driver /spike/s4_driver.py e01
+#
+# FR-14: every container has a hard memory limit and no swap (memswap_limit equals mem_limit).
+name: arohha-s4-spike
+
+x-ua: &ua
+  image: arohha-s4-spike:local
+  build:
+    context: .
+    dockerfile: spike.Dockerfile
+  mem_limit: 64m
+  memswap_limit: 64m
+  init: true
+  entrypoint: ["python", "/spike/sip_ua.py"]
+  volumes:
+    - .:/spike:ro
+    - s4_certs:/certs:ro
+
+services:
+  # One-shot: writes a throwaway self-signed certificate (valid one day) into a named volume, so
+  # no key material ever exists in the repository working tree.
+  tls-init:
+    image: arohha-s4-spike:local
+    build:
+      context: .
+      dockerfile: spike.Dockerfile
+    mem_limit: 64m
+    memswap_limit: 64m
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /certs/key.pem -out /certs/cert.pem
+        -subj "/CN=sip.arohha.local"
+        -addext "subjectAltName=DNS:sip.arohha.local,IP:172.31.250.43"
+        && chmod 644 /certs/key.pem /certs/cert.pem && echo certificate written
+    volumes:
+      - s4_certs:/certs
+    networks:
+      - arohha_local
+
+  ua-a:
+    <<: *ua
+    command: ["--ip", "172.31.250.40", "--tls-ca", "/certs/cert.pem"]
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    networks:
+      arohha_local:
+        ipv4_address: 172.31.250.40
+
+  ua-b:
+    <<: *ua
+    command: ["--ip", "172.31.250.41", "--tls-ca", "/certs/cert.pem"]
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    networks:
+      arohha_local:
+        ipv4_address: 172.31.250.41
+
+  # A second LiveKit SIP instance for E-07, listening on TLS with the test certificate. It uses
+  # the same image as the main stack and takes its calls only from the TLS test agent.
+  sip-tls:
+    image: livekit/sip:v1.23.0@sha256:26b5e320482c48d999073dfaf830666b1a312ad0f97d35ae67bd499659b9834e
+    profiles: ["tls"]
+    mem_limit: 192m
+    memswap_limit: 192m
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    environment:
+      SIP_CONFIG_BODY: |
+        api_key: ${LIVEKIT_API_KEY:?missing}
+        api_secret: ${LIVEKIT_API_SECRET:?missing}
+        ws_url: ws://livekit-server:7880
+        redis:
+          cluster_addresses:
+            - 172.31.250.11:7001
+            - 172.31.250.12:7002
+            - 172.31.250.13:7003
+            - 172.31.250.14:7004
+            - 172.31.250.15:7005
+            - 172.31.250.16:7006
+        sip_port: 5060
+        rtp_port: 10010-10019
+        health_port: 8082
+        use_external_ip: false
+        tls:
+          port: 5061
+          port_listen: 5061
+          certs:
+            - cert_file: /certs/cert.pem
+              key_file: /certs/key.pem
+        logging:
+          level: debug
+    volumes:
+      - s4_certs:/certs:ro
+    networks:
+      arohha_local:
+        ipv4_address: 172.31.250.43
+
+  # Runs the experiments: creates trunks and dispatch rules, plays the voice worker, and drives the
+  # agents above through their control port.
+  driver:
+    image: arohha-s4-spike:local
+    build:
+      context: .
+      dockerfile: spike.Dockerfile
+    profiles: ["driver"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    init: true
+    environment:
+      LIVEKIT_WS_URL: ws://livekit-server:7880
+      LIVEKIT_HTTP_URL: http://livekit-server:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?missing}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?missing}
+      PYTHONPATH: /app
+    working_dir: /spike
+    entrypoint: ["python"]
+    volumes:
+      - .:/spike:ro
+      - ./evidence:/evidence
+      - ../../../apps/voice-orchestrator:/app:ro
+      - s4_certs:/certs:ro
+    networks:
+      arohha_local:
+        ipv4_address: 172.31.250.44
+
+volumes:
+  s4_certs:
+
+networks:
+  arohha_local:
+    external: true
+    name: arohha-local_arohha_local

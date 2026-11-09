@@ -1,0 +1,736 @@
+{
+  "tls_handshake_inspection": {
+    "-tls1_2": {
+      "certificate_request_seen": false,
+      "handshake_messages": [
+        ">>> TLS 1.2, Handshake [length 00b7], ClientHello",
+        "<<< TLS 1.2, Handshake [length 003f], ServerHello",
+        "<<< TLS 1.2, Handshake [length 0348], Certificate",
+        "<<< TLS 1.2, Handshake [length 012c], ServerKeyExchange",
+        "<<< TLS 1.2, Handshake [length 0004], ServerHelloDone",
+        ">>> TLS 1.2, Handshake [length 0025], ClientKeyExchange",
+        ">>> TLS 1.2, Handshake [length 0010], Finished",
+        "<<< TLS 1.2, Handshake [length 0085], NewSessionTicket",
+        "<<< TLS 1.2, Handshake [length 0010], Finished"
+      ],
+      "verify_summary": [
+        "verify return:1",
+        "verify return:1",
+        "Verification error: self-signed certificate",
+        "Verify return code: 18 (self-signed certificate)"
+      ],
+      "server_certificate_subject": [
+        "subject=CN = sip.arohha.local",
+        "issuer=CN = sip.arohha.local"
+      ],
+      "cipher_line": [
+        ">>> TLS 1.2, ChangeCipherSpec [length 0001]",
+        "New, TLSv1.2, Cipher is ECDHE-RSA-AES128-GCM-SHA256",
+        "Cipher    : ECDHE-RSA-AES128-GCM-SHA256"
+      ]
+    },
+    "-tls1_3": {
+      "certificate_request_seen": false,
+      "handshake_messages": [
+        ">>> TLS 1.3, Handshake [length 00dc], ClientHello",
+        "<<< TLS 1.3, Handshake [length 007a], ServerHello",
+        "<<< TLS 1.3, Handshake [length 0006], EncryptedExtensions",
+        "<<< TLS 1.3, Handshake [length 034b], Certificate",
+        "<<< TLS 1.3, Handshake [length 0108], CertificateVerify",
+        "<<< TLS 1.3, Handshake [length 0024], Finished",
+        ">>> TLS 1.3, Handshake [length 0024], Finished",
+        "<<< TLS 1.3, Handshake [length 007a], NewSessionTicket",
+        "Post-Handshake New Session Ticket arrived:"
+      ],
+      "verify_summary": [
+        "verify return:1",
+        "verify return:1",
+        "Verification error: self-signed certificate",
+        "Verify return code: 18 (self-signed certificate)",
+        "Verify return code: 18 (self-signed certificate)"
+      ],
+      "server_certificate_subject": [
+        "subject=CN = sip.arohha.local",
+        "issuer=CN = sip.arohha.local"
+      ],
+      "cipher_line": [
+        ">>> TLS 1.3, ChangeCipherSpec [length 0001]",
+        "New, TLSv1.3, Cipher is TLS_AES_128_GCM_SHA256",
+        "Cipher    : TLS_AES_128_GCM_SHA256"
+      ]
+    }
+  },
+  "tls_call_pcma_pcmu": {
+    "label": "tls_call",
+    "transport": "tls",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "PCMU",
+    "answer_sdp": {
+      "proto": "RTP/AVP",
+      "payloads": [
+        "0",
+        "101"
+      ],
+      "rtpmap": {
+        "0": "PCMU/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [],
+      "ip": "172.31.250.43",
+      "port": 10016
+    },
+    "tls": {
+      "version": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "peer_subject": [
+        [
+          [
+            "commonName",
+            "sip.arohha.local"
+          ]
+        ]
+      ],
+      "client_certificate_sent": false
+    },
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362904@172.31.250.43;transport=tls SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.43:5061;transport=tls SIP/2.0",
+      "tx BYE sip:172.31.250.43:5061;transport=tls SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214675.1618855,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "INVITE sip:+914047362904@172.31.250.43;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKd0ab5cdb6bcc3bd4;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 719289 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21134 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214675.164927,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKd0ab5cdb6bcc3bd4;rport=40658;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>;tag=SCL_QvocCxzsS72K\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214675.183329,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKd0ab5cdb6bcc3bd4;rport=40658;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>;tag=SCL_QvocCxzsS72K\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214675.4258094,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKd0ab5cdb6bcc3bd4;rport=40658;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>;tag=SCL_QvocCxzsS72K\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 214\r\nContact: <sip:172.31.250.43:5061;transport=tls>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 719289 719291 IN IP4 172.31.250.43\r\ns=LiveKit\r\nc=IN IP4 172.31.250.43\r\nt=0 0\r\nm=audio 10016 RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214675.4261415,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "ACK sip:172.31.250.43:5061;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK2b4de5cbb21f9b4f;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>;tag=SCL_QvocCxzsS72K\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214675.9267406,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "BYE sip:172.31.250.43:5061;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKdae25f98a1fe79ce;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>;tag=SCL_QvocCxzsS72K\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214675.9278493,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKdae25f98a1fe79ce;rport=40658;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=18070f5a14d7\r\nTo: <sip:+914047362904@172.31.250.43>;tag=SCL_QvocCxzsS72K\r\nCall-ID: 5dcc56109a4749338901ae59bdb9b0c0@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "srtp_required_sdes_offer_over_tls": {
+    "label": "srtp_required_with_crypto",
+    "transport": "tls",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "PCMA",
+    "answer_sdp": {
+      "proto": "RTP/SAVP",
+      "payloads": [
+        "8",
+        "101"
+      ],
+      "rtpmap": {
+        "8": "PCMA/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [
+        "AES_CM_128_HMAC_SHA1_80"
+      ],
+      "ip": "172.31.250.43",
+      "port": 10018
+    },
+    "tls": {
+      "version": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "peer_subject": [
+        [
+          [
+            "commonName",
+            "sip.arohha.local"
+          ]
+        ]
+      ],
+      "client_certificate_sent": false
+    },
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362905@172.31.250.43;transport=tls SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.43:5061;transport=tls SIP/2.0",
+      "tx BYE sip:172.31.250.43:5061;transport=tls SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214683.019569,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "INVITE sip:+914047362905@172.31.250.43;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK27a204e5d257c1d3;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 299\r\n\r\nv=0\r\no=- 529910 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21136 RTP/SAVP 8 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\na=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:C3DLWo4xZzp+nWV4K80mSdJlK+bDomRLtMkG9cxG\r\n"
+      },
+      {
+        "t": 1794214683.0208755,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK27a204e5d257c1d3;rport=40662;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_qAdEFauiTwDj\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214683.0331452,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK27a204e5d257c1d3;rport=40662;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_qAdEFauiTwDj\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214683.2396798,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK27a204e5d257c1d3;rport=40662;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_qAdEFauiTwDj\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 299\r\nContact: <sip:172.31.250.43:5061;transport=tls>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 529910 529912 IN IP4 172.31.250.43\r\ns=LiveKit\r\nc=IN IP4 172.31.250.43\r\nt=0 0\r\nm=audio 10018 RTP/SAVP 8 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:mI6tvWphddMEpmzbezsm9q8TZPzMKrvgXGuFMGBy\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214683.2400467,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "ACK sip:172.31.250.43:5061;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK334e37f37a588a86;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_qAdEFauiTwDj\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214683.7372205,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "BYE sip:172.31.250.43:5061;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK7af1f8c1e09f5aa2;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_qAdEFauiTwDj\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214683.7379904,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bK7af1f8c1e09f5aa2;rport=40662;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bbca6fbd9e8d\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_qAdEFauiTwDj\r\nCall-ID: 952ea797a52b4698b6c7263b30fb7963@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "srtp_required_plain_offer_over_tls": {
+    "label": "srtp_required_no_crypto",
+    "transport": "tls",
+    "final_status": 488,
+    "final_reason": "No Acceptable Encryption Profile",
+    "codec_selected": null,
+    "answer_sdp": null,
+    "tls": {
+      "version": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "peer_subject": [
+        [
+          [
+            "commonName",
+            "sip.arohha.local"
+          ]
+        ]
+      ],
+      "client_certificate_sent": false
+    },
+    "outcome": "rejected",
+    "first_lines": [
+      "tx INVITE sip:+914047362905@172.31.250.43;transport=tls SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 488 No Acceptable Encryption Profile",
+      "tx ACK sip:+914047362905@172.31.250.43;transport=tls SIP/2.0"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214690.8202271,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "INVITE sip:+914047362905@172.31.250.43;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKef0667b4e93e2f13;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=755dea90ca9f\r\nTo: <sip:+914047362905@172.31.250.43>\r\nCall-ID: 8bc648d93ac745f1ac50b2ec3cf535f2@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062;transport=tls>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 214\r\n\r\nv=0\r\no=- 927391 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21138 RTP/AVP 8 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214690.820819,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKef0667b4e93e2f13;rport=36878;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=755dea90ca9f\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_UbMzWjbVfkXR\r\nCall-ID: 8bc648d93ac745f1ac50b2ec3cf535f2@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214690.828377,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKef0667b4e93e2f13;rport=36878;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=755dea90ca9f\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_UbMzWjbVfkXR\r\nCall-ID: 8bc648d93ac745f1ac50b2ec3cf535f2@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214690.8347511,
+        "dir": "rx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "SIP/2.0 488 No Acceptable Encryption Profile\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKef0667b4e93e2f13;rport=36878;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=755dea90ca9f\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_UbMzWjbVfkXR\r\nCall-ID: 8bc648d93ac745f1ac50b2ec3cf535f2@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\nContact: <sip:172.31.250.43:5061;transport=tls>\r\n\r\n"
+      },
+      {
+        "t": 1794214690.8351734,
+        "dir": "tx",
+        "transport": "tls",
+        "peer": "172.31.250.43:5061",
+        "text": "ACK sip:+914047362905@172.31.250.43;transport=tls SIP/2.0\r\nVia: SIP/2.0/TLS 172.31.250.40:5062;branch=z9hG4bKef0667b4e93e2f13;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=755dea90ca9f\r\nTo: <sip:+914047362905@172.31.250.43>;tag=SCL_UbMzWjbVfkXR\r\nCall-ID: 8bc648d93ac745f1ac50b2ec3cf535f2@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "codec_pcma_only": {
+    "label": "pcma_only",
+    "transport": "udp",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "PCMA",
+    "answer_sdp": {
+      "proto": "RTP/AVP",
+      "payloads": [
+        "8",
+        "101"
+      ],
+      "rtpmap": {
+        "8": "PCMA/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [],
+      "ip": "172.31.250.21",
+      "port": 10004
+    },
+    "tls": {},
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362904@172.31.250.21 SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "tx BYE sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214697.8901954,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362904@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK61fdfff45feb72aa;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 214\r\n\r\nv=0\r\no=- 690098 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21140 RTP/AVP 8 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214697.8941317,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK61fdfff45feb72aa;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_5RycxNtHNvYa\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214697.9038138,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK61fdfff45feb72aa;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_5RycxNtHNvYa\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214698.0969825,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK61fdfff45feb72aa;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_5RycxNtHNvYa\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 214\r\nContact: <sip:172.31.250.21:5060;transport=udp>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 690098 690100 IN IP4 172.31.250.21\r\ns=LiveKit\r\nc=IN IP4 172.31.250.21\r\nt=0 0\r\nm=audio 10004 RTP/AVP 8 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214698.0972807,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe13822ff4ccab35a;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_5RycxNtHNvYa\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214698.5986266,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "BYE sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKf501370a2e4b87a0;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_5RycxNtHNvYa\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214698.5990412,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKf501370a2e4b87a0;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=d218a4cd0ee0\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_5RycxNtHNvYa\r\nCall-ID: cb07cc49fc5f4ccbb9eedf848d81cb8e@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "codec_pcmu_only": {
+    "label": "pcmu_only",
+    "transport": "udp",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "PCMU",
+    "answer_sdp": {
+      "proto": "RTP/AVP",
+      "payloads": [
+        "0",
+        "101"
+      ],
+      "rtpmap": {
+        "0": "PCMU/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [],
+      "ip": "172.31.250.21",
+      "port": 10006
+    },
+    "tls": {},
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362904@172.31.250.21 SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "tx BYE sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214705.6739533,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362904@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKfe81f131ca506159;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 214\r\n\r\nv=0\r\no=- 203172 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21142 RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214705.674772,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKfe81f131ca506159;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_DrsnHMb7HDkk\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214705.6829262,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKfe81f131ca506159;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_DrsnHMb7HDkk\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214705.8726902,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKfe81f131ca506159;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_DrsnHMb7HDkk\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 214\r\nContact: <sip:172.31.250.21:5060;transport=udp>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 203172 203174 IN IP4 172.31.250.21\r\ns=LiveKit\r\nc=IN IP4 172.31.250.21\r\nt=0 0\r\nm=audio 10006 RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214705.872856,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKaf56d0ed579e7efc;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_DrsnHMb7HDkk\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214706.373857,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "BYE sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2bc5f567eabf8c5c;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_DrsnHMb7HDkk\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214706.3744373,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2bc5f567eabf8c5c;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef7976062922\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_DrsnHMb7HDkk\r\nCall-ID: 1b79c59fe2934ac584316c37b21c68c9@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "codec_g722_pcmu_pcma": {
+    "label": "g722_pcmu_pcma",
+    "transport": "udp",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "G722",
+    "answer_sdp": {
+      "proto": "RTP/AVP",
+      "payloads": [
+        "9",
+        "101"
+      ],
+      "rtpmap": {
+        "9": "G722/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [],
+      "ip": "172.31.250.21",
+      "port": 10008
+    },
+    "tls": {},
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362904@172.31.250.21 SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "tx BYE sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214713.4485347,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362904@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK5d9c81c36797cf2f;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 262\r\n\r\nv=0\r\no=- 989374 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21144 RTP/AVP 9 0 8 101\r\na=rtpmap:9 G722/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214713.4491282,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK5d9c81c36797cf2f;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_x6JSbT8YmjNB\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214713.456236,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK5d9c81c36797cf2f;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_x6JSbT8YmjNB\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214713.6343553,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK5d9c81c36797cf2f;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_x6JSbT8YmjNB\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 214\r\nContact: <sip:172.31.250.21:5060;transport=udp>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 989374 989376 IN IP4 172.31.250.21\r\ns=LiveKit\r\nc=IN IP4 172.31.250.21\r\nt=0 0\r\nm=audio 10008 RTP/AVP 9 101\r\na=rtpmap:9 G722/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214713.634911,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK62ec7d08de212953;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_x6JSbT8YmjNB\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214714.1356037,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "BYE sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK61f0d0a139363baf;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_x6JSbT8YmjNB\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214714.1359723,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK61f0d0a139363baf;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2a84e6f2814e\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_x6JSbT8YmjNB\r\nCall-ID: 5e57622e70274a7b9df187eae1733c48@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "codec_pcmu_pcma_offer": {
+    "label": "pcmu_pcma_offer",
+    "transport": "udp",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "PCMU",
+    "answer_sdp": {
+      "proto": "RTP/AVP",
+      "payloads": [
+        "0",
+        "101"
+      ],
+      "rtpmap": {
+        "0": "PCMU/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [],
+      "ip": "172.31.250.21",
+      "port": 10000
+    },
+    "tls": {},
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362904@172.31.250.21 SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "tx BYE sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214721.2056422,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362904@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKb21ba8bba4082192;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 549528 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21146 RTP/AVP 0 8 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214721.2065759,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKb21ba8bba4082192;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_ehoyiQeGTDhq\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214721.2119129,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKb21ba8bba4082192;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_ehoyiQeGTDhq\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214721.4084234,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKb21ba8bba4082192;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_ehoyiQeGTDhq\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 214\r\nContact: <sip:172.31.250.21:5060;transport=udp>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 549528 549530 IN IP4 172.31.250.21\r\ns=LiveKit\r\nc=IN IP4 172.31.250.21\r\nt=0 0\r\nm=audio 10000 RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214721.408607,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKfb88c008ee718986;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_ehoyiQeGTDhq\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214721.910139,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "BYE sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK980ab4d68eaf740e;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_ehoyiQeGTDhq\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214721.910792,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK980ab4d68eaf740e;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=57b94f9def0b\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_ehoyiQeGTDhq\r\nCall-ID: 5ac1f776c17947ee87abcb72c7048a19@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  },
+  "codec_pcma_pcmu_offer": {
+    "label": "pcma_pcmu_offer",
+    "transport": "udp",
+    "final_status": 200,
+    "final_reason": "OK",
+    "codec_selected": "PCMU",
+    "answer_sdp": {
+      "proto": "RTP/AVP",
+      "payloads": [
+        "0",
+        "101"
+      ],
+      "rtpmap": {
+        "0": "PCMU/8000",
+        "101": "telephone-event/8000"
+      },
+      "crypto": [],
+      "ip": "172.31.250.21",
+      "port": 10002
+    },
+    "tls": {},
+    "outcome": "completed",
+    "first_lines": [
+      "tx INVITE sip:+914047362904@172.31.250.21 SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 200 OK",
+      "tx ACK sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "tx BYE sip:172.31.250.21:5060;transport=udp SIP/2.0",
+      "rx SIP/2.0 200 OK"
+    ],
+    "sip_trace": [
+      {
+        "t": 1794214728.9958518,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362904@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKd9716e9fc3e520d2;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 779094 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21148 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214728.998393,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKd9716e9fc3e520d2;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_q8uMYBREgR4i\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214729.005242,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKd9716e9fc3e520d2;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_q8uMYBREgR4i\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214729.172556,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKd9716e9fc3e520d2;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_q8uMYBREgR4i\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 214\r\nContact: <sip:172.31.250.21:5060;transport=udp>\r\nContent-Type: application/sdp\r\n\r\nv=0\r\no=- 779094 779096 IN IP4 172.31.250.21\r\ns=LiveKit\r\nc=IN IP4 172.31.250.21\r\nt=0 0\r\nm=audio 10002 RTP/AVP 0 101\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-16\r\na=ptime:20\r\na=sendrecv\r\n"
+      },
+      {
+        "t": 1794214729.1727788,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK48e5d1224f9d47af;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_q8uMYBREgR4i\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 1 ACK\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214729.673536,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "BYE sip:172.31.250.21:5060;transport=udp SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0a079aa2a07b8bc1;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_q8uMYBREgR4i\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 2 BYE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214729.6742213,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0a079aa2a07b8bc1;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=6ded619ec2cf\r\nTo: <sip:+914047362904@172.31.250.21>;tag=SCL_q8uMYBREgR4i\r\nCall-ID: 498689550e554c528b690bb7dfd3bc1a@172.31.250.40\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+      }
+    ]
+  }
+}

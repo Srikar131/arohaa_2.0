@@ -1,0 +1,924 @@
+{
+  "checked_on": "2026-11-08",
+  "method": "HTTP GET only, allow-listed paths, redirects refused, credentials never recorded",
+  "api_base": "https://api.plivo.com",
+  "account": {
+    "http_status": 200,
+    "fields_returned": [
+      "account_type",
+      "address",
+      "api_id",
+      "auth_id",
+      "auto_recharge",
+      "billing_mode",
+      "cash_credits",
+      "city",
+      "name",
+      "resource_uri",
+      "state",
+      "timezone"
+    ],
+    "recorded_values": {
+      "account_type": "standard",
+      "billing_mode": "prepaid",
+      "timezone": "UTC",
+      "auto_recharge": false
+    },
+    "region_or_kyc_fields": {}
+  },
+  "kyc_compliance_applications_india": {
+    "http_status": 200,
+    "total_count": 1,
+    "top_level_fields": [
+      "api_id",
+      "compliances",
+      "meta"
+    ],
+    "applications": [
+      {
+        "status": "accepted",
+        "number_type": "local",
+        "user_type": "business",
+        "country_iso": "IN",
+        "created_at": "2026-09-29T14:49:48.729532Z",
+        "updated_at": "2026-09-29T14:50:33.722318Z",
+        "has_rejection_reason": false
+      }
+    ]
+  },
+  "numbers_by_std_code": {
+    "040": {
+      "city": "Hyderabad",
+      "expected_prefix": "9140",
+      "search_type_local_pattern_national": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "40",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "matching_on_first_page": 0,
+      "examples": [],
+      "search_type_local_pattern_with_country_code": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "9140",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "search_type_local_by_city": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "city": "Hyderabad",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "fallback_search_matches": {
+        "country_code_pattern": {
+          "matching": 0,
+          "examples": []
+        },
+        "by_city": {
+          "matching": 0,
+          "examples": []
+        }
+      }
+    },
+    "080": {
+      "city": "Bengaluru",
+      "expected_prefix": "9180",
+      "search_type_local_pattern_national": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "80",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 6427,
+        "returned": 20,
+        "sample": [
+          {
+            "number": "918065585149",
+            "prefix": "806",
+            "city": "Bangalore",
+            "region": "Bangalore",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": ""
+          },
+          {
+            "number": "918065585047",
+            "prefix": "806",
+            "city": "Bangalore",
+            "region": "Bangalore",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": ""
+          },
+          {
+            "number": "918065534284",
+            "prefix": "806",
+            "city": "Bangalore",
+            "region": "Bangalore",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": ""
+          },
+          {
+            "number": "918065585440",
+            "prefix": "806",
+            "city": "Bangalore",
+            "region": "Bangalore",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": ""
+          },
+          {
+            "number": "918065584613",
+            "prefix": "806",
+            "city": "Bangalore",
+            "region": "Bangalore",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": ""
+          }
+        ]
+      },
+      "matching_on_first_page": 20,
+      "examples": [
+        "918065585149",
+        "918065585047",
+        "918065534284"
+      ]
+    },
+    "022": {
+      "city": "Mumbai",
+      "expected_prefix": "9122",
+      "search_type_local_pattern_national": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "22",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 3002,
+        "returned": 20,
+        "sample": [
+          {
+            "number": "912269980712",
+            "prefix": "226",
+            "city": "Mumbai",
+            "region": "Maharashtra",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+          },
+          {
+            "number": "912264232105",
+            "prefix": "226",
+            "city": "Mumbai",
+            "region": "Maharashtra",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+          },
+          {
+            "number": "912264231741",
+            "prefix": "226",
+            "city": "Mumbai",
+            "region": "Maharashtra",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+          },
+          {
+            "number": "912264231739",
+            "prefix": "226",
+            "city": "Mumbai",
+            "region": "Maharashtra",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+          },
+          {
+            "number": "912269980343",
+            "prefix": "226",
+            "city": "Mumbai",
+            "region": "Maharashtra",
+            "country": "INDIA",
+            "type": "fixed",
+            "sub_type": "local",
+            "voice_enabled": true,
+            "sms_enabled": false,
+            "monthly_rental_rate": "2.50000",
+            "setup_rate": "0.00000",
+            "voice_rate": "0.00787",
+            "restriction": "",
+            "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+          }
+        ]
+      },
+      "matching_on_first_page": 20,
+      "examples": [
+        "912269980712",
+        "912264232105",
+        "912264231741"
+      ]
+    },
+    "011": {
+      "city": "Delhi",
+      "expected_prefix": "9111",
+      "search_type_local_pattern_national": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "11",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "matching_on_first_page": 0,
+      "examples": [],
+      "search_type_local_pattern_with_country_code": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "9111",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "search_type_local_by_city": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "city": "Delhi",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "fallback_search_matches": {
+        "country_code_pattern": {
+          "matching": 0,
+          "examples": []
+        },
+        "by_city": {
+          "matching": 0,
+          "examples": []
+        }
+      }
+    },
+    "044": {
+      "city": "Chennai",
+      "expected_prefix": "9144",
+      "search_type_local_pattern_national": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "44",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "matching_on_first_page": 0,
+      "examples": [],
+      "search_type_local_pattern_with_country_code": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "pattern": "9144",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "search_type_local_by_city": {
+        "params": {
+          "country_iso": "IN",
+          "type": "local",
+          "city": "Chennai",
+          "limit": "20"
+        },
+        "http_status": 200,
+        "total_count": 0,
+        "returned": 0,
+        "sample": []
+      },
+      "fallback_search_matches": {
+        "country_code_pattern": {
+          "matching": 0,
+          "examples": []
+        },
+        "by_city": {
+          "matching": 0,
+          "examples": []
+        }
+      }
+    }
+  },
+  "india_inventory_overview": {
+    "country_only": {
+      "params": {
+        "country_iso": "IN",
+        "limit": "20"
+      },
+      "http_status": 200,
+      "total_count": 9429,
+      "returned": 20,
+      "sample": [
+        {
+          "number": "912269980712",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264232105",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264231741",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264231739",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912269980343",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        }
+      ],
+      "first_four_digit_prefixes_on_page": {
+        "9122": 20
+      }
+    },
+    "type_local": {
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "limit": "20"
+      },
+      "http_status": 200,
+      "total_count": 9429,
+      "returned": 20,
+      "sample": [
+        {
+          "number": "912269980712",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264232105",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264231741",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264231739",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912269980343",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        }
+      ]
+    },
+    "type_tollfree": {
+      "params": {
+        "country_iso": "IN",
+        "type": "tollfree",
+        "limit": "20"
+      },
+      "http_status": 200,
+      "total_count": 0,
+      "returned": 0,
+      "sample": []
+    },
+    "type_mobile": {
+      "params": {
+        "country_iso": "IN",
+        "type": "mobile",
+        "limit": "20"
+      },
+      "http_status": 200,
+      "total_count": 0,
+      "returned": 0,
+      "sample": []
+    },
+    "type_national": {
+      "params": {
+        "country_iso": "IN",
+        "type": "national",
+        "limit": "20"
+      },
+      "http_status": 200,
+      "total_count": 0,
+      "returned": 0,
+      "sample": []
+    },
+    "type_fixed": {
+      "params": {
+        "country_iso": "IN",
+        "type": "fixed",
+        "limit": "20"
+      },
+      "http_status": 200,
+      "total_count": 9429,
+      "returned": 20,
+      "sample": [
+        {
+          "number": "912269980712",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264232105",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264231741",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912264231739",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        },
+        {
+          "number": "912269980343",
+          "prefix": "226",
+          "city": "Mumbai",
+          "region": "Maharashtra",
+          "country": "INDIA",
+          "type": "fixed",
+          "sub_type": "local",
+          "voice_enabled": true,
+          "sms_enabled": false,
+          "monthly_rental_rate": "2.50000",
+          "setup_rate": "0.00000",
+          "voice_rate": "0.00787",
+          "restriction": "",
+          "restriction_text": "To activate this number, the following documents will be required: 1)Use Case details, 2) Proof of the business's incorporation, 3) Proof of address, 4) the business's PAN card, 5) Passport photos of the company’s directors"
+        }
+      ]
+    }
+  },
+  "requests_made": 19,
+  "http_log": [
+    {
+      "path": "/v1/Account/<AUTH_ID>/",
+      "params": {},
+      "status": 200,
+      "elapsed_ms": 835
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/Compliance/",
+      "params": {
+        "country_iso": "IN",
+        "limit": "100"
+      },
+      "status": 200,
+      "elapsed_ms": 454
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "40",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 426
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "9140",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 364
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "city": "Hyderabad",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 359
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "80",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 557
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "22",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 767
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "11",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 375
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "9111",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 432
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "city": "Delhi",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 406
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "44",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 1024
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "pattern": "9144",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 564
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "city": "Chennai",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 508
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 1347
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "local",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 510
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "tollfree",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 372
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "mobile",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 372
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "national",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 365
+    },
+    {
+      "path": "/v1/Account/<AUTH_ID>/PhoneNumber/",
+      "params": {
+        "country_iso": "IN",
+        "type": "fixed",
+        "limit": "20"
+      },
+      "status": 200,
+      "elapsed_ms": 3084
+    }
+  ]
+}
