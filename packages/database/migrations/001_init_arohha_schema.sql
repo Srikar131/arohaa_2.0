@@ -892,6 +892,44 @@ CREATE TABLE dpdp_erasure_requests (
 COMMENT ON TABLE dpdp_erasure_requests IS 'SC-013, SC-016, SC-207, SC-233, ADR-007 sections 6 and 11. Erasure requests, moved out of the immutable consent ledger (Doc 06 section 4.3, Doc 09 A05). Holds a principal reference, never the number.';
 CREATE INDEX idx_erasure_tenant_status ON dpdp_erasure_requests(tenant_id, status, requested_at DESC);
 
+-- SC-268, RT2-03. VERIFIED is reached only after the step 6 checks (ADR-007 section 6), and the
+-- arohha_platform column grant on status cannot say that. A move to VERIFIED needs a DESTROYED
+-- request and its DPDP_ERASURE_VERIFIED audit row, which mark_verified writes earlier in the same
+-- transaction. A VERIFIED request stays VERIFIED. audit_logs is created further down this file and
+-- is schema-qualified so that a search_path cannot point this check at another table.
+CREATE FUNCTION arohha_guard_erasure_verified() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'VERIFIED'
+        AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.verified_at IS DISTINCT FROM OLD.verified_at)
+    THEN
+        RAISE EXCEPTION 'dpdp_erasure_requests: a VERIFIED request stays VERIFIED (SC-268)'
+            USING ERRCODE = 'AH004';
+    END IF;
+    IF NEW.status = 'VERIFIED' AND OLD.status <> 'VERIFIED' AND (
+        OLD.status <> 'DESTROYED'
+        OR NOT EXISTS (
+            SELECT 1
+            FROM public.audit_logs AS a
+            WHERE a.tenant_id = NEW.tenant_id
+              AND a.action = 'DPDP_ERASURE_VERIFIED'
+              AND a.target_kind = 'dpdp_erasure_request'
+              AND a.target_id = NEW.request_id::text
+        )
+    )
+    THEN
+        RAISE EXCEPTION 'dpdp_erasure_requests: VERIFIED needs a DESTROYED request and its DPDP_ERASURE_VERIFIED audit row (SC-268)'
+            USING ERRCODE = 'AH004';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION arohha_guard_erasure_verified() FROM PUBLIC;
+CREATE TRIGGER trg_erasure_verified_guard
+    BEFORE UPDATE ON dpdp_erasure_requests
+    FOR EACH ROW EXECUTE FUNCTION arohha_guard_erasure_verified();
+ALTER TABLE dpdp_erasure_requests ENABLE ALWAYS TRIGGER trg_erasure_verified_guard;
+
 CREATE TABLE loopback_verifications (
     verification_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(tenant_id) ON DELETE RESTRICT,
@@ -1502,6 +1540,7 @@ GRANT SELECT ON dpdp_erasure_requests TO arohha_app;
 GRANT INSERT (request_id, tenant_id, data_principal_key_id, request_source, requested_at)
     ON dpdp_erasure_requests TO arohha_app;
 GRANT SELECT ON dpdp_erasure_requests TO arohha_platform;
+-- The worker holds the status column, so trg_erasure_verified_guard is what limits VERIFIED (SC-268).
 GRANT UPDATE (status, restricted_at, destroy_at, destroyed_at, verified_at, legal_hold_citation,
               handled_by, rejection_reason)
     ON dpdp_erasure_requests TO arohha_platform;
