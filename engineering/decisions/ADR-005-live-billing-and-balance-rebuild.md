@@ -45,15 +45,19 @@ Every 30 seconds it looks for open calls whose heartbeat is older than 45 second
 
 ### Rebuild if Redis loses a balance
 
-Triggered by `WALLET_NOT_LOADED`, once per tenant under a PostgreSQL advisory lock.
+Triggered by `WALLET_NOT_LOADED`, once per tenant under a PostgreSQL advisory lock. While the wallet key is missing every reservation returns `WALLET_NOT_LOADED`, so nothing else can be reserved between the loss and the load.
 
-1. In one repeatable-read snapshot, read the ledger balance, every open call with its persisted `reserved_pulses`, and every top-up event not yet applied to Redis.
-2. `balance = ledger balance - sum over open calls of (reserved_pulses + 1) x pulse_cost`. The extra pulse per open call covers a renewal not yet persisted, so a rebuild can understate the balance but can never overstate it. The result is floored at 0 for prepaid wallets.
+1. In one repeatable-read snapshot, read the ledger balance, every open call with its persisted `reserved_pulses` and its `started_at`, and every top-up event not yet applied to Redis.
+2. `balance = ledger balance - sum over open calls of (max(reserved_pulses, scheduled_pulses) + 1) x pulse_cost` (SC-266). `scheduled_pulses` is the number of pulses the renewal schedule allows for the call's elapsed time: one pulse at call start and renewals at 25 s, 55 s, 85 s and so on, which is `1 + floor((elapsed_seconds + 5) / 30)` in whole-number arithmetic. The result is floored at 0 for prepaid wallets.
 3. `load_wallet.lua` sets the balance only if absent, marks those pending top-ups as applied, and sets `wallet:{t}:rebuilt`.
 4. Workers that find their lease gone settle through a direct PostgreSQL path using their own counters. No refund reaches Redis in that case.
 5. True-up: when a tenant with the rebuilt flag has no open calls, the reconciler sets the balance to the exact ledger balance and clears the flag.
 
-Workers persist `reserved_pulses` to `call_sessions` asynchronously after each renewal, outside the audio path.
+**What the rebuild guarantees.** A call cannot have reserved more pulses than the schedule allows for its elapsed time, however far behind its persistence is, so the rebuilt balance can understate the true spendable balance but cannot overstate it, at any persistence lag. The extra pulse per open call covers a renewal landing right at a schedule boundary, or a timer firing a little early. Workers persist `reserved_pulses` to `call_sessions` asynchronously after each renewal, outside the audio path. The renewal path gains no dependency on PostgreSQL, and nothing in the guarantee depends on how current that persisted copy is.
+
+**Where elapsed time comes from.** `elapsed_seconds` is the database's own clock, `NOW() - started_at`, clamped at zero, so a worker's clock never enters it. `started_at` is `NOT NULL DEFAULT NOW()`, so it cannot be NULL, and `arohha_app` has no INSERT or UPDATE privilege on it, so a worker cannot set it from its own clock. `ended_at` is not used: it is written from the worker's clock, and a call that has ended cannot reserve more. An ended call still unsettled keeps counting from `started_at`, which can only over-subtract until the settler or the reconciler closes it, and the true-up then restores the exact balance. For a queued outbound call `started_at` is the queue time, which over-estimates the same way.
+
+**The guarantee rests on two things a worker must do (Wave 1).** First, the worker writes the call row before its first reservation (SC-266). A reservation on a call with no row is invisible to the rebuild. Second, the worker renews on the schedule. `reserve_pulse.lua` does not enforce the schedule, so a worker that reserves more than one pulse ahead of it can defeat the bound; the extra pulse only covers one renewal landing early.
 
 If a settlement stream is lost with entries unread, those calls stay `IN_PROGRESS` in PostgreSQL. The reconciler bills them from the recorded `ended_at` or the carrier's call record. If neither exists the call is not charged and is flagged in A04, because we never guess a charge.
 
@@ -66,11 +70,12 @@ For every tenant, `drift = redis balance - (ledger balance - open reservations)`
 - **Reservation inside PostgreSQL.** Correct and simple, but a synchronous database write on the call path adds latency and couples calls to database health.
 - **Keeping Doc 05's 60-second lease expiry.** Loses money records when a worker dies.
 - **A separate wallet service.** Adds a network hop and a failure domain, and Lua on Redis already gives the atomicity.
-- **Rebuilding without the extra safety pulse.** A renewal not yet persisted could overdraft a prepaid wallet, which Doc 13 forbids.
+- **Rebuilding without the extra safety pulse.** A renewal landing right at a schedule boundary, or a timer firing a little early, could overdraft a prepaid wallet, which Doc 13 forbids.
+- **The worker persisting to PostgreSQL before asking for the next renewal.** It would make the guarantee true at any lag, but it puts the database on the renewal path and couples calls to database health. The schedule bound gives the same guarantee without it (SC-266).
 
 ## Failure modes covered by tests
 
-Retried reservation, 20 and 25 concurrent reservations on one pulse's worth of balance, worker death mid-call, settlement replay, settler crash between commit and acknowledgement, top-up replay, Redis data loss during live calls, rebuild racing a new top-up.
+Retried reservation, 20 and 25 concurrent reservations on one pulse's worth of balance, worker death mid-call, settlement replay, settler crash between commit and acknowledgement, top-up replay, Redis data loss during live calls, rebuild racing a new top-up, a worker's persistence lagging by any number of renewals with a start time the schedule allows, the schedule's exact boundaries at 25 s, 55 s and 85 s, and a `started_at` in the future.
 
 ## Rollback
 

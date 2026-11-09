@@ -13,7 +13,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from arohha_contracts.generated.billing_v1 import CallSettlement
-from billing.money import billed_pulses, charge_paise
+from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS, billed_pulses, charge_paise
 from billing.runtime import DbConnection
 from billing.wallet import BillingMode
 
@@ -317,20 +317,44 @@ async def undelivered_credit_event_ids(conn: DbConnection, tenant_id: UUID) -> t
 
 
 async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, pulse_cost_paise: int) -> int:
-    """Sum over open calls of (reserved_pulses + 1) x pulse cost (ADR-005 rebuild step 2).
+    """What a rebuild must hold back for the tenant's open calls (ADR-005 rebuild step 2, SC-266).
 
-    The extra pulse per open call covers a renewal the worker has not persisted yet, so a rebuild
-    can understate the balance but can never overstate it. Uses each call's own recorded cost
-    when it has one.
+    Sum over open calls of ``(GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse cost``.
+
+    ``scheduled_pulses`` is what the renewal schedule allows for the call's elapsed time: one
+    pulse at call start and renewals at 25 s, 55 s, 85 s and so on, which is
+    ``1 + floor((elapsed + 5) / 30)``. A call cannot have reserved more than that, however far
+    behind the worker's persistence is, so the persisted copy may lag by any number of renewals.
+    The extra pulse covers a renewal landing right at a schedule boundary. The result can
+    understate the balance but cannot overstate it.
+
+    Elapsed time is the database's own clock, ``NOW() - started_at``, clamped at zero. A worker
+    never writes ``started_at``: it is ``NOT NULL DEFAULT NOW()`` and ``arohha_app`` has no INSERT
+    or UPDATE privilege on it, so a worker's clock skew cannot understate the elapsed time. An
+    open call whose row says it has ended keeps counting from ``started_at``, because ``ended_at``
+    is written from the worker's clock. That can only over-subtract, and only until the settler
+    or the reconciler closes the call.
+
+    ``EXTRACT(EPOCH ...)`` is ``numeric`` on PostgreSQL 14 and later, so no float enters. The
+    call's own recorded cost is used when it has one.
     """
     total: int = await conn.fetchval(
         """
-        SELECT COALESCE(SUM((reserved_pulses + 1) * COALESCE(pulse_cost_paise, $2)), 0)::bigint
+        SELECT COALESCE(SUM(
+            (GREATEST(
+                reserved_pulses,
+                1 + floor(
+                    (EXTRACT(EPOCH FROM GREATEST(NOW() - started_at, INTERVAL '0')) + $3::int) / $4::int
+                )::bigint
+            ) + 1) * COALESCE(pulse_cost_paise, $2)
+        ), 0)::bigint
         FROM call_sessions
         WHERE tenant_id = $1
           AND settled_at IS NULL AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)
         """,
         tenant_id,
         pulse_cost_paise,
+        RENEWAL_LEAD_SECONDS,
+        PULSE_SECONDS,
     )
     return total

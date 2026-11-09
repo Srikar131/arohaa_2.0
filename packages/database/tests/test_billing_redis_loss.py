@@ -107,11 +107,12 @@ async def test_redis_loss_with_live_calls_and_a_pending_top_up(
     print(f"rebuild: {result}")
     assert result.status == "LOADED"
     assert result.ledger_balance_paise == 4000
-    # Call A: (2 persisted + 1) x 300. Call B: (0 persisted + 1) x 300.
-    assert result.open_reservations_paise == 900 + 300
+    # SC-266: (GREATEST(persisted, scheduled) + 1) x 300. Both calls started just now, so the
+    # schedule allows 1 pulse each. Call A: (2 + 1) x 300. Call B: (1 + 1) x 300.
+    assert result.open_reservations_paise == 900 + 600
     rebuilt_balance = await wallet_int(cluster, tenant)
     print(f"rebuilt balance: {rebuilt_balance}, true spendable: {true_spendable}")
-    assert rebuilt_balance == 2800
+    assert rebuilt_balance == 2500
     assert rebuilt_balance <= true_spendable, "a rebuild can understate but must never overstate"
     assert await cluster.exists(wallet_rebuilt_key(tenant.tenant)) == 1
     assert str(pending_event) in result.counted_credit_event_ids
@@ -196,8 +197,9 @@ async def test_redis_loss_with_live_calls_and_a_pending_top_up(
     print(f"ledger after direct settlements: {ledger_after_calls}")
     assert ledger_after_calls == 4000 - 900 - 300
 
-    # Redis is still understated until the true-up. No refund reached Redis.
-    assert await wallet_int(cluster, tenant) == 2500
+    # Redis is still understated until the true-up. No refund reached Redis: the rebuilt 2500,
+    # less call A's renewal of pulse 3 after the rebuild.
+    assert await wallet_int(cluster, tenant) == 2200
 
     reconciler = Reconciler(cluster, billing_scripts, platform_pool)
     true_up = await reconciler.true_up(tenant.tenant)

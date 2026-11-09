@@ -409,8 +409,10 @@ CREATE TABLE call_sessions (
     duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
 
     -- ADR-005. reserved_pulses is persisted asynchronously by the worker after each renewal,
-    -- outside the audio path, so a rebuild can read it. last_billing_sync_at is when that
-    -- last happened. The row exists before the first reservation.
+    -- outside the audio path. A rebuild never relies on it being current: it takes the larger
+    -- of this and what the renewal schedule allows for the call's elapsed time (SC-266).
+    -- last_billing_sync_at is when the persist last happened. The row exists before the first
+    -- reservation (SC-266).
     reserved_pulses INTEGER NOT NULL DEFAULT 0 CHECK (reserved_pulses >= 0),
     last_billing_sync_at TIMESTAMPTZ,
     pulse_cost_paise BIGINT CHECK (pulse_cost_paise > 0),
@@ -448,6 +450,10 @@ CREATE TABLE call_sessions (
     regional_hint VARCHAR(10),
     scheduled_at TIMESTAMPTZ,
 
+    -- The database's own clock when the row is written (ADR-005 rebuild, SC-266). NOT NULL, and
+    -- the column grants below give arohha_app no way to supply it or change it, so the rebuild's
+    -- elapsed time never rests on a worker's clock. For a queued outbound call this is the queue
+    -- time, which only ever over-estimates the elapsed time.
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ended_at TIMESTAMPTZ,
     pii_erased_at TIMESTAMPTZ,
