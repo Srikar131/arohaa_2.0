@@ -12,7 +12,7 @@
 - P0-B1 monorepo: CI, web builds and contract lock pass. The `data` and `media` partial stacks are proven. The full stack has never started; it is in Wave 1's scope (SC-264).
 - P0-B2 database migration and P0-B3 pulse engine, merged. The two grant fixes (P0-B2-F1) are merged.
 - P0-B4 mock adapters and production gate, merged.
-- P0-B5 Part 1, merged.
+- P0-B5, merged: masked summary, consent ledger, tenant isolation 31 of 31 with 0 violations, erasure proof, erasure coverage of every table.
 - P0-S1 verifier, merged, with the type cleanup.
 - P0-S2 Gemini benchmark, merged.
 - P0-S3 latency runs and write-up (`engineering/measurements.md`). `saaras:v4` was dropped by FR-19.
@@ -26,7 +26,7 @@
 | Piece | Owner | Where |
 | :--- | :--- | :--- |
 | P0-S1-F1: fix every Red-Team finding on the verifier (158 failing attack tests) | Role 02 | Worktree `r02-verifier-fixes`, brief `engineering/briefs/P0-S1-F1-verifier-red-team-fixes.md` |
-| P0-B5-F1: 31 of 31 isolation tests, erasure coverage of every table | Role 09 | Worktree `agent-a850daad9a74c89aa`, brief `engineering/briefs/P0-B5-F1-finish-part-2.md`. Uses the `data` stack, and the heavy-step lock is held for it |
+| P0-R2: Red-Team Part 2, wallet race, billing, tenant isolation and erasure on the real stack | Role 10 | Worktree `r10-part2`, brief `engineering/briefs/P0-R2-red-team-part-2.md`. Uses the `data` stack, and the heavy-step lock is held for it |
 
 ## Dropped or moved
 - P0-S5 barge-in experiments and the repeat `saaras:v4` run: dropped from Phase 0 by FR-19. Barge-in is verified in Wave 1.
@@ -38,10 +38,16 @@
 - The remaining PROPOSED entries, listed in section 11 of the founder package.
 
 ## Next step
-1. Check and merge P0-B5-F1, then bring the `data` stack down if nothing else needs it.
-2. Check and merge P0-S1-F1, with the Red-Team's tests and report.
-3. A fresh Red-Team pass: re-run Part 1 and add the wallet race, tenant isolation and erasure proof on the real stack.
+1. Check and merge P0-S1-F1, with the Red-Team's tests and report.
+2. Fix anything P0-R2 finds, then bring the `data` stack down if nothing else needs it.
+3. A fresh Red-Team pass re-runs Part 1 on the fixed verifier and updates the characterisation tests.
 4. If it passes, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
+
+## Carried into Wave 1
+- SC-265: the free-text fields that survive erasure, and the outbox relay honouring `pii_erased_at`.
+- `arohha_platform` has table-level update on `prosody_finetune_dataset`, including `tenant_id`. Narrow it.
+- Erased-state columns have no one-way trigger on most tables, so the erasure role could write them back. Consider a guard.
+- First full stack start, and the production images, so the image check in the mock gate runs.
 
 ## Blockers
 - Memory. Docker takes about 1.7 GB on this 8 GB machine.

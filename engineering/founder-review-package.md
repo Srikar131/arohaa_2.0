@@ -1,6 +1,6 @@
 # Founder Review Package: Phase 0
 
-**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's verdict on the first part of its review is BLOCK** (section 10). Verifier fixes are under way, and Phase 0 is not signed off. The last tenant isolation test is marked **PENDING** below. Your rulings are recorded as FR-19 to FR-27.
+**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's verdict on the first part of its review is BLOCK** (section 10). Verifier fixes are under way, and Phase 0 is not signed off. Your rulings are recorded as FR-19 to FR-33.
 
 ## 1. Where things stand
 
@@ -80,13 +80,15 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 | Database (32 tables) | Done | 225 tests on real PostgreSQL and Redis, plus 9 that need no database |
 | Live billing engine | Done | 400 race rounds, 0 overdrafts, recovery from Redis loss tested |
 | Price and policy verifier | **Blocked by the Red-Team**, fixes under way | 3,328 tests pass in its project, but 158 of 775 attack tests failed. 0.3 ms P50 on real model output |
-| Tenant isolation | **PENDING** | 30 of 31 tests passed, 1,597 attacks, before the last test fix |
-| Consent ledger and erasure | Proven, final rerun **PENDING** | 32 of 32 and 6 of 6 on real PostgreSQL |
+| Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
+| Consent ledger and erasure | Proven on real PostgreSQL | 32 of 32 ledger tests and the 12-test erasure proof. After erasure the data cannot be decrypted and the chain still verifies. The key service and file storage are stand-ins |
 | Phone routing | Local only | Real carriers unproven |
 | Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. The production images are not built yet, so that one check has not run |
 | Architecture, designs, sprint plan, cost model | Done | `engineering/` |
 
 The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
+
+It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Five free-text fields still survive erasure, and they get fixed in Wave 1, before any real caller's data can flow (SC-265).
 
 ## 4. Measured results
 
@@ -197,7 +199,7 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 - Sarvam's signed India-only terms (SC-140).
 - Plivo's written answer on where Indian call logs are stored (SC-171).
 - Whether Krisp's licence traffic is an acceptable exception (SC-164).
-- A lawyer on live tap (SC-039, SC-214), retention and erasure (SC-040, SC-207), the consent purposes (SC-236) and open-weight licences (SC-152).
+- A lawyer on live tap (SC-039, SC-214), retention and erasure (SC-040, SC-207), the consent purposes (SC-236), open-weight licences (SC-152), and three new erasure questions (ADR-007 section 12, Q11 to Q13): does an opt-out survive erasure, does erasure reach a trained model, and is deleting a shared lead file acceptable.
 
 **Later:**
 - Whether webhook destinations must be in India (SC-091).
