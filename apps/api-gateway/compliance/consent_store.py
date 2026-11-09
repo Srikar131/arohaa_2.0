@@ -35,10 +35,11 @@ from typing import Any
 
 import asyncpg
 
-from arohha_contracts.providers import KeyManagementProvider
+from arohha_contracts.providers import KeyManagementProvider, ProviderError
 from compliance.consent_ledger import (
     ZERO_SIGNATURE,
     ChainReport,
+    PhoneDecryptionError,
     PrincipalKeyDestroyedError,
     PrincipalKeys,
     canonical_chain_payload,
@@ -60,6 +61,8 @@ __all__ = [
     "ConsentStore",
     "ErasureCallInProgressError",
     "ErasureNotDueError",
+    "ErasureVerification",
+    "ErasureVerificationError",
     "ErasureOnLegalHoldError",
     "ErasureReceipt",
     "ErasureRequestError",
@@ -145,6 +148,19 @@ class ErasureCallInProgressError(ErasureRetryError):
     """A call of this person is in progress (SC-269). Nothing changed. Run the step again later."""
 
 
+class ErasureVerificationError(RuntimeError):
+    """A step 6 check failed (ADR-007 section 6, SC-268). The request stays DESTROYED, unverified.
+
+    ``failures`` says why, in checks and counts only, never caller data. The same reasons are in a
+    ``DPDP_ERASURE_VERIFICATION_FAILED`` audit row, and the failure is logged at error level.
+    """
+
+    def __init__(self, request_id: uuid.UUID, failures: tuple[str, ...]) -> None:
+        super().__init__(f"erasure request {request_id} failed verification: {'; '.join(failures)}")
+        self.request_id = request_id
+        self.failures = failures
+
+
 @dataclass(frozen=True, slots=True)
 class Principal:
     """One active pairing of tenant and phone number, with its working keys in memory."""
@@ -172,6 +188,16 @@ class ErasureReceipt:
     audio_slices_deleted: int
     lead_files_deleted: int
     calls_left_in_progress: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ErasureVerification:
+    """What the step 6 checks found on a request that passed them. References and counts only."""
+
+    request_id: uuid.UUID
+    data_principal_key_id: uuid.UUID
+    sample_consent_id: uuid.UUID | None
+    chain_rows_checked: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -1070,18 +1096,140 @@ class ConsentStore:
         request_id: uuid.UUID,
         *,
         now: dt.datetime,
-    ) -> None:
-        status = await connection.execute(
-            """
-            UPDATE dpdp_erasure_requests SET status = 'VERIFIED', verified_at = $1
-            WHERE request_id = $2 AND tenant_id = $3 AND status = 'DESTROYED'
-            """,
-            now,
-            request_id,
-            tenant_id,
+    ) -> ErasureVerification:
+        """Run the ADR-007 section 6 step 6 checks, and mark the request VERIFIED only if they pass.
+
+        In one transaction with the status change, so nothing can slip between the checks and the
+        status (platform role): the principal's key is gone and a sample ledger row of this principal
+        can no longer be decrypted, the tenant's whole chain verifies, and an ``audit_logs`` row
+        records the outcome. A failed check leaves the request ``DESTROYED``, writes a
+        ``DPDP_ERASURE_VERIFICATION_FAILED`` audit row, logs an error (the alarm, SC-268) and raises
+        ``ErasureVerificationError`` saying why. Raises ``ErasureRequestError`` if the request is not
+        waiting to be verified.
+        """
+        failures: list[str] = []
+        async with connection.transaction():
+            request = await connection.fetchrow(
+                """
+                SELECT status, data_principal_key_id
+                FROM dpdp_erasure_requests
+                WHERE request_id = $1 AND tenant_id = $2
+                FOR UPDATE
+                """,
+                request_id,
+                tenant_id,
+            )
+            if request is None or request["status"] != "DESTROYED":
+                raise ErasureRequestError("this request is not waiting to be verified")
+            principal_id: uuid.UUID = request["data_principal_key_id"]
+
+            sample_consent_id, decryption_failures = await self._sample_decryption_failures(
+                connection, tenant_id, principal_id
+            )
+            failures.extend(decryption_failures)
+            chain = await self.verify_tenant_chain(connection, tenant_id)
+            if not chain.ok:
+                failures.append(
+                    f"the tenant's consent chain does not verify "
+                    f"({len(chain.problems)} problems, first: {chain.problems[0]})"
+                )
+
+            # The outcome goes on the record first, whichever way it went: references and counts
+            # only (SC-271). If this row cannot be written, VERIFIED is never set.
+            await connection.execute(
+                """
+                INSERT INTO audit_logs (tenant_id, actor_kind, action, target_kind, target_id, metadata)
+                VALUES ($1, 'SERVICE', $2, 'dpdp_erasure_request', $3, $4::jsonb)
+                """,
+                tenant_id,
+                "DPDP_ERASURE_VERIFICATION_FAILED" if failures else "DPDP_ERASURE_VERIFIED",
+                str(request_id),
+                json.dumps(
+                    {
+                        "data_principal_key_id": str(principal_id),
+                        "sample_consent_id": None if sample_consent_id is None else str(sample_consent_id),
+                        "chain_rows_checked": chain.rows_checked,
+                        "failed_checks": failures,
+                    },
+                    sort_keys=True,
+                ),
+            )
+            if not failures:
+                await connection.execute(
+                    """
+                    UPDATE dpdp_erasure_requests SET status = 'VERIFIED', verified_at = $1
+                    WHERE request_id = $2 AND tenant_id = $3 AND status = 'DESTROYED'
+                    """,
+                    now,
+                    request_id,
+                    tenant_id,
+                )
+        if failures:
+            logger.error("erasure request %s failed verification: %s", request_id, "; ".join(failures))
+            raise ErasureVerificationError(request_id, tuple(failures))
+        return ErasureVerification(
+            request_id=request_id,
+            data_principal_key_id=principal_id,
+            sample_consent_id=sample_consent_id,
+            chain_rows_checked=chain.rows_checked,
         )
-        if status != "UPDATE 1":
-            raise ErasureRequestError("this request is not waiting to be verified")
+
+    async def _sample_decryption_failures(
+        self, connection: asyncpg.Connection, tenant_id: uuid.UUID, principal_id: uuid.UUID
+    ) -> tuple[uuid.UUID | None, list[str]]:
+        """Step 6: this principal's key is gone and a sample of their ledger rows no longer opens.
+
+        Returns the sample row's id and the failures. A principal with no ledger row has no
+        ciphertext to try, so only the key check applies to it (ADR-007 section 10). With no key
+        material left, the row cannot be opened by anyone; a wrapped key that is still there is
+        tried for real, so the audit row can say whether the number is still readable.
+        """
+        key = await connection.fetchrow(
+            """
+            SELECT status, wrapped_key, phone_lookup_hash
+            FROM data_principal_keys
+            WHERE tenant_id = $1 AND data_principal_key_id = $2
+            """,
+            tenant_id,
+            principal_id,
+        )
+        failures: list[str] = []
+        if (
+            key is None
+            or key["status"] != "DESTROYED"
+            or key["wrapped_key"] is not None
+            or key["phone_lookup_hash"] is not None
+        ):
+            failures.append("the principal's key has not been destroyed")
+        sample = await connection.fetchrow(
+            """
+            SELECT consent_id, data_principal_phone_encrypted
+            FROM dpdp_consent_audit_ledger
+            WHERE tenant_id = $1 AND data_principal_key_id = $2
+              AND data_principal_phone_encrypted IS NOT NULL
+            ORDER BY chain_seq
+            LIMIT 1
+            """,
+            tenant_id,
+            principal_id,
+        )
+        if sample is None:
+            return None, failures
+        sample_consent_id: uuid.UUID = sample["consent_id"]
+        if key is not None and key["wrapped_key"] is not None:
+            try:
+                principal = await self._load(tenant_id, principal_id, key["wrapped_key"])
+                decrypt_phone(
+                    principal.keys,
+                    sample["data_principal_phone_encrypted"],
+                    tenant_id=tenant_id,
+                    consent_id=sample_consent_id,
+                )
+            except (PhoneDecryptionError, ProviderError) as error:
+                failures.append(f"the sample row would not open, but its key exists: {type(error).__name__}")
+            else:
+                failures.append("the sample ledger row still decrypts")
+        return sample_consent_id, failures
 
 
 def _split_s3_uri(uri: str) -> tuple[str, str]:

@@ -19,6 +19,7 @@ the same number in another tenant and a later caller on the same number.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import re
 import sys
@@ -50,7 +51,10 @@ from compliance.consent_store import (
     ErasureCallInProgressError,
     ErasureNotDueError,
     ErasureOnLegalHoldError,
+    ErasureRequestError,
     ErasureRetryError,
+    ErasureVerification,
+    ErasureVerificationError,
     Principal,
     PrincipalRestrictedError,
     tenant_scope,
@@ -1541,3 +1545,253 @@ async def test_an_already_destroyed_key_is_not_held_back_by_a_call_in_progress(p
     assert receipt.already_destroyed is True
     assert receipt.wiped == {}
     assert await _request_status(proof, second) == "DESTROYED"
+
+
+# --------------------------------------------------------------------------------------------
+# SC-268, RT2-03: VERIFIED is set only after the ADR-007 section 6 step 6 checks pass
+# --------------------------------------------------------------------------------------------
+
+
+async def _destroyed_person(
+    proof: Proof, world: seed.World, number: str, now: dt.datetime
+) -> tuple[Principal, uuid.UUID, dt.datetime]:
+    """A person with two finished calls, erased through the real workflow."""
+    principal = await proof.store.principal_for_number(proof.app, world.tenant_id, number)
+    await _append(proof, world, principal, number, at=now)
+    await _append(proof, world, principal, number, at=now + dt.timedelta(seconds=1))
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+    await proof.store.destroy_principal(
+        proof.platform,
+        world.tenant_id,
+        request_id,
+        now=destroy_at + dt.timedelta(seconds=1),
+        delete_object=proof.objects.delete_object,
+    )
+    return principal, request_id, destroy_at
+
+
+async def _break_the_chain(proof: Proof, tenant_id: uuid.UUID, purpose: str) -> None:
+    """Edit every ledger row of the tenant as the superuser, past the immutability trigger."""
+    await proof.superuser.execute(
+        "ALTER TABLE dpdp_consent_audit_ledger DISABLE TRIGGER trg_consent_immutable"
+    )
+    try:
+        await proof.superuser.execute(
+            "UPDATE dpdp_consent_audit_ledger SET consent_purpose = $2 WHERE tenant_id = $1",
+            tenant_id,
+            purpose,
+        )
+    finally:
+        await proof.superuser.execute(
+            "ALTER TABLE dpdp_consent_audit_ledger ENABLE ALWAYS TRIGGER trg_consent_immutable"
+        )
+
+
+async def _audit_rows(
+    proof: Proof, tenant_id: uuid.UUID, action: str, target_id: uuid.UUID
+) -> list[asyncpg.Record]:
+    return await proof.superuser.fetch(
+        """
+        SELECT actor_kind, target_kind, metadata::text AS metadata
+        FROM audit_logs WHERE tenant_id = $1 AND action = $2 AND target_id = $3
+        ORDER BY created_at
+        """,
+        tenant_id,
+        action,
+        str(target_id),
+    )
+
+
+async def test_verification_runs_every_check_and_writes_the_audit_row(proof: Proof) -> None:
+    """SC-268: a real destruction, then the real checks, then VERIFIED and exactly one audit row."""
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal, request_id, destroy_at = await _destroyed_person(proof, world, SHARED_NUMBER, now)
+
+    report = await proof.store.mark_verified(
+        proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+    )
+    print(f"\nverified: {report}")
+    assert report.request_id == request_id
+    assert report.data_principal_key_id == principal.data_principal_key_id
+    assert report.sample_consent_id is not None, "a real row of this principal was the sample"
+    assert report.chain_rows_checked == 2
+    sample_owner = await proof.superuser.fetchval(
+        "SELECT data_principal_key_id FROM dpdp_consent_audit_ledger WHERE consent_id = $1",
+        report.sample_consent_id,
+    )
+    assert sample_owner == principal.data_principal_key_id
+
+    final = await _one_row(
+        proof.superuser,
+        "SELECT status, verified_at FROM dpdp_erasure_requests WHERE request_id = $1",
+        request_id,
+    )
+    assert final["status"] == "VERIFIED"
+    assert final["verified_at"] is not None
+
+    rows = await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id)
+    assert len(rows) == 1
+    assert rows[0]["actor_kind"] == "SERVICE"
+    assert rows[0]["target_kind"] == "dpdp_erasure_request"
+    assert '"failed_checks": []' in rows[0]["metadata"]
+    assert SHARED_NUMBER not in rows[0]["metadata"]
+    assert SHARED_NUMBER.lstrip("+") not in rows[0]["metadata"]
+    failed = await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFICATION_FAILED", request_id)
+    assert failed == [], "a passing verification leaves no failure on the record"
+    print(f"request status: {final['status']}; audit row: {rows[0]['metadata']}")
+
+
+async def test_a_broken_chain_leaves_the_request_unverified_and_says_why(proof: Proof) -> None:
+    """SC-268: the Red-Team's scenario. The status stays DESTROYED and the reason is on the record."""
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, request_id, destroy_at = await _destroyed_person(proof, world, SHARED_NUMBER, now)
+    await _break_the_chain(proof, world.tenant_id, "CALL_LAB_TEST")
+    assert not (await proof.store.verify_tenant_chain(proof.platform, world.tenant_id)).ok
+
+    with pytest.raises(ErasureVerificationError) as caught:
+        await proof.store.mark_verified(
+            proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+        )
+    print(f"\nrefused: {caught.value}")
+    assert any("chain does not verify" in failure for failure in caught.value.failures)
+    final = await _one_row(
+        proof.superuser,
+        "SELECT status, verified_at FROM dpdp_erasure_requests WHERE request_id = $1",
+        request_id,
+    )
+    assert final["status"] == "DESTROYED"
+    assert final["verified_at"] is None
+    failed = await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFICATION_FAILED", request_id)
+    assert len(failed) == 1, "the reason is on the record"
+    assert "chain does not verify" in failed[0]["metadata"]
+    assert await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id) == []
+    assert SHARED_NUMBER not in failed[0]["metadata"]
+
+    # Repair the chain (restore the original value). A retry now passes: the request was only ever
+    # withheld, never finished wrongly.
+    await _break_the_chain(proof, world.tenant_id, "INBOUND_SERVICE_ENQUIRY")
+    report = await proof.store.mark_verified(
+        proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=3)
+    )
+    assert report.chain_rows_checked == 2
+    assert await _request_status(proof, request_id) == "VERIFIED"
+    assert len(await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id)) == 1
+
+
+async def test_a_key_that_still_exists_leaves_the_request_unverified(proof: Proof) -> None:
+    """SC-268: a request forced to DESTROYED while the key is alive must not become VERIFIED."""
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await proof.store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+    await proof.superuser.execute(
+        "UPDATE dpdp_erasure_requests SET status = 'DESTROYED', destroyed_at = $1 WHERE request_id = $2",
+        destroy_at,
+        request_id,
+    )
+    with pytest.raises(ErasureVerificationError) as caught:
+        await proof.store.mark_verified(
+            proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+        )
+    print(f"\nrefused: {caught.value.failures}")
+    assert "the principal's key has not been destroyed" in caught.value.failures
+    assert "the sample ledger row still decrypts" in caught.value.failures
+    assert await _request_status(proof, request_id) == "DESTROYED"
+    failed = await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFICATION_FAILED", request_id)
+    assert len(failed) == 1
+    assert "still decrypts" in failed[0]["metadata"]
+
+
+async def test_no_audit_row_means_no_verified_status(proof: Proof) -> None:
+    """SC-268: the audit row and the status change stand or fall together."""
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, request_id, destroy_at = await _destroyed_person(proof, world, SHARED_NUMBER, now)
+    await proof.superuser.execute("REVOKE INSERT ON audit_logs FROM arohha_platform")
+    with pytest.raises(asyncpg.PostgresError) as caught:
+        await proof.store.mark_verified(
+            proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+        )
+    assert caught.value.sqlstate == INSUFFICIENT_PRIVILEGE
+    final = await _one_row(
+        proof.superuser,
+        "SELECT status, verified_at FROM dpdp_erasure_requests WHERE request_id = $1",
+        request_id,
+    )
+    assert final["status"] == "DESTROYED"
+    assert final["verified_at"] is None
+
+
+async def test_a_request_is_verified_only_when_destroyed_and_only_once(proof: Proof) -> None:
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await proof.store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+
+    with pytest.raises(ErasureRequestError):
+        await proof.store.mark_verified(proof.platform, world.tenant_id, request_id, now=destroy_at)
+    assert await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id) == []
+
+    done = destroy_at + dt.timedelta(seconds=1)
+    await proof.store.destroy_principal(
+        proof.platform, world.tenant_id, request_id, now=done, delete_object=proof.objects.delete_object
+    )
+    await proof.store.mark_verified(proof.platform, world.tenant_id, request_id, now=done)
+    with pytest.raises(ErasureRequestError):
+        await proof.store.mark_verified(proof.platform, world.tenant_id, request_id, now=done)
+    assert len(await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id)) == 1
+
+
+async def test_concurrent_verification_verifies_once_and_writes_one_audit_row(proof: Proof) -> None:
+    """Two workers racing on one request: the row lock makes exactly one of them do the work."""
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, request_id, destroy_at = await _destroyed_person(proof, world, SHARED_NUMBER, now)
+    credentials = stack_access.read_stack_credentials()
+    second = await stack_access.connect_as(credentials, "arohha_platform", proof.name)
+    try:
+        results = await asyncio.gather(
+            proof.store.mark_verified(
+                proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+            ),
+            proof.store.mark_verified(
+                second, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+            ),
+            return_exceptions=True,
+        )
+    finally:
+        await second.close()
+    verified = [result for result in results if isinstance(result, ErasureVerification)]
+    refused = [result for result in results if isinstance(result, ErasureRequestError)]
+    print(f"\nconcurrent verification: {len(verified)} verified, {len(refused)} refused")
+    assert len(verified) == 1
+    assert len(refused) == 1
+    assert await _request_status(proof, request_id) == "VERIFIED"
+    assert len(await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id)) == 1
+
+
+async def test_a_principal_with_no_ledger_row_is_verified_on_the_key_alone(proof: Proof) -> None:
+    """ADR-007 section 10: with no ciphertext there is no sample row. The key check still runs."""
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await proof.store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+    await proof.store.destroy_principal(
+        proof.platform,
+        world.tenant_id,
+        request_id,
+        now=destroy_at + dt.timedelta(seconds=1),
+        delete_object=proof.objects.delete_object,
+    )
+    report = await proof.store.mark_verified(
+        proof.platform, world.tenant_id, request_id, now=destroy_at + dt.timedelta(seconds=2)
+    )
+    assert report.sample_consent_id is None
+    assert report.chain_rows_checked == 0
+    rows = await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id)
+    assert len(rows) == 1
+    assert '"sample_consent_id": null' in rows[0]["metadata"]
