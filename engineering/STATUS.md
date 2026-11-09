@@ -1,12 +1,12 @@
 # Status
 
-**Phase:** 0, not signed off. The Red-Team's verdict on Part 1 is BLOCK. Wave 1 starts only when the Red-Team passes Phase 0 (FR-27). Waves 2 and 3 are not authorized.
+**Phase:** 0, not signed off. The Red-Team's verdict on Part 1 is BLOCK. Wave 1 does not start until the founder gives the go-ahead (FR-40). Waves 2 and 3 are not authorized.
 **Last updated:** 2026-11-09
 
 **Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations. Under FR-32 the cap covers Phase 0 and Waves 1 to 3 together, in small smoke tests of 5 to 15 turns per check.
 
 ## Done
-- Founder rulings, FR-01 to FR-38, and the spec audit (`engineering/spec-corrections.md`).
+- Founder rulings, FR-01 to FR-40, and the spec audit (`engineering/spec-corrections.md`).
 - All 6 vendor checks (`engineering/vendor-check/`).
 - Architecture, service designs, decision records, sprint plan, cost model.
 - P0-B1 monorepo: CI, web builds and contract lock pass. The `data` and `media` partial stacks are proven. The full stack has never started; it is in Wave 1's scope (SC-264).
@@ -39,7 +39,7 @@ Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 ver
 
 ## Next step
 1. A fresh Red-Team pass (brief `engineering/briefs/P0-R3-red-team-final.md`, worktree `r10-final`) re-runs Parts 1 and 2, updates the 17 characterisation cases, and decides the three billing tests whose fixture or pinned number the rebuild fix affects.
-2. If it passes, merge `p0-integration` and `r10-final` to `main`, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
+2. If it passes, merge `p0-integration` and `r10-final` to `main`, update the founder package, bring the `data` stack down, tell the founder, and stop. Wave 1 waits for the founder's go-ahead (FR-40). Its plan is in `engineering/wave-1-plan.md`.
 
 ## Carried into Wave 1
 - FR-38: the erasure function wipes or redacts the remaining 14 columns (with a narrow exception to the append-only `audit_logs`), and the spelling-generation and prompt fixes clear the 33 false blocks. The outbox relay honours `pii_erased_at`.

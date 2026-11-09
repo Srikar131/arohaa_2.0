@@ -1,6 +1,6 @@
 # Wave 1 Plan
 
-**Status:** ready. Starts only when the Red-Team signs off Phase 0 (FR-27). Written by the Chief Architect.
+**Status:** ready, not started. Wave 1 starts only on the founder's go-ahead, after Phase 0 is signed off and merged (FR-40). Written by the Chief Architect.
 
 ## Goal
 

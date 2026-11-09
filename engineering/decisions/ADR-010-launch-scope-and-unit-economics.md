@@ -1,6 +1,6 @@
 # ADR-010: Launch scope and unit economics
 
-**Status:** Decided by the founder on 2026-11-09 (FR-23, FR-24, FR-25, FR-30, FR-33) and 2026-11-10 (FR-34, FR-36).
+**Status:** Decided by the founder on 2026-11-09 (FR-23, FR-24, FR-25, FR-30, FR-33) and 2026-11-10 (FR-34, FR-36, FR-39).
 
 **Context.** Phase 0 showed that cost of goods is about twice Doc 05's ₹1.60 per minute or more, that always-on GPUs have no working use at launch, and that clinics, coaching institutes and D2C brands cannot get 1600 or 1601 numbers.
 
@@ -17,7 +17,7 @@
 
 **Consequences.**
 - The default tier's margin is 29%. At 100 minutes on the starter pack, a shared-pool tenant earns ₹176 a month and a dedicated-number tenant earns ₹175.
-- The shared pool depends on carrier headers that are unproven (SC-173). A tenant whose carrier strips them cannot use it, and FR-34 does not say whether that tenant pays the ₹199.
+- The shared pool depends on carrier headers that are unproven (SC-173). A tenant whose carrier strips them cannot use it, pays the ₹199 for a dedicated number, and is told upfront, before being set up (FR-39).
 - The payment gateway charges on the ₹7.08 the customer pays. The GST on its fee is recovered as input credit, so the net cost stays ₹0.142 per minute.
 - GST invoices must reconcile to the ledger (S3-04 in the sprint plan).
 - Doc 01's three outbound playbooks do not ship at launch.

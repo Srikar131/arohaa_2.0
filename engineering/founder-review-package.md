@@ -190,17 +190,16 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 - **Two major findings.** A prepaid account could be rated at something other than ₹6.00 a minute (SC-267). An erasure could be marked verified with no checks run (SC-268).
 - **Smaller findings and gaps.** Each has a fix or a written ruling (SC-269 to SC-274).
 
-**Now:** every finding has a fix or a written ruling in `spec-corrections.md` section I. A final, fresh Red-Team pass re-runs both parts on the combined code. Wave 1 starts only after that passes (FR-27).
+**Now:** every finding has a fix or a written ruling in `spec-corrections.md` section I. A final, fresh Red-Team pass re-runs both parts on the combined code. Wave 1 starts only after that passes and you give the go-ahead (FR-40).
 
 ## 11. Decisions needed from you
 
 **Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
-**Decided on 2026-11-10:** starter-pack number pricing (FR-34), the 510-minute cache switch (FR-35), the A04 margin alert (FR-36), aligning test expectations (FR-37), and the Wave 1 priorities (FR-38).
+**Decided on 2026-11-10:** starter-pack number pricing (FR-34), the 510-minute cache switch (FR-35), the A04 margin alert (FR-36), aligning test expectations (FR-37), the Wave 1 priorities (FR-38), the ₹199 fee when a carrier forces a dedicated number, with the tenant told upfront (FR-39), and holding Wave 1 for your go-ahead (FR-40).
 
 **Still open, none of which holds up Wave 1:**
 1. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
-2. Whether a tenant whose carrier strips the forwarded-from number, and so cannot use the shared pool, pays the ₹199 for its dedicated number (FR-34).
 
 **Before any real caller's data flows** (these do not block the build):
 - Google's written India commitment, or reserved capacity (SC-132).
