@@ -8,13 +8,15 @@ insurance unspecified, credit false and max_discount_pct 0.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import pytest
-from fixture_data import context, header, make_maps
 from pipeline.number_normalizer import tokenize
 from pipeline.restricted_lexicon import RestrictedCategory, find_restricted_mentions
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
+
+from tests.fixture_data import context, header, make_maps
 
 BLOCK = BlockReason.BLOCKED_POLICY
 
@@ -24,7 +26,7 @@ class Row:
     mode: str
     category: RestrictedCategory
     clause: str
-    claims: dict | None = None
+    claims: Mapping[str, bool | str] | None = None
     status: str = "VERIFIED"
     reason: BlockReason | None = None
     maps_with_free_key: bool = False
@@ -122,7 +124,7 @@ def _maps_for(row: Row, base: CompiledMaps) -> CompiledMaps:
     "row", ROWS, ids=[f"{i}-{row.mode}-{row.category.value}" for i, row in enumerate(ROWS)]
 )
 def test_restricted_word_row(row: Row, maps: CompiledMaps, session: SessionFacts) -> None:
-    fields: dict = {"status": row.status}
+    fields: dict[str, object] = {"status": row.status}
     if row.claims:
         fields["policy_claims"] = row.claims
     result = verify(header(**fields), row.clause, _maps_for(row, maps), session, context())

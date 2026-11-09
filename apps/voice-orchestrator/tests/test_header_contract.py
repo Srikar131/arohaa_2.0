@@ -11,7 +11,6 @@ import json
 from typing import Any
 
 import pytest
-from fixture_data import CLINIC_MAPS, SCHEMA_DIR, context, header, make_maps
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
@@ -27,9 +26,12 @@ from pipeline.zero_guess_verifier import (
 )
 from referencing import Registry, Resource
 
+from tests.fixture_data import CLINIC_MAPS, SCHEMA_DIR, context, header, make_maps
+
 
 def _load_schema(name: str) -> dict[str, Any]:
-    return json.loads((SCHEMA_DIR / name).read_text(encoding="utf-8"))
+    schema: dict[str, Any] = json.loads((SCHEMA_DIR / name).read_text(encoding="utf-8"))
+    return schema
 
 
 _COMMON = _load_schema("common.v1.json")

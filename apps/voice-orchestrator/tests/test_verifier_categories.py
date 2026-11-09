@@ -8,8 +8,9 @@ from datetime import datetime
 from typing import Any
 
 import pytest
-from fixture_data import HOLIDAY_SUNDAY, TUESDAY_BREAK, TUESDAY_MORNING, context, header
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
+
+from tests.fixture_data import HOLIDAY_SUNDAY, TUESDAY_BREAK, TUESDAY_MORNING, context, header
 
 
 @dataclass(frozen=True)

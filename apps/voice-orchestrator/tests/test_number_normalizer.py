@@ -8,12 +8,13 @@ from fractions import Fraction
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from number_cases import EN, FAIL_CLOSED_CASES, HI, HINGLISH, NUMBER_CASES, TE, TENGLISH
-from number_renderers import en_words, hi_native_words, hi_roman_words, te_native_words, te_roman_words
-from pipeline.number_normalizer import NumberKind, find_numbers, is_near_miss, tokenize
+from pipeline.number_normalizer import NumberExpression, NumberKind, find_numbers, is_near_miss, tokenize
+
+from tests.number_cases import EN, FAIL_CLOSED_CASES, HI, HINGLISH, NUMBER_CASES, TE, TENGLISH
+from tests.number_renderers import en_words, hi_native_words, hi_roman_words, te_native_words, te_roman_words
 
 
-def _single(text: str):
+def _single(text: str) -> NumberExpression:
     expressions = find_numbers(text)
     assert len(expressions) == 1, f"{text!r} produced {expressions}"
     return expressions[0]

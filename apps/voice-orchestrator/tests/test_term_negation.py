@@ -9,7 +9,6 @@ says it is not free, which would let an unbacked promise through.
 from __future__ import annotations
 
 import pytest
-from fixture_data import context, header, make_maps
 from pipeline import restricted_lexicon as lexicon
 from pipeline.number_normalizer import tokenize
 from pipeline.restricted_lexicon import (
@@ -21,6 +20,8 @@ from pipeline.restricted_lexicon import (
     segment_ids,
 )
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
+
+from tests.fixture_data import context, header, make_maps
 
 DENIAL_TERMS = {"offer ledu", "offer nahi"}
 
