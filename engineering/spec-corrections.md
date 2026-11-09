@@ -358,3 +358,13 @@ This is an engineering reading of current official text, not legal advice. `engi
 | SC-231 | FR-13, 10:222 | The masked caller number accepted only `+91` numbers, so a withheld or foreign caller could not get a card. | `MaskedPhone` also accepts a masked foreign number and `WITHHELD`. `needs_you_escalations.caller_phone` is nullable. | Chief Architect |
 | SC-232 | 10:71-74, 09:120-122 | `users_rbac.role` has no role for the people who use A07. | `SUPERADMIN_QA` is added. Whether A07 exists at launch stays a founder decision (SC-039). | Chief Architect |
 | SC-233 | ADR-007 | ADR-007 is proposed, and depends on founder decisions and a lawyer's answers. | The schema carries the columns ADR-007 §11 lists, so either outcome can be built without another migration. Retention periods stay proposed (SC-207). | Chief Architect |
+
+## G. Rulings from the database and billing work (P0-B2, P0-B3)
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-234 | 10:174, 10:288, SC-019 | Some money columns were in rupees or fractional paise, and a default voice model could not exist before any model reached GA. | `monthly_rental_cost_paise` replaces the rupee column. `total_cogs_subpaise` replaces `total_cogs_paise`. `active_voice_model_id` is NULL until a `PRODUCTION_GA` model exists. | Chief Architect (follows FR-01) |
+| SC-235 | ADR-005 | Building ADR-005 needed three more scripts and some behaviour the record did not state. | Accepted: `heartbeat_lease`, `ack_settlement` and `true_up_wallet` scripts. The rebuilt flag holds a counter, so a true-up can detect anything that moved. A renewal on a lost lease marks the lease recovered, and that worker settles through the direct path. A call with no reserved pulses is flagged and not billed. | Chief Architect |
+| SC-236 | 06:102 | No document lists the allowed consent purposes. | The migration holds a proposed closed list of 10 purposes. The founder and a lawyer confirm it, and a change needs a migration. | PROPOSED, needs Founder |
+| SC-237 | SC-202, SC-210, SC-011 | Nothing stored per-recipient preferences and opt-outs, which the compliance gate needs. | `recipient_preferences` is added. The migration now has 32 tables. | Chief Architect |
+| SC-238 | SC-015 | The schema owner role can still run `ALTER TABLE ... DISABLE TRIGGER`, which could switch off immutability. | In production, migrations run through a restricted pipeline, and the owner role is never used at runtime. Carried as a known risk until Sprint 4 sets this up. | Chief Architect |

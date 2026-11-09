@@ -42,8 +42,8 @@ REDIS_KEYSPACE: tuple[RedisKeyDefinition, ...] = (
         pattern='call:{<tenant>}:lease:<call>',
         key_type='hash',
         ttl_seconds=3600,
-        write='reserve_pulse.lua and the worker heartbeat, which renews the TTL',
-        fields=('reserved_paise', 'reserved_pulses', 'pulse_<n>', 'turn_count', 'worker_address', 'heartbeat_ms', 'settled', ),
+        write='reserve_pulse.lua and the heartbeat_lease script, which renews the TTL',
+        fields=('reserved_paise', 'reserved_pulses', 'pulse_<n>', 'pulse_cost_paise', 'billing_mode', 'turn_count', 'worker_address', 'heartbeat_ms', 'recovered', 'settled', 'billed_pulses', 'charged_paise', 'refund_paise', 'answered_seconds', ),
     ),
     RedisKeyDefinition(
         name='open_calls',
@@ -74,7 +74,7 @@ REDIS_KEYSPACE: tuple[RedisKeyDefinition, ...] = (
         pattern='wallet:{<tenant>}:rebuilt',
         key_type='string',
         ttl_seconds=None,
-        write='load_wallet.lua sets it; the reconciler clears it after the true-up',
+        write='load_wallet.lua sets it to a counter, so a true-up can detect anything that moved; true_up_wallet.lua clears it',
         fields=(),
     ),
     RedisKeyDefinition(

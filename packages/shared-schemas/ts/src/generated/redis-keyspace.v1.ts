@@ -35,8 +35,8 @@ export const REDIS_KEYSPACE: readonly RedisKeyDefinition[] = [
     pattern: "call:{<tenant>}:lease:<call>",
     keyType: "hash",
     ttlSeconds: 3600,
-    write: "reserve_pulse.lua and the worker heartbeat, which renews the TTL",
-    fields: ["reserved_paise", "reserved_pulses", "pulse_<n>", "turn_count", "worker_address", "heartbeat_ms", "settled"],
+    write: "reserve_pulse.lua and the heartbeat_lease script, which renews the TTL",
+    fields: ["reserved_paise", "reserved_pulses", "pulse_<n>", "pulse_cost_paise", "billing_mode", "turn_count", "worker_address", "heartbeat_ms", "recovered", "settled", "billed_pulses", "charged_paise", "refund_paise", "answered_seconds"],
   },
   {
     name: "open_calls",
@@ -67,7 +67,7 @@ export const REDIS_KEYSPACE: readonly RedisKeyDefinition[] = [
     pattern: "wallet:{<tenant>}:rebuilt",
     keyType: "string",
     ttlSeconds: null,
-    write: "load_wallet.lua sets it; the reconciler clears it after the true-up",
+    write: "load_wallet.lua sets it to a counter, so a true-up can detect anything that moved; true_up_wallet.lua clears it",
     fields: [],
   },
   {

@@ -8,7 +8,7 @@
     "json/compiled-maps.v2.json": "e21487b1ae95933b2fc67b1711fd862ff13e9af8d06e5b7ba1ff981f0fd20134",
     "json/control-header.v2.json": "ef538502add6d26029fd88cfc211e7f858f20082d917f5a6a4692457dbdc20d9",
     "json/fact-graph.v2.json": "9f9608b76fa9871531bc4ccd401f93875b9cfbaa5dc01d7deb1470ba9071331c",
-    "json/redis-keyspace.v1.json": "97ccd55affdfb3d3eb1a6e2b21c02de9609488003267cc756fc72e673cff9de5",
+    "json/redis-keyspace.v1.json": "5074633960f87a104fd0f166c136cefb2898323eae99afb27d073a15bbf626ca",
     "json/sip-session-context.v1.json": "4340a46b49137f30034446c3f208aa2a3923e886b4a5e79fec6464240950243f",
     "json/tools.v1.json": "2719a0700c01160463b966552c70b302eb2903043d21fae5d49759e1cf5481ea",
     "json/webhooks.v1.json": "0507db9b5ba47712d6603d3926e6eba4a0c60750b87d69c67bf544843ceac0cd",
