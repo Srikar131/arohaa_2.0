@@ -81,6 +81,8 @@ Silero alone, with no Smart Turn, ended every unfinished sentence early at silen
 
 Across all S3 runs, on the 619 turns where the model answered, the verifier blocked 54 (8.7%), and 50 of those were turns where a straight answer was expected. Those callers would hear the safe script. A further 23 turns failed because the model call itself failed, 22 of them with HTTP 429. Block reasons: `DATE_NOT_DECLARED` 15, `QUALIFIER_ON_FULL_RANGE` 10, `EMPTY_HEADER` 10, `CALLER_ITEM_NOT_CITED` 5, `BAD_FACT_CLAIMS` 5, `ASSERTION_ON_ESCALATION` 4, `HOURS_NOT_IN_MAP` 2, `NEAR_MISS` 2, `ITEM_UNKNOWN` 1.
 
+The same 619 turns replayed through the fixed verifier: 46 blocked, down from 54, and 451 passed, up from 447. 20 turns stopped being blocked. 12 turns that used to pass now block as `BARE_PRICE_NO_ITEM`, wrongly, because the item's spelling is not in the test fixture's lexicon (SC-275). Of the other 34 blocks, 13 are the model's own errors, and 21 are true speech under a header the prompt should correct (SC-277). Script and results: `engineering/spikes/s1-verifier-replay/`.
+
 ### Options, estimated from the measured turns, not measured
 
 On the 61 turns of the Sarvam run where Smart Turn ended the turn (P50 / P95 ms):
@@ -148,6 +150,8 @@ n = 120, spread through the run, on the faster connection.
 | Sustained load | 100,000 | 309 to 395 µs | 719 to 889 µs |
 
 P50 meets the target in every run. P95 meets it only at full processor speed. The production verdict needs the production machine type (SC-230).
+
+After the Red-Team fixes (P0-S1-F1), 100,000 runs with a Docker stack and another agent running: P50 187 to 257 µs, P95 440 to 612 µs. The fixes added 47 to 70 µs at P50 and 63 to 102 µs at P95. The final code was never measured at full speed.
 
 ## Pulse reservation (P0-B3)
 
