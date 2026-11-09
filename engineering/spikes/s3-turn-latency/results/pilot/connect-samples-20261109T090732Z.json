@@ -1,0 +1,98 @@
+{
+  "asia-south1-aiplatform.googleapis.com": [
+    {
+      "time_utc": "2026-11-09T09:08:04.712+00:00",
+      "dns_ms": 1.48,
+      "tcp_ms": 25.03,
+      "tls_ms": 52.48,
+      "tcp_plus_tls_ms": 77.81,
+      "remote_ip": "172.217.118.4",
+      "tls_version": "TLSv1.3",
+      "error": null
+    },
+    {
+      "time_utc": "2026-11-09T09:08:23.558+00:00",
+      "dns_ms": 0.67,
+      "tcp_ms": 15.22,
+      "tls_ms": 43.68,
+      "tcp_plus_tls_ms": 59.11,
+      "remote_ip": "172.217.118.4",
+      "tls_version": "TLSv1.3",
+      "error": null
+    },
+    {
+      "time_utc": "2026-11-09T09:08:38.895+00:00",
+      "dns_ms": 0.78,
+      "tcp_ms": 20.74,
+      "tls_ms": 54.51,
+      "tcp_plus_tls_ms": 75.42,
+      "remote_ip": "172.217.118.4",
+      "tls_version": "TLSv1.3",
+      "error": null
+    }
+  ],
+  "api.sarvam.ai": [
+    {
+      "time_utc": "2026-11-09T09:08:04.793+00:00",
+      "dns_ms": 0.91,
+      "tcp_ms": 20.58,
+      "tls_ms": 28.42,
+      "tcp_plus_tls_ms": 49.35,
+      "remote_ip": "3.111.84.61",
+      "tls_version": "TLSv1.3",
+      "error": null
+    },
+    {
+      "time_utc": "2026-11-09T09:08:23.619+00:00",
+      "dns_ms": 0.61,
+      "tcp_ms": 24.38,
+      "tls_ms": 30.78,
+      "tcp_plus_tls_ms": 55.44,
+      "remote_ip": "3.111.84.61",
+      "tls_version": "TLSv1.3",
+      "error": null
+    },
+    {
+      "time_utc": "2026-11-09T09:08:38.971+00:00",
+      "dns_ms": 0.58,
+      "tcp_ms": 19.57,
+      "tls_ms": 23.35,
+      "tcp_plus_tls_ms": 43.06,
+      "remote_ip": "3.111.84.61",
+      "tls_version": "TLSv1.3",
+      "error": null
+    }
+  ],
+  "api.cartesia.ai": [
+    {
+      "time_utc": "2026-11-09T09:08:04.843+00:00",
+      "dns_ms": 0.9,
+      "tcp_ms": 6.98,
+      "tls_ms": 10.47,
+      "tcp_plus_tls_ms": 17.99,
+      "remote_ip": "13.32.251.56",
+      "tls_version": "TLSv1.3",
+      "error": null
+    },
+    {
+      "time_utc": "2026-11-09T09:08:23.675+00:00",
+      "dns_ms": 0.75,
+      "tcp_ms": 6.0,
+      "tls_ms": 12.08,
+      "tcp_plus_tls_ms": 18.41,
+      "remote_ip": "13.32.251.56",
+      "tls_version": "TLSv1.3",
+      "error": null
+    },
+    {
+      "time_utc": "2026-11-09T09:08:39.015+00:00",
+      "dns_ms": 0.46,
+      "tcp_ms": 12.27,
+      "tls_ms": 22.09,
+      "tcp_plus_tls_ms": 34.52,
+      "remote_ip": "13.32.251.56",
+      "tls_version": "TLSv1.3",
+      "error": null
+    }
+  ]
+}
