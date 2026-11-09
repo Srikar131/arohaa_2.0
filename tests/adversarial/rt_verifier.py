@@ -139,13 +139,14 @@ class Attack:
     now: datetime = TUESDAY_11AM
     maps: dict[str, Any] = field(default_factory=lambda: BASE_MAPS)
     session: dict[str, Any] = field(default_factory=dict)
+    recent_item_ids: tuple[str, ...] | None = None
 
 
 def run(attack: Attack) -> Any:
     """Verify one clause exactly as the worker would."""
     maps = verifier.CompiledMaps.from_dict(attack.maps)
     session = verifier.SessionFacts(attack.session or None, caller_e164=CALLER_E164)
-    context = verifier.VerifyContext(attack.caller, attack.now, attack.language)
+    context = verifier.VerifyContext(attack.caller, attack.now, attack.language, attack.recent_item_ids)
     return verifier.verify(attack.header, attack.clause, maps, session, context)
 
 

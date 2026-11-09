@@ -760,7 +760,11 @@ async def test_redis_loss_mid_call_recovers_exactly_with_no_overdraft_and_no_dou
         f"\nrebuilt balance {rebuilt}, true spendable {true_spendable}, open reservations {result.open_reservations_paise}"
     )
     assert rebuilt <= true_spendable, "a rebuild can understate but must never overstate"
-    assert rebuilt == 2800
+    # SC-266 and SC-276: (max(persisted, scheduled) + 1) x 300 per open call. Both calls are a few
+    # milliseconds old, so scheduled is 1. Call A holds back (2 + 1) pulses, call B (1 + 1), 1,500
+    # paise. Before the ruling this number was 2800, from (persisted + 1) alone (FR-37).
+    assert result.open_reservations_paise == 1500
+    assert rebuilt == 2500
 
     async with platform_pool.acquire() as conn:
         assert await deliver_wallet_credit(scripts, conn, tenant.tenant_id, pending) == "DELIVERED"
@@ -837,6 +841,22 @@ async def test_redis_loss_mid_call_recovers_exactly_with_no_overdraft_and_no_dou
     assert _check_double_entry(entries) == ledger
 
 
+async def _backdate_start_so_three_pulses_are_on_schedule(
+    superuser: asyncpg.Connection, call: uuid.UUID
+) -> None:
+    """Moves a call's start 56 seconds back on the database's clock, so three pulses are possible.
+
+    These two tests come from RT2-01, written when the rebuild read only the persisted copy. They
+    reserved three pulses on a call whose row was milliseconds old. SC-266 and SC-276 bound the
+    rebuild by what the renewal schedule allows for the elapsed time, so a state the schedule
+    cannot produce no longer models a worker that is behind on its persistence (FR-37). The state
+    itself is kept as ``test_a_worker_ahead_of_the_schedule_still_defeats_the_rebuild``.
+    """
+    await superuser.execute(
+        "UPDATE call_sessions SET started_at = NOW() - INTERVAL '56 seconds' WHERE call_id = $1", call
+    )
+
+
 @pytest.mark.parametrize("lag", [0, 1, 2], ids=["persist_lag_0", "persist_lag_1", "persist_lag_2"])
 async def test_rebuild_never_overstates_true_spendable_when_the_worker_persist_lags(
     cluster: RedisCluster,
@@ -857,6 +877,7 @@ async def test_rebuild_never_overstates_true_spendable_when_the_worker_persist_l
 
     call = await insert_call(superuser, tenant)
     tracked.call_ids.add(str(call))
+    await _backdate_start_so_three_pulses_are_on_schedule(superuser, call)
     for pulse in (1, 2, 3):
         outcome = await reserve(scripts, tenant.key, str(call), pulse)
         assert outcome.code == "PULSE_RESERVED_OK"
@@ -876,6 +897,7 @@ async def test_rebuild_never_overstates_true_spendable_when_the_worker_persist_l
         f"\npersist lag {lag}: persisted {persisted} of 3 reserved; ledger 1200; open reservations charged by the "
         f"rebuild {result.open_reservations_paise}; rebuilt {rebuilt}; true spendable {true_spendable}"
     )
+    assert result.open_reservations_paise == 4 * PULSE_PAISE, "scheduled 3 at 56 s, plus one, at every lag"
     assert rebuilt <= true_spendable, (
         f"the rebuilt balance {rebuilt} exceeds the true spendable balance {true_spendable} "
         "(ADR-005: 'a rebuild can understate the balance but can never overstate it')"
@@ -900,6 +922,7 @@ async def test_rebuild_overstatement_lets_a_prepaid_wallet_overdraft(
 
     call_a = await insert_call(superuser, tenant)
     tracked.call_ids.add(str(call_a))
+    await _backdate_start_so_three_pulses_are_on_schedule(superuser, call_a)
     for pulse in (1, 2, 3):
         await reserve(scripts, tenant.key, str(call_a), pulse)
     # Reserved three pulses (all 900 paise). Only one renewal reached PostgreSQL before the loss.
@@ -917,6 +940,7 @@ async def test_rebuild_overstatement_lets_a_prepaid_wallet_overdraft(
     tracked.call_ids.add(str(call_b))
     outcome = await reserve(scripts, tenant.key, str(call_b), 1)
     print(f"\na new call after the rebuild: {outcome}")
+    assert outcome.code == "INSUFFICIENT_FUNDS", "nothing is spendable once 4 pulses are held back"
 
     async with platform_pool.acquire() as conn:
         await settle_direct(
@@ -944,6 +968,45 @@ async def test_rebuild_overstatement_lets_a_prepaid_wallet_overdraft(
     ledger = await ledger_of(platform_pool, tenant)
     print(f"ledger after both calls: {ledger}")
     assert ledger >= 0, f"a prepaid wallet went to {ledger} paise (Doc 13:67: no overdraft)"
+
+
+async def test_a_worker_ahead_of_the_schedule_still_defeats_the_rebuild(
+    cluster: RedisCluster,
+    scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    platform_pool: asyncpg.Pool,
+    redis_tracker: Callable[..., Tracked],
+) -> None:
+    """Characterisation. Records the assumption SC-266 rests on, so it stays visible.
+
+    ADR-005 says the guarantee depends on the worker renewing on the schedule and that
+    ``reserve_pulse.lua`` does not check it. STATUS carries this into Wave 1. This is RT2-01's
+    original state: three pulses reserved on a call whose row is milliseconds old. Today the rebuild
+    overstates by one pulse. When Wave 1 enforces the schedule, this test must flip.
+    """
+    tenant = await create_tenant(superuser)
+    tracked = await load_wallet_from_ledger(cluster, scripts, platform_pool, tenant, redis_tracker)
+    event = await topup(platform_pool, tenant, 900)
+    assert event is not None
+    tracked.credit_events.add(str(event))
+    async with platform_pool.acquire() as conn:
+        await deliver_wallet_credit(scripts, conn, tenant.tenant_id, event)
+
+    call_a = await insert_call(superuser, tenant)
+    tracked.call_ids.add(str(call_a))
+    for pulse in (1, 2, 3):
+        assert (await reserve(scripts, tenant.key, str(call_a), pulse)).code == "PULSE_RESERVED_OK"
+    await superuser.execute(
+        "UPDATE call_sessions SET reserved_pulses = 1, last_billing_sync_at = NOW() WHERE call_id = $1",
+        call_a,
+    )
+
+    await drop_tenant_redis_state(cluster, tracked)
+    async with platform_pool.acquire() as conn:
+        await rebuild_wallet(cluster, scripts, conn, tenant.tenant_id)
+    rebuilt = await wallet_int(cluster, tenant.key)
+    print(f"\nthree pulses reserved at 0 s, one persisted: rebuilt {rebuilt}, true spendable 0")
+    assert rebuilt == 300, "characterisation: the bound assumes the worker follows the schedule"
 
 
 async def test_a_settled_call_whose_stream_entry_died_with_redis_is_billed_once_from_postgres_evidence(
