@@ -132,6 +132,7 @@ _CONSENT_KEY_QUERY = """
 # The compliance path: the only database role allowed to read a number an erasure request has
 # locked (SC-269). The erasure worker already logs in as it, and no separate compliance login exists.
 COMPLIANCE_READ_ROLE = "arohha_platform"
+_REASON_MIN_CHARS = 10
 _REASON_MAX_CHARS = 300
 # A full phone number has at least ten digits, so a reason holding ten or more, in numerals of any
 # script or as number words, is refused rather than written to audit_logs (SC-271).
@@ -1353,7 +1354,7 @@ def _checked_restricted_read_reason(reason: object) -> str:
     if not isinstance(reason, str):
         raise RestrictedReadReasonError("a restricted read needs a written reason")
     cleaned = " ".join(reason.split())
-    if not cleaned:
+    if len(cleaned) < _REASON_MIN_CHARS:
         raise RestrictedReadReasonError("a restricted read needs a written reason")
     if len(cleaned) > _REASON_MAX_CHARS:
         raise RestrictedReadReasonError("the reason for a restricted read is too long")
@@ -1362,7 +1363,9 @@ def _checked_restricted_read_reason(reason: object) -> str:
         digit_yield(canon_word(word)) or 0 for word in _REASON_TOKEN_SPLIT_RE.split(cleaned) if word
     )
     if digits > _REASON_MAX_DIGITS:
-        raise RestrictedReadReasonError("the reason for a restricted read must not hold a phone number")
+        raise RestrictedReadReasonError(
+            "a restricted read reason must hold fewer than ten digits, in case they are a phone number"
+        )
     return cleaned
 
 
