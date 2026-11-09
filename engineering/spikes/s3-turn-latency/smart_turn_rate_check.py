@@ -224,9 +224,21 @@ def wide_frames(
     return split_pcm(lead_in + pcm, WIDE_RATE)
 
 
+def select_cases(
+    cases: Sequence[TurnCase], languages: Sequence[str] | None, *, finished_only: bool
+) -> list[TurnCase]:
+    """The cases to compare, so a quick check can stay small."""
+    return [
+        case
+        for case in cases
+        if (not languages or case.language.mode in languages)
+        and (not finished_only or case.expected == EXPECT_COMPLETE)
+    ]
+
+
 async def run_all(args: argparse.Namespace, guard: spend_guard.SpendGuard) -> list[CaseComparison]:
     keys = load_vendor_keys(args.env_file)
-    cases = build_cases()
+    cases = select_cases(build_cases(), args.languages, finished_only=args.finished_only)
     narrow_detector = SileroSmartTurnDetector(_STOP_SECS, sample_rate=NARROW_RATE)
     wide_detector = SileroSmartTurnDetector(_STOP_SECS, sample_rate=WIDE_RATE)
     comparisons: list[CaseComparison] = []
@@ -257,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--confirm-spend", action="store_true", help="allow generating missing 16 kHz clips")
+    parser.add_argument("--languages", nargs="*", default=None, help="only these language modes")
+    parser.add_argument("--finished-only", action="store_true", help="only the finished sentences")
     parser.add_argument("--results-dir", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
 

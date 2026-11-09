@@ -13,6 +13,7 @@ from smart_turn_rate_check import (
     Verdict,
     judge,
     render,
+    select_cases,
     split_pcm,
     summarize,
     wide_clip_path,
@@ -124,6 +125,20 @@ def test_render_has_a_row_per_language() -> None:
     table = render(summarize([comparison("te-IN", EXPECT_COMPLETE, False, True)]))
     assert "| te-IN | 0/1 | 1/1 | 0/0 | 0/0 | 0/1 | 0.3 | 0.7 |" in table
     assert "| all |" in table
+
+
+def test_select_cases_can_narrow_by_language_and_finished_sentences() -> None:
+    te = LANGUAGE_MODES["te-IN"]
+    hi = LANGUAGE_MODES["hi-IN"]
+    cases = [
+        TurnCase("a", te, "one", EXPECT_COMPLETE),
+        TurnCase("b", te, "two", EXPECT_INCOMPLETE),
+        TurnCase("c", hi, "three", EXPECT_COMPLETE),
+    ]
+    assert [c.case_id for c in select_cases(cases, None, finished_only=False)] == ["a", "b", "c"]
+    assert [c.case_id for c in select_cases(cases, ["te-IN"], finished_only=False)] == ["a", "b"]
+    assert [c.case_id for c in select_cases(cases, ["te-IN"], finished_only=True)] == ["a"]
+    assert [c.case_id for c in select_cases(cases, None, finished_only=True)] == ["a", "c"]
 
 
 def test_wide_clip_names_differ_by_text_and_voice() -> None:
