@@ -350,3 +350,11 @@ This is an engineering reading of current official text, not legal advice. `engi
 | SC-228 | SC-222, 09:87 | Every spoken percentage must be a discount claim, so a GST rate cannot be spoken. | Blocked at launch. The AI may say taxes are extra, without a number. If tenants need a rate spoken, the contract gains a field. | Chief Architect (follows FR-03) |
 | SC-229 | SC-222, 03:92 | A discount on an item marked `negotiable: false`. | Blocked. | Chief Architect (follows FR-03) |
 | SC-230 | 03:129, 13:48 | On this computer `verify` meets the 0.5 ms target at P50 in every run, but P95 is 719 to 889 microseconds under sustained load, against 244 microseconds at full processor speed. | The target stands. The production verdict is measured on the production machine type in Sprint 1. | Chief Architect |
+
+## F. Rulings from the compliance work (P0-B5)
+
+| ID | Document and line | Problem | Ruling | Approved by |
+| :--- | :--- | :--- | :--- | :--- |
+| SC-231 | FR-13, 10:222 | The masked caller number accepted only `+91` numbers, so a withheld or foreign caller could not get a card. | `MaskedPhone` also accepts a masked foreign number and `WITHHELD`. `needs_you_escalations.caller_phone` is nullable. | Chief Architect |
+| SC-232 | 10:71-74, 09:120-122 | `users_rbac.role` has no role for the people who use A07. | `SUPERADMIN_QA` is added. Whether A07 exists at launch stays a founder decision (SC-039). | Chief Architect |
+| SC-233 | ADR-007 | ADR-007 is proposed, and depends on founder decisions and a lawyer's answers. | The schema carries the columns ADR-007 §11 lists, so either outcome can be built without another migration. Retention periods stay proposed (SC-207). | Chief Architect |

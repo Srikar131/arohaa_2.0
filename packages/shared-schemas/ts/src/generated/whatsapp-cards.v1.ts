@@ -8,7 +8,7 @@ import type { E164, SignedPaise, SpokenLanguage, Uuid } from "./common.v1";
 export type MaskedSummaryLine = string;
 
 
-/** Last 2 digits only, for example +91 XXXXX XXX23. */
+/** Last 2 digits only, for example +91 XXXXX XXX23 or +1 XXXXXXXX23. WITHHELD when the network hides the number (SC-231). */
 export type MaskedPhone = string;
 
 

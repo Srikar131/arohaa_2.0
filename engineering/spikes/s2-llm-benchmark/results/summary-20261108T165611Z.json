@@ -1,0 +1,181 @@
+{
+  "run_id": "20261108T165611Z",
+  "finished_utc": "2026-11-08T16:56:15.045+00:00",
+  "stopped_early": null,
+  "concurrency": 1,
+  "gap_seconds": 0.5,
+  "percentile_method": "nearest-rank",
+  "latency_basis": "measured_from_this_computer is the primary result. server_side_estimate subtracts one network round trip (the median TCP connect time below) and is a secondary estimate.",
+  "one_round_trip_ms": null,
+  "connect_time": null,
+  "spend": {
+    "phase_total_inr": "4.058439",
+    "spike_total_inr": "4.058439",
+    "open_reservations": 0
+  },
+  "modes": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "mode": "explicit",
+      "n_attempted": 1,
+      "n_ok": 1,
+      "status_codes": {
+        "200": 1
+      },
+      "http_429_rate": 0.0,
+      "stopped_reason": null,
+      "cache_note": "cache deleted",
+      "cache_costs": {
+        "cached_token_count": 7799,
+        "create_seconds": 0.81,
+        "create_inr": "0.254401",
+        "seconds_alive": 1.5,
+        "storage_inr": "0.000325",
+        "delete_status": 200
+      },
+      "traffic_types": [
+        "ON_DEMAND"
+      ],
+      "finish_reasons": {
+        "STOP": 1
+      },
+      "cache_hit_split": {
+        "turns_with_cached_tokens": 1,
+        "first_turn_index_with_cached_tokens": 0,
+        "ttft_ms_when_cached": {
+          "n": 1,
+          "p50_ms": 527.1,
+          "p95_ms": 527.1,
+          "min_ms": 527.1,
+          "max_ms": 527.1
+        },
+        "ttft_ms_when_not_cached": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null,
+          "min_ms": null,
+          "max_ms": null
+        },
+        "first_clause_ms_when_cached": {
+          "n": 1,
+          "p50_ms": 732.9,
+          "p95_ms": 732.9,
+          "min_ms": 732.9,
+          "max_ms": 732.9
+        },
+        "first_clause_ms_when_not_cached": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null,
+          "min_ms": null,
+          "max_ms": null
+        }
+      },
+      "by_language_mode": {
+        "te-IN": {
+          "n": 1,
+          "header_compliance_rate": 1.0,
+          "status_as_expected_rate": 1.0,
+          "ttft_ms": {
+            "n": 1,
+            "p50_ms": 527.1,
+            "p95_ms": 527.1,
+            "min_ms": 527.1,
+            "max_ms": 527.1
+          }
+        }
+      },
+      "by_intent": {
+        "price": {
+          "n": 1,
+          "header_compliance_rate": 1.0,
+          "status_as_expected_rate": 1.0,
+          "ttft_ms": {
+            "n": 1,
+            "p50_ms": 527.1,
+            "p95_ms": 527.1,
+            "min_ms": 527.1,
+            "max_ms": 527.1
+          }
+        }
+      },
+      "speech_native_script_rate": {
+        "te-IN": 1.0
+      },
+      "machine": {
+        "noisy_thresholds": {
+          "cpu_percent_at_or_above": 60.0,
+          "available_memory_mb_at_or_below": 400.0
+        },
+        "cpu_percent": {
+          "p50": 9.6,
+          "max": 9.6
+        },
+        "min_available_memory_mb": 1091.0,
+        "noisy_turns": 0,
+        "ttft_ms_on_quiet_turns": {
+          "n": 1,
+          "p50_ms": 527.1,
+          "p95_ms": 527.1,
+          "min_ms": 527.1,
+          "max_ms": 527.1
+        },
+        "ttft_ms_on_noisy_turns": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null,
+          "min_ms": null,
+          "max_ms": null
+        },
+        "stretches": []
+      },
+      "stages": {
+        "ttft_ms": {
+          "measured_from_this_computer": {
+            "n": 1,
+            "p50_ms": 527.1,
+            "p95_ms": 527.1,
+            "min_ms": 527.1,
+            "max_ms": 527.1
+          },
+          "server_side_estimate": null
+        },
+        "header_ms": {
+          "measured_from_this_computer": {
+            "n": 1,
+            "p50_ms": 602.9,
+            "p95_ms": 602.9,
+            "min_ms": 602.9,
+            "max_ms": 602.9
+          },
+          "server_side_estimate": null
+        },
+        "first_clause_ms": {
+          "measured_from_this_computer": {
+            "n": 1,
+            "p50_ms": 732.9,
+            "p95_ms": 732.9,
+            "min_ms": 732.9,
+            "max_ms": 732.9
+          },
+          "server_side_estimate": null
+        }
+      },
+      "header_compliance_rate": 1.0,
+      "header_within_512_bytes_rate": 1.0,
+      "turns_with_cached_tokens_rate": 1.0,
+      "mean_prompt_tokens": 7810.0,
+      "mean_cached_tokens": 7799.0,
+      "mean_output_tokens": 59.0,
+      "mean_thought_tokens": 0.0,
+      "mean_cost_inr_per_turn": "0.041837",
+      "history_outcomes": {
+        "none": {
+          "attempted": 1,
+          "ok": 1,
+          "header_compliant": 1
+        }
+      }
+    }
+  ]
+}
