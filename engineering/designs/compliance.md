@@ -7,8 +7,8 @@
 | Part | State |
 | :--- | :--- |
 | Masked owner summary (FR-13) | Built and tested in Phase 0 (`apps/api-gateway/compliance/`). Runs on the mock (FR-09). |
-| Consent evidence and erasure | Design in `engineering/decisions/ADR-007-erasure-and-consent.md`, status proposed. The working proof waits for the migration (P0-B5, Part 2). |
-| Tenant isolation test | Waits for the migration (P0-B5, Part 2). |
+| Consent evidence and erasure | Built and proven on real PostgreSQL 16 with the real roles (`compliance/consent_ledger.py`, `compliance/consent_store.py`, `tests/test_erasure_proof.py`). The design, `engineering/decisions/ADR-007-erasure-and-consent.md`, stays proposed until the founder and a lawyer decide. The key service and object storage in the proof are local mocks. |
+| Tenant isolation test | Passing on real PostgreSQL 16 (`packages/database/tests/test_tenant_isolation.py`): catalog-driven, every tenant-owned table, including deliberate breaks that must be caught. |
 | Outbound compliance gate | Design only, built in Sprint 3 (Doc 08 §4). |
 | Transcript PII redaction (Doc 06 §4.2) | Design only, later sprint. No live call transcripts exist in Phase 0. |
 | Live tap and whisper (A07) | **Proposal.** Nothing is built. It needs the founder and a lawyer (SC-039, SC-214). |
@@ -53,6 +53,8 @@ Reason codes are returned for metrics. They never carry caller data.
 ## 2. Consent, retention and erasure
 
 ADR-007 governs. Retention is by purpose with a one-year floor (Rule 8(3)). Personal data is cryptographically erased at the end. Audit metadata holding no personal data stays for 7 years as a founder rule (SC-207). An erasure request is honoured subject to the floor: data is locked at once and destroyed when the floor ends.
+
+A caller's erasure is decided table by table in ADR-007 section 5. It wipes nine of the twelve tables with an erased state (the call, its escalations, leads, WhatsApp cards, outbox payloads, tool calls, the fine-tuning queue, the recipient's preferences, and the lead files that list the person) and excludes three (the business's own contacts, staff accounts and forwarding tests). The list is enforced by a catalog-driven test that fails if a table with an erased state has no decision. Open legal questions from that work, including whether an opt-out should survive erasure, are questions Q11 to Q13 in ADR-007.
 
 ## 3. Outbound compliance gate (Sprint 3)
 
@@ -116,7 +118,7 @@ Nothing here is built, and no live call may be tapped until the founder and a la
 
 ## 6. Test plan
 
-Now: `apps/api-gateway/tests/test_masked_summary.py`: 152 hand-written adversarial inputs and 3,856 generated combinations (phone numbers in 14 renderings, across digit scripts and spoken forms, and 62 names in native, Roman and mixed scripts, each placed in several sentences), contract validation with the real JSON schema, full card shapes, parity with the verifier's number words, and tests of the vocabulary itself. Part 2: the catalog-driven cross-tenant test and the erasure proof on the real database. Sprint 3: gate tests per corrected rule.
+Now: `apps/api-gateway/tests/test_masked_summary.py`: 152 hand-written adversarial inputs and 3,856 generated combinations (phone numbers in 14 renderings, across digit scripts and spoken forms, and 62 names in native, Roman and mixed scripts, each placed in several sentences), contract validation with the real JSON schema, full card shapes, parity with the verifier's number words, and tests of the vocabulary itself. Part 2, done: the catalog-driven cross-tenant test on every tenant-owned table (`packages/database/tests/test_tenant_isolation.py`, with deliberate-break runs that must be caught) and the erasure proof on the real database (`apps/api-gateway/tests/test_erasure_proof.py`), which shows per table that one person's rows are erased and everyone else's, including the same number in another tenant, are byte-identical. Sprint 3: gate tests per corrected rule.
 
 ## 7. Rollback
 
