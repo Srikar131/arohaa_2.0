@@ -9,8 +9,9 @@ BILLING = PACKAGE_ROOT / "billing"
 MIGRATION = PACKAGE_ROOT / "migrations" / "001_init_arohha_schema.sql"
 LUA_DIRECTORY = PACKAGE_ROOT / "redis_lua"
 
-UNSETTLED_PREDICATE = (
-    "settled_at IS NULL AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)"
+# The calls that can have money in flight: one definition, in the migration (SC-284).
+COULD_HAVE_RESERVED_PREDICATE = (
+    "settled_at IS NULL AND arohha_call_could_have_reserved(call_status, reserved_pulses)"
 )
 
 
@@ -20,11 +21,14 @@ def normalized(path: Path) -> str:
 
 
 def test_every_query_for_unsettled_calls_uses_one_definition() -> None:
-    # rebuild's open reservations, plus the reconciler's orphan pass, true-up check and tenant scan.
-    assert normalized(BILLING / "journal.py").count(UNSETTLED_PREDICATE) == 1
-    assert normalized(BILLING / "reconciler.py").count(UNSETTLED_PREDICATE) == 3
-    # The partial index the queries rely on.
-    assert normalized(MIGRATION).count(UNSETTLED_PREDICATE) == 1
+    # The rebuild's hold-back, and the reconciler's orphan pass, true-up check and tenant scan.
+    assert normalized(BILLING / "journal.py").count(COULD_HAVE_RESERVED_PREDICATE) == 1
+    assert normalized(BILLING / "reconciler.py").count(COULD_HAVE_RESERVED_PREDICATE) == 3
+    # No other copy of the never-answered list survives in the billing code.
+    assert "NOT IN ('QUEUED_COMPLIANCE_VERIFIED'" not in normalized(BILLING / "reconciler.py")
+    assert "NOT IN ('QUEUED_COMPLIANCE_VERIFIED'" not in normalized(BILLING / "journal.py")
+    # The partial index every one of those queries relies on.
+    assert "ON call_sessions(tenant_id, started_at) WHERE settled_at IS NULL;" in normalized(MIGRATION)
 
 
 def test_scripts_named_in_adr_005_exist() -> None:

@@ -4,7 +4,8 @@ Triggered by ``WALLET_NOT_LOADED``. Runs once per tenant under a PostgreSQL advi
 
 1. One repeatable-read snapshot gives the ledger balance, the open calls and the top-up events
    not yet applied to Redis.
-2. ``balance = ledger - sum((GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse_cost)``.
+2. ``balance = ledger - sum((GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse_cost)``
+   over every unsettled call that could have reserved a pulse (SC-284).
    ``scheduled_pulses`` is what the renewal schedule allows for the call's elapsed time on the
    database's clock (SC-266), so the persisted copy may lag by any number of renewals. The result
    can understate but not overstate, on two assumptions: the worker writes the call row before

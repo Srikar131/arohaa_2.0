@@ -13,7 +13,13 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from arohha_contracts.generated.billing_v1 import CallSettlement
-from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS, billed_pulses, charge_paise
+from billing.money import (
+    PREPAID_PULSE_COST_PAISE,
+    PULSE_SECONDS,
+    RENEWAL_LEAD_SECONDS,
+    billed_pulses,
+    charge_paise,
+)
 from billing.runtime import DbConnection
 from billing.wallet import BillingMode
 
@@ -45,6 +51,9 @@ class SettlementResult:
 
 def _validate(settlement: CallSettlement) -> None:
     """Checks the invariants of ADR-005 before any money moves."""
+    prepaid = settlement.billing_mode == "PREPAID_WALLET"
+    if prepaid and settlement.pulse_cost_paise != PREPAID_PULSE_COST_PAISE:
+        raise SettlementRejectedError(f"a prepaid pulse is not 300 paise for call {settlement.call_id}")
     if settlement.billed_pulses > settlement.reserved_pulses:
         raise SettlementRejectedError(f"billed exceeds reserved for call {settlement.call_id}")
     if settlement.charged_paise != charge_paise(settlement.billed_pulses, settlement.pulse_cost_paise):
@@ -317,9 +326,16 @@ async def undelivered_credit_event_ids(conn: DbConnection, tenant_id: UUID) -> t
 
 
 async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, pulse_cost_paise: int) -> int:
-    """What a rebuild must hold back for the tenant's open calls (ADR-005 rebuild step 2, SC-266).
+    """What a rebuild must hold back for the tenant's unsettled calls (ADR-005 rebuild step 2).
 
-    Sum over open calls of ``(GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse cost``.
+    Sum over every unsettled call that could have reserved a pulse (SC-284), of
+    ``(GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse cost`` (SC-266, SC-276). A finished,
+    unsettled call may have reserved pulses it never persisted, and its debit is not in the ledger
+    yet, whatever its persisted count. A never-answered status with no persisted pulses (queued,
+    blocked by compliance, no answer, missed, refused for funds) cannot have reserved one, so it
+    holds back nothing and cannot empty a wallet as it ages. The worker reserves its first pulse
+    only once the call is answered (Wave 1). ``arohha_call_could_have_reserved`` in the migration
+    is the only definition of this set; the true-up and the lost-settlement pass use it too.
 
     ``scheduled_pulses`` is what the renewal schedule allows for the call's elapsed time: one
     pulse at call start and renewals at 25 s, 55 s, 85 s and so on, which is
@@ -331,9 +347,9 @@ async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, puls
     Elapsed time is the database's own clock, ``NOW() - started_at``, clamped at zero. A worker
     never writes ``started_at``: it is ``NOT NULL DEFAULT NOW()`` and ``arohha_app`` has no INSERT
     or UPDATE privilege on it, so a worker's clock skew cannot understate the elapsed time. An
-    open call whose row says it has ended keeps counting from ``started_at``, because ``ended_at``
-    is written from the worker's clock. That can only over-subtract, and only until the settler
-    or the reconciler closes the call.
+    unsettled call whose row says it has ended keeps counting from ``started_at``, because
+    ``ended_at`` is written from the worker's clock. That can only over-subtract, until the settler
+    or the reconciler closes the call and the true-up restores the exact ledger.
 
     ``EXTRACT(EPOCH ...)`` is ``numeric`` on PostgreSQL 14 and later, so no float enters. The
     call's own recorded cost is used when it has one.
@@ -350,7 +366,8 @@ async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, puls
         ), 0)::bigint
         FROM call_sessions
         WHERE tenant_id = $1
-          AND settled_at IS NULL AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)
+          AND settled_at IS NULL
+          AND arohha_call_could_have_reserved(call_status, reserved_pulses)
         """,
         tenant_id,
         pulse_cost_paise,
