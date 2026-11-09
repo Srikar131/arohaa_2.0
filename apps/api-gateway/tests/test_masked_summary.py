@@ -21,10 +21,11 @@ from compliance.masked_summary import (
     MASKED_PHONE_PATTERN,
     SUMMARY_LINE_MAX_CHARS,
     SUMMARY_LINE_PATTERN,
-    CallerMaskFailure,
+    WITHHELD_CALLER,
     CallerNotMaskableError,
     SummaryIntent,
     SummaryRejection,
+    _country_code,
     _luhn_valid,
     _verhoeff_valid,
     build_owner_summary,
@@ -903,52 +904,85 @@ def test_a_short_name_is_not_read_as_a_small_word_plus_a_case_ending() -> None:
         ("+919848012345", "+91 XXXXX XXX45"),
         ("+914023456789", "+91 XXXXX XXX89"),
         ("+911600123456", "+91 XXXXX XXX56"),
+        ("+14155550123", "+1 XXXXXXXX23"),
+        ("+447911123456", "+44 XXXXXXXX56"),
+        ("+9715012345678", "+971 XXXXXXXX78"),
+        ("+6591234567", "+65 XXXXXXXX67"),
+        ("+8801712345678", "+880 XXXXXXXX78"),
+        ("+81312345678", "+81 XXXXXXXX78"),
     ],
 )
-def test_masking_keeps_only_the_last_two_digits(e164: str, expected: str) -> None:
+def test_masking_keeps_only_the_country_code_and_the_last_two_digits(e164: str, expected: str) -> None:
     masked = mask_caller_number(e164)
     assert masked == expected
     assert is_valid_masked_phone(masked)
     assert list(_PHONE_VALIDATOR.iter_errors(masked)) == []
-    assert sum(char.isdigit() for char in masked) == 4
+    country_code = masked.split(" ")[0].removeprefix("+")
+    assert sum(char.isdigit() for char in masked) == len(country_code) + 2
 
 
 @pytest.mark.parametrize(
-    ("value", "reason"),
+    ("digits", "code"),
     [
-        (None, CallerMaskFailure.WITHHELD),
-        ("", CallerMaskFailure.WITHHELD),
-        ("+14155550100", CallerMaskFailure.NOT_INDIAN),
-        ("+447911123456", CallerMaskFailure.NOT_INDIAN),
-        ("9848012345", CallerMaskFailure.INVALID_NUMBER),
-        ("+91 98480 12345", CallerMaskFailure.INVALID_NUMBER),
-        ("+91abcdefghij", CallerMaskFailure.INVALID_NUMBER),
-        ("+919848012345x", CallerMaskFailure.INVALID_NUMBER),
-        (12345, CallerMaskFailure.INVALID_NUMBER),
-        (b"+919848012345", CallerMaskFailure.INVALID_NUMBER),
-        ("+9" + _in_script("848012345", _ARABIC_DIGITS), CallerMaskFailure.INVALID_NUMBER),
-    ],
-    ids=[
-        "none",
-        "empty",
-        "us",
-        "uk",
-        "no_plus",
-        "spaces",
-        "letters",
-        "suffix",
-        "int",
-        "bytes",
-        "arabic_digits",
+        ("14155550123", "1"),
+        ("79001234567", "7"),
+        ("201001234567", "20"),
+        ("27821234567", "27"),
+        ("212612345678", "212"),
+        ("351912345678", "351"),
+        ("420601123456", "420"),
+        ("3547891234", "354"),
+        ("441134960000", "44"),
+        ("4981234567", "49"),
+        ("8618012345678", "86"),
+        ("85212345678", "852"),
+        ("8801712345678", "880"),
+        ("963912345678", "963"),
+        ("9715012345678", "971"),
+        ("992900123456", "992"),
+        ("60123456789", "60"),
+        ("6712345678", "671"),
     ],
 )
-def test_a_number_with_no_contract_form_is_refused_and_digits_are_not_invented(
-    value: object, reason: CallerMaskFailure
-) -> None:
+def test_country_codes_follow_the_itu_code_lengths(digits: str, code: str) -> None:
+    assert _country_code(digits) == code
+
+
+@pytest.mark.parametrize("missing", [None, ""], ids=["none", "empty"])
+def test_a_withheld_caller_is_masked_as_withheld(missing: object) -> None:
+    masked = mask_caller_number(missing)
+    assert masked == WITHHELD_CALLER
+    assert is_valid_masked_phone(masked)
+    assert list(_PHONE_VALIDATOR.iter_errors(masked)) == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "9848012345",
+        "+91 98480 12345",
+        "+91abcdefghij",
+        "+919848012345x",
+        "+91",
+        12345,
+        b"+919848012345",
+        "+9" + _in_script("848012345", _ARABIC_DIGITS),
+    ],
+    ids=["no_plus", "spaces", "letters", "suffix", "too_short", "int", "bytes", "arabic_digits"],
+)
+def test_a_value_that_is_not_e164_is_refused_and_no_digits_are_invented(value: object) -> None:
     with pytest.raises(CallerNotMaskableError) as raised:
         mask_caller_number(value)
-    assert raised.value.reason is reason
     assert not any(char.isdigit() for char in str(raised.value))
+
+
+def test_every_number_in_a_foreign_range_shows_only_its_country_code_and_last_two_digits() -> None:
+    for index in range(200):
+        national = f"{(index * 1234577) % 10_000_000_000:010d}"
+        e164 = f"+44{national}"
+        masked = mask_caller_number(e164)
+        assert masked == f"+44 XXXXXXXX{national[-2:]}"
+        assert sum(char.isdigit() for char in masked) == 4
 
 
 # --------------------------------------------------------------------------------------------
@@ -987,9 +1021,14 @@ def test_hand_written_line_check_never_accepts_what_the_contract_refuses() -> No
     assert not is_valid_summary_line("abc\n")
 
 
-def test_outputs_fit_the_real_card_shapes() -> None:
+@pytest.mark.parametrize(
+    "caller_e164",
+    ["+919848012345", "+14155550123", None],
+    ids=["indian", "foreign", "withheld"],
+)
+def test_outputs_fit_the_real_card_shapes(caller_e164: str | None) -> None:
     summary = build_owner_summary("Caller asked about parking.")
-    caller_masked = mask_caller_number("+919848012345")
+    caller_masked = mask_caller_number(caller_e164)
     needs_you = {
         "card_type": "NEEDS_YOU_OWNER",
         "tenant_id": SAMPLE_UUID,

@@ -17,7 +17,7 @@
 
 ## 1. Masked owner summary
 
-**What it does.** `build_owner_summary` returns the one line for `NEEDS_YOU_OWNER` and `POST_CALL_SUMMARY` cards. `mask_caller_number` returns `+91 XXXXX XXX23`. Both meet the `MaskedSummaryLine` and `MaskedPhone` contract.
+**What it does.** `build_owner_summary` returns the one line for `NEEDS_YOU_OWNER` and `POST_CALL_SUMMARY` cards. `mask_caller_number` returns `+91 XXXXX XXX23` for an Indian number, `+1 XXXXXXXX23` for a foreign one (country code and last two digits, with the length hidden) and `WITHHELD` when the network hides the number (SC-231). Both meet the `MaskedSummaryLine` and `MaskedPhone` contract.
 
 **The design.** A candidate line, usually written by the LLM, is sent only if it can be shown safe. Everything is checked on the canonical text that would actually be sent: NFKC, invisible characters removed, one line, only Latin, Devanagari and Telugu. Then, in this order:
 
@@ -48,7 +48,7 @@ Reason codes are returned for metrics. They never carry caller data.
 - The acceptance rate for real LLM summaries is unknown until Sprint 2. Anything refused falls back to the generic line, so the failure is a less detailed card, not a leak.
 - The Hindi and Telugu vocabulary and generic lines have not been reviewed by a native speaker. They should go on the founder's review sheet.
 
-**Contract gap (reported to the Chief Architect).** `MaskedPhone` accepts only `+91` numbers and `caller_masked` is required on the owner cards, so a withheld or foreign caller has no valid masked form. Inventing digits would be false data. `mask_caller_number` raises `CallerNotMaskableError` with a reason code, the dashboard card still works, and the WhatsApp card is not built. Proposed contract change: allow a fixed `WITHHELD` value and a foreign-number form.
+**Callers without an Indian number (SC-231).** `caller_masked` is required on owner cards. A withheld number becomes `WITHHELD`, and a foreign number keeps only its country code and last two digits, using the ITU's country-code lengths so no extra digit shows as a code. A stored value that is present but is not a valid international number raises `CallerNotMaskableError`, a data fault with no caller data in its message, rather than being reported as withheld.
 
 ## 2. Consent, retention and erasure
 
@@ -82,7 +82,7 @@ Nothing here is built, and no live call may be tapped until the founder and a la
 4. Not a class excluded pending legal advice: tenants serving minors (Q9 in ADR-007), and BFSI tenants until each regulator's rule is confirmed.
 5. Operator inside India, enforced by network allow-list. Tap audio stays on the India path and is not stored by the session (FR-02).
 
-**Staff access.** Named individuals on an allow-list, each approved by the Compliance Lead, with multi-factor sign-in per session. Doc 10's role enum has no QA role, so the list sits beside `SUPERADMIN_COMPLIANCE` and a QA role to be added (for the Chief Architect and Role 04). Access expires and is re-approved, proposed every 90 days.
+**Staff access.** Named individuals on an allow-list, each approved by the Compliance Lead, with multi-factor sign-in per session. The list sits beside the `SUPERADMIN_COMPLIANCE` and `SUPERADMIN_QA` roles (SC-232): holding the role is not enough without being named on it. Access expires and is re-approved, proposed every 90 days.
 
 **Each session.** A reason code from a closed list (for example QA sampling, an incident, a tenant's request) and a ticket reference, with no personal data in either. Listening is subscribe-only: the operator cannot speak on the call. Proposed limits: 10 minutes, renewable once with a new reason; one operator per call; a daily cap per operator. These numbers are proposals, not measured and not derived from law, and the founder sets them.
 

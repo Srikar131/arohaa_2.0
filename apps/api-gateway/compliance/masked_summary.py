@@ -54,7 +54,7 @@ __all__ = [
     "SUMMARY_LANGUAGES",
     "SUMMARY_LINE_MAX_CHARS",
     "SUMMARY_LINE_PATTERN",
-    "CallerMaskFailure",
+    "WITHHELD_CALLER",
     "CallerNotMaskableError",
     "OwnerSummary",
     "SummaryIntent",
@@ -69,11 +69,30 @@ __all__ = [
 # These three mirror the contract. A test compares them with the JSON file.
 SUMMARY_LINE_MAX_CHARS = 160
 SUMMARY_LINE_PATTERN = r"^[^\n\r]+$"
-MASKED_PHONE_PATTERN = r"^\+91 XXXXX XXX[0-9]{2}$"
+MASKED_PHONE_PATTERN = r"^(\+91 XXXXX XXX[0-9]{2}|\+[1-9][0-9]{0,2} X{4,12}[0-9]{2}|WITHHELD)$"
+# The contract's value for a caller whose number the network hides (SC-231).
+WITHHELD_CALLER = "WITHHELD"
 
 _SUMMARY_LINE_RE = re.compile(SUMMARY_LINE_PATTERN)
 _MASKED_PHONE_RE = re.compile(MASKED_PHONE_PATTERN)
 _E164_RE = re.compile(r"\+[1-9][0-9]{7,14}")
+
+# How many digits to show as the country code of a foreign number. Every assigned E.164 country
+# code that is not listed here has three digits. Source: ITU, "List of Recommendation ITU-T E.164
+# assigned country codes", Annex to Operational Bulletin 1114 (15.XII.2016), downloaded and read on
+# 2026-11-09 from https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-E.164D-2016-PDF-E.pdf . The list
+# changes rarely, and only by adding three-digit codes. Getting a split wrong shows at most one
+# digit of the national number; it can never show more than the last two.
+_ONE_DIGIT_COUNTRY_CODES = frozenset({"1", "7"})
+_TWO_DIGIT_COUNTRY_CODES = frozenset(
+    {
+        "20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46", "47",
+        "48", "49", "51", "52", "53", "54", "55", "56", "57", "58", "60", "61", "62", "63", "64", "65",
+        "66", "81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98",
+    }
+)  # fmt: skip
+# Fixed, so the mask does not reveal how long the number is. Matches the contract's example form.
+_FOREIGN_MASK_X_COUNT = 8
 
 # A run of this many digits or more cannot be a price, time or count in a one-line summary.
 _LONG_RUN_DIGITS = 5
@@ -123,25 +142,15 @@ class SummaryRejection(StrEnum):
     UNAPPROVED_WORD = "UNAPPROVED_WORD"
 
 
-class CallerMaskFailure(StrEnum):
-    """Why a caller number has no contract-valid masked form."""
-
-    WITHHELD = "WITHHELD"
-    NOT_INDIAN = "NOT_INDIAN"
-    INVALID_NUMBER = "INVALID_NUMBER"
-
-
 class CallerNotMaskableError(ValueError):
-    """The contract's ``MaskedPhone`` cannot represent this caller.
+    """A caller number is present but is not valid E.164, so no masked form can be made.
 
-    Raised instead of inventing digits. The message holds a reason code and no caller data, so it
-    is safe to log. The caller of this function keeps the dashboard card and does not send the
-    WhatsApp card, because the contract requires ``caller_masked`` and accepts only ``+91`` numbers.
+    This is a data fault, not a withheld caller. The error is raised instead of inventing digits
+    or calling the caller withheld. The message holds no caller data, so it is safe to log.
     """
 
-    def __init__(self, reason: CallerMaskFailure) -> None:
-        super().__init__(f"caller number has no contract-valid masked form: {reason.value}")
-        self.reason = reason
+    def __init__(self) -> None:
+        super().__init__("caller number is not a valid international number")
 
 
 @dataclass(frozen=True, slots=True)
@@ -301,21 +310,33 @@ def generic_lines() -> tuple[str, ...]:
 
 
 def mask_caller_number(caller_e164: object) -> str:
-    """Return the contract form ``+91 XXXXX XXX23`` of an Indian E.164 number.
+    """Return the contract's masked form of a caller number (SC-231).
 
-    Raises ``CallerNotMaskableError`` for a withheld, foreign or malformed number. The contract's
-    ``MaskedPhone`` accepts only ``+91`` numbers, and inventing digits would be false data.
+    An Indian number becomes ``+91 XXXXX XXX23``, a foreign one ``+1 XXXXXXXX23``, always showing the
+    last two digits only, and a missing number becomes ``WITHHELD``. A value that is present but is
+    not E.164 raises ``CallerNotMaskableError``, because that is bad data and not a withheld caller.
     """
     if caller_e164 is None or caller_e164 == "":
-        raise CallerNotMaskableError(CallerMaskFailure.WITHHELD)
+        return WITHHELD_CALLER
     if not isinstance(caller_e164, str) or _E164_RE.fullmatch(caller_e164) is None:
-        raise CallerNotMaskableError(CallerMaskFailure.INVALID_NUMBER)
-    if not caller_e164.startswith("+91"):
-        raise CallerNotMaskableError(CallerMaskFailure.NOT_INDIAN)
-    masked = f"+91 XXXXX XXX{caller_e164[-2:]}"
+        raise CallerNotMaskableError
+    digits = caller_e164[1:]
+    if digits.startswith("91"):
+        masked = f"+91 XXXXX XXX{digits[-2:]}"
+    else:
+        masked = f"+{_country_code(digits)} {'X' * _FOREIGN_MASK_X_COUNT}{digits[-2:]}"
     if not is_valid_masked_phone(masked):
-        raise CallerNotMaskableError(CallerMaskFailure.INVALID_NUMBER)
+        raise CallerNotMaskableError
     return masked
+
+
+def _country_code(digits: str) -> str:
+    """The E.164 country code at the start of ``digits``, using the ITU's code lengths."""
+    if digits[0] in _ONE_DIGIT_COUNTRY_CODES:
+        return digits[0]
+    if digits[:2] in _TWO_DIGIT_COUNTRY_CODES:
+        return digits[:2]
+    return digits[:3]
 
 
 def build_owner_summary(
