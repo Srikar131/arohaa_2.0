@@ -1,4 +1,6 @@
-# Local image for the voice worker, built from the repository root by docker-compose.local.yml.
+# Local and production images for the voice worker, built from the repository root.
+# docker-compose.local.yml builds the `local` target. The `production` target contains no
+# mocks directory in any layer (ADR-009, SC-117), which CI verifies by inspecting the image.
 FROM python:3.12.16-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS base
 
 FROM ghcr.io/astral-sh/uv:0.12.1@sha256:cf4eedcaa81655197f625739489effcbe71b61ceb1506f332c3facae5deceded AS uv
@@ -27,6 +29,27 @@ COPY apps/voice-orchestrator /srv/app
 ENV PATH="/srv/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
+WORKDIR /srv/app
+USER arohha
+EXPOSE 8080
+CMD ["python", "worker.py"]
+
+# The application source without any mock. Pruned in its own stage so the production
+# image's layers never contain a mock file, not even one removed later.
+FROM base AS production-source
+COPY apps/voice-orchestrator /srv/app
+RUN rm -rf /srv/app/mocks
+
+FROM base AS production
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin arohha
+COPY --from=builder /srv/venv /srv/venv
+COPY --from=production-source /srv/app /srv/app
+# SC-117: the production signal, baked in. The provider gate refuses any mock with APP_ENV=production.
+ENV PATH="/srv/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    APP_ENV=production \
+    ALLOW_MOCK_PROVIDERS=false
 WORKDIR /srv/app
 USER arohha
 EXPOSE 8080
