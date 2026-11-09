@@ -26,7 +26,8 @@
 | Piece | Owner | Where |
 | :--- | :--- | :--- |
 | P0-S1-F1: fix every Red-Team finding on the verifier (158 failing attack tests) | Role 02 | Worktree `r02-verifier-fixes`, brief `engineering/briefs/P0-S1-F1-verifier-red-team-fixes.md` |
-| P0-R2: Red-Team Part 2, wallet race, billing, tenant isolation and erasure on the real stack | Role 10 | Worktree `r10-part2`, brief `engineering/briefs/P0-R2-red-team-part-2.md`. Uses the `data` stack, and the heavy-step lock is held for it |
+| P0-B3-F1: billing and grant fixes from Red-Team Part 2 (RT2-01, 02, 07 to 10) | Role 04 | Worktree `r04-part2-fixes`, brief `engineering/briefs/P0-B3-F1-red-team-part-2-fixes.md`. Uses the `data` stack, and the heavy-step lock is held for it |
+| P0-B5-F2: compliance fixes from Red-Team Part 2 (RT2-03 to 06, SG-1 in the ADR) | Role 09 | Starts after P0-B3-F1, so at most 2 agents run at once |
 
 ## Dropped or moved
 - P0-S5 barge-in experiments and the repeat `saaras:v4` run: dropped from Phase 0 by FR-19. Barge-in is verified in Wave 1.
@@ -38,16 +39,19 @@
 - The remaining PROPOSED entries, listed in section 11 of the founder package.
 
 ## Next step
-1. Check and merge P0-S1-F1, with the Red-Team's tests and report.
-2. Fix anything P0-R2 finds, then bring the `data` stack down if nothing else needs it.
-3. A fresh Red-Team pass re-runs Part 1 on the fixed verifier and updates the characterisation tests.
-4. If it passes, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
+1. Check and merge P0-S1-F1, P0-B3-F1 and P0-B5-F2, with the Red-Team's tests and reports (branches `worktree-agent-a71b5073c78102e88` and `r10-part2`).
+2. A fresh Red-Team pass re-runs Parts 1 and 2 on the fixed code and updates the characterisation tests.
+3. If it passes, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
 
 ## Carried into Wave 1
 - SC-265: the free-text fields that survive erasure, and the outbox relay honouring `pii_erased_at`.
 - `arohha_platform` has table-level update on `prosody_finetune_dataset`, including `tenant_id`. Narrow it.
 - Erased-state columns have no one-way trigger on most tables, so the erasure role could write them back. Consider a guard.
 - First full stack start, and the production images, so the image check in the mock gate runs.
+- SC-271 to SC-274: columns that must hold no personal data, stranded reservations, net or gross on payments, a ledger row even when the caller hangs up during disclosure.
+- The worker writes the call row before its first reservation (SC-266).
+- `billing_support.wipe_cluster` in the database tests uses `FLUSHALL`. Limit it to its own keys.
+- For Wave 3 and Terraform: production Redis `maxmemory-policy` must be `noeviction`, and the database `REVOKE ... FROM PUBLIC` must be applied on RDS.
 
 ## Blockers
 - Memory. Docker takes about 1.7 GB on this 8 GB machine.

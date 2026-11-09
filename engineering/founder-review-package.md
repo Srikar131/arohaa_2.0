@@ -1,6 +1,6 @@
 # Founder Review Package: Phase 0
 
-**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's verdict on the first part of its review is BLOCK** (section 10). Verifier fixes are under way, and Phase 0 is not signed off. Your rulings are recorded as FR-19 to FR-33.
+**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's verdict on both parts of its review is BLOCK** (section 10). Fixes are under way, and Phase 0 is not signed off. Your rulings are recorded as FR-19 to FR-33.
 
 ## 1. Where things stand
 
@@ -78,7 +78,7 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 | Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
 | Contracts | Frozen with a checksum lock | The lock catches drift. A change with a rewritten lock would still pass, so only the Chief Architect may change a contract |
 | Database (32 tables) | Done | 225 tests on real PostgreSQL and Redis, plus 9 that need no database |
-| Live billing engine | Done | 400 race rounds, 0 overdrafts, recovery from Redis loss tested |
+| Live billing engine | **One blocker from the Red-Team**, being fixed | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run. One recovery case can overdraft (section 10) |
 | Price and policy verifier | **Blocked by the Red-Team**, fixes under way | 3,328 tests pass in its project, but 158 of 775 attack tests failed. 0.3 ms P50 on real model output |
 | Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
 | Consent ledger and erasure | Proven on real PostgreSQL | 32 of 32 ledger tests and the 12-test erasure proof. After erasure the data cannot be decrypted and the chain still verifies. The key service and file storage are stand-ins |
@@ -88,7 +88,7 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 
 The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
 
-It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Five free-text fields still survive erasure, and they get fixed in Wave 1, before any real caller's data can flow (SC-265).
+It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data, and they get fixed in Wave 1, before any real caller's data can flow (SC-265, SC-271).
 
 ## 4. Measured results
 
@@ -176,7 +176,7 @@ Break-even on the platform alone, at `gemini-3.5-flash` implicit, is about 62,60
 | 2. Unverified boolean policy | **Fail.** "Is parking free?" answered "Yes, it is" passes with no escalation |
 | 4. Data residency, static | Pass for what exists. Terraform is not written yet |
 | 5. Mock audit | Pass. All 11 stand-ins are listed and refused in production |
-| 3. Wallet race | Runs in Part 2 |
+| 3. Wallet race | **Pass.** 25 simultaneous reservations on 300 paise: exactly 1 succeeds and the balance ends at 0, across 500 rounds. 1,620 rounds in all, with 0 overdrafts |
 
 Eight findings are blockers. Examples: a wrong price passes if a cited fact happens to hold the same digits; "Root canal ki veyyi avutundi" passes because the number word is dropped; "open from 9:30 AM to 9 PM" hides the afternoon closure.
 
@@ -184,7 +184,13 @@ It also blocks true answers. "We are open until 9 PM" is blocked, and so is a Hy
 
 What held: direct price swaps, header forgery, prices inside a range, the mock gate, data residency, and no stubs in product code.
 
-**Next:** the verifier's owner fixes every finding under the rulings in `spec-corrections.md` section I (SC-244 to SC-264). A fresh Red-Team pass then re-runs the suite and adds the wallet race, tenant isolation and erasure. Wave 1 starts only after that passes (FR-27).
+**Part 2: BLOCK.** Full report: `engineering/red-team/P0-part2-report.md`. 11 of 73 attack tests failed, all real findings. The wallet race, whole-paise billing, double entry, top-up replay and tenant isolation all held. The authors' isolation proof and the core erasure mechanics reproduced exactly.
+
+- **Blocker.** If Redis is lost while a worker's saving of its reservations is two or more renewals behind, the rebuilt balance comes out too high, and a prepaid wallet reached -₹3.00. It is rare, needing database writes to have stalled for about 30 seconds, but the design promised it could never happen. The fix makes the promise true without accepting any overdraft (SC-266).
+- **Two major findings.** A prepaid account could be rated at something other than ₹6.00 a minute (SC-267). An erasure could be marked verified with no checks run (SC-268).
+- **Smaller findings and gaps.** Each has a fix or a written ruling (SC-269 to SC-274).
+
+**Next:** the owners fix every finding under the rulings in `spec-corrections.md` section I. A fresh Red-Team pass then re-runs both parts. Wave 1 starts only after that passes (FR-27).
 
 ## 11. Decisions needed from you
 
