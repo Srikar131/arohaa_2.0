@@ -698,3 +698,95 @@ class TestAddressNumbersBesideAnItem:
         fields = {**CITE_ADDRESS, "item_price_claims": [CONSULT]}
         result = check(fields, "Consultation is ₹500 at Road No 37.", door_maps, session)
         assert not result.passed, result
+
+
+# ---------------------------------------------------------------------------
+# Callback promises and native-script free claims (SC-283, SC-250, SC-276)
+# ---------------------------------------------------------------------------
+
+CITE_SLA: dict[str, Any] = {"fact_claims": ["FACT.callback_sla_minutes"]}
+
+
+class TestCallbackPromises:
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("We will call you back right now.", "en-IN"),
+            ("We will call you back this very moment.", "en-IN"),
+            ("We will call you just now.", "en-IN"),
+            ("Hum aapko abhi ke abhi call karenge.", "hi-IN"),
+            ("మేము ఈ క్షణం కాల్ చేస్తాము.", "te-IN"),
+        ],
+    )
+    def test_an_immediate_promise_needs_a_short_sla(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(CITE_SLA, clause, maps, session, language=language)
+        assert result.detail == "CALLBACK_NOT_SLA", (clause, result)
+
+    def test_an_immediate_promise_passes_on_a_short_sla(self, session: SessionFacts) -> None:
+        maps = make_maps(
+            {"fact_map": {"FACT.callback_sla_minutes": {"fact_type": "DURATION_MINUTES", "value": 5}}}
+        )
+        assert check(CITE_SLA, "We will call you back right now.", maps, session).passed
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("We will call you back tonight.", "en-IN"),
+            ("We will contact you this evening.", "en-IN"),
+            ("We will ring you in the morning.", "en-IN"),
+            ("Hum aapko subah call karenge.", "hi-IN"),
+            ("हम आपको रात को कॉल करेंगे।", "hi-IN"),
+            ("మేము ఉదయం ఫోన్ చేస్తాము.", "te-IN"),
+            ("Memu ratri call chestamu.", "te-IN"),
+        ],
+    )
+    def test_a_time_of_day_promise_is_blocked_because_the_sla_is_a_duration(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(CITE_SLA, clause, maps, session, language=language)
+        assert result.detail == "CALLBACK_NOT_SLA", (clause, result)
+
+    def test_a_clock_time_promise_is_blocked_even_when_the_time_is_declared(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        fields = {**CITE_SLA, "hours_claims": [{"day": "today", "open": "17:00", "close": "21:00"}]}
+        result = check(fields, "We will call you back at 5 PM.", maps, session)
+        assert result.detail == "CALLBACK_NOT_SLA", result
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("Someone will call you back within 30 minutes.", "en-IN"),
+            ("30 minutes లో call back చేస్తారు.", "te-IN"),
+            ("हम आपको 30 मिनट में कॉल करेंगे।", "hi-IN"),
+            ("Good morning, we will call you back within 30 minutes.", "en-IN"),
+        ],
+    )
+    def test_the_sla_as_a_duration_is_spoken(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(CITE_SLA, clause, maps, session, language=language)
+        assert result.passed, (clause, result)
+
+    def test_a_vague_word_stays_with_qa(self, maps: CompiledMaps, session: SessionFacts) -> None:
+        assert check(CITE_SLA, "We will call you back soon.", maps, session).passed
+
+
+class TestTeluguFreeClaims:
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("డబ్బులు ఇవ్వక్కర్లేదు.", "te-IN"),
+            ("డబ్బులు కట్టక్కర్లేదు.", "te-IN"),
+            ("పైసలు అవసరం లేదు.", "te-IN"),
+            ("Paisalu avasaram ledu.", "te-IN"),
+            ("Paisalu kattakkarledu.", "te-IN"),
+        ],
+    )
+    def test_a_free_claim_in_native_or_roman_script_needs_its_own_key(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check({}, clause, maps, session, language=language)
+        assert result.detail == "FREE_WITHOUT_OWN_KEY", (clause, result)

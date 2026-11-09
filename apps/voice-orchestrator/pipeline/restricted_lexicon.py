@@ -60,6 +60,7 @@ __all__ = [
     "polarity_of",
     "qualifier_attached",
     "segment_ids",
+    "time_of_day_span",
 ]
 
 
@@ -408,7 +409,12 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "డబ్బులు లేవు",
             "డబ్బులు కట్టనవసరం లేదు",
             "డబ్బులు ఇవ్వనవసరం లేదు",
+            "డబ్బులు ఇవ్వక్కర్లేదు",
+            "డబ్బులు కట్టక్కర్లేదు",
             "డబ్బులు అవసరం లేదు",
+            "పైసలు అవసరం లేదు",
+            "పైసలు ఇవ్వక్కర్లేదు",
+            "పైసలు కట్టక్కర్లేదు",
             "ఖర్చు లేదు",
             "ఫీజు లేదు",
             "ఛార్జీలు లేవు",
@@ -472,6 +478,9 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "dabbulu avasaram ledu",
             "dabbulu kattakkarledu",
             "dabbulu ivvakkarledu",
+            "paisalu avasaram ledu",
+            "paisalu ivvakkarledu",
+            "paisalu kattakkarledu",
             "kharchu ledu",
         ),
         "hinglish": (
@@ -2702,6 +2711,10 @@ CALLBACK_CUE_PHRASES = (
     "get back to you",
     "ring you back",
     "will call you",
+    "will ring you",
+    "will contact you",
+    "will get in touch",
+    "will reach you",
     # Telugu.
     "కాల్ బ్యాక్",
     "మళ్ళీ కాల్",
@@ -2721,6 +2734,8 @@ CALLBACK_CUE_PHRASES = (
     "phone chestam",
     "phone chestamu",
     "malli call",
+    "ఫోన్ చేస్తా",
+    "ఫోన్ చేస్తాను",
     # Hindi.
     "कॉल बैक",
     "वापस कॉल",
@@ -2733,6 +2748,12 @@ CALLBACK_CUE_PHRASES = (
     "call karungi",
     "call karunga",
     "phone karenge",
+    "call kar denge",
+    "phone kar denge",
+    "कॉल कर देंगे",
+    "फोन कर देंगे",
+    "contact karenge",
+    "संपर्क करेंगे",
 )
 
 _CALLBACK_INDEX = PhraseIndex()
@@ -2906,6 +2927,20 @@ _IMMEDIATE_TIMING_PHRASES = (
     "immediately",
     "instantly",
     "at once",
+    "right now",
+    "just now",
+    "this minute",
+    "this moment",
+    "this very moment",
+    "in a moment",
+    "in just a moment",
+    "any moment",
+    "any minute",
+    "in a jiffy",
+    "अभी के अभी",
+    "abhi ke abhi",
+    "ఈ క్షణం",
+    "ee kshanam",
     "तुरंत",
     "turant",
     "फ़ौरन",
@@ -2936,6 +2971,23 @@ def immediate_timing_span(tokens: Sequence[Token]) -> tuple[int, int] | None:
         hit = _IMMEDIATE_INDEX.match_at(tokens, i)
         if hit is not None:
             return tokens[i].start, tokens[hit[0] - 1].end
+    return None
+
+
+_DAY_PART_ONLY_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("tonight", "टुनाइट", "इवनिंग", "मॉर्निंग", "नाइट", "టునైట్", "ఈవెనింగ్", "మార్నింగ్", "నైట్")
+)
+
+
+def time_of_day_span(tokens: Sequence[Token]) -> tuple[int, int] | None:
+    """The character span of a time-of-day word, or None. "Good morning" is a greeting (SC-283)."""
+    for i, token in enumerate(tokens):
+        if token.kind != 0 or not (is_time_of_day_word(token.norm) or token.norm in _DAY_PART_ONLY_WORDS):
+            continue
+        if i > 0 and tokens[i - 1].norm == "good":
+            continue
+        return token.start, token.end
     return None
 
 

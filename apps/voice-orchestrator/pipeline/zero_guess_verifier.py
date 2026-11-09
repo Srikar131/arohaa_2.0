@@ -62,6 +62,7 @@ from .restricted_lexicon import (
     polarity_of,
     qualifier_attached,
     segment_ids,
+    time_of_day_span,
 )
 
 __all__ = [
@@ -1297,6 +1298,8 @@ class _HeaderClaims:
         self.duration_values: set[int] = set()
         self.hours_days: list[tuple[str, date | None]] = []
         self.declared_clocks: set[str] = set()
+        # Clock times held by a cited fact, such as a booked slot, and not by the hours map.
+        self.fact_clocks: set[str] = set()
         self.declared_dates: list[str] = []
         self.fact_entries: list[_IndexedFact] = []
         self.callback_minutes: set[int] = set()
@@ -1388,6 +1391,7 @@ class _HeaderClaims:
                 return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, None, "FACT_UNKNOWN", key)
             self.fact_entries.append(fact)
             self.declared_clocks.update(fact.clock_times)
+            self.fact_clocks.update(fact.clock_times)
             self.declared_dates.extend(fact.iso_dates)
             # The callback promise is the reserved key only (SC-032, SC-223).
             if key == "FACT.callback_sla_minutes":
@@ -1995,8 +1999,12 @@ class _ClauseChecker:
         return None
 
     def _clock_is_declared(self, value: str, meridiem_known: bool) -> bool:
-        """Is this clock time declared? An unstated AM or PM matches either."""
-        declared = self.claims.declared_clocks
+        """Is this clock time declared by the hours claims or a cited fact?"""
+        return self._clock_in(self.claims.declared_clocks, value, meridiem_known)
+
+    @staticmethod
+    def _clock_in(declared: Collection[str], value: str, meridiem_known: bool) -> bool:
+        """Is this clock time in the set? An unstated AM or PM matches either."""
         if value in declared:
             return True
         if meridiem_known:
@@ -2956,8 +2964,33 @@ class _ClauseChecker:
     # -- callback timing (SC-250) ---------------------------------------------
 
     def check_callback_timing(self) -> VerifyResult | None:
-        """A callback promise with immediate timing and no digits is checked against the SLA."""
-        if not self.callback_cue or any(e.kind is NumberKind.DURATION for e in self.numbers):
+        """A callback promise must be the SLA: a duration, never a time of day (SC-250, SC-283).
+
+        Immediate words hold only for an SLA of 5 minutes or less (SC-276). Vague words
+        such as "soon" stay with QA.
+        """
+        if not self.callback_cue:
+            return None
+        for expression in self.numbers:
+            # A cited fact can hold a time agreed with the caller. The hours map cannot.
+            if expression.kind is NumberKind.CLOCK_TIME and not self._clock_in(
+                self.claims.fact_clocks, str(expression.value), expression.meridiem_known
+            ):
+                return _block(
+                    BlockReason.BLOCKED_ORPHAN_NUMBER,
+                    self._span(expression),
+                    "CALLBACK_NOT_SLA",
+                    expression.text,
+                )
+        day_part = time_of_day_span(self.tokens)
+        if day_part is not None:
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER,
+                day_part,
+                "CALLBACK_NOT_SLA",
+                self.clause[day_part[0] : day_part[1]],
+            )
+        if any(e.kind is NumberKind.DURATION for e in self.numbers):
             return None
         span = immediate_timing_span(self.tokens)
         if span is None:
