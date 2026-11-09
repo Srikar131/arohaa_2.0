@@ -10,7 +10,12 @@ handled first by the tables; Roman script is the second.
 It fails closed: anything that looks numeric but does not parse is returned as
 ``NumberKind.UNKNOWN`` so the verifier blocks the clause. A short per-language
 idiom list ("ek minute", "okka nimisham", "one moment") is the only exception
-(SC-032).
+(SC-032), and it covers hold-on phrases only: a duration or callback cue overrides
+it (SC-250).
+
+Numbers are typed by context (FR-31): a price span, an address or door number, an
+hours value, a date and a phone number are different kinds and are checked against
+different facts, so one kind can never vouch for another.
 
 The module has no third-party dependencies and performs no I/O.
 
@@ -41,7 +46,12 @@ __all__ = [
     "NumberKind",
     "Token",
     "find_numbers",
+    "has_duration_cue",
+    "has_price_cue",
     "is_near_miss",
+    "is_number_word",
+    "is_time_of_day_word",
+    "is_time_unit",
     "normalize_word",
     "tokenize",
 ]
@@ -58,6 +68,7 @@ class NumberKind(StrEnum):
     DURATION = "duration"
     DATE = "date"
     PHONE = "phone"
+    ADDRESS = "address"
     COUNT = "count"
     UNKNOWN = "unknown"
 
@@ -71,8 +82,11 @@ class NumberExpression:
     ``"HH:MM"`` (24-hour when the meridiem is known, the spoken hour when it is
     not, see ``meridiem_known``), date is a string (``"mon"`` .. ``"sun"``,
     ``"today"``, ``"tomorrow"``, ``"yesterday"``, ``"day_after_tomorrow"``, an ISO
-    date ``"2026-11-09"``, or ``"--11-09"`` when the year is not spoken), phone is
-    the digit string, count is a number, unknown is ``None``.
+    date ``"2026-11-09"``, ``"--11-09"`` when the year is not spoken, ``"--xx-15"``
+    when only the day of the month is spoken, or a weekday set: ``"mon..sat"``,
+    ``"daily"``, ``"weekend"``, ``"weekdays"``), phone is the digit string, address
+    is the normalised door-number text (``"8-2-293/82/a"``), count is a number,
+    unknown is ``None``.
     """
 
     value: Number | str | None
@@ -117,8 +131,10 @@ _WORD_CHARS = "A-Za-z\\u0900-\\u0963\\u0971-\\u097F\\u0C00-\\u0C63\\u200C\\u200D
 # and fail closed.
 _NUMBER_SUFFIX = "[^\\W\\d_\\u0900-\\u097F\\u0C00-\\u0C7F]*"
 _CURLY_APOSTROPHE = chr(0x2019)
+# A door number can end in letters after a slash, as in 8-2-293/82/A (FR-31).
+_DOOR_TAIL = r"(?:/[A-Za-z][A-Za-z0-9]*(?:[/\-][A-Za-z0-9]+)*)?"
 _TOKEN_RE = re.compile(
-    rf"(?P<num>\d(?:[\d,.:/\-]*\d)?{_NUMBER_SUFFIX})"
+    rf"(?P<num>\d(?:[\d,.:/\-]*\d)?{_DOOR_TAIL}{_NUMBER_SUFFIX})"
     rf"|(?P<word>[{_WORD_CHARS}]+(?:['{_CURLY_APOSTROPHE}][{_WORD_CHARS}]+)*)"
     r"|(?P<sym>\S)"
 )
@@ -567,10 +583,12 @@ _MULTIPLIERS: dict[int, tuple[int, tuple[str, ...]]] = {
             "వేయి",
             "వేలు",
             "వేల",
+            "వేలా",
             "veyyi",
             "veyi",
             "velu",
             "vela",
+            "velaa",
         ),
     ),
     _LAKH: (
@@ -712,7 +730,10 @@ _DETERMINERS_ONE = frozenset(
 
 # Tokens that read as numbers only when something numeric sits next to them,
 # because their most common use is something else ("do", "saath", the surname
-# Das, Telugu "padi" and "vela", the locality Koti).
+# Das, Telugu "padi" and "vela", the locality Koti, and native వేలు, a finger).
+#
+# Bare unit words are deliberately not on this list: vanda, veyyi, laksha, sau,
+# hazaar, hundred and thousand count as numbers with no leading multiplier (FR-31).
 _CONTEXT_REQUIRED = frozenset(
     {
         "do",
@@ -731,11 +752,8 @@ _CONTEXT_REQUIRED = frozenset(
         "padhi",
         "vela",
         "velu",
-        "veyyi",
-        "veyi",
+        normalize_word("వేలు"),
         "koti",
-        "nooru",
-        "noru",
         "arab",
         "oh",
         "aru",
@@ -807,7 +825,7 @@ def _build_morph_table() -> dict[str, tuple[int, Number]]:
     for value, forms in _TE_TENS_ROMAN.items():
         add(forms, _TENS, value)
     # The Telugu 101-199 prefix form behaves as a fused hundred.
-    add(("నూట", "నూరు", "noota", "nootaa", "nuta", "nooru", "nuru"), _CARD, 100)
+    add(("నూట", "నూటా", "నూరు", "noota", "nootaa", "nuta", "nooru", "nuru"), _CARD, 100)
     # Older Telugu hundreds found in dictionaries.
     add(("మున్నూరు",), _CARD, 300)
     add(("ఏడ్నూరు",), _CARD, 700)
@@ -1039,6 +1057,11 @@ def _finish(state: _State | None) -> Number | None:
     if isinstance(value, Fraction) and value.denominator == 1:
         return int(value)
     return value
+
+
+def is_number_word(norm: str) -> bool:
+    """Is this token a number word in some script?"""
+    return _token_morphs(norm) is not None
 
 
 @lru_cache(maxsize=16384)
@@ -1316,57 +1339,120 @@ for _form in (
 ):
     _DURATION_UNITS[normalize_word(_form)] = None
 
-_DATE_ORDINAL_WORDS = _norm_set(("tareekh", "tarikh", "तारीख", "తేదీ", "తారీఖు", "tedi", "tedhi", "taareekh"))
+_DATE_ORDINAL_WORDS = _norm_set(
+    (
+        "tareekh",
+        "tarikh",
+        "तारीख",
+        "తేదీ",
+        "తేదీన",
+        "తేదీకి",
+        "తేదీనే",
+        "తారీఖు",
+        "tedi",
+        "tedhi",
+        "tedina",
+        "tediki",
+        "taareekh",
+    )
+)
+# Weekday names, singular and plural (SC-249): "Sundays", "ఆదివారాల్లో" and
+# "रविवारों" are claims about that weekday just as the singular is.
 _WEEKDAYS: dict[str, str] = {}
 for _wd, _forms in {
-    "mon": ("monday", "somvar", "somvaar", "somavaram", "somavaaram", "सोमवार", "సోమవారం", "సోమవారము", "సోమవారాన్ని"),
+    "mon": (
+        "monday",
+        "mondays",
+        "somvar",
+        "somvaar",
+        "somavaram",
+        "somavaaram",
+        "सोमवार",
+        "सोमवारों",
+        "సోమవారం",
+        "సోమవారము",
+        "సోమవారాన్ని",
+        "సోమవారాలు",
+        "సోమవారాల్లో",
+        "సోమవారాలలో",
+    ),
     "tue": (
         "tuesday",
+        "tuesdays",
         "mangalvar",
         "mangalvaar",
         "mangalavaram",
         "mangalavaaram",
         "मंगलवार",
+        "मंगलवारों",
         "మంగళవారం",
         "మంగళవారము",
+        "మంగళవారాలు",
+        "మంగళవారాల్లో",
     ),
-    "wed": ("wednesday", "budhvar", "budhvaar", "budhavaram", "budhavaaram", "बुधवार", "బుధవారం", "బుధవారము"),
+    "wed": (
+        "wednesday",
+        "wednesdays",
+        "budhvar",
+        "budhvaar",
+        "budhavaram",
+        "budhavaaram",
+        "बुधवार",
+        "बुधवारों",
+        "బుధవారం",
+        "బుధవారము",
+        "బుధవారాలు",
+        "బుధవారాల్లో",
+    ),
     "thu": (
         "thursday",
+        "thursdays",
         "guruvar",
         "guruvaar",
         "guruvaram",
         "guruvaaram",
         "brihaspativar",
         "गुरुवार",
+        "गुरुवारों",
         "बृहस्पतिवार",
         "గురువారం",
         "గురువారము",
+        "గురువారాలు",
+        "గురువారాల్లో",
     ),
     "fri": (
         "friday",
+        "fridays",
         "shukravar",
         "shukravaar",
         "sukravaram",
         "sukravaaram",
         "shukravaram",
         "शुक्रवार",
+        "शुक्रवारों",
         "శుక్రవారం",
         "శుక్రవారము",
+        "శుక్రవారాలు",
+        "శుక్రవారాల్లో",
     ),
     "sat": (
         "saturday",
+        "saturdays",
         "shanivar",
         "shanivaar",
         "sanivaram",
         "sanivaaram",
         "shanivaram",
         "शनिवार",
+        "शनिवारों",
         "శనివారం",
         "శనివారము",
+        "శనివారాలు",
+        "శనివారాల్లో",
     ),
     "sun": (
         "sunday",
+        "sundays",
         "ravivar",
         "ravivaar",
         "itwar",
@@ -1376,13 +1462,150 @@ for _wd, _forms in {
         "adivaram",
         "adivaaram",
         "रविवार",
+        "रविवारों",
         "इतवार",
+        "इतवारों",
         "ఆదివారం",
         "ఆదివారము",
+        "ఆదివారాలు",
+        "ఆదివారాల్లో",
+        "ఆదివారాలలో",
     ),
 }.items():
     for _f in _forms:
         _WEEKDAYS[normalize_word(_f)] = _wd
+
+# Short weekday forms, read as weekdays only inside a weekday range ("Mon to Sat"),
+# because "sun", "sat" and "mon" are ordinary or other-language words on their own.
+_WEEKDAY_ABBREVIATIONS: dict[str, str] = {
+    "mon": "mon",
+    "tue": "tue",
+    "tues": "tue",
+    "wed": "wed",
+    "thu": "thu",
+    "thur": "thu",
+    "thurs": "thu",
+    "fri": "fri",
+    "sat": "sat",
+    "sun": "sun",
+}
+_WEEKDAY_ORDER = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# Words that join the two ends of a weekday range.
+_WEEKDAY_RANGE_CONNECTORS = _norm_set(
+    (
+        "to",
+        "through",
+        "thru",
+        "till",
+        "until",
+        "se",
+        "से",
+        "nundi",
+        "నుండి",
+        "నుంచి",
+        "nunchi",
+    )
+)
+# A word that can close the range after its last day: "సోమవారం నుండి శనివారం వరకు".
+_WEEKDAY_RANGE_END_WORDS = _norm_set(("tak", "तक", "varaku", "varuku", "వరకు", "వరకూ", "daaka", "daka", "దాకా"))
+
+# Phrases that name a set of weekdays (SC-249).
+_DAY_SET_PHRASES: dict[tuple[str, ...], str] = {}
+for _phrase, _set_value in {
+    "every day": "daily",
+    "everyday": "daily",
+    "all days": "daily",
+    "all the days": "daily",
+    "daily": "daily",
+    "har din": "daily",
+    "हर दिन": "daily",
+    "har roz": "daily",
+    "हर रोज़": "daily",
+    "हर रोज": "daily",
+    "roz": "daily",
+    "रोज़": "daily",
+    "रोज": "daily",
+    "rozana": "daily",
+    "रोज़ाना": "daily",
+    "रोजाना": "daily",
+    "prati roju": "daily",
+    "ప్రతి రోజు": "daily",
+    "ప్రతి రోజూ": "daily",
+    "ప్రతిరోజు": "daily",
+    "ప్రతిరోజూ": "daily",
+    "ప్రతీ రోజు": "daily",
+    "anni rojulu": "daily",
+    "అన్ని రోజులు": "daily",
+    "రోజూ": "daily",
+    "weekend": "weekend",
+    "weekends": "weekend",
+    "वीकेंड": "weekend",
+    "వీకెండ్": "weekend",
+    "weekday": "weekdays",
+    "weekdays": "weekdays",
+    "वीकडे": "weekdays",
+    "వీక్ డేస్": "weekdays",
+}.items():
+    _DAY_SET_PHRASES[tuple(normalize_word(part) for part in _phrase.split(" "))] = _set_value
+_DAY_SET_FIRST_WORDS = frozenset(key[0] for key in _DAY_SET_PHRASES)
+_DAY_SET_MAX_WORDS = max(len(key) for key in _DAY_SET_PHRASES)
+
+# Ordinal number words: dates only (RT-15). English "first" to "thirty-first",
+# Hindi पहली/दूसरी and the -वीं/-वां forms, Telugu -వ and -ో forms.
+_ORDINAL_WORDS: dict[str, int] = {}
+for _word, _ordinal_value in {
+    "first": 1,
+    "second": 2,
+    "third": 3,
+    "fourth": 4,
+    "fifth": 5,
+    "sixth": 6,
+    "seventh": 7,
+    "eighth": 8,
+    "ninth": 9,
+    "tenth": 10,
+    "eleventh": 11,
+    "twelfth": 12,
+    "thirteenth": 13,
+    "fourteenth": 14,
+    "fifteenth": 15,
+    "sixteenth": 16,
+    "seventeenth": 17,
+    "eighteenth": 18,
+    "nineteenth": 19,
+    "twentieth": 20,
+    "thirtieth": 30,
+}.items():
+    _ORDINAL_WORDS[_word] = _ordinal_value
+
+
+def _add_ordinals(forms: Iterable[str], value: int) -> None:
+    for form in forms:
+        _ORDINAL_WORDS[normalize_word(form)] = value
+
+
+for _ordinal in range(5, 32):
+    if _ordinal == 6:
+        continue
+    _add_ordinals((f + s for f in _HI_NATIVE[_ordinal] for s in ("वीं", "वी", "वां", "वाँ", "वें")), _ordinal)
+    _add_ordinals(
+        (f + s for f in _HI_ROMAN[_ordinal] for s in ("vi", "vee", "vin", "veen", "va", "ven")), _ordinal
+    )
+_add_ordinals(("पहली", "पहला", "पहले", "pehli", "pahli", "pehla", "pahla", "pehle", "pahle"), 1)
+_add_ordinals(("दूसरी", "दूसरा", "दूसरे", "doosri", "dusri", "doosra", "dusra", "doosre", "dusre"), 2)
+_add_ordinals(("तीसरी", "तीसरा", "तीसरे", "teesri", "tisri", "teesra", "tisra", "teesre", "tisre"), 3)
+_add_ordinals(("चौथी", "चौथा", "चौथे", "chauthi", "chautha", "chauthe"), 4)
+_add_ordinals(("छठी", "छठा", "छठे", "chhathi", "chhati", "chhata", "chhatha", "chhathe", "chathi"), 6)
+_add_ordinals(("మొదటి", "modati", "modhati"), 1)
+for _ordinal, _te_forms in _TE_UNITS_NATIVE.items():
+    if not 2 <= _ordinal <= 19:
+        continue
+    for _te_form in _te_forms:
+        if _te_form.endswith(("ు", "ి")):
+            _te_stem = _te_form[:-1]
+            _add_ordinals((_te_stem + "వ", _te_stem + "ో", _te_stem + "వది"), _ordinal)
+_add_ordinals(("ఇరవయ్యవ", "ఇరవయ్యో"), 20)
+_add_ordinals(("ముప్పయ్యవ", "ముప్పయ్యో"), 30)
 
 _RELATIVE_DAYS: dict[str, str] = {
     normalize_word(k): v
@@ -1468,6 +1691,11 @@ def is_time_unit(norm: str) -> bool:
     return canonical in _DURATION_UNITS or canonical in _CLOCK_WORDS
 
 
+def is_time_of_day_word(norm: str) -> bool:
+    """True for a word such as morning, shaam or రాత్రి."""
+    return norm in _TIME_OF_DAY
+
+
 _APPROX_BEFORE = _norm_set(
     (
         "around",
@@ -1521,6 +1749,14 @@ _APPROX_AFTER = _norm_set(
 _DIGIT_DOUBLERS: dict[str, int] = {"double": 2, "triple": 3}
 
 
+_MERIDIEM_PHRASES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("at", "night"), "PM"),
+    (("in", "the", "morning"), "AM"),
+    (("in", "the", "evening"), "PM"),
+    (("in", "the", "afternoon"), "PM"),
+)
+
+
 def _meridiem_after(tokens: list[Token], j: int) -> tuple[str | None, int]:
     """Return ("AM"/"PM"/None, next index) for a meridiem starting at token j."""
     if j >= len(tokens):
@@ -1533,16 +1769,29 @@ def _meridiem_after(tokens: list[Token], j: int) -> tuple[str | None, int]:
         if end < len(tokens) and tokens[end].text == ".":
             end += 1
         return ("AM" if norm == "a" else "PM"), end
+    # A time of day spoken after the number: "at 9:30 at night", "at 5 in the evening".
+    for phrase, meridiem in _MERIDIEM_PHRASES:
+        end = j + len(phrase)
+        if end <= len(tokens) and all(tokens[j + k].norm == word for k, word in enumerate(phrase)):
+            return meridiem, end
     return None, j
 
 
 _BLOB_FULL_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
-_BLOB_DMY = re.compile(r"(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})")
+# A year is two or four digits. A three-digit last part is a door number, not a
+# date: the Hyderabad door number 8-2-293 is not the date 0293-02-08 (RT-18, FR-31).
+_BLOB_DMY = re.compile(r"(\d{1,2})[/\-](\d{1,2})[/\-](\d{4}|\d{2})")
 _BLOB_DM = re.compile(r"(\d{1,2})/(\d{1,2})")
 _BLOB_CLOCK = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?([a-z]*)")
 _BLOB_DOT_CLOCK = re.compile(r"(\d{1,2})\.(\d{2})(am|pm)")
 _BLOB_RANGE = re.compile(r"(\d[\d,]*)-(\d[\d,]*)")
 _BLOB_PHONE_DASH = re.compile(r"\d+(?:-\d+)+")
+# Hyderabad-style door numbers: 8-2-293, 8-2-293/82, 8-2-293/82/A, 1-98/2, 12/A.
+_BLOB_DOOR = re.compile(
+    r"\d+(?:-\d+){2,}(?:/[0-9a-z]+(?:-[0-9a-z]+)*)*"
+    r"|\d+-\d+(?:/[0-9a-z]+(?:-[0-9a-z]+)*)+"
+    r"|\d+/[a-z][0-9a-z-]*(?:/[0-9a-z-]+)*"
+)
 _BLOB_NUMBER = re.compile(r"((?:\d{1,3}(?:,\d{2,3})+)|\d+)(?:\.(\d+))?([a-z]*)")
 _INDIAN_GROUPING = re.compile(r"\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+")
 
@@ -1640,6 +1889,9 @@ def _interpret_blob(norm: str) -> _BlobResult:
         digits = norm.replace("-", "")
         if len(digits) >= 10:
             return _BlobResult("expr", expr_kind=NumberKind.PHONE, expr_value=digits, digits=digits)
+    # Door numbers: an address, never a date or a price (SC-251, FR-31).
+    if _BLOB_DOOR.fullmatch(norm):
+        return _BlobResult("expr", expr_kind=NumberKind.ADDRESS, expr_value=norm)
     # Two-number ranges such as 4500-6500.
     match = _BLOB_RANGE.fullmatch(norm)
     if match:
@@ -1739,6 +1991,25 @@ def _clock_expression(value: Number, meridiem: str | None) -> tuple[str | None, 
 # numbers. Native-script words near a number word are checked the same way.
 _NEAR_MISS_STOPLIST = _norm_set(
     (
+        # Reviewed stoplist (SC-252, RT-20): ordinary words that sit one edit from a
+        # number word and must never read as a misspelt number. Additions come from
+        # scanning real model output and the specification text, not from guessing.
+        "until",
+        "untill",
+        "unite",
+        "united",
+        "untie",
+        "write",
+        "nearby",
+        "basis",
+        "cores",
+        "fourth",
+        "pause",
+        "pauses",
+        "patch",
+        "pinch",
+        "naive",
+        "batti",
         # English words close to an English number word.
         "there",
         "these",
@@ -1988,7 +2259,81 @@ def _build_idiom_index() -> dict[str, list[tuple[tuple[str, ...], str]]]:
 _IDIOM_INDEX = _build_idiom_index()
 
 
+# A duration or callback cue overrides the hold-on idiom (SC-250): "Root canal
+# takes one minute" states a duration, "one minute please" asks the caller to hold.
+_IDIOM_DURATION_CUES = _norm_set(
+    (
+        "take",
+        "takes",
+        "taken",
+        "taking",
+        "done",
+        "complete",
+        "completed",
+        "completes",
+        "finish",
+        "finished",
+        "finishes",
+        "over",
+        "lagega",
+        "lagegi",
+        "lagenge",
+        "lagta",
+        "lagti",
+        "lagte",
+        "लगेगा",
+        "लगेगी",
+        "लगेंगे",
+        "लगता",
+        "लगती",
+        "लगते",
+        "padutundi",
+        "paduthundi",
+        "పడుతుంది",
+        "avutundi",
+        "avuthundi",
+        "అవుతుంది",
+        "ayipotundi",
+        "ayipothundi",
+        "అయిపోతుంది",
+        "jayega",
+        "jaayega",
+        "jaega",
+        "जाएगा",
+        "जाएगी",
+        "जाएंगे",
+        "hota",
+        "hoti",
+        "hote",
+        "होता",
+        "होती",
+        "होते",
+    )
+)
+# The word that puts a duration around a time span: "in one minute", "एक मिनट में",
+# "ఒక్క నిమిషం లో". A bare hold-on phrase has neither.
+_IDIOM_DURATION_BEFORE = _norm_set(("in", "within"))
+_IDIOM_DURATION_AFTER = _norm_set(("mein", "me", "में", "lo", "లో"))
+
+
+def has_duration_cue(tokens: Iterable[Token]) -> bool:
+    """Does the clause state a duration (SC-250)? Then an idiom is not a hold-on phrase."""
+    return any(token.kind == TOKEN_WORD and token.norm in _IDIOM_DURATION_CUES for token in tokens)
+
+
+def _idiom_states_a_duration(tokens: list[Token], start: int, end: int) -> bool:
+    """Does this idiom sit in a duration frame ("in one minute", "एक मिनट में")?"""
+    if (
+        start > 0
+        and tokens[start - 1].norm in _IDIOM_DURATION_BEFORE
+        and tokens[start].norm in _DETERMINERS_ONE
+    ):
+        return True
+    return end < len(tokens) and tokens[end].norm in _IDIOM_DURATION_AFTER
+
+
 def _mask_idioms(tokens: list[Token], language: str | None) -> set[int]:
+    """Token indices inside hold-on idioms. The caller decides whether to apply them."""
     masked: set[int] = set()
     allowed = None if language is None else {language, "en-IN"}
     n = len(tokens)
@@ -2003,9 +2348,84 @@ def _mask_idioms(tokens: list[Token], language: str | None) -> set[int]:
             if end > n:
                 continue
             if all(tokens[i + k].norm == parts[k] for k in range(len(parts))):
-                masked.update(range(i, end))
+                if not _idiom_states_a_duration(tokens, i, end):
+                    masked.update(range(i, end))
                 break
     return masked
+
+
+# Ordinary "hundred percent" idioms (FR-31): "yes, hundred percent" is not a number
+# claim, but "hundred percent discount" and "100% off" are.
+_HUNDRED_PERCENT_PHRASES: tuple[tuple[str, ...], ...] = tuple(
+    tuple(normalize_word(part) for part in phrase.split(" "))
+    for phrase in (
+        "hundred percent",
+        "hundred per cent",
+        "a hundred percent",
+        "a hundred per cent",
+        "one hundred percent",
+        "one hundred per cent",
+        "100 percent",
+        "100 per cent",
+        "100 %",
+        "sau percent",
+        "sau pratishat",
+        "sau feesadi",
+        "सौ प्रतिशत",
+        "सौ परसेंट",
+        "सौ फीसदी",
+        "सौ फ़ीसदी",
+        "vanda shaatam",
+        "vanda satam",
+        "vanda shatam",
+        "vanda percent",
+        "వంద శాతం",
+    )
+)
+_HUNDRED_PERCENT_FIRST_WORDS = frozenset(phrase[0] for phrase in _HUNDRED_PERCENT_PHRASES)
+_PERCENT_CLAIM_WORDS = _norm_set(
+    (
+        "discount",
+        "discounts",
+        "off",
+        "cashback",
+        "refund",
+        "waiver",
+        "free",
+        "concession",
+        "rebate",
+        "छूट",
+        "डिस्काउंट",
+        "रियायत",
+        "मुफ्त",
+        "फ्री",
+        "chhoot",
+        "muft",
+        "డిస్కౌంట్",
+        "తగ్గింపు",
+        "రాయితీ",
+        "ఉచితం",
+        "taggimpu",
+        "uchitam",
+    )
+)
+
+
+def _hundred_percent_idiom_end(tokens: list[Token], i: int) -> int | None:
+    """The end of a "hundred percent" idiom at token i, or None if a claim word is close by."""
+    if tokens[i].norm not in _HUNDRED_PERCENT_FIRST_WORDS:
+        return None
+    for phrase in _HUNDRED_PERCENT_PHRASES:
+        end = i + len(phrase)
+        if end > len(tokens) or any(tokens[i + k].norm != word for k, word in enumerate(phrase)):
+            continue
+        for k in range(i, min(end + 3, len(tokens))):
+            if tokens[k].norm in _PERCENT_CLAIM_WORDS:
+                return None
+        if i > 0 and tokens[i - 1].norm in _PERCENT_CLAIM_WORDS:
+            return None
+        return end
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -2051,6 +2471,39 @@ class _Group(NamedTuple):
     end_index: int
     has_multiplier: bool
     digits: str | None
+
+
+_POINT_WORDS = _norm_set(("point", "पॉइंट", "प्वाइंट", "दशमलव", "పాయింట్", "పాయింటు"))
+
+
+def _decimal_digit_words(tokens: list[Token], i: int, skip: set[int]) -> tuple[Fraction, int] | None:
+    """Digit words after "point" as a fraction: "two" -> 1/5, "five" -> 1/2.
+
+    Returns the fraction and the index after the digits, or None when no digit
+    word follows, so the caller fails closed instead of composing a wrong number.
+    """
+    digits = ""
+    j = i
+    while j < len(tokens) and j not in skip and tokens[j].kind == TOKEN_WORD:
+        morphs = _token_morphs(tokens[j].norm)
+        if morphs is None or len(morphs) != 1 or morphs[0][0] != _CARD:
+            break
+        value = morphs[0][1]
+        if not isinstance(value, int) or not 0 <= value <= 9:
+            break
+        digits += str(value)
+        j += 1
+    if not digits:
+        return None
+    return Fraction(int(digits), 10 ** len(digits)), j
+
+
+def _is_scale_or_unit_after_half(token: Token) -> bool:
+    """Does "half" here continue a number ("four and half thousand", "two and half hours")?"""
+    if token.norm in _DURATION_UNITS or _canonical_unit(token.norm) in _CURRENCY_WORDS:
+        return True
+    morphs = _token_morphs(token.norm)
+    return bool(morphs and morphs[0][0] in (_HUND, _THOU, _LAKH, _MILLION, _CRORE, _BILLION))
 
 
 def _parse_cardinal(
@@ -2109,6 +2562,23 @@ def _parse_cardinal(
                     continue
             break
 
+        # "one point two lakh", "four point five thousand": spoken decimals.
+        if (
+            token.norm in _POINT_WORDS
+            and consumed
+            and state.stage in (_STAGE_CARD, _STAGE_TENS)
+            and isinstance(state.current, int)
+            and state.current < 100
+        ):
+            fraction_digits = _decimal_digit_words(tokens, j + 1, skip)
+            if fraction_digits is None:
+                break
+            decimal_value, after_decimals = fraction_digits
+            state = state._replace(current=state.current + decimal_value, stage=_STAGE_CARD)
+            j = after_decimals
+            blob_only = False
+            continue
+
         morphs = _token_morphs(token.norm)
         if morphs is None:
             break
@@ -2118,17 +2588,28 @@ def _parse_cardinal(
             if not consumed or state.stage not in (_STAGE_HUNDRED, _STAGE_GROUP, _STAGE_CARD, _STAGE_TENS):
                 break
             look = j + 1
-            # "one and a half": and, a, half
+            # "one and a half", and the short form "four and half thousand".
+            half_index = None
             if (
                 look + 1 < n
                 and tokens[look].norm in ("a", "an")
                 and tokens[look + 1].norm in ("half", "quarter")
                 and state.stage in (_STAGE_CARD, _STAGE_TENS, _STAGE_GROUP, _STAGE_HUNDRED)
             ):
-                fraction = Fraction(1, 2) if tokens[look + 1].norm == "half" else Fraction(1, 4)
+                half_index = look + 1
+            elif (
+                look < n
+                and tokens[look].norm in ("half", "quarter")
+                and state.stage in (_STAGE_CARD, _STAGE_TENS)
+                and look + 1 < n
+                and _is_scale_or_unit_after_half(tokens[look + 1])
+            ):
+                half_index = look
+            if half_index is not None:
+                fraction = Fraction(1, 2) if tokens[half_index].norm == "half" else Fraction(1, 4)
                 current = state.current or 0
                 state = state._replace(current=current + fraction, stage=_STAGE_CARD, add_fraction=None)
-                j = look + 2
+                j = half_index + 1
                 blob_only = False
                 continue
             # "and" joins only if the number continues validly after it; otherwise
@@ -2251,6 +2732,107 @@ def _is_numeric_context(token: Token | None) -> bool:
     return False
 
 
+# SC-248: in a clause that names an item or has a price cue, a context word sitting
+# where a price would sit is a number. These frames decide "where a price would
+# sit", so "doctor ke saath" (with the doctor) and "we do root canals" stay words
+# while "sirf das ka hai" and "padi matrame" count as numbers.
+_PRICE_FRAME_BEFORE = _norm_set(("sirf", "only", "just", "keval", "केवल", "सिर्फ", "मात्र"))
+_PRICE_FRAME_AFTER = _norm_set(
+    (
+        "matrame",
+        "maatrame",
+        "mathrame",
+        "matram",
+        "మాత్రమే",
+        "మాత్రం",
+        "only",
+        "avutundi",
+        "avuthundi",
+        "అవుతుంది",
+        "అవుతాయి",
+        "padutundi",
+    )
+)
+_PRICE_FRAME_GENITIVE = _norm_set(("ka", "की", "का", "ke", "के"))
+_PRICE_FRAME_COPULA = _norm_set(("hai", "hain", "है", "हैं", "hoga", "होगा", "padega", "padta", "lagega"))
+_NOT_A_NUMBER_BEFORE = _norm_set(("doctor", "dr", "डॉक्टर", "mere", "tumhare"))
+# "ke saath" and "aapke saath" mean "with", not 60.
+_SAATH_FORMS = _norm_set(("saath", "sath"))
+_SAATH_POSTPOSITION_BEFORE = _norm_set(("ke", "ki", "के", "की", "aapke", "aapki", "unke", "unki"))
+
+
+def _context_word_is_a_number(tokens: list[Token], index: int) -> bool:
+    """SC-248: does this ambiguous word sit where a price would?"""
+    previous = _previous_token(tokens, index)
+    following = _next_token(tokens, index + 1)
+    if previous is not None and previous.norm in _NOT_A_NUMBER_BEFORE:
+        return False
+    if (
+        previous is not None
+        and tokens[index].norm in _SAATH_FORMS
+        and previous.norm in _SAATH_POSTPOSITION_BEFORE
+    ):
+        return False
+    if previous is not None and previous.norm in _PRICE_FRAME_BEFORE:
+        return True
+    if following is None:
+        return False
+    if following.norm in _PRICE_FRAME_AFTER:
+        return True
+    return (
+        following.norm in _PRICE_FRAME_GENITIVE
+        and index + 2 < len(tokens)
+        and tokens[index + 2].norm in _PRICE_FRAME_COPULA
+    )
+
+
+# Cues that a clause is about money, so a context word in it is read as a price (SC-248).
+_PRICE_CUE_WORDS = _norm_set(
+    (
+        "price",
+        "prices",
+        "cost",
+        "costs",
+        "fee",
+        "fees",
+        "charge",
+        "charges",
+        "amount",
+        "rate",
+        "rates",
+        "ధర",
+        "ధరలు",
+        "ఖర్చు",
+        "ఫీజు",
+        "ఛార్జ్",
+        "ఛార్జీ",
+        "ఛార్జీలు",
+        "charji",
+        "dhara",
+        "kharchu",
+        "feeju",
+        "दाम",
+        "कीमत",
+        "फीस",
+        "खर्च",
+        "चार्ज",
+        "शुल्क",
+        "kharcha",
+        "keemat",
+        "qeemat",
+        "dam",
+    )
+)
+
+
+def has_price_cue(tokens: Iterable[Token]) -> bool:
+    """Does the clause carry a money word or a rupee sign?"""
+    for token in tokens:
+        if token.text == "₹" or token.norm in _CURRENCY_WORDS or token.norm in _PRICE_CUE_WORDS:
+            return True
+    return False
+
+
 def _previous_token(tokens: list[Token], index: int) -> Token | None:
     return tokens[index - 1] if index > 0 else None
 
@@ -2353,6 +2935,29 @@ def _classify(
     # Unit words may carry a fused Telugu case suffix: రూపాయలకు, గంటలో.
     following_unit = _canonical_unit(following.norm) if following is not None else ""
 
+    # "paanch so rupaye": a common misspelling of "sau". Spoken for a price it is a
+    # number word that cannot be composed, so the expression is unknown (SC-248).
+    if (
+        following is not None
+        and following.norm in _HUNDRED_MISSPELLINGS
+        and isinstance(value, int)
+        and 0 < value < 100
+        and j + 1 < n
+        and _is_numeric_context(tokens[j + 1])
+    ):
+        return (
+            _make(
+                tokens,
+                text,
+                None,
+                NumberKind.UNKNOWN,
+                first,
+                j + 2,
+                detail="NUMERIC_WORD_BESIDE_NUMBER",
+            ),
+            j + 2,
+        )
+
     # Percent.
     if following is not None and (following.text == "%" or following_unit in _PERCENT_WORDS):
         return _make(tokens, text, value, NumberKind.PERCENT, first, j + 1), j + 1
@@ -2415,6 +3020,9 @@ def _classify(
         spoken_meridiem = None
         if previous is not None and previous.norm in _TIME_OF_DAY:
             spoken_meridiem = _TIME_OF_DAY[previous.norm]
+        elif j + 1 < n and tokens[j + 1].norm in _TIME_OF_DAY:
+            # "नौ बजे रात", "9 baje subah": the time of day can follow the clock word.
+            spoken_meridiem = _TIME_OF_DAY[tokens[j + 1].norm]
         if following_unit in _BAJKAR_WORDS and isinstance(value, int) and 1 <= value <= 12:
             # "पांच बजकर दस मिनट" is 5:10.
             composite = _hours_and_minutes(tokens, j + 1, skip)
@@ -2574,7 +3182,9 @@ def _classify(
     return _make(tokens, text, value, NumberKind.COUNT, first, j), j
 
 
-def _single_word_ignored(tokens: list[Token], group: _Group, expression: NumberExpression) -> bool:
+def _single_word_ignored(
+    tokens: list[Token], group: _Group, expression: NumberExpression, price_context: bool
+) -> bool:
     """True if a bare single word reading as a number should not count as one."""
     if expression.kind is not NumberKind.COUNT or group.end_index - group.start_index != 1:
         return False
@@ -2582,6 +3192,8 @@ def _single_word_ignored(tokens: list[Token], group: _Group, expression: NumberE
     if token.norm in _DETERMINERS_ONE and group.value == 1:
         return True
     if token.norm in _CONTEXT_REQUIRED:
+        if price_context and _context_word_is_a_number(tokens, group.start_index):
+            return False
         previous = _previous_token(tokens, group.start_index)
         following = _next_token(tokens, group.end_index)
         return not (_is_numeric_context(previous) or _is_numeric_context(following))
@@ -2660,18 +3272,31 @@ def find_numbers(
     tokens: list[Token] | None = None,
     masked: Iterable[int] = (),
     language: str | None = None,
+    price_context: bool = False,
+    address_units: frozenset[str] = frozenset(),
+    idioms: bool = True,
 ) -> list[NumberExpression]:
     """Return every numeric expression in ``text``, in span order.
 
     ``masked`` token indices are skipped (item-name spans). ``language`` selects
     the per-language idiom allow-list; the English list always applies, and with
-    ``language=None`` all idioms apply.
+    ``language=None`` all idioms apply. ``idioms=False`` turns the hold-on idiom
+    mask off when the clause has a duration or callback cue (SC-250).
+
+    ``price_context`` says the clause names an item or carries a price cue, so an
+    ambiguous word in a price position counts as a number (SC-248).
+
+    ``address_units`` holds the door numbers and hyphenated runs of the cited
+    address (SC-251, FR-31). A date-shaped or range-shaped token equal to one of
+    them is read as that address, not as a date or a price range.
     """
     toks = tokens if tokens is not None else tokenize(text)
     n = len(toks)
     skip = set(masked)
-    skip.update(_mask_idioms(toks, language))
+    if idioms:
+        skip.update(_mask_idioms(toks, language))
     results: list[NumberExpression] = []
+    beside_currency = _indices_beside_currency(toks)
     i = 0
 
     while i < n:
@@ -2679,6 +3304,20 @@ def find_numbers(
             i += 1
             continue
         token = toks[i]
+
+        # A cited door number (SC-251). Plain digits are not typed here: a bare 500
+        # must not become an address just because the address contains 500 (FR-31).
+        if token.kind == TOKEN_NUMBER and token.norm in address_units and not token.norm.isdigit():
+            results.append(_make(toks, text, token.norm, NumberKind.ADDRESS, i, i + 1))
+            i += 1
+            continue
+
+        # The "hundred percent" idiom (FR-31).
+        if token.kind != TOKEN_SYMBOL:
+            idiom_end = _hundred_percent_idiom_end(toks, i)
+            if idiom_end is not None:
+                i = idiom_end
+                continue
 
         # Fraction glyphs and other non-decimal numeric characters.
         if token.kind == TOKEN_SYMBOL:
@@ -2698,11 +3337,34 @@ def find_numbers(
             continue
 
         if token.kind == TOKEN_WORD:
+            # Weekday sets (SC-249): "Mon to Sat", "सोमवार से शनिवार", "every day", "weekends".
+            day_set = _weekday_set_at(toks, i) if token.norm in _DAY_SET_STARTERS else None
+            if day_set is not None:
+                set_value, set_end = day_set
+                results.append(_make(toks, text, set_value, NumberKind.DATE, i, set_end))
+                i = set_end
+                continue
+
             # Date words stand alone.
             weekday = _WEEKDAYS.get(token.norm)
             if weekday is not None:
                 results.append(_make(toks, text, weekday, NumberKind.DATE, i, i + 1))
                 i += 1
+                continue
+
+            # Ordinal words are dates in a date frame (SC-249, RT-15).
+            ordinal = _ordinal_date_at(toks, i) if token.norm in _ORDINAL_STARTERS else None
+            if ordinal is not None:
+                ordinal_value, ordinal_start, ordinal_end = ordinal
+                results.append(_make(toks, text, ordinal_value, NumberKind.DATE, ordinal_start, ordinal_end))
+                i = ordinal_end
+                continue
+
+            # "a couple of hours", "kuch din", "konni rojulu" (SC-260).
+            vague = _vague_duration_end(toks, i) if token.norm in _VAGUE_QUANTITY_WORDS else None
+            if vague is not None:
+                results.append(_make(toks, text, None, NumberKind.UNKNOWN, i, vague, detail="VAGUE_DURATION"))
+                i = vague
                 continue
             relative = _relative_day(toks, i)
             if relative is not None:
@@ -2785,6 +3447,11 @@ def find_numbers(
         if not started and token.norm not in ("half", "quarter"):
             if token.kind == TOKEN_WORD and is_near_miss(token.norm):
                 results.append(_make(toks, text, None, NumberKind.UNKNOWN, i, i + 1, detail="NEAR_MISS"))
+            elif token.kind == TOKEN_WORD and i in beside_currency and _has_number_stem(token.norm):
+                # "hazaaron rupaye", "paanchso rupaye": a number word that cannot be read (RT-10).
+                results.append(
+                    _make(toks, text, None, NumberKind.UNKNOWN, i, i + 1, detail="NUMERIC_WORD_BESIDE_NUMBER")
+                )
             i += 1
             continue
 
@@ -2800,10 +3467,370 @@ def find_numbers(
             i += 1
             continue
 
-        i = _consume_number_run(toks, text, i, skip, results, language)
+        i = _consume_number_run(toks, text, i, skip, results, language, price_context)
 
     _suppress_helpful_today(results, toks)
     return results
+
+
+def _weekday_value(norm: str) -> str | None:
+    return _WEEKDAYS.get(norm) or _WEEKDAY_ABBREVIATIONS.get(norm)
+
+
+def _weekday_set_at(tokens: list[Token], i: int) -> tuple[str, int] | None:
+    """A weekday set at token i: a named set ("every day", "weekends") or a range.
+
+    Returns the DATE value ("daily", "weekend", "weekdays", or "mon..sat") and the
+    index after it, or None. Short forms ("Sat") count only inside a range.
+    """
+    n = len(tokens)
+    norm = tokens[i].norm
+    if norm in _DAY_SET_FIRST_WORDS:
+        for size in range(min(_DAY_SET_MAX_WORDS, n - i), 0, -1):
+            key = tuple(tokens[k].norm for k in range(i, i + size))
+            set_value = _DAY_SET_PHRASES.get(key)
+            if set_value is not None:
+                return set_value, i + size
+    start_day = _weekday_value(norm)
+    if start_day is None or i + 2 >= n:
+        return None
+    connector = tokens[i + 1]
+    if connector.text not in ("-", "\u2013") and connector.norm not in _WEEKDAY_RANGE_CONNECTORS:
+        return None
+    end_day = _weekday_value(tokens[i + 2].norm)
+    if end_day is None:
+        return None
+    end = i + 3
+    if end < n and tokens[end].norm in _WEEKDAY_RANGE_END_WORDS:
+        end += 1
+    return f"{start_day}..{end_day}", end
+
+
+def _ordinal_date_at(tokens: list[Token], i: int) -> tuple[str, int, int] | None:
+    """A date spoken as an ordinal word, or None (RT-15).
+
+    Ordinal words are ordinary words unless a date frame surrounds them: a date
+    word after them (तारीख, తేదీ), a month next to them, or "on the fifteenth".
+    Returns (DATE value, first token, index after the date).
+    """
+    n = len(tokens)
+    norm = tokens[i].norm
+    end = i + 1
+    day = _ORDINAL_WORDS.get(norm)
+    if day is None and norm in ("twenty", "thirty"):
+        j = i + 1
+        if j < n and tokens[j].text in ("-", "\u2013"):
+            j += 1
+        if j < n:
+            unit = _ORDINAL_WORDS.get(tokens[j].norm)
+            if unit is not None and 1 <= unit <= 9:
+                day = (20 if norm == "twenty" else 30) + unit
+                end = j + 1
+    if day is None or not 1 <= day <= 31:
+        return None
+    if end < n and tokens[end].norm in _DATE_ORDINAL_WORDS:
+        return f"--xx-{day:02d}", i, end + 1
+    month_index = end + 1 if end < n and tokens[end].norm == "of" else end
+    if month_index < n and tokens[month_index].norm in _MONTHS:
+        month = _MONTHS[tokens[month_index].norm]
+        return f"--{month:02d}-{day:02d}", i, month_index + 1
+    if i > 0 and tokens[i - 1].norm in _MONTHS:
+        return f"--{_MONTHS[tokens[i - 1].norm]:02d}-{day:02d}", i - 1, end
+    if (
+        i >= 2
+        and tokens[i - 1].norm == "the"
+        and tokens[i - 2].norm in ("on", "by", "before", "after", "till", "until", "from")
+        and (end >= n or tokens[end].kind == TOKEN_SYMBOL)
+    ):
+        return f"--xx-{day:02d}", i, end
+    return None
+
+
+# Quantity words that are too vague to verify before a duration unit (SC-260).
+_VAGUE_QUANTITY_WORDS = _norm_set(
+    ("few", "couple", "several", "some", "kuch", "कुछ", "konni", "కొన్ని", "thode", "थोड़े", "thoda", "थोड़ा")
+)
+_DAY_SET_STARTERS = frozenset(_WEEKDAYS) | frozenset(_WEEKDAY_ABBREVIATIONS) | _DAY_SET_FIRST_WORDS
+_ORDINAL_STARTERS = frozenset(_ORDINAL_WORDS) | {"twenty", "thirty"}
+
+
+def _vague_duration_end(tokens: list[Token], i: int) -> int | None:
+    """The index after a vague duration ("a couple of hours", "kuch din"), or None."""
+    if tokens[i].norm not in _VAGUE_QUANTITY_WORDS:
+        return None
+    j = i + 1
+    if j < len(tokens) and tokens[j].norm == "of":
+        j += 1
+    if j >= len(tokens):
+        return None
+    unit = _canonical_unit(tokens[j].norm)
+    if unit not in _DURATION_UNITS or _DURATION_UNITS[unit] is None:
+        return None
+    return j + 1
+
+
+# Words that are not misspelt digit words even though one edit away from one.
+_PREFIX_STOPLIST = _norm_set(
+    (
+        "the",
+        "for",
+        "too",
+        "two",
+        "son",
+        "won",
+        "ten",
+        "tan",
+        "sun",
+        "san",
+        "ran",
+        "ban",
+        "pan",
+        "can",
+        "man",
+        "men",
+        "pen",
+        "hen",
+        "fan",
+        "fun",
+        "run",
+        "gun",
+        "nun",
+        "sit",
+        "sat",
+        "set",
+        "pet",
+        "get",
+        "let",
+        "bet",
+        "yet",
+        "wet",
+        "met",
+        "net",
+        "not",
+        "hot",
+        "got",
+        "lot",
+        "dot",
+        "cot",
+        "cut",
+        "but",
+        "put",
+        "out",
+        "nor",
+        "her",
+        "has",
+        "had",
+        "was",
+        "see",
+        "sea",
+        "sir",
+        "our",
+        "are",
+        "and",
+        "any",
+        "all",
+        "ask",
+        "day",
+        "say",
+        "pay",
+        "way",
+        "may",
+        "lay",
+        "bay",
+        "try",
+        "dry",
+        "buy",
+        "guy",
+        "how",
+        "now",
+        "new",
+        "few",
+        "low",
+        "row",
+        "bow",
+        "cow",
+        "you",
+        "yes",
+        "age",
+        "ace",
+        "ate",
+        "use",
+        "due",
+        "fee",
+        "tax",
+        "max",
+        "mix",
+        "fix",
+        "six",
+        "per",
+        "via",
+        "bar",
+        "car",
+        "far",
+        "war",
+        "jar",
+        "tar",
+        "cab",
+        "lab",
+        "tab",
+        "ram",
+        "jam",
+        "dam",
+        "ham",
+        "hai",
+        "hain",
+        "hum",
+        "aap",
+        "yeh",
+        "woh",
+        "kya",
+        "ki",
+        "ke",
+        "ka",
+        "ko",
+        "se",
+        "ne",
+        "ji",
+        "aur",
+        "par",
+        "toh",
+        "tha",
+        "thi",
+        "the",
+        "nahi",
+        "nai",
+        "hoga",
+        "hogi",
+        "liye",
+        "wala",
+        "wale",
+        "sirf",
+        "bas",
+        "kam",
+        "jab",
+        "tab",
+        "ab",
+        "maa",
+        "mee",
+        "idi",
+        "adi",
+        "inka",
+        "kani",
+        "andi",
+        "garu",
+        "sir",
+        "ledu",
+        "undi",
+        "cost",
+        "fees",
+        "rate",
+        "only",
+        "just",
+        "from",
+        "this",
+        "that",
+        "than",
+        "then",
+        "them",
+        "they",
+        "with",
+        "will",
+        "shall",
+        "about",
+        "price",
+        "there",
+        "plus",
+        "less",
+        "more",
+        "much",
+        "many",
+        "some",
+    )
+)
+_DIGIT_WORD_FORMS: frozenset[str] = (
+    frozenset(
+        normalize_word(form)
+        for table in (_HI_NATIVE, _HI_ROMAN, _TE_UNITS_NATIVE, _TE_UNITS_ROMAN)
+        for value, forms in table.items()
+        if value >= 1
+        for form in forms
+    )
+    | frozenset(_EN_CARDS)
+    | frozenset(
+        normalize_word(form)
+        for table in (_TE_TENS_NATIVE, _TE_TENS_ROMAN)
+        for forms in table.values()
+        for form in forms
+    )
+    | frozenset(_EN_TENS)
+)
+_DIGIT_WORD_DELETES: dict[str, list[str]] = {}
+for _digit_form in _DIGIT_WORD_FORMS:
+    _digit_variants = {_digit_form}
+    for _digit_index in range(len(_digit_form)):
+        _digit_variants.add(_digit_form[:_digit_index] + _digit_form[_digit_index + 1 :])
+    for _digit_variant in _digit_variants:
+        _DIGIT_WORD_DELETES.setdefault(_digit_variant, []).append(_digit_form)
+
+
+@lru_cache(maxsize=4096)
+def _is_misspelt_digit_word(norm: str) -> bool:
+    """Is this word one edit from a digit word without being one or a common word?"""
+    if len(norm) < 3 or norm in _DIGIT_WORD_FORMS or norm in _PREFIX_STOPLIST or norm in _MORPHS:
+        return False
+    candidates: set[str] = set(_DIGIT_WORD_DELETES.get(norm, ()))
+    for index in range(len(norm)):
+        candidates.update(_DIGIT_WORD_DELETES.get(norm[:index] + norm[index + 1 :], ()))
+    return any(_edit_distance_at_most(norm, candidate, 1) for candidate in candidates)
+
+
+def _misspelt_prefix_before(tokens: list[Token], i: int) -> bool:
+    """SC-248: a bare multiplier right after what looks like a misspelt digit word.
+
+    "pach sau", "dho sau", "chey sau": read as just "sau" it would be 100, a silent
+    misread. The whole expression is unknown instead.
+    """
+    if i == 0 or tokens[i - 1].kind != TOKEN_WORD:
+        return False
+    morphs = _token_morphs(tokens[i].norm)
+    if not morphs or morphs[0][0] < _HUND or morphs[0][0] == _AND:
+        return False
+    return _is_misspelt_digit_word(tokens[i - 1].norm)
+
+
+_NUMBER_STEMS: tuple[str, ...] = tuple(
+    sorted(
+        {
+            form
+            for form, (category, value) in _FUSED_KEYS.items()
+            if len(form) >= 5 and (category >= _HUND or (isinstance(value, int) and value >= 1))
+        },
+        key=len,
+        reverse=True,
+    )
+)
+_HUNDRED_MISSPELLINGS = frozenset(("so", "sou", "sow"))
+
+
+@lru_cache(maxsize=4096)
+def _has_number_stem(norm: str) -> bool:
+    """Does this word start or end with a number word, as in "hazaaron" or "paanchso"?"""
+    length = len(norm)
+    for stem in _NUMBER_STEMS:
+        if len(stem) >= length:
+            continue
+        if length - len(stem) <= 3 and (norm.startswith(stem) or norm.endswith(stem)):
+            return True
+    return False
+
+
+def _indices_beside_currency(tokens: list[Token]) -> set[int]:
+    """Token indices directly before or after a currency word such as "rupaye"."""
+    around: set[int] = set()
+    for index, token in enumerate(tokens):
+        if token.kind == TOKEN_WORD and _canonical_unit(token.norm) in _CURRENCY_WORDS:
+            around.update((index - 1, index + 1))
+    return around
 
 
 _TE_CLOCK_HOURS: dict[str, int] = {
@@ -2913,6 +3940,7 @@ def _consume_number_run(
     skip: set[int],
     results: list[NumberExpression],
     language: str | None,
+    price_context: bool,
 ) -> int:
     """Parse a run of adjacent number groups starting at token i and append results."""
     n = len(tokens)
@@ -3090,7 +4118,7 @@ def _consume_number_run(
             j < n
             and _start_of_number(tokens, j)
             and not _unit_or_cue(tokens, j)
-            and not _weak_number_word(tokens, j)
+            and not _weak_number_word(tokens, j, price_context)
         ):
             continue
         break
@@ -3105,7 +4133,21 @@ def _consume_number_run(
         expression, next_index = _classify(tokens, text, groups[0], skip, language)
         if expression is None:
             return next_index
-        if _single_word_ignored(tokens, groups[0], expression):
+        if _single_word_ignored(tokens, groups[0], expression, price_context):
+            return next_index
+        if _misspelt_prefix_before(tokens, groups[0].start_index):
+            # "pach sau rupaye": never compose it into a different number (SC-248).
+            results.append(
+                _make(
+                    tokens,
+                    text,
+                    None,
+                    NumberKind.UNKNOWN,
+                    groups[0].start_index - 1,
+                    next_index,
+                    detail="NUMERIC_WORD_BESIDE_NUMBER",
+                )
+            )
             return next_index
         expression = _apply_approximation(tokens, text, expression)
         results.append(expression)
@@ -3128,10 +4170,12 @@ def _unit_or_cue(tokens: list[Token], index: int) -> bool:
     return token.norm in _DURATION_UNITS and _token_morphs(token.norm) is None
 
 
-def _weak_number_word(tokens: list[Token], index: int) -> bool:
+def _weak_number_word(tokens: list[Token], index: int, price_context: bool) -> bool:
     """An ambiguous word only continues a number when something numeric follows it."""
     token = tokens[index]
     if token.norm not in _CONTEXT_REQUIRED and token.norm not in _DETERMINERS_ONE:
+        return False
+    if price_context and token.norm in _CONTEXT_REQUIRED and _context_word_is_a_number(tokens, index):
         return False
     return not _is_numeric_context(_next_token(tokens, index + 1))
 

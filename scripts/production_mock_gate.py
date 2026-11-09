@@ -205,6 +205,10 @@ def static_import_problems(root: Path) -> tuple[list[Problem], int]:
                 elif isinstance(node, ast.ImportFrom):
                     if node.module and is_mock_module(node.module):
                         problems.append(Problem("static import", f"{relative}: imports from {node.module}"))
+                    # SC-262: "from . import mocks" has module None; the alias names the mock.
+                    for alias in node.names:
+                        if is_mock_module(alias.name):
+                            problems.append(Problem("static import", f"{relative}: imports {alias.name}"))
                 elif isinstance(node, ast.Call) and _call_name(node) in {"import_module", "__import__"}:
                     argument = _literal_argument(node)
                     if argument is not None and is_mock_module(argument):
