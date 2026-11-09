@@ -1485,6 +1485,11 @@ _RANGE_JOINERS = frozenset(
     )
 )
 _FREE_KEY_PART = "free"
+# Words that tie a later item name to an earlier price (SC-247).
+_SAME_PRICE_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("same", "equal", "equally", "both", "utna", "utne", "उतना", "उतनी", "उतने")
+)
 
 
 def _key_is_free(key: str) -> bool:
@@ -1735,7 +1740,15 @@ class _ClauseChecker:
             if bound:
                 last_targets = bound
             last_price = expression
+        # "Consultation is ₹500 and root canal costs the same": a name after the
+        # last price is tied to it by the "same" word, so the price must hold for it too.
+        if open_items and last_price is not None and self._has_same_price_cue():
+            last_index = self.numbers.index(last_price)
+            targets[last_index] = tuple(dict.fromkeys((*targets[last_index], *open_items)))
         return targets
+
+    def _has_same_price_cue(self) -> bool:
+        return any(token.kind == 0 and token.norm in _SAME_PRICE_WORDS for token in self.tokens)
 
     def _items_after(
         self, events: list[tuple[int, int, int]], position: int, consumed: set[int]

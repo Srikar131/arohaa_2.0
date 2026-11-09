@@ -123,6 +123,14 @@ class TestPriceBinding:
         result = check({"item_price_claims": [CONSULT]}, "It costs ₹500 for a root canal.", maps, session)
         assert result.detail == "PRICE_BELONGS_TO_OTHER_ITEM"
 
+    def test_a_later_name_tied_by_same_shares_the_price(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        claims = {"item_price_claims": [CONSULT]}
+        clause = "Consultation is ₹500, and root canal costs the same."
+        assert check(claims, clause, maps, session).detail == "PRICE_BELONGS_TO_OTHER_ITEM"
+        assert check(claims, "Consultation is ₹500, and root canal is extra.", maps, session).passed
+
     def test_an_addon_price_is_not_the_parent_fee(self, maps: CompiledMaps, session: SessionFacts) -> None:
         cited = {"item_price_claims": [{"item_id": "SRV_001", "quoted_inr": [300]}]}
         assert check(cited, "Consultation is ₹300.", maps, session).detail == "PRICE_BELONGS_TO_OTHER_ITEM"
@@ -1065,6 +1073,7 @@ class TestIdiomsAndCallbacks:
             ("We will call you back right away.", "en-IN"),
             ("We will call you back immediately.", "en-IN"),
             ("तुरंत कॉल करेंगे।", "hi-IN"),
+            ("अभी कॉल करेंगे।", "hi-IN"),
             ("వెంటనే కాల్ చేస్తాం.", "te-IN"),
         ],
     )

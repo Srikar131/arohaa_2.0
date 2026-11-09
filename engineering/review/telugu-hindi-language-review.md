@@ -2059,3 +2059,73 @@ These forms were added because a Red-Team test or a ruling needed them. Same rul
 | 1412 | सड़क | road |  |
 | 1413 | पिन | pin code |  |
 | 1414 | नंबर | number |  |
+
+### More every-day and call-now forms
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1415 | ప్రతి రోజూ | every day, another spelling |  |
+| 1416 | अभी कॉल | (we will) call now |  |
+| 1417 | अभी फोन | (we will) phone now |  |
+| 1418 | abhi call | (we will) call now, in English letters |  |
+| 1419 | abhi phone | (we will) phone now, in English letters |  |
+| 1420 | ఇప్పుడు కాల్ | (we will) call now |  |
+| 1421 | ippudu call | (we will) call now, in English letters |  |
+
+### Words that mark a price position
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1422 | సిర్ఫ్ (sirf) | only (used before a price); Hindi sirf appears mixed into Telugu speech |  |
+| 1423 | सिर्फ | only |  |
+| 1424 | केवल | only |  |
+| 1425 | मात्र | only |  |
+| 1426 | मात्र | only, as a word on its own |  |
+| 1427 | మాత్రమే | only (after a price) |  |
+| 1428 | మాత్రం | only, shorter form |  |
+| 1429 | sirf | only, in English letters |  |
+| 1430 | matrame | only, in English letters |  |
+| 1431 | maatrame | only, another spelling |  |
+| 1432 | ధర | price |  |
+| 1433 | ధరలు | prices |  |
+| 1434 | ఖర్చు | cost, expense |  |
+| 1435 | ఫీజు | fee |  |
+| 1436 | ఛార్జీ | charge |  |
+| 1437 | ఛార్జీలు | charges |  |
+| 1438 | दाम | price |  |
+| 1439 | कीमत | price |  |
+| 1440 | खर्च | cost, expense |  |
+| 1441 | kharcha | cost, in English letters |  |
+| 1442 | keemat | price, in English letters |  |
+
+### Words that tie a later item to the same price
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1443 | उतना | that much, the same amount |  |
+| 1444 | उतनी | that much (feminine) |  |
+| 1445 | उतने | that much (plural) |  |
+| 1446 | utna | that much, in English letters |  |
+| 1447 | utne | that much, in English letters |  |
+
+### Identifier words before a number
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1448 | నంబర్ | number (order number, token number) |  |
+| 1449 | ఆర్డర్ | order |  |
+| 1450 | టోకెన్ | token |  |
+| 1451 | ऑर्डर | order |  |
+| 1452 | टोकन | token |  |
+| 1453 | नंबर | number |  |
+
+### More address label words
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1454 | ఇంటి | of the house (ఇంటి నంబర్, house number) |  |
+| 1455 | వీధి | street |  |
+| 1456 | పిన్కోడ్ | pin code, one word |  |
+| 1457 | पिनकोड | pin code, one word |  |
+| 1458 | घर | house |  |
+| 1459 | डोर | door |  |

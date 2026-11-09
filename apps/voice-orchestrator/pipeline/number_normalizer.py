@@ -1530,6 +1530,7 @@ for _phrase, _set_value in {
     "रोजाना": "daily",
     "prati roju": "daily",
     "ప్రతి రోజు": "daily",
+    "ప్రతి రోజూ": "daily",
     "ప్రతిరోజు": "daily",
     "ప్రతిరోజూ": "daily",
     "ప్రతీ రోజు": "daily",

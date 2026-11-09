@@ -2119,6 +2119,12 @@ _IMMEDIATE_TIMING_PHRASES = (
     "ventane",
     "ఇప్పుడే",
     "ippude",
+    "अभी कॉल",
+    "अभी फोन",
+    "abhi call",
+    "abhi phone",
+    "ఇప్పుడు కాల్",
+    "ippudu call",
 )
 _IMMEDIATE_INDEX = PhraseIndex()
 for _phrase in _IMMEDIATE_TIMING_PHRASES:
