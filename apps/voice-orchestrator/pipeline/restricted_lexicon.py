@@ -1386,9 +1386,12 @@ def _negates_a_problem_word(tokens: Sequence[Token], k: int) -> bool:
 def _is_real_negation(tokens: Sequence[Token], k: int) -> bool:
     """A negation word that denies the topic rather than a problem word (SC-245)."""
     norm = tokens[k].norm
-    return (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)) and not _negates_a_problem_word(
-        tokens, k
-    )
+    if not (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)):
+        return False
+    # "Road No 36" and "No. 5" use "no" as "number".
+    if norm == "no" and k + 1 < len(tokens) and (tokens[k + 1].kind == 1 or tokens[k + 1].text == "."):
+        return False
+    return not _negates_a_problem_word(tokens, k)
 
 
 def _term_is_asserted(

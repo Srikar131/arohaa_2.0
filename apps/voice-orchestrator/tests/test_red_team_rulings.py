@@ -564,6 +564,11 @@ def test_a_deferral_word_does_not_launder_an_assertion(text: str) -> None:
     assert _polarity(text) is Polarity.AFFIRMATIVE, text
 
 
+def test_no_before_a_number_is_not_a_negation(maps: CompiledMaps, session: SessionFacts) -> None:
+    cited = {"policy_claims": {"parking_available": True}, "fact_claims": ["FACT.address"]}
+    assert check(cited, "Parking is at Road No 2.", maps, session).passed
+
+
 def test_a_free_claim_beside_a_deferral_word_stays_a_claim(maps: CompiledMaps, session: SessionFacts) -> None:
     result = check(
         {"status": "ESCALATE"},
