@@ -56,6 +56,7 @@ from .restricted_lexicon import (
     find_restricted_mentions,
     has_callback_cue,
     immediate_timing_span,
+    item_has_additive_word,
     place_skeleton,
     polarity_of,
     qualifier_attached,
@@ -1238,6 +1239,7 @@ def verify(
 
     for check in (
         checker.check_numbers,
+        checker.check_additive_items,
         checker.check_policy,
         checker.check_caller_policy,
         checker.check_hours_statements,
@@ -1509,11 +1511,6 @@ _TERM_JOINERS = frozenset(
     normalize_word(word)
     for word in ("or", "ya", "या", "leda", "లేదా", "and", "aur", "और", "mariyu", "మరియు", "/")
 )
-# Words that tie a later item name to an earlier price (SC-247).
-_SAME_PRICE_WORDS = frozenset(
-    normalize_word(word)
-    for word in ("same", "equal", "equally", "both", "utna", "utne", "उतना", "उतनी", "उतने")
-)
 
 
 def _key_is_free(key: str) -> bool:
@@ -1765,15 +1762,12 @@ class _ClauseChecker:
             if bound:
                 last_targets = bound
             last_price = expression
-        # "Consultation is ₹500 and root canal costs the same": a name after the
-        # last price is tied to it by the "same" word, so the price must hold for it too.
-        if open_items and last_price is not None and self._has_same_price_cue():
+        # SC-247, SC-279: an item named after the last price counts as attached to it,
+        # whatever word connects them, so the price must be that item's too.
+        if open_items and last_price is not None:
             last_index = self.numbers.index(last_price)
             targets[last_index] = tuple(dict.fromkeys((*targets[last_index], *open_items)))
         return targets
-
-    def _has_same_price_cue(self) -> bool:
-        return any(token.kind == 0 and token.norm in _SAME_PRICE_WORDS for token in self.tokens)
 
     def _items_after(
         self, events: list[tuple[int, int, int]], position: int, consumed: set[int]
@@ -1793,6 +1787,28 @@ class _ClauseChecker:
             following.pop()
         consumed.update(following)
         return tuple(dict.fromkeys(self.item_mentions[events[later][2]].item_id for later in following))
+
+    def check_additive_items(self) -> VerifyResult | None:
+        """SC-279: "root canal too" with no price of its own claims someone else's.
+
+        The clause chunker splits at a comma, so "Consultation is ₹500, root canal too."
+        reaches the verifier as two clauses. The second has no price at all, and the
+        additive word on its item is the only thing left that shows the inheritance.
+        """
+        priced = {item_id for targets in self.price_targets.values() for item_id in targets}
+        for mention in self.item_mentions:
+            if mention.item_id not in priced and item_has_additive_word(
+                self.tokens, self.segments, mention.token_start, mention.token_end
+            ):
+                first = self.tokens[mention.token_start]
+                last = self.tokens[mention.token_end - 1]
+                return _block(
+                    BlockReason.BLOCKED_PRICE,
+                    (first.start, last.end),
+                    "ITEM_INHERITS_A_PRICE",
+                    self.clause[first.start : last.end],
+                )
+        return None
 
     def _cited_for(self, item_id: str, value: int) -> bool:
         """Is this value cited for this item? An add-on's price may be cited under its parent."""

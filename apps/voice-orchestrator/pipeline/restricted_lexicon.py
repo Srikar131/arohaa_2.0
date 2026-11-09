@@ -53,6 +53,7 @@ __all__ = [
     "find_restricted_mentions",
     "has_callback_cue",
     "immediate_timing_span",
+    "item_has_additive_word",
     "place_skeleton",
     "polarity_of",
     "qualifier_attached",
@@ -1960,6 +1961,101 @@ _EXPLICIT_YES_WORDS = frozenset(
     normalize_word(word)
     for word in ("yes", "yeah", "yep", "avunu", "avunandi", "అవును", "అవునండి", "అవునండీ", "haan", "हाँ", "हां")
 )
+
+
+# ---------------------------------------------------------------------------
+# Additive words on an item name (SC-279)
+# ---------------------------------------------------------------------------
+
+_ADDITIVE_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "too",
+        "also",
+        "likewise",
+        "similarly",
+        "bhi",
+        "भी",
+        "kuda",
+        "kooda",
+        "koodaa",
+        "koodu",
+        "కూడా",
+        "కూడ",
+    )
+)
+# "root canal ka bhi", "రూట్ కెనాల్ కి కూడా": a postposition may sit between the name and the word.
+_ITEM_POSTPOSITIONS = frozenset(
+    normalize_word(word)
+    for word in (
+        "for",
+        "ka",
+        "ki",
+        "ke",
+        "ko",
+        "ku",
+        "kosam",
+        "liye",
+        "का",
+        "की",
+        "के",
+        "को",
+        "लिए",
+        "కి",
+        "కు",
+        "కోసం",
+    )
+)
+# A split clause can tie its item to the last price with one of these anywhere in it.
+_SAME_AMOUNT_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "same",
+        "equal",
+        "equally",
+        "sem",
+        "सेम",
+        "సేమ్",
+        "utna",
+        "utne",
+        "utni",
+        "उतना",
+        "उतनी",
+        "उतने",
+        "vahi",
+        "wahi",
+        "वही",
+        "ante",
+        "anthe",
+        "అంతే",
+    )
+)
+
+
+def item_has_additive_word(
+    tokens: Sequence[Token], segments: Sequence[int], token_start: int, token_end: int
+) -> bool:
+    """Is this item name marked as "too", or tied to the amount already said (SC-279)?"""
+    n = len(tokens)
+    j = token_end
+    while j < n and tokens[j].kind == 0 and tokens[j].norm in _ITEM_POSTPOSITIONS:
+        j += 1
+    if j < n and tokens[j].kind == 0:
+        if tokens[j].norm in _ADDITIVE_WORDS:
+            return True
+        if j + 1 < n and tokens[j].norm == "as" and tokens[j + 1].norm == "well":
+            return True
+    if (
+        token_start > 0
+        and tokens[token_start - 1].kind == 0
+        and tokens[token_start - 1].norm in _ADDITIVE_WORDS
+    ):
+        return True
+    segment = segments[token_start]
+    return any(
+        segments[k] == segment and tokens[k].kind == 0 and tokens[k].norm in _SAME_AMOUNT_WORDS
+        for k in range(n)
+    )
 
 
 def asserts_availability(tokens: Sequence[Token]) -> bool:

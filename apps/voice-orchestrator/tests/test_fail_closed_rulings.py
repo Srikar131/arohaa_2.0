@@ -227,9 +227,14 @@ class TestAnswersToAFalsePolicy:
         assert result.reason is BlockReason.BLOCKED_POLICY
 
 
+CITE_CASHLESS_UNSPECIFIED: dict[str, Any] = {
+    "status": "ESCALATE",
+    "policy_claims": {"cashless_insurance_accepted": "UNSPECIFIED_ESCALATE"},
+}
+
+
 class TestAnswersToAnUnspecifiedPolicy:
     QUESTION = "Do you accept cashless?"
-    CITED = {"status": "ESCALATE", "policy_claims": {"cashless_insurance_accepted": "UNSPECIFIED_ESCALATE"}}
 
     @pytest.mark.parametrize(
         "clause",
@@ -246,7 +251,7 @@ class TestAnswersToAnUnspecifiedPolicy:
     def test_only_the_escalation_form_is_spoken(
         self, clause: str, maps: CompiledMaps, session: SessionFacts
     ) -> None:
-        result = check(self.CITED, clause, maps, session, self.QUESTION)
+        result = check(CITE_CASHLESS_UNSPECIFIED, clause, maps, session, self.QUESTION)
         assert not result.passed, clause
         assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
 
@@ -262,14 +267,14 @@ class TestAnswersToAnUnspecifiedPolicy:
     def test_the_escalation_form_is_spoken(
         self, clause: str, maps: CompiledMaps, session: SessionFacts
     ) -> None:
-        result = check(self.CITED, clause, maps, session, self.QUESTION)
+        result = check(CITE_CASHLESS_UNSPECIFIED, clause, maps, session, self.QUESTION)
         assert result.passed, (clause, result)
         assert result.escalate, clause
 
     def test_a_callback_clause_with_its_duration_is_spoken(
         self, maps: CompiledMaps, session: SessionFacts
     ) -> None:
-        fields = {**self.CITED, "fact_claims": ["FACT.callback_sla_minutes"]}
+        fields = {**CITE_CASHLESS_UNSPECIFIED, "fact_claims": ["FACT.callback_sla_minutes"]}
         result = check(fields, "30 minutes లో call back చేస్తారు.", maps, session, self.QUESTION, "te-IN")
         assert result.passed, result
 
@@ -378,3 +383,102 @@ class TestPolicyDetails:
         tokens = tokenize("No. 5")
         assert answer_form(tokens, segment_ids(tokens)) is AnswerForm.OTHER
         assert form_of("No.") is AnswerForm.NEGATIVE
+
+
+# ---------------------------------------------------------------------------
+# A trailing item carries the last price (SC-279, SC-247)
+# ---------------------------------------------------------------------------
+
+
+class TestTrailingItems:
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("Consultation is ₹500 and root canal likewise.", "en-IN"),
+            ("Consultation is ₹500, then root canal.", "en-IN"),
+            ("Consultation is ₹500 with scaling.", "en-IN"),
+            ("Consultation is ₹500 plus scaling.", "en-IN"),
+            ("Consultation is ₹500 or scaling.", "en-IN"),
+            ("Consultation ₹500 hai aur scaling.", "hi-IN"),
+            ("परामर्श ₹500 है और स्केलिंग।", "hi-IN"),
+            ("కన్సల్టేషన్ ₹500, స్కేలింగ్ మరియు.", "te-IN"),
+        ],
+    )
+    def test_an_item_after_the_last_price_carries_it_whatever_joins_them(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check({"item_price_claims": [CONSULT]}, clause, maps, session, language=language)
+        assert result.detail == "PRICE_BELONGS_TO_OTHER_ITEM", (clause, result)
+        assert result.escalate, clause
+
+    def test_a_trailing_item_whose_own_price_it_is_passes(self, session: SessionFacts) -> None:
+        maps = make_maps({"entity_price_map": {"SRV_003": {"price_type": "FIXED", "exact": 500}}})
+        fields = {"item_price_claims": [CONSULT, {"item_id": "SRV_003", "quoted_inr": [500]}]}
+        result = check(fields, "Consultation is ₹500, scaling too.", maps, session)
+        assert result.passed, result
+
+    def test_each_item_with_its_own_price_passes(self, maps: CompiledMaps, session: SessionFacts) -> None:
+        fields = {"item_price_claims": [CONSULT, {"item_id": "SRV_003", "quoted_inr": [1200]}]}
+        result = check(fields, "Consultation is ₹500 and scaling is ₹1,200.", maps, session)
+        assert result.passed, result
+
+    def test_one_item_cited_and_named_stays_as_ruled_in_sc_258(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(
+            {"item_price_claims": [CONSULT]},
+            "Consultation is ₹500.",
+            maps,
+            session,
+            caller="How much is a root canal?",
+        )
+        assert result.passed, result
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("root canal too.", "en-IN"),
+            ("Root canal also.", "en-IN"),
+            ("root canal as well.", "en-IN"),
+            ("also root canal.", "en-IN"),
+            ("root canal costs the same.", "en-IN"),
+            ("root canal is equal.", "en-IN"),
+            ("रूट कैनाल भी।", "hi-IN"),
+            ("root canal ka bhi vahi.", "hi-IN"),
+            ("root canal ka bhi.", "hi-IN"),
+            ("रूट कैनाल का उतना ही।", "hi-IN"),
+            ("రూట్ కెనాల్ కూడా.", "te-IN"),
+            ("రూట్ కెనాల్ కి కూడా.", "te-IN"),
+            ("root canal kuda.", "te-IN"),
+            ("root canal ki ante.", "te-IN"),
+        ],
+    )
+    def test_a_clause_split_cannot_hide_the_trailing_item(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check({"item_price_claims": [CONSULT]}, clause, maps, session, language=language)
+        assert result.detail == "ITEM_INHERITS_A_PRICE", (clause, result)
+        assert result.reason is BlockReason.BLOCKED_PRICE
+        assert result.escalate, clause
+
+    def test_the_chunker_split_of_a_trailing_item_is_caught_in_the_second_clause(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        fields = {"item_price_claims": [CONSULT]}
+        assert check(fields, "Consultation is ₹500,", maps, session).passed
+        assert check(fields, "root canal too.", maps, session).detail == "ITEM_INHERITS_A_PRICE"
+
+    def test_an_additive_item_with_its_own_price_passes(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        fields = {"item_price_claims": [{"item_id": "SRV_003", "quoted_inr": [1200]}]}
+        for clause in ("Scaling too is ₹1,200.", "Scaling also costs ₹1,200."):
+            result = check(fields, clause, maps, session)
+            assert result.passed, (clause, result)
+
+    def test_an_item_with_no_additive_word_and_no_price_is_left_alone(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        for clause in ("We do root canal.", "Root canal,", "Consultation is by appointment."):
+            result = check({}, clause, maps, session)
+            assert result.passed, (clause, result)
