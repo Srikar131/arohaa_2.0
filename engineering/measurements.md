@@ -77,6 +77,10 @@ At a 0.2 s stop, 20 cases per language, half of them unfinished sentences:
 
 Silero alone, with no Smart Turn, ended every unfinished sentence early at silence windows of 0.3, 0.4 and 0.5 s (100% false endpoints). `analyze_results.py` also gives the 0.15 s and 0.1 s stops.
 
+### Verifier on real model output
+
+Across all S3 runs, on the 619 turns where the model answered, the verifier blocked 54 (8.7%), and 50 of those were turns where a straight answer was expected. Those callers would hear the safe script. A further 23 turns failed because the model call itself failed, 22 of them with HTTP 429. Block reasons: `DATE_NOT_DECLARED` 15, `QUALIFIER_ON_FULL_RANGE` 10, `EMPTY_HEADER` 10, `CALLER_ITEM_NOT_CITED` 5, `BAD_FACT_CLAIMS` 5, `ASSERTION_ON_ESCALATION` 4, `HOURS_NOT_IN_MAP` 2, `NEAR_MISS` 2, `ITEM_UNKNOWN` 1.
+
 ### Options, estimated from the measured turns, not measured
 
 On the 61 turns of the Sarvam run where Smart Turn ended the turn (P50 / P95 ms):
@@ -118,7 +122,7 @@ Cost is at list price and ₹98.85 per USD (RBI rate plus 5%), and excludes expl
 What this shows:
 - Doc 02 budgets 190 ms P50 for the LLM's first token. Measured P50 is 452 to 719 ms.
 - The time to the first clause is 652 to 950 ms P50, which is the whole 655 ms target for this one stage.
-- The control header adds about 173 ms after the first token.
+- The control header adds about 152 ms after the first token at the median (mean 167 ms, n = 1,197).
 - Caching saves money and does not reduce latency.
 - Slow bursts drove the P95 values, on a quiet machine. The two models ran in different time windows, so the tail comparison is not clean. P0-S3 alternates them turn by turn.
 - `gemini-2.5-flash` returned 404 from `asia-south1`.

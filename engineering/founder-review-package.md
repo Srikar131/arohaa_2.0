@@ -1,6 +1,6 @@
 # Founder Review Package: Phase 0
 
-**Status on 2026-11-09:** all measured numbers are final. Two checks were still running when this was written, and both are marked **PENDING** below: the last tenant isolation test and the Red-Team verdict.
+**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's verdict on the first part of its review is BLOCK** (section 10). Verifier fixes are under way, and Phase 0 is not signed off. The last tenant isolation test is marked **PENDING** below. Your rulings are recorded as FR-19 to FR-27.
 
 ## 1. Where things stand
 
@@ -33,6 +33,8 @@ The specs budgeted 0.19 s for Gemini's first token. It measured 0.68 s. The fall
 3. Play a cached filler when the turn ends. It starts at about 0.32 s and hides the wait, though how well it hides it is a judgement.
 4. Set a new working target for the real answer, about 1.1 s P50 and 1.4 s P95, and check it in Wave 1 on the real pipeline. Those are estimates. This is your decision, and 655 ms stays the target until you change it.
 
+**Your ruling (FR-20, FR-21, ADR-008):** Silero VAD plus Indic particle detection plus ASR stability on Indic calls; filler at 320 to 450 ms when generation exceeds 450 ms; verified first clause at P50 ≤ 1,150 ms and P95 ≤ 1,850 ms on the laptop, and P50 ≤ 850 ms in Mumbai.
+
 **A shorter control header is worth doing but is not the fix.** Shortening it to claims only saved 19 to 40 ms at P50. The whole header costs 131 to 154 ms, so removing it entirely would still leave P50 at about 1.5 s or more. The header format is also a frozen contract, so a change goes through the Chief Architect.
 
 ### 2.2 ₹1.60 per minute
@@ -55,11 +57,17 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 4. Replace Doc 05's figures and the 65% margin flag in Doc 09, which would trip on every tenant.
 5. Rule on GST (SC-075). If ₹6.00 includes it, every margin above falls by ₹0.92 per minute.
 
+**Your ruling (FR-22, FR-23, FR-24, ADR-002, ADR-010):** both tiers supported by tenant configuration, with routine SMB calls defaulting to `gemini-3.5-flash-lite` and explicit caching where supported; no GPUs at launch; ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
+
+**Measured risks on that default.** Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it, and 36 of 103 turns took over 2 s. With explicit caching, the S2 first-clause P95 was 2.6 s on both Flash-Lite and Flash, above your 1,850 ms target. An always-warm explicit cache pays for itself only above about 1,300 billed minutes a month. Wave 1 measures this on the real pipeline.
+
 ### 2.3 Outbound numbers
 
 **What happened.** 1600 is only for Government and BFSI. 1601 is open only to Utilities and Logistics or Courier so far. Clinics, coaching institutes and D2C brands cannot get either, so Doc 01's three outbound playbooks do not work as written. The 140-series on Plivo needs a telemarketer entity registered in Mumbai or Karnataka, and the company is in Hyderabad.
 
 **What I recommend:** launch inbound first (SC-201). Keep outbound behind the compliance gate until a telecom lawyer and Plivo confirm a route.
+
+**Your ruling (FR-25, ADR-010):** inbound first on native call forwarding and dedicated Plivo numbers. 1600 and 1601 gated strictly to verified BFSI tenants, and other outbound gated behind Plivo trunk verification. The compliance gate still applies to anything that dials.
 
 ## 3. What exists
 
@@ -68,10 +76,10 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 | Spec audit and your rulings | Done | 200 entries: 19 founder rulings, 181 corrections. 20 still need your decision (section 11) |
 | Vendor reality check (6 reports) | Done | Official sources, dated 2026-11-08 |
 | Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
-| Contracts | Frozen with a checksum lock | Any change fails CI |
+| Contracts | Frozen with a checksum lock | The lock catches drift. A change with a rewritten lock would still pass, so only the Chief Architect may change a contract |
 | Database (32 tables) | Done | 225 tests on real PostgreSQL and Redis, plus 9 that need no database |
 | Live billing engine | Done | 400 race rounds, 0 overdrafts, recovery from Redis loss tested |
-| Price and policy verifier | Built, attack review **PENDING** | 3,328 tests pass in its project. 0.3 ms P50 on real model output |
+| Price and policy verifier | **Blocked by the Red-Team**, fixes under way | 3,328 tests pass in its project, but 158 of 775 attack tests failed. 0.3 ms P50 on real model output |
 | Tenant isolation | **PENDING** | 30 of 31 tests passed, 1,597 attacks, before the last test fix |
 | Consent ledger and erasure | Proven, final rerun **PENDING** | 32 of 32 and 6 of 6 on real PostgreSQL |
 | Phone routing | Local only | Real carriers unproven |
@@ -93,6 +101,10 @@ Measured from this computer on 2026-11-09, without the phone network. Full table
 | After turn detection, to first audio | 1.31 s | 1.84 s | |
 | All turns, with the assumed phone legs | 2.04 s | 4.71 s | |
 | Estimate from a Mumbai server | 1.90 s | 4.54 s | |
+
+**Verifier on real model answers:** across all S3 runs it blocked 54 of 619 answered turns (8.7%), and 50 of those were turns where a straight answer was expected, so those callers would hear the safe script. Another 23 turns failed because the model call failed, 22 of them with HTTP 429.
+
+**The headline row** uses the run made after the harness corrections. Earlier runs of the same setup are left out of it for that reason, and appear in `measurements.md`.
 
 **Turn detection accuracy** at a 0.2 s stop, 20 cases per language: English 85%, Hindi 80%, Hinglish 75%, Telugu 60%, Tenglish 60%. Telugu recognised only 2 of 10 finished sentences. Audio was synthetic.
 
@@ -154,18 +166,32 @@ Break-even on the platform alone, at `gemini-3.5-flash` implicit, is about 62,60
 
 ## 10. Red-Team verdict
 
-**PENDING.** The review is still running, so Phase 0 is not signed off. An earlier review pass was cut off before it wrote a report and left about 150 failing attack tests on the verifier. Some may be bad tests and some may be real gaps. The current review decides which.
+**Part 1: BLOCK.** Full report: `engineering/red-team/P0-part1-report.md`. 158 of 775 attack tests failed, and two of the mandatory attacks failed.
+
+| Attack | Result |
+| :--- | :--- |
+| 1. Cross-item price swap, must block 100% | **Fail.** Direct swaps are all blocked, 19 of 19, but 14 evasions get through |
+| 2. Unverified boolean policy | **Fail.** "Is parking free?" answered "Yes, it is" passes with no escalation |
+| 4. Data residency, static | Pass for what exists. Terraform is not written yet |
+| 5. Mock audit | Pass. All 11 stand-ins are listed and refused in production |
+| 3. Wallet race | Runs in Part 2 |
+
+Eight findings are blockers. Examples: a wrong price passes if a cited fact happens to hold the same digits; "Root canal ki veyyi avutundi" passes because the number word is dropped; "open from 9:30 AM to 9 PM" hides the afternoon closure.
+
+It also blocks true answers. "We are open until 9 PM" is blocked, and so is a Hyderabad door number like `8-2-293`.
+
+What held: direct price swaps, header forgery, prices inside a range, the mock gate, data residency, and no stubs in product code.
+
+**Next:** the verifier's owner fixes every finding under the rulings in `spec-corrections.md` section I (SC-244 to SC-264). A fresh Red-Team pass then re-runs the suite and adds the wallet race, tenant isolation and erasure. Wave 1 starts only after that passes (FR-27).
 
 ## 11. Decisions needed from you
 
+**Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21), model tiers (FR-22), no GPUs at launch (FR-23), GST on top (FR-24), inbound first (FR-25), test timing (FR-26), and the start of Wave 1 once the Red-Team passes (FR-27).
+
 **Before Wave 1:**
-1. Go-ahead for Wave 1 (FR-19).
-2. A working latency target for the real answer (section 2.1).
-3. The model: `gemini-3.5-flash`, ADR-002.
-4. Whether ₹6.00 includes GST (SC-075).
-5. Inbound first (SC-201, SC-181).
-6. How the 30-second test rule applies. The full verifier suite takes 54 s and tenant isolation takes 95 s today. I propose that each change runs a fast set under 30 s, and the full suites run once at the end of each wave before the Red-Team.
-7. Confirm Plivo KYC (SC-170), and ask Plivo about per-tenant KYC (SC-180).
+1. Whether Wave 1 may spend on real vendor tests. The ₹2,500 exception covers Phase 0 only (FR-11), and ₹1,639.09 of it is unspent.
+2. Confirm Plivo KYC (SC-170), and ask Plivo about per-tenant KYC (SC-180).
+3. The 65% margin flag in Doc 09:107, which every tenant would trip at these margins (SC-144).
 
 **Before any real caller's data flows** (these do not block the build):
 - Google's written India commitment, or reserved capacity (SC-132).
@@ -178,9 +204,7 @@ Break-even on the platform alone, at `gemini-3.5-flash` implicit, is about 62,60
 - Whether webhook destinations must be in India (SC-091).
 - Enterprise SIP security (SC-156).
 - Plivo Enterprise above 50 concurrent calls (SC-179).
-- GPUs (SC-189).
 - WhatsApp's data exception (SC-212).
-- Confirm the cost model replaces Doc 05's rows (SC-144).
 
 ## 12. How the build runs after this
 
