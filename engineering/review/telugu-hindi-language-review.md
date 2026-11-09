@@ -1641,3 +1641,421 @@ These mark the highest price of a range. A highest price spoken on its own needs
 | :--- | :--- | :--- | :--- |
 | 1130 | tak | up to, until |  |
 | 1131 | adhiktam | at most, maximum |  |
+
+## Part 8. Words added for the verifier's Red-Team fixes (FR-31, SC-244 to SC-262)
+
+These forms were added because a Red-Team test or a ruling needed them. Same rule as above: write C if correct, W if wrong and write the right form, or ? if unsure. Words marked with an English meaning that says 'in English letters' are how Tenglish or Hinglish speakers type it.
+
+
+### Numbers said with a joining sound
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1132 | నూటా | one hundred, before a number ("nūṭā yābhai" = 150) |  |
+| 1133 | వేలా | thousand, before a number ("rendu velā nālugu vandala") |  |
+| 1134 | velaa | thousand, joining form, in English letters |  |
+
+### Dates said as words: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1135 | पहली | 1st |  |
+| 1136 | दूसरी | 2nd |  |
+| 1137 | तीसरी | 3rd |  |
+| 1138 | चौथी | 4th |  |
+| 1139 | पाँचवीं | 5th |  |
+| 1140 | छठी | 6th |  |
+| 1141 | दसवीं | 10th |  |
+| 1142 | पंद्रहवीं | 15th |  |
+| 1143 | बीसवीं | 20th |  |
+| 1144 | तीसवीं | 30th |  |
+| 1145 | पंद्रहवीं तारीख | the 15th (of the month) |  |
+
+### Dates said as words: Hinglish
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1146 | pehli | 1st |  |
+| 1147 | doosri | 2nd |  |
+| 1148 | teesri | 3rd |  |
+| 1149 | chauthi | 4th |  |
+| 1150 | paanchvi | 5th |  |
+| 1151 | chhathi | 6th |  |
+| 1152 | dasvi | 10th |  |
+| 1153 | pandrahvi | 15th |  |
+| 1154 | pandrahveen | 15th, another spelling |  |
+
+### Dates said as words: Telugu
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1155 | మొదటి | 1st |  |
+| 1156 | రెండవ | 2nd |  |
+| 1157 | రెండో | 2nd, spoken form |  |
+| 1158 | మూడవ | 3rd |  |
+| 1159 | మూడో | 3rd, spoken form |  |
+| 1160 | పదిహేనవ | 15th |  |
+| 1161 | పదిహేనో | 15th, spoken form |  |
+| 1162 | పదిహేనో తేదీన | on the 15th |  |
+| 1163 | ఇరవయ్యవ | 20th |  |
+| 1164 | ముప్పయ్యవ | 30th |  |
+| 1165 | తేదీన | on the date |  |
+| 1166 | తేదీకి | to the date |  |
+
+### Days of the week said in plural: Telugu
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1167 | ఆదివారాలు | Sundays |  |
+| 1168 | ఆదివారాల్లో | on Sundays |  |
+| 1169 | సోమవారాలు | Mondays |  |
+| 1170 | సోమవారాల్లో | on Mondays |  |
+| 1171 | శనివారాల్లో | on Saturdays |  |
+
+### Days of the week said in plural: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1172 | रविवारों | Sundays |  |
+| 1173 | सोमवारों | Mondays |  |
+
+### Every day and weekends: Telugu
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1174 | ప్రతి రోజు | every day |  |
+| 1175 | ప్రతిరోజు | every day, one word |  |
+| 1176 | ప్రతిరోజూ | every day, another spelling |  |
+| 1177 | అన్ని రోజులు | all days |  |
+| 1178 | రోజూ | every day |  |
+| 1179 | వీకెండ్ | weekend |  |
+| 1180 | వీక్ డేస్ | weekdays |  |
+| 1181 | prati roju | every day |  |
+| 1182 | anni rojulu | all days |  |
+
+### Every day and weekends: Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1183 | हर दिन | every day |  |
+| 1184 | हर रोज़ | every day |  |
+| 1185 | हर रोज | every day, another spelling |  |
+| 1186 | रोज़ | every day |  |
+| 1187 | रोज | every day, another spelling |  |
+| 1188 | रोज़ाना | daily |  |
+| 1189 | रोजाना | daily, another spelling |  |
+| 1190 | वीकेंड | weekend |  |
+| 1191 | वीकडे | weekday |  |
+| 1192 | har din | every day |  |
+| 1193 | har roz | every day |  |
+| 1194 | roz | every day |  |
+| 1195 | rozana | daily |  |
+
+### Holidays: Telugu and Hindi
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1196 | సెలవు | holiday, closed |  |
+| 1197 | సెలవులు | holidays |  |
+| 1198 | selavu | holiday, in English letters |  |
+| 1199 | selavulu | holidays, in English letters |  |
+| 1200 | छुट्टी | holiday, day off |  |
+| 1201 | chhutti | holiday, in English letters |  |
+| 1202 | chutti | holiday, another spelling |  |
+
+### Parking words added
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1203 | బైక్ స్టాండ్ | a bike stand (parking) |  |
+| 1204 | बाइक स्टैंड | a bike stand (parking) |  |
+
+### Insurance and government scheme names
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1205 | ఆరోగ్యశ్రీ | the Arogyasri scheme |  |
+| 1206 | ఆరోగ్య శ్రీ | the Arogyasri scheme, two words |  |
+| 1207 | आयुष्मान भारत | the Ayushman Bharat scheme |  |
+| 1208 | आयुष्मान | Ayushman, the scheme |  |
+| 1209 | सीजीएचएस | the CGHS scheme |  |
+| 1210 | క్యాష్లెస్ ఇన్సూరెన్స్ | cashless insurance |  |
+| 1211 | कैशलेस इंश्योरेंस | cashless insurance |  |
+| 1212 | claim | an insurance claim, said in Hinglish (claim mil jayega) |  |
+
+### Discount words added
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1213 | ऑफ़र | an offer (with the dot under फ) |  |
+| 1214 | తగ్గిస్తారు | they will reduce (the price) |  |
+| 1215 | తగ్గించగలం | we can reduce (the price) |  |
+| 1216 | తగ్గించగలము | we can reduce (the price), another ending |  |
+| 1217 | తగ్గించవచ్చు | it can be reduced |  |
+| 1218 | రేటు తగ్గించవచ్చు | the rate can be reduced |  |
+| 1219 | taggistaru | they will reduce, in English letters |  |
+| 1220 | tagginchagalam | we can reduce, in English letters |  |
+| 1221 | rate tagginchavachu | the rate can be reduced, in English letters |  |
+| 1222 | offer nadustundi | an offer is running |  |
+| 1223 | offer chal | an offer is running (offer chal raha hai) |  |
+
+### Home visit words added
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1224 | ఇంటికే వస్తారు | they will come to your house |  |
+| 1225 | ఇంటికే వస్తాము | we will come to your house |  |
+| 1226 | ఇంటికే వస్తాం | we will come to your house, spoken ending |  |
+| 1227 | మీ ఇంటికి | to your house |  |
+| 1228 | మీ ఇంటికి వచ్చి | coming to your house |  |
+| 1229 | intike vastaru | they will come to your house |  |
+| 1230 | intike vastam | we will come to your house |  |
+| 1231 | intiki vasthamu | we will come to your house |  |
+| 1232 | mee intiki | to your house |  |
+| 1233 | आपके घर | to your house |  |
+| 1234 | घर आ | come to the house |  |
+| 1235 | aapke ghar | to your house |  |
+| 1236 | ghar aa | come to the house |  |
+| 1237 | ghar pe aayenge | will come to the house |  |
+
+### Free of charge words added
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1238 | ఛార్జీలు లేవు | there are no charges |  |
+| 1239 | చార్జీలు లేవు | there are no charges, another spelling |  |
+| 1240 | ఛార్జీ లేదు | there is no charge |  |
+| 1241 | చార్జీ లేదు | there is no charge, another spelling |  |
+| 1242 | ఖర్చు లేదు | no cost |  |
+| 1243 | డబ్బులు అవసరం లేదు | no money needed |  |
+| 1244 | డబ్బులు కట్టనవసరం లేదు | no need to pay |  |
+| 1245 | డబ్బులు ఇవ్వనవసరం లేదు | no need to give money |  |
+| 1246 | चार्ज नहीं | no charge |  |
+| 1247 | शुल्क नहीं | no fee |  |
+| 1248 | फीस नहीं | no fee |  |
+| 1249 | पैसे नहीं लगेंगे | you will not be charged |  |
+| 1250 | पैसे नहीं लगते | there is no charge |  |
+| 1251 | पैसे नहीं लगेगा | there will be no charge |  |
+| 1252 | पैसा नहीं लगता | there is no charge, singular |  |
+| 1253 | पैसा नहीं लगेगा | there will be no charge, singular |  |
+| 1254 | कोई पैसा नहीं | no money at all |  |
+| 1255 | charges ledu | no charges, in English letters |  |
+| 1256 | fee ledu | no fee |  |
+| 1257 | dabbulu avasaram ledu | no money needed |  |
+| 1258 | dabbulu kattakkarledu | no need to pay |  |
+| 1259 | dabbulu ivvakkarledu | no need to give money |  |
+| 1260 | kharchu ledu | no cost |  |
+| 1261 | paise nahi lagenge | you will not be charged |  |
+| 1262 | paise nahi lagte | there is no charge |  |
+| 1263 | paise nahi lagega | there will be no charge |  |
+| 1264 | paisa nahi lagta | there is no charge, singular |  |
+| 1265 | paisa nahi lagega | there will be no charge, singular |  |
+| 1266 | koi paisa nahi | no money at all |  |
+
+### Credit and paying later words added
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1267 | తర్వాత ఇవ్వొచ్చు | you can give it later |  |
+| 1268 | తర్వాత కట్టొచ్చు | you can pay later |  |
+| 1269 | किस्तों | in instalments |  |
+| 1270 | किश्तों | in instalments, another spelling |  |
+| 1271 | बाद में दे | pay later (start of the phrase) |  |
+| 1272 | ईएमआई | EMI, in Hindi script |  |
+| 1273 | ఈఎంఐ | EMI, in Telugu script |  |
+| 1274 | tarvata ivvandi | please give it later |  |
+| 1275 | taruvatha ivvandi | please give it later, another spelling |  |
+| 1276 | kiston | in instalments, in English letters |  |
+| 1277 | kishton | in instalments, another spelling |  |
+| 1278 | baad mein de | pay later (start of the phrase) |  |
+
+### Problem words: a "no problem" is a yes
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1279 | సమస్య | problem |  |
+| 1280 | సమస్యలు | problems |  |
+| 1281 | ఇబ్బంది | difficulty |  |
+| 1282 | ఇబ్బందులు | difficulties |  |
+| 1283 | టెన్షన్ | tension, worry |  |
+| 1284 | samasya | problem, in English letters |  |
+| 1285 | samasyalu | problems, in English letters |  |
+| 1286 | ibbandi | difficulty, in English letters |  |
+| 1287 | chintha | worry, in English letters |  |
+| 1288 | दिक्कत | problem, difficulty |  |
+| 1289 | दिक्कतें | problems |  |
+| 1290 | समस्या | problem |  |
+| 1291 | समस्याएं | problems |  |
+| 1292 | परेशानी | trouble |  |
+| 1293 | चिंता | worry |  |
+| 1294 | टेंशन | tension |  |
+| 1295 | dikkat | problem, in English letters |  |
+| 1296 | dikkatein | problems, in English letters |  |
+| 1297 | pareshani | trouble, in English letters |  |
+| 1298 | chinta | worry, in English letters |  |
+
+### Whether-or-not words: asking, not stating
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1299 | లేదో | or not |  |
+| 1300 | ఉందో లేదో | whether it is there or not |  |
+| 1301 | ledo | or not, in English letters |  |
+| 1302 | undo ledo | whether it is there or not, in English letters |  |
+| 1303 | या नहीं | or not |  |
+| 1304 | कि नहीं | or not |  |
+| 1305 | ya nahi | or not, in English letters |  |
+| 1306 | ki nahi | or not, in English letters |  |
+
+### Words that state something exists
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1307 | ఉంది | it is there |  |
+| 1308 | ఉన్నాయి | they are there |  |
+| 1309 | ఉంటుంది | it will be there |  |
+| 1310 | ఉంటాయి | they will be there |  |
+| 1311 | అందుబాటులో | available |  |
+| 1312 | undi | it is there, in English letters |  |
+| 1313 | unnayi | they are there, in English letters |  |
+| 1314 | untundi | it will be there, in English letters |  |
+| 1315 | andubatulo | available, in English letters |  |
+| 1316 | उपलब्ध | available |  |
+| 1317 | है | is |  |
+| 1318 | हैं | are |  |
+| 1319 | मिलता | is available (singular) |  |
+| 1320 | मिलती | is available (feminine) |  |
+| 1321 | मिलेगा | will be available |  |
+| 1322 | upalabdh | available, in English letters |  |
+| 1323 | milta | is available, in English letters |  |
+| 1324 | milti | is available, in English letters |  |
+| 1325 | milega | will be available, in English letters |  |
+
+### Noting a question for the owner
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1326 | నోట్ | a note |  |
+| 1327 | నోట్ చేసుకున్నాను | I noted it down |  |
+| 1328 | నోట్ చేశాను | I noted it |  |
+| 1329 | note chesanu | I noted it, in English letters |  |
+| 1330 | note chesukunnanu | I noted it down, in English letters |  |
+| 1331 | note chesukuntanu | I will note it down, in English letters |  |
+| 1332 | note chesi | after noting it, in English letters |  |
+| 1333 | नोट | a note |  |
+| 1334 | नोट कर | note (it) down |  |
+| 1335 | note kar | note (it) down, in English letters |  |
+| 1336 | note karke | after noting it, in English letters |  |
+
+### Yes and no words added for short answers
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1337 | అవునండీ | yes, polite |  |
+| 1338 | అలాగే | okay, all right |  |
+| 1339 | సరే | okay |  |
+| 1340 | sare | okay, in English letters |  |
+| 1341 | హాన్ | yes, Hindi word written in Telugu letters |  |
+| 1342 | ہاں | yes, Hindi word written in Urdu letters (seen in real model output) |  |
+| 1343 | बिल्कुल | absolutely |  |
+| 1344 | बिलकुल | absolutely, another spelling |  |
+| 1345 | bilkul | absolutely, in English letters |  |
+| 1346 | ठीक | fine, okay |  |
+| 1347 | theek | fine, okay, in English letters |  |
+
+### Calling back right away
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1348 | వెంటనే | immediately |  |
+| 1349 | ఇప్పుడే | right now |  |
+| 1350 | ventane | immediately, in English letters |  |
+| 1351 | ippude | right now, in English letters |  |
+| 1352 | तुरंत | immediately |  |
+| 1353 | फ़ौरन | at once |  |
+| 1354 | फौरन | at once, another spelling |  |
+| 1355 | turant | immediately, in English letters |  |
+| 1356 | fauran | at once, in English letters |  |
+
+### Words that say something takes a stated time (these turn off the hold-on idiom)
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1357 | పడుతుంది | it takes (time) |  |
+| 1358 | అవుతుంది | it will be done, it costs |  |
+| 1359 | అయిపోతుంది | it will be finished |  |
+| 1360 | padutundi | it takes, in English letters |  |
+| 1361 | avutundi | it will be done, in English letters |  |
+| 1362 | ayipotundi | it will be finished, in English letters |  |
+| 1363 | लगेगा | it will take |  |
+| 1364 | लगेगी | it will take, feminine |  |
+| 1365 | लगेंगे | it will take, plural |  |
+| 1366 | लगता | it takes |  |
+| 1367 | लगती | it takes, feminine |  |
+| 1368 | लगते | it takes, plural |  |
+| 1369 | जाएगा | it will (be done) |  |
+| 1370 | lagega | it will take, in English letters |  |
+| 1371 | lagta | it takes, in English letters |  |
+| 1372 | jayega | it will (be done), in English letters |  |
+
+### A few, some: durations too vague to check
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1373 | కొన్ని | some, a few |  |
+| 1374 | konni | some, a few, in English letters |  |
+| 1375 | कुछ | some, a few |  |
+| 1376 | थोड़े | a few |  |
+| 1377 | थोड़ा | a little |  |
+| 1378 | kuch | some, a few, in English letters |  |
+| 1379 | thode | a few, in English letters |  |
+| 1380 | thoda | a little, in English letters |  |
+
+### Hundred percent, said as an expression
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1381 | వంద శాతం | one hundred percent, as an expression |  |
+| 1382 | vanda shaatam | one hundred percent, in English letters |  |
+| 1383 | vanda percent | one hundred percent, in English letters |  |
+| 1384 | सौ प्रतिशत | one hundred percent, as an expression |  |
+| 1385 | सौ परसेंट | one hundred percent |  |
+| 1386 | सौ फीसदी | one hundred percent |  |
+| 1387 | sau percent | one hundred percent, in English letters |  |
+| 1388 | sau pratishat | one hundred percent, in English letters |  |
+
+### Saying where the clinic is
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1389 | మా చిరునామా | our address |  |
+| 1390 | మా అడ్రస్ | our address (English word in Telugu letters) |  |
+| 1391 | చిరునామా | address |  |
+| 1392 | మేము | we (starts a location sentence: మేము … లో ఉన్నాము) |  |
+| 1393 | ఉన్నాము | we are (at a place) |  |
+| 1394 | हमारा पता | our address |  |
+| 1395 | हमारा एड्रेस | our address (English word in Hindi letters) |  |
+| 1396 | पता है | the address is |  |
+
+### Words that label an address number
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1397 | ప్లాట్ | plot |  |
+| 1398 | ఫ్లాట్ | flat |  |
+| 1399 | డోర్ | door |  |
+| 1400 | ఇల్లు | house |  |
+| 1401 | రోడ్ | road |  |
+| 1402 | వీధి | street |  |
+| 1403 | పిన్ | pin code |  |
+| 1404 | నంబర్ | number |  |
+| 1405 | నెంబర్ | number, another spelling |  |
+| 1406 | प्लॉट | plot |  |
+| 1407 | फ्लैट | flat |  |
+| 1408 | मकान | house |  |
+| 1409 | दुकान | shop |  |
+| 1410 | रोड | road |  |
+| 1411 | गली | lane |  |
+| 1412 | सड़क | road |  |
+| 1413 | पिन | pin code |  |
+| 1414 | नंबर | number |  |
