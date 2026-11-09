@@ -42,6 +42,8 @@ EXPECTED_TABLES = {
     "gst_invoices",
     "outbox_events",
     "mcp_tool_invocations",
+    # SC-202, SC-210
+    "recipient_preferences",
 }
 
 
@@ -56,13 +58,13 @@ async def user_tables(superuser: asyncpg.Connection) -> set[str]:
     return {row["table_name"] for row in rows}
 
 
-async def test_migration_applied_to_an_empty_database_with_all_31_tables(
+async def test_migration_applied_to_an_empty_database_with_all_32_tables(
     superuser: asyncpg.Connection,
 ) -> None:
     # The scratch_database fixture applied the migration as arohha_owner to an empty database.
     tables = await user_tables(superuser)
     print(f"\ntables in schema public: {len(tables)}")
-    assert len(EXPECTED_TABLES) == 31
+    assert len(EXPECTED_TABLES) == 32
     assert tables == EXPECTED_TABLES
 
 

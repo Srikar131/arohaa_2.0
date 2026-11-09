@@ -36,7 +36,7 @@ async def test_every_table_with_tenant_id_has_rls_enabled_forced_and_a_policy(
     superuser: asyncpg.Connection,
 ) -> None:
     rows = await tenant_owned_tables(superuser)
-    assert len(rows) == 29, [row["relname"] for row in rows]
+    assert len(rows) == 30, [row["relname"] for row in rows]
 
     problems: list[str] = []
     for row in rows:
