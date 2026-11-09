@@ -2,7 +2,7 @@
 
 **Owner:** Role 10 (Red-Team Reviewer). A fresh, independent review.
 **Worktree:** `D:\arohaa 2.0 ai\.claude\worktrees\r10-rerun`, branch `r10-rerun`, from `p0-integration`, which holds all Phase 0 fixes. Work only there.
-**Read:** `engineering/red-team/P0-final-report.md`, for what was found and what would change the verdict; `engineering/spec-corrections.md`, especially FR-31, FR-37 and section I from SC-279 to SC-286, which override the documents; Docs 03, 05 and 13. Doc 13, `CLAUDE.md` and `.claude/` are not in git: read them from `D:\arohaa 2.0 ai`.
+**Read:** `engineering/red-team/P0-final-report.md`, for what was found and what would change the verdict; `engineering/spec-corrections.md`, especially FR-31, FR-37 and section I from SC-279 to SC-288, which override the documents; Docs 03, 05 and 13. Doc 13, `CLAUDE.md` and `.claude/` are not in git: read them from `D:\arohaa 2.0 ai`.
 **May change:** `tests/adversarial/`, `tests/integration/`, `engineering/red-team/`
 **May not change:** anything else. You write no feature code and fix nothing you find.
 **Spending:** none. No real vendor calls.
@@ -14,7 +14,7 @@ Decide whether Phase 0 can be signed off. A previous pass returned BLOCK. Fixes 
 ## Scope
 
 1. **RT3-01 to RT3-11 and SG3-1 to SG3-4.** Each is closed by the code or carried by a written ruling.
-2. **SC-279 to SC-286,** implemented as written, or the difference is a finding.
+2. **SC-279 to SC-288,** implemented as written, or the difference is a finding. SC-287 records limits that need the Wave 1 turn loop: you may say if one of them should not wait.
 3. **Attack what changed.** The verifier's policy answers, price binding, hours spans and address numbers now block what they cannot positively confirm. Try to get a false claim past them, and check that true answers are still spoken. Over-blocking counts as much as under-blocking. Use the replay in `engineering/spikes/s1-verifier-replay/`. On billing: the rebuild's hold-back, `arohha_call_could_have_reserved`, and the pulse price guard.
 4. **Mandatory attacks 1 to 5,** each with an explicit result.
 5. **The numbers the founder will read** in `D:\arohaa 2.0 ai\engineering\founder-review-package.md` and `engineering/measurements.md`.
