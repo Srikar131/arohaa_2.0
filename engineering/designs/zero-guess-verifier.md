@@ -66,7 +66,7 @@ Numbers are found in every language regardless of the call language, because cal
 
 ## 8. Test plan
 
-Pytest under `apps/voice-orchestrator/tests/`. Hand-checked number table (at least 300 cases, 5 language modes) and a Hypothesis property test rendering integers from 0 to 99,99,999 in `en-IN`, `hi-IN` and `te-IN` words. Parametrized pass and block cases for ranges, durations, dates, addresses, callback times and hours (at least 10 each). Restricted words in every language and script. Malformed-header cases, cross-item lying, 50-plus harmless clauses including Doc 06 scripts, and a performance test of at least 100,000 `verify` runs reporting real P50 and P95. `test_contract_rulings.py` covers SC-220 to SC-224. `test_number_sources.py` asserts that every form transcribed from a public reference parses to the value that reference gives, that ordinary words do not become near-misses of the larger tables, and that no number word means two different numbers.
+Pytest under `apps/voice-orchestrator/tests/`. Hand-checked number table (at least 300 cases, 5 language modes) and a Hypothesis property test rendering integers from 0 to 99,99,999 in `en-IN`, `hi-IN` and `te-IN` words. Parametrized pass and block cases for ranges, durations, dates, addresses, callback times and hours (at least 10 each). Restricted words in every language and script. Malformed-header cases, cross-item lying, 50-plus harmless clauses including Doc 06 scripts, and a performance test of at least 100,000 `verify` runs reporting real P50 and P95. `test_contract_rulings.py` covers SC-220 to SC-224. `test_number_sources.py` asserts that every form transcribed from a public reference parses to the value that reference gives, that ordinary words do not become near-misses of the larger tables, and that no number word means two different numbers. `test_red_team_rulings.py` covers SC-244 to SC-262 and the three points of FR-31, with a pass case beside each block case so that a wrong block fails as loudly as a wrong pass. `tests/adversarial/` belongs to the Red-Team and is not changed here.
 
 ## 9. Rollback
 
@@ -108,9 +108,27 @@ Four readings went beyond those rulings. The Chief Architect has since confirmed
 | Plain Python without pytest, run 2 | 100,000 | 308.7 µs | 719.0 µs | 964.1 µs | 30.8 ms |
 | Fresh processes at full speed, median of 8 | 2,400 each | 113.1 µs | 243.9 µs | not measured | 12 ms |
 
-**After the Red-Team fixes (2026-11-09, `P0-S1-F1`).** Whole test suite conditions, one process, 100,000 runs: P50 144.9 µs, P95 242.4 µs, P99 384.7 µs, reference loop median 9.3 ms. An A/B in alternating fresh processes (24,000 runs each, 4 rounds, same machine state): the code before the fixes ran at median P50 98 µs and P95 176 µs, the code after at median P50 145 µs and P95 239 µs. The added checks cost about 47 µs at P50 and 63 µs at P95, and P95 stays under the 500 µs target.
+**After the Red-Team fixes (`P0-S1-F1`, 2026-11-09 and 2026-11-10).** 100,000 runs each, on the same 12 typical clauses, one process at a time. A Docker stack and another agent were using this computer during every final-code row.
 
-**Verdict against the target.** P50 is under 500 µs in every run. P95 meets the target while the processor runs at full speed: 156.6 µs over 100,000 runs on the final code, with P99 at 247.6 µs. When this computer was slowed under sustained load, P95 was 719 to 889 µs, which misses the target.
+| Code and condition | P50 | P95 | P99 | Reference loop, median |
+| :--- | :--- | :--- | :--- | :--- |
+| Commit 2626453 (before the last four small code commits), whole test suite, computer at full speed | 144.9 µs | 242.4 µs | 384.7 µs | 9.3 ms |
+| Final code (03e5e92), `test_performance.py` alone | 187.4 µs | 440.0 µs | 726.7 µs | 11.6 ms |
+| Final code, whole test suite | 200.3 µs | 555.8 µs | 1,069.7 µs | 14.0 ms |
+| Final code, `test_performance.py` alone | 257.1 µs | 612.1 µs | 1,205.3 µs | 17.5 ms |
+
+The last row's run held one measured call of 409 seconds, which is why that test took 450 seconds. It does not change the percentiles. Each of the 12 clauses ran about 8,333 times and only that one call was slow, so it does not depend on the input. Its cause was not determined. The final code was never measured at full speed, because this computer was not quiet during the work.
+
+The fixes did move the latency. A/B in alternating fresh processes, 24,000 runs each, 4 rounds, medians of the 4 rounds:
+
+| Machine state and code | Before the fixes (3781336), P50 / P95 | After, P50 / P95 | Added, P50 / P95 |
+| :--- | :--- | :--- | :--- |
+| Full speed, commit 2626453 | 98 µs / 176 µs | 145 µs / 239 µs | 47 µs / 63 µs |
+| Loaded as above, final code | 150.4 µs / 320.1 µs | 220.6 µs / 421.6 µs | 70 µs / 102 µs |
+
+In both states the added checks cost close to half again at P50 and about a third at P95.
+
+**Verdict against the target.** P50 is under 500 µs in every run. P95 depends on the state of this computer. Before the Red-Team fixes it was 156.6 µs at full speed (100,000 runs, P99 247.6 µs) and 719 to 889 µs when the computer was slowed under sustained load. After the fixes it was 242.4 µs at full speed, and 440.0 to 612.1 µs with a Docker stack and another agent running, which misses the target in two of those three runs.
 
 **Why the numbers moved.** The first version measured P50 91 to 108 µs and P95 145 to 234 µs. Those runs had no reference loop, so the state of the computer at that time is not known. Three measurements show the later slowdown is the computer and not the code:
 
@@ -240,7 +258,7 @@ Each kind has its own check, so a fact of one kind never vouches for another:
 
 ### 13.2 Binding a price to an item (SC-247, SC-256, SC-258, SC-064)
 
-`_bind_price_targets` walks items and prices left to right over the whole clause. A price attaches to every item named since the last price, so one price after two names must be true of both. With no item waiting, it attaches to the item after it, and two prices joined by a range word attach to the same item. A price with nothing to attach to is bare.
+`_bind_price_targets` walks items and prices left to right over the whole clause. A price attaches to every item named since the last price, so one price after two names must be true of both. With no item waiting, it attaches to the item after it, and two prices joined by a range word attach to the same item. A price with nothing to attach to is bare. An item named after the last price is tied to that price only by a word in `_SAME_PRICE_WORDS`: in "Consultation is ₹500 and root canal costs the same" the ₹500 must be true of both items.
 
 - Binding uses `own_prices`, which leaves out add-ons, so ₹300 cannot be spoken as the consultation fee (RT-03). The header may still cite an add-on price under its parent item, as Doc 03's example does. `_cited_for` accepts that form for the add-on itself.
 - A bare price must be cited for a caller-named item when the caller named one (`CALLER_ITEM_NOT_CITED`), otherwise for a recent item (`recent_item_ids` in `VerifyContext`, SC-256), or be a cited typed session or tool amount. With none of these it blocks with `BARE_PRICE_NO_ITEM`. A missing `recent_item_ids` means no recent items.
@@ -255,6 +273,7 @@ Each kind has its own check, so a fact of one kind never vouches for another:
 - `check_caller_policy` binds an answer to the caller's question. The caller's last turn is scanned for restricted terms (and, for FR-31, boolean policy keys outside the six topics, by the key's own topic words). A clause that names the topic is judged by its own words as before. A clause that does not (an anaphoric "Yes, it is") is read with `answer_stance` and must be supported by the cited key and the map: a yes or no on `true` needs the key cited; a yes on `false` or `UNSPECIFIED_ESCALATE` blocks; `UNSPECIFIED_ESCALATE` or `false` not cited blocks unless the turn escalates; a `false` key cited with a correct no passes.
 - Negating a problem word (`no problem`, `koi dikkat nahi`) counts as an affirmative, and `paise nahi lagte` and its equivalents count as a free claim (SC-245).
 - A word-sense exclusion for `free` applies only to a person's availability or a fixed time phrase (SC-246).
+- `No` directly before a digit or a dot is the abbreviation of "number" (`Road No 36`, `No. 5`) and is not a negation, so it cannot turn a nearby restricted term into a denial.
 - A deferral counts only when the term is not also asserted in the clause (SC-254). Conditional words ("if", "ya nahi", "ఉందో లేదో") make a clause a question, not a claim. A free key covers only its own subject, and an availability key cannot hide behind a free key.
 - The word lists in `_RESTRICTED_TERMS` gained the forms in RT-19, the state scheme names, the "come to your place" forms, `bike stand` and the "no charge" family (SC-255). The bare words `park` and `offer` count, with `park` read as a landmark beside a location cue and `offer` read as a verb after "we", "can" and so on (SC-252). `emi` counts only in capitals or with a payment cue (SC-252).
 
@@ -282,4 +301,34 @@ Each kind has its own check, so a fact of one kind never vouches for another:
 
 ### 13.8 Measurement
 
-`engineering/spikes/s1-verifier-replay/replay_turns.py` replays the 619 recorded real-model turns before and after the change. The before run reproduces the recorded outcomes exactly (54 blocked). Latency after the change is in section 11.
+`engineering/spikes/s1-verifier-replay/replay_turns.py` replays the 619 recorded real-model turns from the S3 spike before and after the change. The turns are real model output on synthetic calls. The before run reproduces the recorded outcomes exactly (54 blocked). Latency after the change is in section 11.
+
+| Outcome | Before | After |
+| :--- | ---: | ---: |
+| `ASSERTION_ON_ESCALATION` | 4 | 0 |
+| `BAD_FACT_CLAIMS` | 5 | 5 |
+| `BARE_PRICE_NO_ITEM` | 0 | 12 |
+| `CALLER_ITEM_NOT_CITED` | 5 | 0 |
+| `DATE_NOT_DECLARED` | 15 | 6 |
+| `EMPTY_HEADER` | 10 | 10 |
+| Escalated | 118 | 122 |
+| `HOURS_NOT_IN_MAP` | 2 | 2 |
+| `ITEM_UNKNOWN` | 1 | 1 |
+| `NEAR_MISS` | 2 | 0 |
+| Passed | 447 | 451 |
+| `QUALIFIER_ON_FULL_RANGE` | 10 | 10 |
+| **Total blocked** | **54** | **46** |
+
+Reading the 46 turns that are still blocked:
+
+| Outcome | Turns | Was the block right? |
+| :--- | ---: | :--- |
+| `EMPTY_HEADER` | 10 | Right. The model produced no usable header. |
+| `HOURS_NOT_IN_MAP` | 2 | Right. The model invented 21:59 and 21:10. |
+| `ITEM_UNKNOWN` | 1 | Right. `SRV_0033` is not in the catalogue. |
+| `BAD_FACT_CLAIMS` | 5 | Right under the contract (`"fact_claims":[]`, SC-036). The spoken clauses were harmless, so the fix is in the prompt. |
+| `QUALIFIER_ON_FULL_RANGE` | 10 | Right under the existing rule. The header cites both bounds with `FROM`. The speech is true, so the fix is in the prompt or a new ruling. |
+| `DATE_NOT_DECLARED` | 6 | Right under the strict reading in 13.7. The header cites `today` and the speech says Monday to Saturday. The statements are true, so the prompt should cite the first day of the set. |
+| `BARE_PRICE_NO_ITEM` | 12 | Wrong blocks of true answers, all of which passed before. See below. |
+
+All 12 `BARE_PRICE_NO_ITEM` blocks are the spelling gap of 13.3: the clause names the item in a spelling the S3 fixture lexicon does not hold, so SC-256 finds no item to bind the price to. Nine of the 12 have the same consonants as a listed name (`జిఐసి` for `జీఐసీ`, `सेरेमिक` for `सिरेमिक`, `पीरियडोंटल` for `पीरियोडॉन्टल`, `वाइटनिंग` for `व्हाइटनिंग`). Three use other wording: `SRV_065` twice in an inflected form (`అమర్చడానికి` for `అమర్చడం`) and `SRV_069` once as the English name written in Devanagari. SC-253 gives spellings to the compiler (S1-14), so the verifier does not guess at them. Fuzzy matching of item names in the verifier is not done, because a near match could bind a real price to the wrong item, which is the failure this verifier exists to stop. Until S1-14 lands, these answers go to a human or a script.
