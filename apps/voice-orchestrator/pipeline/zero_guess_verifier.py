@@ -2602,7 +2602,9 @@ class _ClauseChecker:
         if spoken:
             return spoken, True
         claimed = [
-            self.maps.windows_for(resolved) for _text, resolved in self.claims.hours_days if resolved is not None
+            self.maps.windows_for(resolved)
+            for _text, resolved in self.claims.hours_days
+            if resolved is not None
         ]
         return claimed, False
 
