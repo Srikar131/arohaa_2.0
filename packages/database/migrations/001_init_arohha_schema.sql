@@ -600,7 +600,11 @@ CREATE TABLE billing_accounts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT ck_billing_prepaid_has_no_credit
-        CHECK (billing_mode <> 'PREPAID_WALLET' OR credit_limit_paise = 0)
+        CHECK (billing_mode <> 'PREPAID_WALLET' OR credit_limit_paise = 0),
+    -- SC-267, FR-01: the retail prepaid wallet is exactly ₹6.00/min, so exactly 300 paise per pulse.
+    -- Custom rates are for postpaid contracts only.
+    CONSTRAINT ck_billing_prepaid_rate_is_600
+        CHECK (billing_mode <> 'PREPAID_WALLET' OR rate_per_minute_paise = 600)
 );
 COMMENT ON TABLE billing_accounts IS 'Doc 10 section 2.5, Doc 05 section 4, SC-007, SC-026, SC-027. Per-tenant rate and reporting balance.';
 CREATE TRIGGER trg_billing_accounts_updated_at
