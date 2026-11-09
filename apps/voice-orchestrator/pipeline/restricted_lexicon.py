@@ -38,6 +38,7 @@ __all__ = [
     "RANGE_UP_TO_CUES",
     "AnswerForm",
     "AnswerStance",
+    "FullDayClaim",
     "HoursStatement",
     "ItemNameIndex",
     "LocationClaim",
@@ -45,7 +46,6 @@ __all__ = [
     "Polarity",
     "RestrictedCategory",
     "RestrictedMention",
-    "FullDayClaim",
     "answer_form",
     "answer_stance",
     "asserts_availability",
@@ -2664,11 +2664,15 @@ def find_full_day_claim(
                 text[tokens[i].start : tokens[end - 1].end],
                 bool(round_the_clock),
             )
-        if tokens[i].norm in _MORNING_WORDS and i + 2 < n:
-            if tokens[i + 1].norm in _DAY_PART_JOINERS and tokens[i + 2].norm in _EVENING_WORDS:
-                return FullDayClaim(
-                    tokens[i].start, tokens[i + 2].end, text[tokens[i].start : tokens[i + 2].end], False
-                )
+        if (
+            tokens[i].norm in _MORNING_WORDS
+            and i + 2 < n
+            and tokens[i + 1].norm in _DAY_PART_JOINERS
+            and tokens[i + 2].norm in _EVENING_WORDS
+        ):
+            return FullDayClaim(
+                tokens[i].start, tokens[i + 2].end, text[tokens[i].start : tokens[i + 2].end], False
+            )
     if not any(
         token.kind == 0 and (is_time_of_day_word(token.norm) or token.norm in _BREAK_WORDS)
         for token in tokens

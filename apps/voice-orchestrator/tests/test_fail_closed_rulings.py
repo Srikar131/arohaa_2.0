@@ -618,3 +618,83 @@ class TestFullDayClaims:
     ) -> None:
         result = check(BOTH_WINDOWS, clause, maps, session)
         assert result.detail != "FULL_DAY_NOT_IN_MAP", (clause, result)
+
+
+# ---------------------------------------------------------------------------
+# An address number beside an item is an address only after a location cue (SC-282)
+# ---------------------------------------------------------------------------
+
+DOOR_ADDRESS: dict[str, Any] = {
+    "fact_map": {
+        "FACT.address": {
+            "fact_type": "ADDRESS",
+            "value": "Plot 500, Door 8-2-293, Road No 36, Jubilee Hills, Hyderabad 500033",
+        }
+    }
+}
+CITE_ADDRESS: dict[str, Any] = {"fact_claims": ["FACT.address"]}
+
+
+class TestAddressNumbersBesideAnItem:
+    @pytest.fixture
+    def door_maps(self) -> CompiledMaps:
+        return make_maps(DOOR_ADDRESS)
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("Root canal is number 500.", "en-IN"),
+            ("Root canal costs plot 500.", "en-IN"),
+            ("Scaling is Road No 36.", "en-IN"),
+            ("Consultation number 36 only.", "en-IN"),
+            ("Root canal is 500033.", "en-IN"),
+            ("Root canal is five lakh thirty three.", "en-IN"),
+            ("Root canal is 8-2-293.", "en-IN"),
+            ("Root canal ka number 500 hai.", "hi-IN"),
+            ("रूट कैनाल का नंबर 500 है।", "hi-IN"),
+            ("రూట్ కెనాల్ నంబర్ 500.", "te-IN"),
+        ],
+    )
+    def test_a_labelled_number_beside_an_item_is_a_number_beside_the_item(
+        self, clause: str, language: str, door_maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(CITE_ADDRESS, clause, door_maps, session, language=language)
+        assert not result.passed, (clause, result)
+        assert result.escalate, clause
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("Consultation is ₹500 at Road No 36.", "en-IN"),
+            ("Consultation is ₹500 at our clinic in Plot 500, Road No 36.", "en-IN"),
+            ("Consultation is ₹500 near Hyderabad 500033.", "en-IN"),
+            ("Consultation ₹500 hai, Road No 36 par.", "hi-IN"),
+            ("కన్సల్టేషన్ ₹500, ప్లాట్ 500 లో.", "te-IN"),
+        ],
+    )
+    def test_an_address_phrase_after_a_location_cue_is_still_an_address(
+        self, clause: str, language: str, door_maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        fields = {**CITE_ADDRESS, "item_price_claims": [CONSULT]}
+        result = check(fields, clause, door_maps, session, language=language)
+        assert result.passed, (clause, result)
+
+    def test_a_clause_naming_no_item_is_not_affected(
+        self, door_maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        for clause in ("Plot 500, Road No 36.", "Our pincode is 500033.", "We are at Door 8-2-293."):
+            result = check(CITE_ADDRESS, clause, door_maps, session)
+            assert result.passed, (clause, result)
+
+    def test_the_address_must_still_be_cited(self, door_maps: CompiledMaps, session: SessionFacts) -> None:
+        result = check(
+            {"item_price_claims": [CONSULT]}, "Consultation is ₹500 at Road No 36.", door_maps, session
+        )
+        assert not result.passed, result
+
+    def test_a_wrong_address_number_after_the_cue_is_blocked(
+        self, door_maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        fields = {**CITE_ADDRESS, "item_price_claims": [CONSULT]}
+        result = check(fields, "Consultation is ₹500 at Road No 37.", door_maps, session)
+        assert not result.passed, result

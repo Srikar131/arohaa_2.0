@@ -516,6 +516,29 @@ _ADDRESS_NUMBER_WORDS = frozenset(
     normalize_word(word) for word in ("no", "number", "num", "नंबर", "नं", "నంబర్", "నెంబర్", "code", "కోడ్", "कोड")
 )
 _ADDRESS_LABEL_SKIP = frozenset((".", ":", "#", "-"))
+# Words that introduce an address phrase in a clause that also names an item (SC-282).
+_LOCATION_CUE_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "at",
+        "in",
+        "near",
+        "opposite",
+        "behind",
+        "beside",
+        "located",
+        "situated",
+        "address",
+        "पता",
+        "एड्रेस",
+        "అడ్రస్",
+        "చిరునామా",
+    )
+)
+_LOCATION_POSTPOSITION_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("par", "pe", "mein", "paas", "पर", "में", "पास", "lo", "daggara", "vadda", "లో", "దగ్గర", "వద్ద")
+)
 _IDENTIFIER_CUE_WORDS = frozenset(
     normalize_word(word)
     for word in (
@@ -2128,8 +2151,14 @@ class _ClauseChecker:
     # -- address numbers (SC-251, FR-31) --------------------------------------
 
     def _address_context(self, expression: NumberExpression) -> tuple[bool, str | None]:
-        """Do the words around this number make it an address number? (is_address, label)"""
+        """Do the words around this number make it an address number? (is_address, label)
+
+        In a clause that names an item, only an address phrase after a location cue
+        counts. Anything else is a number beside the item (SC-282, SC-247).
+        """
         if not self.address_facts:
+            return False, None
+        if self.item_mentions and not self._follows_location_cue(expression):
             return False, None
         label = _address_label_before(self.tokens, expression.token_start)
         if expression.kind is NumberKind.ADDRESS:
@@ -2143,6 +2172,34 @@ class _ClauseChecker:
         if not self.item_mentions and self._beside_address_word(expression):
             return True, None
         return False, None
+
+    def _follows_location_cue(self, expression: NumberExpression) -> bool:
+        """Is this number in an address phrase, after a location cue (SC-282)?
+
+        The cue must come after the last item or price before the number, so "Consultation
+        is ₹500 at Road No 36" counts and "Root canal is number 500" does not. Hindi and
+        Telugu mark the place after it, so a postposition right after a labelled number
+        counts too: "Road No 36 par", "ప్లాట్ 500 లో".
+        """
+        start = expression.token_start
+        since = 0
+        for mention in self.item_mentions:
+            if mention.token_end <= start:
+                since = max(since, mention.token_end)
+        for other in self.numbers:
+            if other.kind is NumberKind.CURRENCY and other.token_end <= start:
+                since = max(since, other.token_end)
+        if any(
+            self.tokens[k].kind == 0 and self.tokens[k].norm in _LOCATION_CUE_WORDS
+            for k in range(since, start)
+        ):
+            return True
+        after = expression.token_end
+        return (
+            after < len(self.tokens)
+            and self.tokens[after].norm in _LOCATION_POSTPOSITION_WORDS
+            and _address_label_before(self.tokens, start) is not None
+        )
 
     def _beside_address_word(self, expression: NumberExpression) -> bool:
         words = frozenset().union(*(fact.address_words for fact in self.address_facts))
