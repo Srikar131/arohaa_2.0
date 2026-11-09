@@ -2076,56 +2076,54 @@ These forms were added because a Red-Team test or a ruling needed them. Same rul
 
 | No. | Form | Means | Correct / wrong / should be |
 | :--- | :--- | :--- | :--- |
-| 1422 | సిర్ఫ్ (sirf) | only (used before a price); Hindi sirf appears mixed into Telugu speech |  |
-| 1423 | सिर्फ | only |  |
-| 1424 | केवल | only |  |
-| 1425 | मात्र | only |  |
-| 1426 | मात्र | only, as a word on its own |  |
-| 1427 | మాత్రమే | only (after a price) |  |
-| 1428 | మాత్రం | only, shorter form |  |
-| 1429 | sirf | only, in English letters |  |
-| 1430 | matrame | only, in English letters |  |
-| 1431 | maatrame | only, another spelling |  |
-| 1432 | ధర | price |  |
-| 1433 | ధరలు | prices |  |
-| 1434 | ఖర్చు | cost, expense |  |
-| 1435 | ఫీజు | fee |  |
-| 1436 | ఛార్జీ | charge |  |
-| 1437 | ఛార్జీలు | charges |  |
-| 1438 | दाम | price |  |
-| 1439 | कीमत | price |  |
-| 1440 | खर्च | cost, expense |  |
-| 1441 | kharcha | cost, in English letters |  |
-| 1442 | keemat | price, in English letters |  |
+| 1422 | सिर्फ | only |  |
+| 1423 | केवल | only |  |
+| 1424 | मात्र | only |  |
+| 1425 | మాత్రమే | only (after a price) |  |
+| 1426 | మాత్రం | only, shorter form |  |
+| 1427 | sirf | only, in English letters |  |
+| 1428 | matrame | only, in English letters |  |
+| 1429 | maatrame | only, another spelling |  |
+| 1430 | ధర | price |  |
+| 1431 | ధరలు | prices |  |
+| 1432 | ఖర్చు | cost, expense |  |
+| 1433 | ఫీజు | fee |  |
+| 1434 | ఛార్జీ | charge |  |
+| 1435 | ఛార్జీలు | charges |  |
+| 1436 | दाम | price |  |
+| 1437 | कीमत | price |  |
+| 1438 | खर्च | cost, expense |  |
+| 1439 | kharcha | cost, in English letters |  |
+| 1440 | keemat | price, in English letters |  |
 
 ### Words that tie a later item to the same price
 
 | No. | Form | Means | Correct / wrong / should be |
 | :--- | :--- | :--- | :--- |
-| 1443 | उतना | that much, the same amount |  |
-| 1444 | उतनी | that much (feminine) |  |
-| 1445 | उतने | that much (plural) |  |
-| 1446 | utna | that much, in English letters |  |
-| 1447 | utne | that much, in English letters |  |
+| 1441 | उतना | that much, the same amount |  |
+| 1442 | उतनी | that much (feminine) |  |
+| 1443 | उतने | that much (plural) |  |
+| 1444 | utna | that much, in English letters |  |
+| 1445 | utne | that much, in English letters |  |
 
 ### Identifier words before a number
 
 | No. | Form | Means | Correct / wrong / should be |
 | :--- | :--- | :--- | :--- |
-| 1448 | నంబర్ | number (order number, token number) |  |
-| 1449 | ఆర్డర్ | order |  |
-| 1450 | టోకెన్ | token |  |
-| 1451 | ऑर्डर | order |  |
-| 1452 | टोकन | token |  |
-| 1453 | नंबर | number |  |
+| 1446 | నంబర్ | number (order number, token number) |  |
+| 1447 | ఆర్డర్ | order |  |
+| 1448 | టోకెన్ | token |  |
+| 1449 | ऑर्डर | order |  |
+| 1450 | टोकन | token |  |
+| 1451 | नंबर | number |  |
 
 ### More address label words
 
 | No. | Form | Means | Correct / wrong / should be |
 | :--- | :--- | :--- | :--- |
-| 1454 | ఇంటి | of the house (ఇంటి నంబర్, house number) |  |
-| 1455 | వీధి | street |  |
-| 1456 | పిన్కోడ్ | pin code, one word |  |
-| 1457 | पिनकोड | pin code, one word |  |
-| 1458 | घर | house |  |
-| 1459 | डोर | door |  |
+| 1452 | ఇంటి | of the house (ఇంటి నంబర్, house number) |  |
+| 1453 | వీధి | street |  |
+| 1454 | పిన్కోడ్ | pin code, one word |  |
+| 1455 | पिनकोड | pin code, one word |  |
+| 1456 | घर | house |  |
+| 1457 | डोर | door |  |
