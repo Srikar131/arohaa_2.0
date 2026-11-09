@@ -47,11 +47,11 @@ Every 30 seconds it looks for open calls whose heartbeat is older than 45 second
 
 Triggered by `WALLET_NOT_LOADED`, once per tenant under a PostgreSQL advisory lock. While the wallet key is missing every reservation returns `WALLET_NOT_LOADED`, so nothing else can be reserved between the loss and the load.
 
-1. In one repeatable-read snapshot, read the ledger balance, every open call with its persisted `reserved_pulses` and its `started_at`, and every top-up event not yet applied to Redis.
-2. `balance = ledger balance - sum over open calls of (max(reserved_pulses, scheduled_pulses) + 1) x pulse_cost` (SC-266). `scheduled_pulses` is the number of pulses the renewal schedule allows for the call's elapsed time: one pulse at call start and renewals at 25 s, 55 s, 85 s and so on, which is `1 + floor((elapsed_seconds + 5) / 30)` in whole-number arithmetic. The result is floored at 0 for prepaid wallets.
+1. In one repeatable-read snapshot, read the ledger balance, every call with `settled_at IS NULL` with its persisted `reserved_pulses` and its `started_at`, and every top-up event not yet applied to Redis.
+2. `balance = ledger balance - sum over every unsettled call of (max(reserved_pulses, scheduled_pulses) + 1) x pulse_cost` (SC-266, SC-276). Every unsettled call counts, whatever its status or persisted count (SC-284), because a finished call may have reserved pulses it never persisted and its debit is not in the ledger yet. `scheduled_pulses` is the number of pulses the renewal schedule allows for the call's elapsed time: one pulse at call start and renewals at 25 s, 55 s, 85 s and so on, which is `1 + floor((elapsed_seconds + 5) / 30)` in whole-number arithmetic. The result is floored at 0 for prepaid wallets.
 3. `load_wallet.lua` sets the balance only if absent, marks those pending top-ups as applied, and sets `wallet:{t}:rebuilt`.
 4. Workers that find their lease gone settle through a direct PostgreSQL path using their own counters. No refund reaches Redis in that case.
-5. True-up: when a tenant with the rebuilt flag has no open calls, the reconciler sets the balance to the exact ledger balance and clears the flag.
+5. True-up: when a tenant with the rebuilt flag has no open call in Redis, no settlement in flight and no unsettled call that could still be billed, the reconciler sets the balance to the exact ledger balance and clears the flag. A call could still be billed unless it has no persisted pulses and is in a status it only reaches without being answered: queued, blocked by compliance, no answer, missed, or refused for funds. Truing up over a call that can still be billed would hand back the money the rebuild held for it. Waiting for a call that can never be billed would never end.
 
 **What the rebuild guarantees.** A call cannot have reserved more pulses than the schedule allows for its elapsed time, however far behind its persistence is, so the rebuilt balance can understate the true spendable balance but cannot overstate it, at any persistence lag. The extra pulse per open call covers a renewal landing right at a schedule boundary, or a timer firing a little early. Workers persist `reserved_pulses` to `call_sessions` asynchronously after each renewal, outside the audio path. The renewal path gains no dependency on PostgreSQL, and nothing in the guarantee depends on how current that persisted copy is.
 
@@ -59,7 +59,9 @@ Triggered by `WALLET_NOT_LOADED`, once per tenant under a PostgreSQL advisory lo
 
 **The guarantee rests on two things a worker must do (Wave 1).** First, the worker writes the call row before its first reservation (SC-266). A reservation on a call with no row is invisible to the rebuild. Second, the worker renews on the schedule. `reserve_pulse.lua` does not enforce the schedule, so a worker that reserves more than one pulse ahead of it can defeat the bound; the extra pulse only covers one renewal landing early.
 
-If a settlement stream is lost with entries unread, those calls stay `IN_PROGRESS` in PostgreSQL. The reconciler bills them from the recorded `ended_at` or the carrier's call record. If neither exists the call is not charged and is flagged in A04, because we never guess a charge.
+If a settlement stream is lost with entries unread, those calls stay `IN_PROGRESS` in PostgreSQL. The reconciler's lost-settlement pass covers every unsettled call that could still be billed, including a finished call whose worker never persisted a pulse. It bills from the recorded `ended_at` or the carrier's call record, and it waits 120 seconds from the latest sign of life on the row, so a worker that has just finished can settle first. If neither record exists, or no pulse was persisted, the call is not charged and is flagged in A04, because we never guess a charge. The flag keeps the final status the worker wrote.
+
+**The cost of holding back every unsettled call (SC-284).** Elapsed time runs from `started_at` with no cap, so a row left unsettled for a long time holds back a large amount. A single row in a never-billed status that is weeks old takes a prepaid wallet to zero at the rebuild, and new calls and renewals are refused until the true-up, which then restores the exact ledger. In Wave 1, every path that ends a call must stamp `settled_at`, through settlement or `settle_direct`, so that a call with nothing to bill does not stay unsettled. The compliance gate must do the same for a call it blocks.
 
 ### Drift alarm
 
@@ -75,7 +77,7 @@ For every tenant, `drift = redis balance - (ledger balance - open reservations)`
 
 ## Failure modes covered by tests
 
-Retried reservation, 20 and 25 concurrent reservations on one pulse's worth of balance, worker death mid-call, settlement replay, settler crash between commit and acknowledgement, top-up replay, Redis data loss during live calls, rebuild racing a new top-up, a worker's persistence lagging by any number of renewals with a start time the schedule allows, the schedule's exact boundaries at 25 s, 55 s and 85 s, and a `started_at` in the future.
+Retried reservation, 20 and 25 concurrent reservations on one pulse's worth of balance, worker death mid-call, settlement replay, settler crash between commit and acknowledgement, top-up replay, Redis data loss during live calls, rebuild racing a new top-up, a worker's persistence lagging by any number of renewals with a start time the schedule allows, the schedule's exact boundaries at 25 s, 55 s and 85 s, a `started_at` in the future, a finished unsettled call with no persisted pulses with its worker alive and dead, and never-billed statuses that are held back without blocking the true-up.
 
 ## Rollback
 

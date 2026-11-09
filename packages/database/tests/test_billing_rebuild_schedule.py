@@ -26,6 +26,7 @@ from billing.keyspace import (
 )
 from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS
 from billing.rebuild import rebuild_wallet
+from billing.reconciler import Reconciler
 from billing.relay import deliver_wallet_credit
 from billing.scripts import BillingScripts
 from billing.wallet import reserve_pulse
@@ -156,7 +157,10 @@ async def test_a_call_with_no_recorded_cost_uses_the_account_cost_and_a_recorded
     assert total == 2 * PULSE_COST + 2 * 450
 
 
-async def test_only_calls_in_the_open_predicate_are_counted(superuser: asyncpg.Connection) -> None:
+async def test_every_unsettled_call_is_held_back_whatever_its_status_or_persisted_count(
+    superuser: asyncpg.Connection,
+) -> None:
+    """SC-284: only ``settled_at`` decides. Over-subtraction only errs low."""
     tenant = await create_billing_tenant(superuser)
     async with superuser.transaction():
         await open_call_row(superuser, tenant)  # live: 1 scheduled + 1
@@ -164,11 +168,15 @@ async def test_only_calls_in_the_open_predicate_are_counted(superuser: asyncpg.C
         await superuser.execute(
             "UPDATE call_sessions SET settled_at = NOW(), settled_by = 'WORKER' WHERE call_id = $1", settled
         )
-        await open_call_row(superuser, tenant, status="NO_ANSWER", reserved_pulses=0)  # never open
-        # Finished but unsettled, with pulses reserved: still money in flight. 2 persisted + 1.
+        # Finished, unsettled, nothing persisted (RT3-10): 1 scheduled + 1.
+        await open_call_row(superuser, tenant, status="COMPLETED_RESOLVED", reserved_pulses=0)
+        # Finished and unsettled with pulses persisted: 2 persisted + 1.
         await open_call_row(superuser, tenant, status="COMPLETED_RESOLVED", reserved_pulses=2)
+        # Statuses that never reserve are held back too, by the same rule: 1 scheduled + 1 each.
+        await open_call_row(superuser, tenant, status="NO_ANSWER", reserved_pulses=0)
+        await open_call_row(superuser, tenant, status="QUEUED_COMPLIANCE_VERIFIED", reserved_pulses=0)
         total = await open_call_reservations_paise(superuser, tenant.tenant_id, PULSE_COST)
-    assert total == (2 + 3) * PULSE_COST
+    assert total == (2 + 2 + 3 + 2 + 2) * PULSE_COST
 
 
 async def test_elapsed_time_is_measured_with_exact_numeric_arithmetic(superuser: asyncpg.Connection) -> None:
@@ -288,3 +296,171 @@ async def test_a_lagging_worker_cannot_overdraft_a_prepaid_wallet_with_a_realist
         ledger = await ledger_balance_paise(conn, tenant.tenant_id)
     print(f"ledger after call A's three pulses: {ledger}")
     assert ledger == 0, "a prepaid wallet must not overdraft (Doc 13:67)"
+
+
+# ---------------------------------------------------------------------------------------------
+# RT3-10 (SC-284): a finished, unsettled call with no persisted pulses, and what happens after.
+# ---------------------------------------------------------------------------------------------
+
+
+async def finished_unsettled_call(
+    cluster: RedisCluster,
+    scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    pool: asyncpg.Pool,
+    paise: int,
+) -> tuple[BillingTenant, uuid.UUID, uuid.UUID]:
+    """A 56-second call, three pulses really reserved, final status written, no pulse persisted."""
+    tenant, event = await load_funded_wallet(cluster, scripts, superuser, pool, paise)
+    call = await open_call_row(superuser, tenant, reserved_pulses=0)
+    await backdate_call_start(superuser, call, "56 seconds")
+    await reserve_pulses(scripts, tenant, call, (1, 2, 3))
+    await superuser.execute(
+        "UPDATE call_sessions SET call_status = 'COMPLETED_RESOLVED', ended_at = NOW() WHERE call_id = $1",
+        call,
+    )
+    return tenant, event, call
+
+
+async def test_a_finished_unsettled_call_is_held_back_and_the_true_up_waits_for_it(
+    cluster: RedisCluster,
+    billing_scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    platform_pool: asyncpg.Pool,
+) -> None:
+    """The hold-back must survive the reconciler's next pass, or the money comes back 30 s later."""
+    tenant, event, call = await finished_unsettled_call(
+        cluster, billing_scripts, superuser, platform_pool, 900
+    )
+
+    await lose_redis(cluster, tenant, event, call)
+    async with platform_pool.acquire() as conn:
+        rebuild = await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
+    print(f"\nfinished unsettled call, 3 reserved, 0 persisted: {rebuild}")
+    assert rebuild.status == "LOADED"
+    assert rebuild.open_reservations_paise == (3 + 1) * PULSE_COST
+    assert await wallet_int(cluster, tenant) == 0
+
+    reconciler = Reconciler(cluster, billing_scripts, platform_pool)
+    waiting = await reconciler.true_up(tenant.tenant)
+    print(f"true-up while the call can still be billed: {waiting}")
+    assert waiting.status == "OPEN_CALLS_IN_POSTGRES"
+    assert await wallet_int(cluster, tenant) == 0, "the true-up must not hand the money back"
+
+
+@pytest.mark.parametrize("worker", ["alive", "dead"])
+async def test_the_true_up_ends_at_the_exact_ledger_for_a_finished_unsettled_call(
+    cluster: RedisCluster,
+    billing_scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    platform_pool: asyncpg.Pool,
+    worker: str,
+) -> None:
+    """Alive: the worker settles directly. Dead: the reconciler closes the call without guessing."""
+    tenant, event, call = await finished_unsettled_call(
+        cluster, billing_scripts, superuser, platform_pool, 900
+    )
+    await lose_redis(cluster, tenant, event, call)
+    async with platform_pool.acquire() as conn:
+        await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
+
+    reconciler = Reconciler(cluster, billing_scripts, platform_pool, orphan_silence_seconds=0)
+    if worker == "alive":
+        async with platform_pool.acquire() as conn:
+            direct = await settle_direct(
+                conn,
+                tenant_id=tenant.tenant_id,
+                call_id=call,
+                billing_mode="PREPAID_WALLET",
+                pulse_cost_paise=PULSE_COST,
+                reserved_pulses=3,
+                answered_seconds=56,
+                ended_at=ENDED_AT_TIME,
+            )
+        assert direct.journal_entry_written
+    else:
+        billed, flagged = await reconciler.reconcile_orphan_calls(tenant.tenant_id)
+        print(f"\ndead worker: billed {billed}, flagged {flagged}")
+        assert (billed, flagged) == ([], [str(call)]), (
+            "no persisted pulses, so the call is flagged, not billed"
+        )
+        row = await superuser.fetchrow(
+            "SELECT billing_flag, settled_at, call_status FROM call_sessions WHERE call_id = $1", call
+        )
+        assert row is not None
+        assert row["billing_flag"] == "UNBILLED_NO_EVIDENCE"
+        assert row["settled_at"] is not None
+        assert row["call_status"] == "COMPLETED_RESOLVED", "the worker's outcome is kept"
+
+    async with platform_pool.acquire() as conn:
+        ledger = await ledger_balance_paise(conn, tenant.tenant_id)
+    assert ledger == (300 if worker == "alive" else 900)
+
+    true_up = await reconciler.true_up(tenant.tenant)
+    balance = await wallet_int(cluster, tenant)
+    print(f"worker {worker}: true-up {true_up}; wallet {balance}; ledger {ledger}")
+    assert true_up.status == "TRUED_UP"
+    assert balance == ledger, "the true-up must end at the exact ledger balance"
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "QUEUED_COMPLIANCE_VERIFIED",
+        "BLOCKED_BY_COMPLIANCE",
+        "NO_ANSWER",
+        "MISSED_1601_WA_SENT",
+        "REJECTED_INSUFFICIENT_FUNDS",
+    ],
+)
+async def test_a_status_that_can_never_be_billed_is_held_back_but_never_blocks_the_true_up(
+    cluster: RedisCluster,
+    billing_scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    platform_pool: asyncpg.Pool,
+    status: str,
+) -> None:
+    """Such a row can stay unsettled for ever, so waiting for it would never end."""
+    tenant, event = await load_funded_wallet(cluster, billing_scripts, superuser, platform_pool, 1000)
+    call = await open_call_row(superuser, tenant, status=status, reserved_pulses=0)
+
+    await lose_redis(cluster, tenant, event, call)
+    async with platform_pool.acquire() as conn:
+        rebuild = await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
+    assert rebuild.open_reservations_paise == 2 * PULSE_COST, "held back like any unsettled call"
+    assert await wallet_int(cluster, tenant) == 400
+
+    reconciler = Reconciler(cluster, billing_scripts, platform_pool, orphan_silence_seconds=0)
+    assert await reconciler.reconcile_orphan_calls(tenant.tenant_id) == ([], [])
+    row = await superuser.fetchrow(
+        "SELECT billing_flag, settled_at, call_status FROM call_sessions WHERE call_id = $1", call
+    )
+    assert row is not None
+    assert row["billing_flag"] is None
+    assert row["settled_at"] is None
+    assert row["call_status"] == status
+
+    true_up = await reconciler.true_up(tenant.tenant)
+    assert true_up.status == "TRUED_UP"
+    assert await wallet_int(cluster, tenant) == 1000
+
+
+async def test_a_never_billable_status_with_persisted_pulses_still_waits_and_is_reconciled(
+    cluster: RedisCluster,
+    billing_scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    platform_pool: asyncpg.Pool,
+) -> None:
+    """A persisted count says a pulse really was reserved, whatever the status claims."""
+    tenant, event = await load_funded_wallet(cluster, billing_scripts, superuser, platform_pool, 1000)
+    call = await open_call_row(superuser, tenant, status="NO_ANSWER", reserved_pulses=1)
+    await lose_redis(cluster, tenant, event, call)
+    async with platform_pool.acquire() as conn:
+        await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
+
+    reconciler = Reconciler(cluster, billing_scripts, platform_pool, orphan_silence_seconds=0)
+    assert (await reconciler.true_up(tenant.tenant)).status == "OPEN_CALLS_IN_POSTGRES"
+    assert await reconciler.reconcile_orphan_calls(tenant.tenant_id) == ([], [str(call)])
+    true_up = await reconciler.true_up(tenant.tenant)
+    assert true_up.status == "TRUED_UP"
+    assert await wallet_int(cluster, tenant) == 1000

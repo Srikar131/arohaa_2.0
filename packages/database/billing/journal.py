@@ -317,9 +317,13 @@ async def undelivered_credit_event_ids(conn: DbConnection, tenant_id: UUID) -> t
 
 
 async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, pulse_cost_paise: int) -> int:
-    """What a rebuild must hold back for the tenant's open calls (ADR-005 rebuild step 2, SC-266).
+    """What a rebuild must hold back for the tenant's unsettled calls (ADR-005 rebuild step 2).
 
-    Sum over open calls of ``(GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse cost``.
+    Sum over every call with ``settled_at IS NULL``, whatever its status or persisted count
+    (SC-284), of ``(GREATEST(reserved_pulses, scheduled_pulses) + 1) x pulse cost`` (SC-266,
+    SC-276). A finished, unsettled call may have reserved pulses it never persisted, and its debit
+    is not in the ledger yet. Holding back a call that never reserved only understates the
+    balance, until the true-up restores the exact ledger.
 
     ``scheduled_pulses`` is what the renewal schedule allows for the call's elapsed time: one
     pulse at call start and renewals at 25 s, 55 s, 85 s and so on, which is
@@ -331,9 +335,10 @@ async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, puls
     Elapsed time is the database's own clock, ``NOW() - started_at``, clamped at zero. A worker
     never writes ``started_at``: it is ``NOT NULL DEFAULT NOW()`` and ``arohha_app`` has no INSERT
     or UPDATE privilege on it, so a worker's clock skew cannot understate the elapsed time. An
-    open call whose row says it has ended keeps counting from ``started_at``, because ``ended_at``
-    is written from the worker's clock. That can only over-subtract, and only until the settler
-    or the reconciler closes the call.
+    unsettled call whose row says it has ended keeps counting from ``started_at``, because
+    ``ended_at`` is written from the worker's clock. That can only over-subtract. The amount grows
+    with the row's age, so a row left unsettled for a long time can take a prepaid wallet to zero
+    until the true-up. Only a call that could still be billed makes the true-up wait.
 
     ``EXTRACT(EPOCH ...)`` is ``numeric`` on PostgreSQL 14 and later, so no float enters. The
     call's own recorded cost is used when it has one.
@@ -350,7 +355,7 @@ async def open_call_reservations_paise(conn: DbConnection, tenant_id: UUID, puls
         ), 0)::bigint
         FROM call_sessions
         WHERE tenant_id = $1
-          AND settled_at IS NULL AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)
+          AND settled_at IS NULL
         """,
         tenant_id,
         pulse_cost_paise,

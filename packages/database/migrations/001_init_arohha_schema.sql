@@ -478,10 +478,10 @@ CREATE TABLE call_sessions (
 COMMENT ON TABLE call_sessions IS 'Doc 10 section 2.4, Doc 07 section 1.1, ADR-005, SC-086. One row per call attempt. caller_e164 is NULL for a withheld caller and after erasure.';
 CREATE INDEX idx_calls_tenant_started ON call_sessions(tenant_id, started_at DESC);
 CREATE INDEX idx_calls_tenant_status ON call_sessions(tenant_id, call_status, started_at DESC);
--- Calls whose money is not final (ADR-005): live calls, and calls that reserved pulses and have
--- no settlement yet. Rebuild, true-up and the reconciler all use exactly this predicate.
+-- Calls whose money is not final (ADR-005, SC-284). The rebuild holds back every one of them. The
+-- true-up and the reconciler use the ones that could still be billed, which this index also serves.
 CREATE INDEX idx_calls_unsettled ON call_sessions(tenant_id, started_at)
-    WHERE settled_at IS NULL AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0);
+    WHERE settled_at IS NULL;
 
 CREATE TABLE campaign_leads (
     lead_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

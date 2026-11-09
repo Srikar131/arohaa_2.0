@@ -190,6 +190,29 @@ async def test_a_recently_synced_call_is_left_alone(
     assert await journal_amount(superuser, call_id) is None
 
 
+async def test_a_call_that_just_finished_is_left_to_its_worker(
+    cluster: RedisCluster,
+    billing_scripts: BillingScripts,
+    superuser: asyncpg.Connection,
+    platform_pool: asyncpg.Pool,
+) -> None:
+    """Its worker is about to settle directly, so an old sync time alone must not declare it lost."""
+    tenant = await funded_tenant(superuser, platform_pool)
+    call_id = await open_call_row(
+        superuser,
+        tenant,
+        reserved_pulses=0,
+        status="COMPLETED_RESOLVED",
+        started_at=LONG_AGO,
+        ended_at=dt.datetime.now(tz=dt.UTC),
+        last_billing_sync_at=LONG_AGO,
+    )
+    reconciler = Reconciler(cluster, billing_scripts, platform_pool)
+    assert await reconciler.reconcile_orphan_calls(tenant.tenant_id) == ([], [])
+    settled_at = await superuser.fetchval("SELECT settled_at FROM call_sessions WHERE call_id = $1", call_id)
+    assert settled_at is None
+
+
 async def test_a_call_with_a_live_lease_is_left_to_the_heartbeat_path(
     cluster: RedisCluster,
     billing_scripts: BillingScripts,

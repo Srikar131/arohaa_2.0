@@ -3,10 +3,15 @@
 Runs every 30 seconds:
 
 * Dead workers: open calls whose heartbeat is older than 45 seconds are settled from the lease.
-* Lost settlements: calls PostgreSQL still shows as open, with no lease and no recent sync, are
-  billed from the recorded ``ended_at`` or the carrier's call record. With neither, the call is
-  not charged and is flagged in A04, because a charge is never guessed.
+* Lost settlements: unsettled calls that could still be billed, with no lease and no recent sign
+  of life, are billed from the recorded ``ended_at`` or the carrier's call record. With neither,
+  or with no persisted pulses, the call is not charged and is flagged in A04, because a charge is
+  never guessed. That covers a finished call whose worker never persisted a pulse (SC-284).
 * True-up: a tenant with the rebuilt flag and nothing in flight gets the exact ledger balance.
+  An unsettled call that could still be billed is in flight, whatever its status: truing up over
+  it would hand back the money the rebuild held for it. Statuses a call only reaches without ever
+  being answered (queued, blocked, no answer, missed, refused for funds) cannot end in a charge
+  and are not waited for, so a row left in one of them cannot hold a true-up back for ever.
 * Drift: ``redis balance - (ledger balance - open reservations)``.
 
 Run with ``python -m billing.reconciler`` (see ``billing.runtime`` for the environment it reads).
@@ -47,8 +52,9 @@ logger = logging.getLogger(__name__)
 
 RECONCILE_INTERVAL_SECONDS = 30
 STALE_HEARTBEAT_MS = 45_000
-# A call with no lease must not be declared lost while its worker is still alive and renewing.
-# Workers sync to PostgreSQL after each renewal, every 30 seconds.
+# A call with no lease must not be declared lost while its worker is still alive: renewing, or
+# just finished and about to settle. Workers sync to PostgreSQL after each renewal, every 30
+# seconds, and the silence is measured from the latest sign of life the row records.
 ORPHAN_SILENCE_SECONDS = 120
 
 TrueUpStatus = Literal[
@@ -162,8 +168,11 @@ class Reconciler:
                 FROM call_sessions
                 WHERE tenant_id = $1
                   AND settled_at IS NULL
-                  AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)
-                  AND COALESCE(last_billing_sync_at, started_at) < NOW() - ($2::int * INTERVAL '1 second')
+                  AND (reserved_pulses > 0 OR call_status NOT IN ('QUEUED_COMPLIANCE_VERIFIED',
+                       'BLOCKED_BY_COMPLIANCE', 'NO_ANSWER', 'MISSED_1601_WA_SENT',
+                       'REJECTED_INSUFFICIENT_FUNDS'))
+                  AND GREATEST(last_billing_sync_at, ended_at, started_at)
+                      < NOW() - ($2::int * INTERVAL '1 second')
                 """,
                 tenant_id,
                 self._orphan_silence_seconds,
@@ -238,7 +247,10 @@ class Reconciler:
                 SET billing_flag = 'UNBILLED_NO_EVIDENCE',
                     settled_at = NOW(),
                     settled_by = 'RECONCILER',
-                    call_status = 'FAILED'
+                    call_status = CASE
+                        WHEN call_status IN ('RINGING', 'IN_PROGRESS') THEN 'FAILED'
+                        ELSE call_status
+                    END
                 WHERE tenant_id = $1 AND call_id = $2 AND settled_at IS NULL
                 """,
                 tenant_id,
@@ -268,7 +280,9 @@ class Reconciler:
                 FROM call_sessions
                 WHERE tenant_id = $1
                   AND settled_at IS NULL
-                  AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)
+                  AND (reserved_pulses > 0 OR call_status NOT IN ('QUEUED_COMPLIANCE_VERIFIED',
+                       'BLOCKED_BY_COMPLIANCE', 'NO_ANSWER', 'MISSED_1601_WA_SENT',
+                       'REJECTED_INSUFFICIENT_FUNDS'))
                 """,
                 tenant_uuid,
             )
@@ -333,7 +347,9 @@ class Reconciler:
                 SELECT DISTINCT tenant_id
                 FROM call_sessions
                 WHERE settled_at IS NULL
-                  AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0)
+                  AND (reserved_pulses > 0 OR call_status NOT IN ('QUEUED_COMPLIANCE_VERIFIED',
+                       'BLOCKED_BY_COMPLIANCE', 'NO_ANSWER', 'MISSED_1601_WA_SENT',
+                       'REJECTED_INSUFFICIENT_FUNDS'))
                 """
             )
         tenants.update(str(row["tenant_id"]) for row in rows)
