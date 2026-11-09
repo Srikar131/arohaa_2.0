@@ -86,6 +86,14 @@ async def test_crypto_erasure_makes_ciphertext_unreadable_forever() -> None:
         await mock.describe_key(key_id)
 
 
+async def test_a_key_already_pending_deletion_cannot_be_scheduled_again() -> None:
+    mock = LocalKmsMock()
+    key_id = mock.create_key()
+    await mock.schedule_key_deletion(key_id, pending_window_days=7)
+    with pytest.raises(KmsInvalidStateError):
+        await mock.schedule_key_deletion(key_id, pending_window_days=30)
+
+
 @pytest.mark.parametrize("window", [6, 31])
 async def test_the_deletion_window_is_seven_to_thirty_days(window: int) -> None:
     mock = LocalKmsMock()

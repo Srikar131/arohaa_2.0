@@ -31,7 +31,6 @@ from arohha_contracts.providers import (
     ProviderError,
     ProviderRejectedError,
     ProviderUnavailableError,
-    StreamingAsrSession,
 )
 from mocks.chaos import ChaosProfile
 
@@ -319,6 +318,3 @@ class SarvamRealtimeAsrMockSession:
 
     async def aclose(self) -> None:
         self._close(1000, "client closed")
-
-
-__all__ = ["SarvamRealtimeAsrMock", "SarvamRealtimeAsrMockSession", "StreamingAsrSession"]

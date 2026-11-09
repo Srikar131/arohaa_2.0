@@ -38,7 +38,6 @@ from arohha_contracts.generated.whatsapp_cards_v1 import (
 )
 from arohha_contracts.providers import (
     DataResidency,
-    ProviderError,
     ProviderRejectedError,
     ProviderUnavailableError,
     WhatsappCard,
@@ -531,15 +530,3 @@ def validate_inbound_webhook(
         return [change["value"] for entry in body["entry"] for change in entry["changes"]]
     except (ValueError, KeyError, TypeError) as error:
         raise ProviderRejectedError(f"malformed webhook body ({type(error).__name__})") from error
-
-
-__all__ = [
-    "InMemoryWhatsappMessageStore",
-    "LocalWhatsappMock",
-    "NewMessageRow",
-    "PostgresWhatsappMessageStore",
-    "ProviderError",
-    "WhatsappMessageStore",
-    "build_cloud_api_request",
-    "validate_inbound_webhook",
-]

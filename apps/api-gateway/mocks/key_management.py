@@ -213,6 +213,11 @@ class LocalKmsMock:
         key = self._keys.get(key_id)
         if key is None:
             raise KmsKeyNotFoundError(f"key not found: {key_id}", vendor_code="NotFoundException")
+        self._retire_if_due(key_id, key)
+        if key.state == "PendingDeletion":
+            raise KmsInvalidStateError(
+                f"key is already PendingDeletion: {key_id}", vendor_code="KMSInvalidStateException"
+            )
         key.state = "PendingDeletion"
         key.deletion_date = self._now() + dt.timedelta(days=pending_window_days)
         key.pending_window_days = pending_window_days
