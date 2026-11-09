@@ -79,7 +79,7 @@ from synthetic_call import (
     plan_turns,
 )
 from tts_clients import CartesiaTts, SarvamTts, TtsClient
-from turn_detection import OracleDetector, SileroSmartTurnDetector
+from turn_detection import OracleDetector, SileroSmartTurnDetector, SileroVadOnlyDetector
 from turn_runner import InterleavedRun, RunConfig, RunServices, TurnRunner, run_interleaved
 from vertex_client import (
     Redactor,
@@ -89,6 +89,7 @@ from vertex_client import (
 from ws_transport import AiohttpConnector
 
 DETECTOR_SILERO: Final = "silero_smart_turn_v3"
+DETECTOR_VAD_ONLY: Final = "silero_vad_only"
 DETECTOR_ORACLE: Final = "oracle_fixed_silence"
 
 _PROJECTED_AUDIO_SECONDS_PER_TURN: Final = 6.0
@@ -180,6 +181,8 @@ def _schedule(
 def _make_detector(name: str, stop_secs: float) -> Any:
     if name == DETECTOR_SILERO:
         return SileroSmartTurnDetector(stop_secs)
+    if name == DETECTOR_VAD_ONLY:
+        return SileroVadOnlyDetector(stop_secs)
     if name == DETECTOR_ORACLE:
         return OracleDetector(stop_secs)
     raise ValueError(f"unknown detector {name!r}")
@@ -237,6 +240,7 @@ async def run_all(
                     endpoint=shape.asr_endpoint,
                     model=shape.asr_model,
                     chunk_ms=shape.asr_chunk_ms,
+                    min_open_interval_s=args.asr_min_open_interval_s,
                 )
                 runners: list[TurnRunner] = []
                 explicit_caches: list[str] = []
@@ -434,6 +438,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--asr-endpoint", choices=["realtime", "ga"], default="realtime")
     parser.add_argument("--asr-chunk-ms", type=int, default=20)
     parser.add_argument(
+        "--asr-min-open-interval-s",
+        type=float,
+        default=0.0,
+        help="space out ASR session opens and retry rate-limited ones, before any audio flows",
+    )
+    parser.add_argument(
         "--tts-vendors", nargs="+", default=[VENDOR_SARVAM], choices=[VENDOR_SARVAM, VENDOR_CARTESIA]
     )
     parser.add_argument(
@@ -449,7 +459,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--cache-mode", default=MODE_IMPLICIT, choices=["no_cache", MODE_IMPLICIT, MODE_EXPLICIT]
     )
-    parser.add_argument("--detector", default=DETECTOR_SILERO, choices=[DETECTOR_SILERO, DETECTOR_ORACLE])
+    parser.add_argument(
+        "--detector", default=DETECTOR_SILERO, choices=[DETECTOR_SILERO, DETECTOR_VAD_ONLY, DETECTOR_ORACLE]
+    )
     parser.add_argument("--catalog-items", type=int, default=DEFAULT_CATALOG_ITEMS)
     parser.add_argument("--gap-seconds", type=float, default=1.0)
     parser.add_argument("--connect-every", type=int, default=4, help="take connect samples every N turns")
