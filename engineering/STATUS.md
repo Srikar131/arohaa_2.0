@@ -25,7 +25,10 @@
 ## In progress
 | Piece | Owner | Where |
 | :--- | :--- | :--- |
-| P0-R3: final Red-Team pass on the combined fixes | Role 10 | Worktree `r10-final`, brief `engineering/briefs/P0-R3-red-team-final.md`. Uses the `data` stack, and the heavy-step lock is held for it |
+| P0-S1-F2: make the verifier fail closed (RT3-01 to RT3-09) | Role 02 | Worktree `r02-verifier-fixes`, brief `engineering/briefs/P0-S1-F2-verifier-fail-closed.md` |
+| P0-B3-F2: the last rebuild gap and the per-call pulse price (RT3-10, RT3-11) | Role 04 | Worktree `r04-part2-fixes`, brief `engineering/briefs/P0-B3-F2-rebuild-and-pulse-cost.md`. Uses the `data` stack, and the heavy-step lock is held for it |
+
+The final Red-Team pass (P0-R3) returned BLOCK: `engineering/red-team/P0-final-report.md`, merged into `p0-integration`. All earlier findings are closed, and new attacks on the fixes failed 81 of 971 tests. A further fresh Red-Team pass follows these two fixes.
 
 Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 verifier fixes (attack tests down from 158 failures to 17, all 17 characterisation cases the rulings changed; replay blocks 54 to 46), P0-B3-F1 billing and grant fixes, P0-B5-F2 compliance fixes, and SC-278's database guard on `VERIFIED`. Branch `p0-integration` keeps `main` green until the final Red-Team pass.
 
@@ -38,7 +41,7 @@ Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 ver
 - The remaining PROPOSED entries, listed in section 11 of the founder package.
 
 ## Next step
-1. A fresh Red-Team pass (brief `engineering/briefs/P0-R3-red-team-final.md`, worktree `r10-final`) re-runs Parts 1 and 2, updates the 17 characterisation cases, and decides the three billing tests whose fixture or pinned number the rebuild fix affects.
+1. Merge the two fixes above into `p0-integration`. A fresh Red-Team pass re-runs everything, updates the 17 characterisation cases, and decides the three billing tests whose fixture or pinned number the rebuild fix affects.
 2. If it passes, merge `p0-integration` and `r10-final` to `main`, update the founder package, bring the `data` stack down, tell the founder, and stop. Wave 1 waits for the founder's go-ahead (FR-40). Its plan is in `engineering/wave-1-plan.md`.
 
 ## Carried into Wave 1
@@ -49,6 +52,7 @@ Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 ver
 - First full stack start, and the production images, so the image check in the mock gate runs.
 - SC-271 to SC-274: columns that must hold no personal data, stranded reservations, net or gross on payments, a ledger row even when the caller hangs up during disclosure.
 - The worker writes the call row before its first reservation, and renews on the schedule, which `reserve_pulse.lua` does not enforce (SC-266, ADR-005).
+- `reserve_pulse.lua` takes its price from the caller, so a wrong prepaid price is stopped only at settlement. The worker reserves its first pulse only once the call is answered (SC-284), proves in its first acceptance test that it cannot reserve ahead of the schedule (SC-286), and stamps `settled_at` on every call end, including the compliance gate. Campaign and callback paths honour the restricted state.
 - The turn loop supplies `recent_item_ids` (SC-256). S1-14 generates spellings and short forms (SC-275). The prompt fixes in SC-277.
 - SRV_010 in the S3 fixture lexicon needs the short form `रूट कैनाल`, for `test_the_verifier_passes_a_full_range_kept_in_one_clause`.
 - `arohha_platform` has table-level update on `prosody_finetune_dataset`.
