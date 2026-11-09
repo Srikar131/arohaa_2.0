@@ -22,6 +22,13 @@ delivered in real time, and the stages below are read from real events rather th
 Pipecat 1.15.0 does. `T_asr_final` is therefore only the part of finalization still pending after the turn is
 complete.
 
+Smart Turn is asked at every VAD stop, as `TurnAnalyzerUserTurnStopStrategy` does in Pipecat 1.15.0, because
+a caller can pause inside a sentence and carry on. Each stretch of speech is its own ASR segment
+(`speech_start` when VAD says the caller resumed, `speech_end` at each stop), and the turn's transcript is the
+segments' finals in order. Earlier runs asked only at the first stop, so a pause inside a sentence sent the
+turn to the 3 s silence fallback with a cut-off transcript. Records carry `harness_revision` so the two can
+be told apart.
+
 Nothing unverified reaches TTS (FR-03): a blocked clause is replaced by the safe escalation script, as the
 orchestrator would do, and the record says which one was spoken.
 
@@ -65,6 +72,11 @@ from vertex_client import StreamCapture
 _MS: Final = 1000.0
 #: The first clause cannot exceed the LLM output cap, so this bounds the TTS reservation for it.
 _MAX_CLAUSE_CHARACTERS: Final = 2048
+#: Stored on every record, so results from before this behaviour existed can be told apart.
+HARNESS_REVISION: Final = "smart_turn_at_every_vad_stop"
+#: The first segment gets the socket's full timeout. A later one gets less, because a turn that already has
+#: text can go ahead without a segment the server never finalized.
+_LATER_SEGMENT_FINAL_TIMEOUT_S: Final = 3.0
 
 OpenAsr = Callable[[Any], Awaitable[AsrSession]]
 
@@ -240,11 +252,24 @@ class TurnRunner:
         stream_start = pacer.start()
         t0 = stream_start + clip.voice_end_sample / SAMPLE_RATE
         record["t0_stream_offset_s"] = round(clip.voice_end_sample / SAMPLE_RATE, 6)
+        first_vad_stopped_at: float | None = None
         vad_stopped_at: float | None = None
+        vad_stop_count = 0
         turn_complete_at: float | None = None
         smart_turn_verdict: str | None = None
         smart_turn_ms: float | None = None
         fallback_timeout = False
+        # `speech_start` went out before the audio, so the first segment is already open.
+        asr_segment_open = True
+        asr_segments_ended = 0
+
+        async def end_asr_segment() -> None:
+            nonlocal asr_segment_open, asr_segments_ended
+            if asr_segment_open:
+                await asr.speech_end()
+                asr_segment_open = False
+                asr_segments_ended += 1
+
         frame_index = 0
         while turn_complete_at is None:
             if frame_index >= clip.max_frames:
@@ -253,9 +278,16 @@ class TurnRunner:
             await pacer.wait_for_frame(frame_index)
             await asr.send_audio(frame)
             for event in await services.detector.on_frame(frame):
-                if event is DetectorEvent.VAD_STOPPED and vad_stopped_at is None:
+                if event is DetectorEvent.SPEECH_STARTED:
+                    if not asr_segment_open:
+                        await asr.speech_start()
+                        asr_segment_open = True
+                elif event is DetectorEvent.VAD_STOPPED:
                     vad_stopped_at = clock()
-                    await asr.speech_end()
+                    if first_vad_stopped_at is None:
+                        first_vad_stopped_at = vad_stopped_at
+                    vad_stop_count += 1
+                    await end_asr_segment()
                     verdict_started = clock()
                     verdict = await services.detector.evaluate_turn()
                     verdict_done = clock()
@@ -265,21 +297,20 @@ class TurnRunner:
                         turn_complete_at = verdict_done
                 elif event is DetectorEvent.TURN_FALLBACK_COMPLETE and turn_complete_at is None:
                     if vad_stopped_at is None:
-                        vad_stopped_at = clock()
-                        await asr.speech_end()
+                        vad_stopped_at = first_vad_stopped_at = clock()
+                    await end_asr_segment()
                     turn_complete_at = clock()
                     fallback_timeout = True
             frame_index += 1
 
         record["pacing"] = pacer.summary()
 
-        # 3. The final transcript may arrive before or after the turn is complete.
-        try:
-            final: AsrFinal = await asr.wait_final()
-        except AsrError as exc:
-            raise _TurnFailure("asr_final", str(exc)) from None
-        transcript = final.text.strip()
-        record["transcript"] = final.text
+        # 3. One final transcript per finished segment, in order. They may arrive before or after the turn is
+        # complete, and the last one's arrival is what the turn waits for.
+        finals, missing_finals = await self._collect_finals(asr, asr_segments_ended)
+        final: AsrFinal = finals[-1]
+        transcript = " ".join(text for text in (item.text.strip() for item in finals) if text)
+        record["transcript"] = transcript
         if not transcript:
             raise _TurnFailure("asr_empty", "the final transcript was empty")
 
@@ -313,7 +344,12 @@ class TurnRunner:
         # `_close_vendors`.
         record.update(
             {
-                "transcript": final.text,
+                "transcript": transcript,
+                "vad_stop_count": vad_stop_count,
+                "asr_segments": asr_segments_ended,
+                "asr_finals_missing": missing_finals,
+                "asr_open_rate_limit_retries": getattr(asr, "rate_limit_retries", 0),
+                "smart_turn_probability": getattr(services.detector, "last_probability", None),
                 "header_line": first.header_line,
                 "header_too_long": first.header_too_long,
                 "first_clause_text": clause_text,
@@ -332,6 +368,7 @@ class TurnRunner:
         )
         timeline = {
             "turn_complete": _ms(t0, turn_complete_at),
+            "first_vad_stopped": _ms(t0, first_vad_stopped_at),
             "vad_stopped": _ms(t0, vad_stopped_at),
             "asr_final_arrival": _ms(t0, final.arrival),
             "llm_started": _ms(t0, llm_started_at),
@@ -359,6 +396,21 @@ class TurnRunner:
         }
         if tts_result.error is not None or tts_result.first_audio_at is None:
             raise _TurnFailure("tts", tts_result.error or "no audio arrived")
+
+    async def _collect_finals(self, asr: AsrSession, segments: int) -> tuple[list[AsrFinal], int]:
+        """One final per finished segment, in order, and how many later ones never arrived."""
+        finals: list[AsrFinal] = []
+        for index in range(segments):
+            try:
+                if index == 0:
+                    finals.append(await asr.wait_final())
+                else:
+                    finals.append(await asr.wait_final(_LATER_SEGMENT_FINAL_TIMEOUT_S))
+            except AsrError as exc:
+                if not finals:
+                    raise _TurnFailure("asr_final", str(exc)) from None
+                return finals, segments - len(finals)
+        return finals, 0
 
     async def _find_first_clause(self, handle: StreamHandle) -> _FirstClause:
         """Read the stream up to the first clause: header line first, then the clause chunker."""
@@ -469,6 +521,7 @@ class TurnRunner:
         clip = scheduled.clip
         config = self.config
         return {
+            "harness_revision": HARNESS_REVISION,
             "turn_id": turn.turn_id,
             "config_id": config.config_id,
             "config": config.as_dict(),

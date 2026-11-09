@@ -389,6 +389,135 @@ def test_smart_turn_incomplete_then_fallback_is_recorded(harness: Harness) -> No
     assert record["timeline_ms"]["vad_stopped"] < 220.0
 
 
+class PauseThenFinish:
+    """A caller who pauses inside the sentence: Smart Turn says incomplete, they carry on, then finish."""
+
+    name = "fake"
+    measures_turn_detection = True
+
+    def __init__(
+        self, clock: VirtualClock, verdicts: list[TurnVerdict], *, fallback_after: int | None = None
+    ):
+        self.clock = clock
+        self.verdicts = list(verdicts)
+        self.fallback_after = fallback_after
+        self.frames = 0
+        self.evaluations = 0
+        self.last_probability = 0.42
+
+    def begin_turn(self, voice_end_sample: int) -> None:
+        self.frames = 0
+
+    async def on_frame(self, frame: bytes) -> list[DetectorEvent]:
+        self.frames += 1
+        if self.frames == 2:
+            return [DetectorEvent.SPEECH_STARTED]
+        if self.frames == 10:
+            return [DetectorEvent.VAD_STOPPED]
+        if self.frames == 15:
+            return [DetectorEvent.SPEECH_STARTED]
+        if self.frames == 30:
+            return [DetectorEvent.VAD_STOPPED]
+        if self.fallback_after is not None and self.frames == self.fallback_after:
+            return [DetectorEvent.TURN_FALLBACK_COMPLETE]
+        return []
+
+    async def evaluate_turn(self) -> TurnVerdict:
+        self.clock.advance(0.05)
+        self.evaluations += 1
+        return self.verdicts.pop(0)
+
+    def describe(self) -> dict:
+        return {"name": self.name, "measures_turn_detection": True}
+
+    async def close(self) -> None: ...
+
+
+def test_smart_turn_is_asked_again_when_the_caller_resumes(harness: Harness) -> None:
+    detector = PauseThenFinish(harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.COMPLETE])
+    harness.detector = detector
+    harness.asr.segment_finals = ["రూట్ కెనాల్", "ధర ఎంత?"]
+    record = harness.run()
+    assert record["ok"], record["failure_detail"]
+    assert detector.evaluations == 2
+    assert record["vad_stop_count"] == 2
+    assert record["smart_turn_verdict"] == "complete"
+    assert record["smart_turn_fallback_timeout"] is False
+    assert record["smart_turn_probability"] == pytest.approx(0.42)
+    timeline = record["timeline_ms"]
+    assert timeline["first_vad_stopped"] < timeline["vad_stopped"]
+
+
+def test_each_stretch_of_speech_is_its_own_asr_segment(harness: Harness) -> None:
+    harness.detector = PauseThenFinish(harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.COMPLETE])
+    harness.asr.segment_finals = ["రూట్ కెనాల్", "ధర ఎంత?"]
+    record = harness.run()
+    assert harness.asr.speech_starts == 2
+    assert harness.asr.speech_ends == 2
+    assert record["asr_segments"] == 2
+    assert record["asr_finals_missing"] == 0
+    assert record["transcript"] == "రూట్ కెనాల్ ధర ఎంత?"
+    assert harness.llm.started_with == ["రూట్ కెనాల్ ధర ఎంత?"]
+
+
+def test_the_turn_waits_for_the_last_segments_final(harness: Harness) -> None:
+    harness.detector = PauseThenFinish(harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.COMPLETE])
+    harness.asr.segment_finals = ["రూట్ కెనాల్", "ధర ఎంత?"]
+    record = harness.run()
+    # Two finals of 120 ms each are collected in turn after the turn completes.
+    assert record["stages_ms"]["t_asr_final_ms"] == pytest.approx(240.0, abs=0.5)
+    assert harness.asr.final_timeouts[0] == 8.0
+    assert harness.asr.final_timeouts[1] < 8.0
+
+
+def test_a_later_segment_without_a_final_does_not_fail_the_turn(harness: Harness) -> None:
+    harness.detector = PauseThenFinish(harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.COMPLETE])
+    harness.asr.segment_finals = ["రూట్ కెనాల్", None]
+    record = harness.run()
+    assert record["ok"], record["failure_detail"]
+    assert record["asr_finals_missing"] == 1
+    assert harness.llm.started_with == ["రూట్ కెనాల్"]
+
+
+def test_a_missing_first_final_fails_the_turn(harness: Harness) -> None:
+    harness.detector = PauseThenFinish(harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.COMPLETE])
+    harness.asr.segment_finals = [None, "ధర ఎంత?"]
+    record = harness.run()
+    assert not record["ok"]
+    assert record["failed_stage"] == "asr_final"
+
+
+def test_fallback_after_a_resumed_caller_stops_again(harness: Harness) -> None:
+    detector = PauseThenFinish(
+        harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.INCOMPLETE], fallback_after=40
+    )
+    harness.detector = detector
+    harness.asr.segment_finals = ["రూట్ కెనాల్", "ధర ఎంత?"]
+    record = harness.run()
+    assert record["ok"], record["failure_detail"]
+    assert detector.evaluations == 2
+    assert record["smart_turn_fallback_timeout"] is True
+    assert harness.asr.speech_ends == 2
+
+
+def test_a_second_stop_does_not_end_the_segment_twice(harness: Harness) -> None:
+    class StopsWithoutResuming(PauseThenFinish):
+        async def on_frame(self, frame: bytes) -> list[DetectorEvent]:
+            self.frames += 1
+            if self.frames == 10 or self.frames == 20:
+                return [DetectorEvent.VAD_STOPPED]
+            return []
+
+    harness.detector = StopsWithoutResuming(harness.clock, [TurnVerdict.INCOMPLETE, TurnVerdict.COMPLETE])
+    record = harness.run()
+    assert harness.asr.speech_ends == 1
+    assert record["asr_segments"] == 1
+
+
+def test_records_say_which_harness_made_them(harness: Harness) -> None:
+    assert harness.run()["harness_revision"] == "smart_turn_at_every_vad_stop"
+
+
 def test_a_spend_refusal_stops_the_run_and_keeps_what_was_measured(harness: Harness, tmp_path: Path) -> None:
     runner = TurnRunner(make_config(), harness.services())
     turns = [harness.scheduled(f"{i:04d}-te-IN-price-none") for i in range(5)]
