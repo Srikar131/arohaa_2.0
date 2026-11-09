@@ -31,7 +31,7 @@ Per-turn cost is measured from 1,200 requests with an 8,000-token business prefi
 | `gemini-3.5-flash-lite`, implicit | 0.152 | 0.61 |
 | `gemini-3.5-flash-lite`, explicit | 0.043 | 0.17 |
 
-Explicit caching also costs about ₹0.77 per hour of storage per tenant (about ₹555 per month if always warm), plus ₹0.25 to ₹1.27 per creation, so it suits only busy tenants. On Flash-Lite it saves about ₹0.44 per minute, so an always-warm cache pays for itself at about 1,300 billed minutes per month. On Flash it saves about ₹1.08 per minute, so it pays for itself at about 510. FR-28 sets the switch at 1,300, with Flash on implicit caching as the default below that.
+Explicit caching also costs about ₹0.77 per hour of storage per tenant (about ₹555 per month if always warm), plus ₹0.25 to ₹1.27 per creation, so it suits only busy tenants. On Flash-Lite it saves about ₹0.44 per minute, so an always-warm cache pays for itself at about 1,300 billed minutes per month. On Flash it saves about ₹1.08 per minute, so it pays for itself at about 510. FR-35 sets the switch there, subject to Wave 1 confirming the explicit tier's P95, with Flash on implicit caching as the default below it. At the switch the all-in cost is still about ₹4.24 per minute, and it falls toward ₹3.16 as volume grows.
 
 ### Total and margin at ₹6.00 per minute
 
@@ -42,7 +42,7 @@ Explicit caching also costs about ₹0.77 per hour of storage per tenant (about 
 | `gemini-3.5-flash-lite`, implicit | 3.02 | 2.98 | 50% |
 | `gemini-3.5-flash-lite`, explicit | 2.58 | 3.42 | 57% |
 
-Doc 05's figures (₹1.60, 73.33%) do not hold. Doc 09:107's 65% margin flag would trip on every tenant.
+Doc 05's figures (₹1.60, 73.33%) do not hold. FR-36 replaces Doc 09:107's 65% margin flag with 22% on implicit-cache tenants and 40% on explicit-cache tenants.
 
 ₹6.00 is exclusive of GST (FR-24), so net revenue stays ₹6.00 per minute and the customer pays ₹7.08.
 
@@ -88,12 +88,12 @@ A tenant using only the ₹600 starter pack (100 minutes) with a dedicated numbe
 | `gemini-3.5-flash`, implicit | ₹600 | ₹624 | loses ₹24 |
 | `gemini-3.5-flash-lite`, implicit | ₹600 | ₹502 | earns ₹98 |
 
-Shared numbers would remove the ₹200, but they depend on carrier headers that are unproven (SC-173).
+FR-34 changes this. The shared pool is ₹0 on the starter pack, and a dedicated number carries a ₹199 monthly fee, waived at 300 billed minutes. On `gemini-3.5-flash` implicit at 100 minutes, a shared-pool tenant earns ₹176 and a dedicated-number tenant earns ₹175. Shared numbers depend on carrier headers that are unproven (SC-173).
 
 ## 5. Open inputs
 
 - Real turns per minute and characters per minute, from pilots.
 - Whether Sarvam bills silence, and how Telugu characters are counted, from a real invoice.
 - Whether Zentrunk has its own rate at Plivo.
-- The 65% margin flag in Doc 09:107, which the founder has not reset (SC-144).
+- Whether explicit-cache storage counts toward the A04 margin alert. It is read as not counted, because at 510 minutes it would cancel the whole saving (FR-36).
 - Single Zone Provisioned Throughput (SC-132). Model tiers are set by FR-28 and ADR-002.

@@ -1,6 +1,6 @@
 # Founder Review Package: Phase 0
 
-**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's verdict on both parts of its review is BLOCK** (section 10). Fixes are under way, and Phase 0 is not signed off. Your rulings are recorded as FR-19 to FR-33.
+**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's final pass is also BLOCK** (section 10). A second round of fixes is under way, and Phase 0 is not signed off. Your rulings are recorded as FR-19 to FR-40.
 
 ## 1. Where things stand
 
@@ -57,9 +57,9 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 4. Replace Doc 05's figures and the 65% margin flag in Doc 09, which would trip on every tenant.
 5. Rule on GST (SC-075). If ₹6.00 includes it, every margin above falls by ₹0.92 per minute.
 
-**Your rulings (FR-23, FR-24, FR-28, ADR-002, ADR-010):** `gemini-3.5-flash` with implicit caching is the default for SMB tenants below 1,300 billed minutes a month, explicit caching applies at or above that, and Flash-Lite is selectable per tenant where latency matters less. No GPUs at launch. ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
+**Your rulings (FR-23, FR-24, FR-28, FR-34, FR-35, FR-36, ADR-002, ADR-010):** `gemini-3.5-flash` with implicit caching is the default for SMB tenants below 510 billed minutes a month. Explicit caching applies at or above that, once Wave 1 confirms its P95. Flash-Lite is selectable per tenant where latency matters less. The shared pool is ₹0 on the starter pack, and a dedicated number carries a ₹199 monthly fee, waived at 300 billed minutes. The low-margin alert is 22% on implicit-cache tenants and 40% on explicit-cache tenants. No GPUs at launch. ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
 
-**What that means.** The default costs ₹4.24 a minute, a 29% margin. A ₹600 starter tenant using 100 minutes with a dedicated number at ₹200 a month loses ₹24 a month. With explicit caching, the S2 first-clause P95 was 2.6 s, above your 1,850 ms target, so the high-volume tier needs checking on the real pipeline in Wave 1. On Flash an always-warm cache pays for itself at about 510 billed minutes a month, so 1,300 is the more cautious line. Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it.
+**What that means.** The default costs ₹4.24 a minute, a 29% margin. A starter tenant at 100 minutes earns ₹176 a month on the shared pool and ₹175 with a dedicated number. With explicit caching, the S2 first-clause P95 was 2.6 s, above your 1,850 ms target, so that tier needs checking on the real pipeline in Wave 1. At the 510-minute switch the cache storage cancels the saving, so the all-in cost is still about ₹4.24 and reaches ₹3.16 only as volume grows. The 40% alert is therefore measured before storage. Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it.
 
 ### 2.3 Outbound numbers
 
@@ -73,22 +73,22 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 
 | Piece | State | Evidence |
 | :--- | :--- | :--- |
-| Spec audit and your rulings | Done | 200 entries: 19 founder rulings, 181 corrections. 20 still need your decision (section 11) |
+| Spec audit and your rulings | Done | 264 entries: 40 founder rulings, 224 corrections. 15 still need a decision (section 11) |
 | Vendor reality check (6 reports) | Done | Official sources, dated 2026-11-08 |
 | Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
 | Contracts | Frozen with a checksum lock | The lock catches drift. A change with a rewritten lock would still pass, so only the Chief Architect may change a contract |
-| Database (32 tables) | Done | 311 tests on real PostgreSQL and Redis, including the 31 isolation tests, plus 10 that need no database |
-| Live billing engine | Fixes done, final Red-Team pass **PENDING** | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run. Recovery after a Redis loss now stays correct at any save lag, and prepaid is locked to ₹6.00 a minute |
-| Price and policy verifier | Fixes done, final Red-Team pass **PENDING** | 3,714 tests pass in its project. Attack failures fell from 158 of 775 to 17, all 17 in the file recording behaviour your rulings changed. On 619 real model answers, blocks fell from 54 to 46, but 12 are wrong blocks until Wave 1's spelling generation |
+| Database (32 tables) | Done | 325 tests on real PostgreSQL and Redis, including the 31 isolation tests, plus 10 that need no database |
+| Live billing engine | **Blocked by the Red-Team**, second round of fixes under way | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run. One recovery path and the per-call pulse price still need fixing (section 10) |
+| Price and policy verifier | **Blocked by the Red-Team**, second round of fixes under way | 3,714 tests pass in its project. The first 158 attack failures are closed, but the final pass's new attacks found 79 more (section 10). On 619 real model answers, blocks fell from 54 to 46, and 33 of those 46 are true answers to clear in Wave 1 (FR-38) |
 | Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
-| Consent ledger and erasure | Proven on real PostgreSQL | 32 of 32 ledger tests and the 42-case erasure proof. After erasure the data cannot be decrypted and the chain still verifies. `VERIFIED` now requires those checks to pass. The key service and file storage are stand-ins |
+| Consent ledger and erasure | Proven on real PostgreSQL | 35 of 35 ledger tests and the 42-case erasure proof. After erasure the data cannot be decrypted and the chain still verifies. `VERIFIED` now requires those checks to pass. The key service and file storage are stand-ins |
 | Phone routing | Local only | Real carriers unproven |
 | Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. The production images are not built yet, so that one check has not run |
 | Architecture, designs, sprint plan, cost model | Done | `engineering/` |
 
 The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
 
-It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data, and they get fixed in Wave 1, before any real caller's data can flow (SC-265, SC-271).
+It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data. Wave 1 adds them to the erasure function, before any real caller's data can flow (FR-38).
 
 ## 4. Measured results
 
@@ -190,15 +190,22 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 - **Two major findings.** A prepaid account could be rated at something other than ₹6.00 a minute (SC-267). An erasure could be marked verified with no checks run (SC-268).
 - **Smaller findings and gaps.** Each has a fix or a written ruling (SC-269 to SC-274).
 
-**Now:** every finding has a fix or a written ruling in `spec-corrections.md` section I. A final, fresh Red-Team pass re-runs both parts on the combined code. Wave 1 starts only after that passes (FR-27).
+**Final pass: BLOCK.** Full report: `engineering/red-team/P0-final-report.md`. All 158 and 11 earlier failures are closed, and the code was read to confirm it. New attacks on the fixes failed 81 of 971 tests.
+
+- **Price swap, policy, hours.** "Consultation is ₹500, root canal too" passes. "Is parking free?" answered "It is available" passes, while a correct "No." is blocked. Separate open and close verbs in Hindi and Telugu, and "open all day", hide the afternoon closure.
+- **Money.** A finished but unsettled call with no saved pulses is invisible to the balance rebuild, and a prepaid wallet reached -₹3.00. The app's database login could also set a prepaid call's pulse price to 1 paisa.
+- **Mandatory attacks.** Wallet race, residency (static) and mock audit pass. Price swap and policy fail on the new cases.
+
+**Now:** the verifier checks are changing to fail closed, so anything not positively confirmed is blocked, rather than patching phrases (SC-279 to SC-283). The billing path and pulse price are being fixed (SC-284, SC-285). A fresh Red-Team pass then re-runs everything. Wave 1 starts only after that passes and you give the go-ahead (FR-40).
 
 ## 11. Decisions needed from you
 
 **Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
+**Decided on 2026-11-10:** starter-pack number pricing (FR-34), the 510-minute cache switch (FR-35), the A04 margin alert (FR-36), aligning test expectations (FR-37), the Wave 1 priorities (FR-38), the ₹199 fee when a carrier forces a dedicated number, with the tenant told upfront (FR-39), and holding Wave 1 for your go-ahead (FR-40).
+
 **Still open, none of which holds up Wave 1:**
-1. The 65% margin flag in Doc 09:107, which every tenant would trip at these margins (SC-144).
-2. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
+1. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
 
 **Before any real caller's data flows** (these do not block the build):
 - Google's written India commitment, or reserved capacity (SC-132).
