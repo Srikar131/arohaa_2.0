@@ -6,7 +6,99 @@ Machine: 8 GB Windows laptop, usually under memory pressure. Results from this c
 
 ## End-of-speech to first spoken clause
 
-Not measured yet. Filled in by P0-S3.
+Measured on 2026-11-09 from this computer with real vendors: one monotonic clock, one turn at a time in real time, synthetic 8 kHz caller audio in 5 language modes, nearest-rank percentiles, warm-up turns excluded. Raw per-turn data is in `engineering/spikes/s3-turn-latency/results/`, and `analyze_results.py` regenerates every table.
+
+**Does P50 ≤ 655 ms and P95 ≤ 920 ms hold? No, in every configuration.**
+
+Assumptions: the phone legs are Doc 02's budget figures, because no real calls were made. Track A is not built, so Doc 11's 1.8 ms is an unmeasured budget and is not included. Krisp is mocked (FR-10). One loaded laptop.
+
+Both runs below use `gemini-3.5-flash` with implicit caching, `saaras:v3-realtime`, the full header, a 0.2 s VAD stop and Silero plus Smart Turn. P50 / P95 in milliseconds. These are the runs made after the harness corrections.
+
+| Stage | Sarvam TTS, n = 103 | Cartesia TTS (FR-08), n = 101 |
+| :--- | ---: | ---: |
+| `T_vad`, voice end to turn complete | 338 / 3,266 | 358 / 3,266 |
+| `T_asr_final` | 150 / 266 | 140 / 264 |
+| `T_llm_ttft` | 677 / 1,009 | 590 / 965 |
+| `T_header` | 834 / 1,186 | 755 / 1,075 |
+| `T_first_clause` | 872 / 1,187 | 813 / 1,217 |
+| `T_verify` | 0.3 / 0.9 | 0.3 / 4.6 |
+| `T_tts_ttfb` | 231 / 406 | 81 / 135 (unverified, see below) |
+| **Total, voice end to first audio** | **1,963 / 4,605** | **1,649 / 4,375** |
+| Total plus assumed phone legs | 2,035 / 4,712 | 1,720 / 4,482 |
+| Total when Smart Turn ended the turn | 1,651 / 2,152 (n = 61) | 1,403 / 2,491 (n = 59) |
+| Total when the silence fallback ended it | 4,423 / 4,864 (n = 42) | 4,161 / 4,484 (n = 42) |
+| Turn complete to first audio | 1,305 / 1,840 | 1,036 / 1,531 |
+
+`T_llm_ttft`, `T_header` and `T_first_clause` run from the same start, so they overlap. Stage percentiles do not add up to the total (SC-058).
+
+**Estimate, not a measurement:** from a Mumbai host, with one measured round trip taken off each network hop, the Sarvam total is 1,896 / 4,537 ms, or 1,968 / 4,644 ms with the assumed phone legs.
+
+**Cartesia timing is unverified.** The measured first-audio time of 81 ms is below the 120 ms round trip measured to the same host, which should not be possible. The cause is not known. Cartesia is not a production path (FR-08), so no decision rests on it.
+
+What this shows:
+- The LLM dominates. Doc 02 budgets 190 ms for the first token, and measured P50 is 677 ms.
+- The verifier is not the problem: 0.3 ms.
+- The silence fallback drives the P95. When Smart Turn does not call the turn finished, the turn takes about 3.2 s to end instead of about 0.3 s.
+- The fallback hits Telugu and Tenglish hardest: 79.5% and 84.7% of turns, against 20.7% for English, 28.6% for Hindi and 7.6% for Hinglish (593 turns across the runs).
+
+### Model and header comparisons
+
+These runs came before the harness corrections, so only their LLM stages are comparable.
+
+Models alternating turn by turn (P50 / P95 ms):
+
+| | `gemini-3.5-flash-lite` | `gemini-3.5-flash` |
+| :--- | ---: | ---: |
+| `T_llm_ttft` | 811 / 18,157 | 609 / 836 |
+| `T_first_clause` | 1,092 / 18,810 | 815 / 1,044 |
+| First token over 2 s | 36 of 103 turns | 0 of 103 turns |
+| Verifier blocked | 13.6% | 5.8% |
+
+Shortening the header to claims only (first token to end of header, P50 / P95 ms):
+
+| | Full header | Claims only | Saved at P50 |
+| :--- | ---: | ---: | ---: |
+| `gemini-3.5-flash-lite` | 154 / 366 | 114 / 304 | 40 |
+| `gemini-3.5-flash` | 131 / 244 | 112 / 244 | 19 |
+
+The two headers ran in different time windows. In the claims-only `gemini-3.5-flash` run, 22 of 104 turns failed with HTTP 429 on the on-demand quota.
+
+### Turn detection (E-06, Smart Turn, Krisp mocked)
+
+At a 0.2 s stop, 20 cases per language, half of them unfinished sentences:
+
+| Language | Accuracy | Finished sentences recognised | Unfinished sentences held |
+| :--- | ---: | ---: | ---: |
+| `en-IN` | 85% | 9 of 10 | 8 of 10 |
+| `hi-IN` | 80% | 8 of 10 | 8 of 10 |
+| Hinglish | 75% | 10 of 10 | 5 of 10 |
+| `te-IN` | 60% | 2 of 10 | 10 of 10 |
+| Tenglish | 60% | 3 of 10 | 9 of 10 |
+
+Silero alone, with no Smart Turn, ended every unfinished sentence early at silence windows of 0.3, 0.4 and 0.5 s (100% false endpoints). `analyze_results.py` also gives the 0.15 s and 0.1 s stops.
+
+### Options, estimated from the measured turns, not measured
+
+On the 61 turns of the Sarvam run where Smart Turn ended the turn (P50 / P95 ms):
+
+| Option | Estimated total |
+| :--- | ---: |
+| Today, measured | 1,651 / 2,152 |
+| Text streamed to TTS, playback gated on the verifier | 1,640 / 2,152 |
+| Pre-synthesized verified opener instead of the first clause | 1,378 / 1,916 |
+| LLM started on a partial at VAD stop | 1,397 / 1,802 |
+| Speculative start and short opener together | 1,104 / 1,425 |
+| Cached filler audio starts (hides the wait, a judgement) | 319 / 350 |
+
+No option reaches 655 ms for the real answer.
+
+### Not measured
+
+- `saaras:v4`: its run stopped at 86 of 104 turns with no summary, and FR-19 dropped the repeat.
+- The 8 kHz against 16 kHz Smart Turn check is unfinished.
+- The 0.15 s and 0.1 s VAD stops were tested for turn detection only, not through the full pipeline.
+- Real phone legs, Krisp and the Track A normalizer.
+- Barge-in and ducking (P0-S5): moved to Wave 1 by FR-19.
 
 ## Gemini in `asia-south1` (P0-S2)
 
@@ -73,4 +165,4 @@ Concurrent races on one pulse's worth of balance: 400 rounds of 20 and 25 simult
 
 ## Phase 0 test spending
 
-₹506.32 of the ₹2,500 cap, at list prices with a 5% exchange-rate margin. Google's own billing report is the real figure. Every call is listed in `engineering/spikes/spend-ledger.csv`.
+₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60), at list prices with a 5% exchange-rate margin. Google's own billing report is the real figure. Every call is listed in `engineering/spikes/spend-ledger.csv`.
