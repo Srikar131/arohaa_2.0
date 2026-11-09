@@ -77,11 +77,11 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 | Vendor reality check (6 reports) | Done | Official sources, dated 2026-11-08 |
 | Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
 | Contracts | Frozen with a checksum lock | The lock catches drift. A change with a rewritten lock would still pass, so only the Chief Architect may change a contract |
-| Database (32 tables) | Done | 225 tests on real PostgreSQL and Redis, plus 9 that need no database |
-| Live billing engine | **One blocker from the Red-Team**, being fixed | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run. One recovery case can overdraft (section 10) |
-| Price and policy verifier | **Blocked by the Red-Team**, fixes under way | 3,328 tests pass in its project, but 158 of 775 attack tests failed. 0.3 ms P50 on real model output |
+| Database (32 tables) | Done | 311 tests on real PostgreSQL and Redis, including the 31 isolation tests, plus 10 that need no database |
+| Live billing engine | Fixes done, final Red-Team pass **PENDING** | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run. Recovery after a Redis loss now stays correct at any save lag, and prepaid is locked to ₹6.00 a minute |
+| Price and policy verifier | Fixes done, final Red-Team pass **PENDING** | 3,714 tests pass in its project. Attack failures fell from 158 of 775 to 17, all 17 in the file recording behaviour your rulings changed. On 619 real model answers, blocks fell from 54 to 46, but 12 are wrong blocks until Wave 1's spelling generation |
 | Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
-| Consent ledger and erasure | Proven on real PostgreSQL | 32 of 32 ledger tests and the 12-test erasure proof. After erasure the data cannot be decrypted and the chain still verifies. The key service and file storage are stand-ins |
+| Consent ledger and erasure | Proven on real PostgreSQL | 32 of 32 ledger tests and the 42-case erasure proof. After erasure the data cannot be decrypted and the chain still verifies. `VERIFIED` now requires those checks to pass. The key service and file storage are stand-ins |
 | Phone routing | Local only | Real carriers unproven |
 | Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. The production images are not built yet, so that one check has not run |
 | Architecture, designs, sprint plan, cost model | Done | `engineering/` |
@@ -190,7 +190,7 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 - **Two major findings.** A prepaid account could be rated at something other than ₹6.00 a minute (SC-267). An erasure could be marked verified with no checks run (SC-268).
 - **Smaller findings and gaps.** Each has a fix or a written ruling (SC-269 to SC-274).
 
-**Next:** the owners fix every finding under the rulings in `spec-corrections.md` section I. A fresh Red-Team pass then re-runs both parts. Wave 1 starts only after that passes (FR-27).
+**Now:** every finding has a fix or a written ruling in `spec-corrections.md` section I. A final, fresh Red-Team pass re-runs both parts on the combined code. Wave 1 starts only after that passes (FR-27).
 
 ## 11. Decisions needed from you
 
@@ -205,7 +205,7 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 - Sarvam's signed India-only terms (SC-140).
 - Plivo's written answer on where Indian call logs are stored (SC-171).
 - Whether Krisp's licence traffic is an acceptable exception (SC-164).
-- A lawyer on live tap (SC-039, SC-214), retention and erasure (SC-040, SC-207), the consent purposes (SC-236), open-weight licences (SC-152), and three new erasure questions (ADR-007 section 12, Q11 to Q13): does an opt-out survive erasure, does erasure reach a trained model, and is deleting a shared lead file acceptable.
+- A lawyer on live tap (SC-039, SC-214), retention and erasure (SC-040, SC-207), the consent purposes (SC-236), open-weight licences (SC-152), and five new erasure questions (ADR-007 section 12, Q11 to Q15): does an opt-out survive erasure, does erasure reach a trained model, is deleting a shared lead file acceptable, must audit rows holding no personal data still be erased after a year, and which reasons are lawful for reading a restricted person's number.
 
 **Later:**
 - Whether webhook destinations must be in India (SC-091).
