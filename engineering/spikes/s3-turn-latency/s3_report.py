@@ -168,6 +168,15 @@ def _format_pair(summary: dict[str, Any], stage: str, table: str) -> str:
     return f"{row['p50_ms']}/{row['p95_ms']}"
 
 
+def _legs_text(total: dict[str, Any]) -> str:
+    """This table's own P50/P95 total plus the assumed legs, so the Mumbai table adds to its estimate."""
+    if total["p50_ms"] is None or total["p95_ms"] is None:
+        return "n/a"
+    p50_legs = ASSUMED_TELCO_IN_MS["p50"] + ASSUMED_TELCO_OUT_MS["p50"] + UNMEASURED_NORMALIZE_BUDGET_MS
+    p95_legs = ASSUMED_TELCO_IN_MS["p95"] + ASSUMED_TELCO_OUT_MS["p95"] + UNMEASURED_NORMALIZE_BUDGET_MS
+    return f"{round(float(total['p50_ms']) + p50_legs, 1)}/{round(float(total['p95_ms']) + p95_legs, 1)}"
+
+
 def render_table(summaries: Sequence[dict[str, Any]], table: str) -> str:
     """One row per configuration: n and P50/P95 for every stage and the total."""
     header = (
@@ -178,8 +187,7 @@ def render_table(summaries: Sequence[dict[str, Any]], table: str) -> str:
     lines = [header, separator]
     for summary in summaries:
         cells = [_format_pair(summary, stage, table) for stage in STAGES]
-        legs = summary["t_total_with_assumed_legs_ms"]
-        legs_text = "n/a" if legs["p50_ms"] is None else f"{legs['p50_ms']}/{legs['p95_ms']}"
+        legs_text = _legs_text(summary[table]["t_total_ms"])
         config_id = summary["config"]["config_id"]
         lines.append(f"| {config_id} | {summary['n_measured']} | {' | '.join(cells)} | {legs_text} |")
     return "\n".join(lines)

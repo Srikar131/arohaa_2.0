@@ -21,6 +21,7 @@ ERASABLE_TABLES = (
     "loopback_verifications",
     "mcp_tool_invocations",
     "outbox_events",
+    "recipient_preferences",
 )
 
 SC_009_USAGE_COLUMNS = (

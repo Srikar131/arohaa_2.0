@@ -4,11 +4,20 @@ fact keys and the meaning of an hours state."""
 from __future__ import annotations
 
 import copy
+from collections.abc import Mapping
 from datetime import datetime
 
 import pytest
-from fixture_data import CLINIC_MAPS, TUESDAY_BREAK, TUESDAY_MORNING, context, header, make_maps
-from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, CompiledMapsError, SessionFacts, verify
+from pipeline.zero_guess_verifier import (
+    BlockReason,
+    CompiledMaps,
+    CompiledMapsError,
+    SessionFacts,
+    VerifyResult,
+    verify,
+)
+
+from tests.fixture_data import CLINIC_MAPS, TUESDAY_BREAK, TUESDAY_MORNING, context, header, make_maps
 
 ALLOW_10 = {"bargaining_policy": "ALLOW_UP_TO_X_PCT", "policy_claim_map": {"max_discount_pct": 10}}
 ALLOW_10_NEGOTIABLE = {
@@ -301,7 +310,7 @@ class TestFree:
         ("FACT.business_phone", {"fact_type": "TEXT", "value": "+914023456789"}),
     ],
 )
-def test_reserved_fact_keys_must_have_their_type(key: str, fact: dict) -> None:
+def test_reserved_fact_keys_must_have_their_type(key: str, fact: dict[str, object]) -> None:
     data = copy.deepcopy(CLINIC_MAPS)
     data["fact_map"][key] = fact
     with pytest.raises(CompiledMapsError):
@@ -342,7 +351,14 @@ def test_add_on_names_bind_to_the_add_on(maps: CompiledMaps, session: SessionFac
 
 
 class TestHoursState:
-    def _run(self, fields: dict, clause: str, maps: CompiledMaps, session: SessionFacts, now: datetime):
+    def _run(
+        self,
+        fields: Mapping[str, object],
+        clause: str,
+        maps: CompiledMaps,
+        session: SessionFacts,
+        now: datetime,
+    ) -> VerifyResult:
         return verify(header(**fields), clause, maps, session, context(now=now))
 
     def test_open_today_means_open_right_now(self, maps: CompiledMaps, session: SessionFacts) -> None:

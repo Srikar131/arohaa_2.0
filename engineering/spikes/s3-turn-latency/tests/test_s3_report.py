@@ -126,6 +126,17 @@ def test_no_measured_turns_produce_empty_rows() -> None:
     assert summary["holds_with_assumed_legs"] == {"p50": False, "p95": False}
 
 
+def test_the_mumbai_table_adds_the_assumed_legs_to_its_own_estimate() -> None:
+    records = [record(1000.0)]
+    summaries = [summarize_configuration(CONFIG, records, ROUND_TRIPS)]
+    estimated = summaries[0]["stages_mumbai_estimate"]["t_total_ms"]["p50_ms"]
+    measured_row = render_table(summaries, "stages_measured_from_this_computer").splitlines()[2]
+    mumbai_row = render_table(summaries, "stages_mumbai_estimate").splitlines()[2]
+    assert estimated < 1000.0
+    assert f"{round(1000.0 + 71.8, 1)}/" in measured_row
+    assert f"{round(estimated + 71.8, 1)}/" in mumbai_row
+
+
 def test_render_table_has_a_row_per_configuration() -> None:
     summaries = [summarize_configuration(CONFIG, [record(100.0), record(120.0)], ROUND_TRIPS)]
     table = render_table(summaries, "stages_measured_from_this_computer")

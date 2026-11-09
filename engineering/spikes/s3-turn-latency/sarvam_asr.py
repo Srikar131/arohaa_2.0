@@ -114,6 +114,8 @@ class _SarvamSocketBase:
         self.first_partial_at: float | None = None
         self.last_partial_text: str | None = None
         self.server_errors: list[str] = []
+        #: How many rate-limited opens came before this session opened, for the per-turn record.
+        self.rate_limit_retries = 0
 
     def _connection_url(self) -> str:
         raise NotImplementedError
@@ -129,7 +131,11 @@ class _SarvamSocketBase:
         except WsHandshakeError as exc:
             raise self._handshake_error(exc) from None
         self._reader = asyncio.create_task(self._read_loop())
-        await self._await_ready()
+        try:
+            await self._await_ready()
+        except AsrError:
+            await self._shutdown()
+            raise
 
     def _handshake_error(self, exc: WsHandshakeError) -> AsrError:
         return AsrError(f"{self.endpoint_kind} handshake failed: status {exc.status}, {exc.reason}")

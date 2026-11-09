@@ -24,6 +24,7 @@ import _s3_bootstrap  # noqa: F401
 import httpx
 from fact_graph import DEFAULT_CATALOG_ITEMS
 from prompt_variants import HEADER_STYLE_FULL, compile_s3_prefix
+from s2_config import CONNECT_TIMEOUT_S, POOL_TIMEOUT_S, READ_TIMEOUT_S, WRITE_TIMEOUT_S
 from s3_config import MAX_OUTPUT_TOKENS, spend_guard
 from vertex_client import (
     StreamCapture,
@@ -48,8 +49,26 @@ _TRANSCRIPT_BYTE_ALLOWANCE: Final = 2048
 
 _DROPPED_RESPONSE_HEADERS: Final = frozenset({"set-cookie", "authorization"})
 
+#: One connection, kept open across the gap between real-time turns. httpx's default expiry of 5 s is shorter
+#: than a turn, which would add a TCP and TLS setup to every turn's total that no stage accounts for and that
+#: a warm production client does not pay. A turn that still opens one records `llm_new_connection_ms`.
+WARM_CONNECTION_LIMITS: Final = httpx.Limits(
+    max_connections=1, max_keepalive_connections=1, keepalive_expiry=120.0
+)
+
 OnChunk = Callable[[TextChunk], None]
 StreamFunction = Callable[[httpx.Client, str, str, Mapping[str, Any], OnChunk], StreamCapture]
+
+
+def new_warm_http_client() -> httpx.Client:
+    """The S2 client's settings, with a connection that survives the gap between real-time turns."""
+    return httpx.Client(
+        http2=False,
+        timeout=httpx.Timeout(
+            connect=CONNECT_TIMEOUT_S, read=READ_TIMEOUT_S, write=WRITE_TIMEOUT_S, pool=POOL_TIMEOUT_S
+        ),
+        limits=WARM_CONNECTION_LIMITS,
+    )
 
 
 def stream_generate_incremental(

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from fixture_data import context, header, make_maps
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
+
+from tests.fixture_data import context, header, make_maps
 
 ROOT_CANAL_500_CLAUSES = [
     "Root canal ₹500 matrame sir.",
@@ -75,10 +76,10 @@ def test_doc03_worked_example_in_telugu_script_passes(maps: CompiledMaps, sessio
 
 
 def _parking_maps(value: object, *, parking_free: object | None = None) -> CompiledMaps:
-    patch: dict = {"policy_claim_map": {"parking_available": value}}
+    policy: dict[str, object] = {"parking_available": value}
     if parking_free is not None:
-        patch["policy_claim_map"]["parking_free"] = parking_free
-    return make_maps(patch)
+        policy["parking_free"] = parking_free
+    return make_maps({"policy_claim_map": policy})
 
 
 class TestIsParkingFree:

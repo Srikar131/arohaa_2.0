@@ -106,7 +106,7 @@ async def test_cross_tenant_isolation_on_every_tenant_table_enumerated_from_the_
     tables = await tenant_tables(superuser)
     missing_factories = sorted(set(tables) - set(TABLES))
     assert missing_factories == [], f"tenant tables without a test row factory: {missing_factories}"
-    assert len(tables) == 29
+    assert len(tables) == 30
 
     world_a, world_b = worlds
     failures: list[str] = []

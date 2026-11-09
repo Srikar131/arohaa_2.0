@@ -291,6 +291,21 @@ def _loopback(world: World, n: int) -> dict[str, Any]:
     }
 
 
+def _recipient_preference(world: World, n: int) -> dict[str, Any]:
+    return {
+        "preference_id": uuid.uuid4(),
+        "tenant_id": world.tenant_id,
+        "phone_lookup_hash": hex64(n * 8 + 4),
+        "promotional_bands_on": ["BAND_10_12", "BAND_12_14"],
+        "promotional_opt_out": False,
+        "service_opt_out": False,
+        "whatsapp_opt_out": False,
+        "consent_source": "EXPLICIT_CONSENT_REGISTERED",
+        "consent_reference": f"CONSENT-REG-{n}",
+        "consent_recorded_at": dt.datetime(2026, 11, 1, tzinfo=dt.UTC),
+    }
+
+
 def _tool(world: World, n: int) -> dict[str, Any]:
     return {
         "tool_id": uuid.uuid4(),
@@ -428,6 +443,7 @@ TABLES: dict[str, TableSpec] = {
     "dpdp_consent_audit_ledger": TableSpec("consent_id", _consent),
     "dpdp_erasure_requests": TableSpec("request_id", _erasure),
     "loopback_verifications": TableSpec("verification_id", _loopback),
+    "recipient_preferences": TableSpec("preference_id", _recipient_preference),
     "enterprise_mcp_tools": TableSpec("tool_id", _tool),
     "mcp_tool_invocations": TableSpec("invocation_id", _invocation),
     "api_keys": TableSpec("key_id", _api_key),

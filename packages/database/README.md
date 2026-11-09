@@ -4,7 +4,7 @@ The Arohha data layer: the PostgreSQL schema, the live-billing Lua scripts and t
 
 | Path | What it is |
 | :--- | :--- |
-| `migrations/001_init_arohha_schema.sql` | The complete PostgreSQL 16 schema: 31 tables (SC-011), row-level security, immutable ledgers, grants |
+| `migrations/001_init_arohha_schema.sql` | The complete PostgreSQL 16 schema: 32 tables (SC-011, plus `recipient_preferences` for SC-202 and SC-210), row-level security, immutable ledgers, grants |
 | `redis_lua/` | Atomic billing scripts for Redis Cluster |
 | `billing/` | Python helpers: settler, reconciler, rebuild, typed script calls |
 | `tests/` | Everything below runs against real PostgreSQL 16 and a real 6-node Redis Cluster |

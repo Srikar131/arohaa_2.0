@@ -78,6 +78,7 @@ class FakeAsr:
         final_delay_s: float = 0.12,
         wait_final_error: str | None = None,
         billed_seconds: float | None = 2.0,
+        segment_finals: list[str | None] | None = None,
     ) -> None:
         self.clock = clock
         self.model = model
@@ -85,25 +86,39 @@ class FakeAsr:
         self.final_delay_s = final_delay_s
         self.wait_final_error = wait_final_error
         self.billed = billed_seconds
+        #: One entry per segment. None means the server never finalized that segment.
+        self.segment_finals = list(segment_finals) if segment_finals is not None else None
+        self.final_timeouts: list[float] = []
         self.sent_seconds = 0.0
         self.partial_count = 3
         self.first_partial_at: float | None = None
         self.speech_started = False
+        self.speech_starts = 0
+        self.speech_ends = 0
         self.speech_end_at: float | None = None
         self.closed = False
 
     async def speech_start(self) -> None:
         self.speech_started = True
+        self.speech_starts += 1
 
     async def send_audio(self, frame: bytes) -> None:
         self.sent_seconds += len(frame) / 16000
 
     async def speech_end(self) -> None:
         self.speech_end_at = self.clock()
+        self.speech_ends += 1
 
     async def wait_final(self, timeout_s: float = 8.0) -> AsrFinal:
+        self.final_timeouts.append(timeout_s)
         if self.wait_final_error is not None:
             raise AsrError(self.wait_final_error)
+        if self.segment_finals is not None:
+            text = self.segment_finals.pop(0)
+            if text is None:
+                raise AsrError("realtime: timed out waiting for ['final']")
+            self.clock.advance(self.final_delay_s)
+            return AsrFinal(text, self.clock())
         self.clock.advance(self.final_delay_s)
         return AsrFinal(self.transcript, self.clock())
 

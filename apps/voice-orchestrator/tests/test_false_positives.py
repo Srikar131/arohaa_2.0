@@ -4,8 +4,9 @@ modes must pass, including greetings and the Doc 06 disclosure scripts."""
 from __future__ import annotations
 
 import pytest
-from fixture_data import context, header
 from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts, verify
+
+from tests.fixture_data import context, header
 
 HARMLESS: list[tuple[str, str]] = [
     # en-IN, including the Doc 06 English disclosure.

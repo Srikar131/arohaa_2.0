@@ -1,11 +1,12 @@
-"""Turn detection for the harness: Silero VAD with Smart Turn v3.2 (E-06), and an oracle for smoke runs.
+"""Turn detection for the harness: Silero with Smart Turn v3.2 (E-06), Silero alone, and a smoke-test oracle.
 
 `SileroSmartTurnDetector` follows the order of Pipecat 1.15.0's `TurnAnalyzerUserTurnStopStrategy`
-(`turns/user_stop/turn_analyzer_user_turn_stop_strategy.py`): when Silero reports the user has stopped, the
-runner sends `speech_end` to the ASR and Smart Turn runs on the audio so far. The ASR finalizes while Smart
-Turn is thinking, as it would in the real pipeline. If Smart Turn says the turn is not finished, the runner
-keeps streaming silence until Smart Turn's own fallback timeout ends it, and `TURN_FALLBACK_COMPLETE` reports
-that (these turns are real outcomes of the model, and appear in the distribution rather than being dropped).
+(`turns/user_stop/turn_analyzer_user_turn_stop_strategy.py`): whenever Silero reports the user has stopped,
+the runner sends `speech_end` to the ASR and Smart Turn runs on the audio so far. The ASR finalizes while
+Smart Turn is thinking, as it would in the real pipeline. If Smart Turn says the turn is not finished, the
+runner keeps streaming audio. If the caller resumes, the next stop asks Smart Turn again, and if the silence
+goes on, Smart Turn's own fallback timeout ends the turn and `TURN_FALLBACK_COMPLETE` reports that (these
+turns are real outcomes of the model, and appear in the distribution rather than being dropped).
 
 Krisp is mocked in Phase 0 (FR-10), so its noise-suppression share of the first stage is not in these numbers.
 
@@ -120,6 +121,7 @@ class SileroSmartTurnDetector:
         )
         self._stop_secs = stop_secs
         self._start_secs = start_secs
+        self._smart_turn_stop_secs = smart_turn_stop_secs
         self._vad = SileroVADAnalyzer(sample_rate=sample_rate, params=self._vad_params)
         self._vad.set_sample_rate(sample_rate)
         self._turn = LocalSmartTurnAnalyzerV3(
@@ -128,6 +130,8 @@ class SileroSmartTurnDetector:
         self._turn.set_sample_rate(sample_rate)
         self._state: Any = self._quiet_state
         self._speaking = False
+        #: Smart Turn's probability at its last evaluation, for the per-turn record.
+        self.last_probability: float | None = None
 
     def begin_turn(self, voice_end_sample: int) -> None:
         self._vad.set_params(self._vad_params)
@@ -152,8 +156,80 @@ class SileroSmartTurnDetector:
         return events
 
     async def evaluate_turn(self) -> TurnVerdict:
-        state, _metrics = await self._turn.analyze_end_of_turn()
+        state, metrics = await self._turn.analyze_end_of_turn()
+        self.last_probability = getattr(metrics, "probability", None)
         return TurnVerdict.COMPLETE if state == self._complete_state else TurnVerdict.INCOMPLETE
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "stop_secs": self._stop_secs,
+            "start_secs": self._start_secs,
+            "smart_turn_fallback_secs": self._smart_turn_stop_secs,
+            "measures_turn_detection": True,
+            "krisp_share": "not measured, mocked (FR-10)",
+        }
+
+    async def close(self) -> None:
+        await self._vad.cleanup()
+        await self._turn.cleanup()
+
+
+class SileroVadOnlyDetector:
+    """Silero alone: the turn ends at the first VAD stop, with no semantic check and no silence fallback.
+
+    This is the alternative to Smart Turn for languages it does not handle (SC-165). It is fast, but it cannot
+    tell a finished sentence from a pause, so a longer silence window is the only protection against ending a
+    turn while the caller is still talking.
+    """
+
+    name = "silero_vad_only"
+    measures_turn_detection = True
+
+    def __init__(
+        self,
+        stop_secs: float,
+        *,
+        sample_rate: int = 8000,
+        start_secs: float = SILERO_START_SECS,
+        confidence: float = SILERO_CONFIDENCE,
+        min_volume: float = SILERO_MIN_VOLUME,
+    ) -> None:
+        from pipecat.audio.vad.silero import SileroVADAnalyzer
+        from pipecat.audio.vad.vad_analyzer import VADParams, VADState
+
+        self._speaking_state = VADState.SPEAKING
+        self._quiet_state = VADState.QUIET
+        self._vad_params = VADParams(
+            stop_secs=stop_secs, start_secs=start_secs, confidence=confidence, min_volume=min_volume
+        )
+        self._stop_secs = stop_secs
+        self._start_secs = start_secs
+        self._vad = SileroVADAnalyzer(sample_rate=sample_rate, params=self._vad_params)
+        self._vad.set_sample_rate(sample_rate)
+        self._state: Any = self._quiet_state
+        self._speaking = False
+
+    def begin_turn(self, voice_end_sample: int) -> None:
+        self._vad.set_params(self._vad_params)
+        self._state = self._quiet_state
+        self._speaking = False
+
+    async def on_frame(self, frame: bytes) -> list[DetectorEvent]:
+        state = await self._vad.analyze_audio(frame)
+        events: list[DetectorEvent] = []
+        if state != self._state and state in (self._speaking_state, self._quiet_state):
+            if state == self._speaking_state:
+                self._speaking = True
+                events.append(DetectorEvent.SPEECH_STARTED)
+            elif self._speaking:
+                self._speaking = False
+                events.append(DetectorEvent.VAD_STOPPED)
+            self._state = state
+        return events
+
+    async def evaluate_turn(self) -> TurnVerdict:
+        return TurnVerdict.COMPLETE
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -166,4 +242,3 @@ class SileroSmartTurnDetector:
 
     async def close(self) -> None:
         await self._vad.cleanup()
-        await self._turn.cleanup()

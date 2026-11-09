@@ -12,9 +12,11 @@ from llm_stream import (
     MODE_EXPLICIT,
     MODE_IMPLICIT,
     MODE_NO_CACHE,
+    WARM_CONNECTION_LIMITS,
     GeminiStreamer,
     PromptChoice,
     PromptSource,
+    new_warm_http_client,
     stream_generate_incremental,
 )
 from s2_config import INFERENCE_HOST
@@ -44,6 +46,15 @@ def text_event(
 
 def client_returning(response: httpx.Response) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(lambda request: response))
+
+
+def test_the_connection_outlives_the_gap_between_real_time_turns() -> None:
+    # A real-time turn takes around 8 to 12 s, so httpx's 5 s default would reconnect on every turn.
+    assert WARM_CONNECTION_LIMITS.keepalive_expiry is not None
+    assert WARM_CONNECTION_LIMITS.keepalive_expiry >= 60.0
+    assert WARM_CONNECTION_LIMITS.max_connections == 1
+    with new_warm_http_client() as client:
+        assert isinstance(client, httpx.Client)
 
 
 def test_a_foreign_host_is_refused_before_sending() -> None:

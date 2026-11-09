@@ -910,6 +910,69 @@ CREATE TABLE loopback_verifications (
 COMMENT ON TABLE loopback_verifications IS 'SC-013. Automated forwarding verification calls and their parsed SIP headers (Doc 04 section 2.1, Doc 09 P04 mode D, SC-173).';
 CREATE INDEX idx_loopback_tenant_created ON loopback_verifications(tenant_id, created_at DESC);
 
+CREATE TABLE recipient_preferences (
+    preference_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(tenant_id) ON DELETE RESTRICT,
+    -- HMAC(K_lookup, E.164) (ADR-007 section 4), never the number. The compliance gate computes
+    -- it from the number it is about to dial. NULL only once erased.
+    phone_lookup_hash hex_digest_64,
+
+    -- TCCCPR Schedule-II time bands this recipient allows for promotional calls (SC-202). Stated
+    -- on every row, with no default: 00-06, 06-08, 08-10 and 21-24 are off unless the recipient
+    -- switched them on, and an empty list means no promotional band at all.
+    promotional_bands_on TEXT[] NOT NULL
+        CHECK (promotional_bands_on <@ ARRAY[
+            'BAND_00_06', 'BAND_06_08', 'BAND_08_10', 'BAND_10_12', 'BAND_12_14',
+            'BAND_14_16', 'BAND_16_18', 'BAND_18_21', 'BAND_21_24'
+        ]::text[]),
+
+    -- What this recipient has refused. No defaults: a writer states each one, because a default
+    -- of "not opted out" would quietly permit calls nobody checked (the SC-018 rule).
+    promotional_opt_out BOOLEAN NOT NULL,
+    promotional_opted_out_at TIMESTAMPTZ,
+    service_opt_out BOOLEAN NOT NULL,
+    service_opted_out_at TIMESTAMPTZ,
+    whatsapp_opt_out BOOLEAN NOT NULL,
+    whatsapp_opted_out_at TIMESTAMPTZ,
+
+    -- Where this record came from (SC-210; TCCCPR Regulation 2(y) explicit consent and 2(bb)
+    -- relationship; RECIPIENT_REQUEST is the recipient telling us directly).
+    consent_source VARCHAR(40) NOT NULL CHECK (consent_source IN (
+        'EXPLICIT_CONSENT_REGISTERED', 'INQUIRY_WRITTEN_OR_DIGITAL', 'APPLICATION',
+        'EXISTING_RELATIONSHIP', 'RECIPIENT_REQUEST', 'TENANT_RECORD'
+    )),
+    -- An external identifier only, such as a consent-register id. Never free text.
+    consent_reference VARCHAR(120) CHECK (consent_reference ~ '^[A-Za-z0-9._:-]+$'),
+    consent_recorded_at TIMESTAMPTZ NOT NULL,
+    consent_expires_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    pii_erased_at TIMESTAMPTZ,
+
+    CONSTRAINT uq_recipient_preferences_lookup UNIQUE (tenant_id, phone_lookup_hash),
+    CONSTRAINT ck_recipient_lookup_until_erased
+        CHECK ((pii_erased_at IS NULL) = (phone_lookup_hash IS NOT NULL)),
+    -- A recipient who opted out of promotional calls has no promotional band left on.
+    CONSTRAINT ck_recipient_promotional_opt_out_clears_bands
+        CHECK (NOT promotional_opt_out OR cardinality(promotional_bands_on) = 0),
+    CONSTRAINT ck_recipient_promotional_opt_out_recorded
+        CHECK (promotional_opt_out = (promotional_opted_out_at IS NOT NULL)),
+    CONSTRAINT ck_recipient_service_opt_out_recorded
+        CHECK (service_opt_out = (service_opted_out_at IS NOT NULL)),
+    CONSTRAINT ck_recipient_whatsapp_opt_out_recorded
+        CHECK (whatsapp_opt_out = (whatsapp_opted_out_at IS NOT NULL)),
+    -- An inquiry or application only permits calls for a limited time (Regulation 2(bb)).
+    CONSTRAINT ck_recipient_limited_consent_expires
+        CHECK (consent_source NOT IN ('INQUIRY_WRITTEN_OR_DIGITAL', 'APPLICATION') OR consent_expires_at IS NOT NULL),
+    CONSTRAINT ck_recipient_expiry_after_recording
+        CHECK (consent_expires_at IS NULL OR consent_expires_at > consent_recorded_at)
+);
+COMMENT ON TABLE recipient_preferences IS 'SC-202, SC-210, Doc 06 section 2, engineering/vendor-check/05-regulatory.md Q3. Per-recipient promotional time bands, opt-outs and where consent came from, read by the outbound compliance gate. Holds a keyed phone hash, never the number. Operator DND scrubbing stays with the operator; this table records what the recipient told this tenant.';
+CREATE TRIGGER trg_recipient_preferences_updated_at
+    BEFORE UPDATE ON recipient_preferences
+    FOR EACH ROW EXECUTE FUNCTION arohha_set_updated_at();
+
 -- =============================================================================
 -- 7. API keys, tools, webhooks, integrations and messaging (Docs 07, 09)
 -- =============================================================================
@@ -1169,6 +1232,7 @@ BEGIN
         'data_principal_keys',
         'dpdp_erasure_requests',
         'loopback_verifications',
+        'recipient_preferences',
         'gst_invoices',
         'outbox_events',
         'mcp_tool_invocations'
@@ -1400,6 +1464,16 @@ GRANT SELECT ON loopback_verifications TO arohha_platform;
 GRANT UPDATE (status, diversion_header_present, history_info_present, parsed_forwarded_e164, parsed_reason,
               redis_lookup_latency_us, assigned_number_id, completed_at, owner_e164, pii_erased_at)
     ON loopback_verifications TO arohha_platform;
+
+-- recipient_preferences: the gate and tenant staff read and record these. The hash of a live row
+-- never changes, and only the erasure workflow may clear it.
+GRANT SELECT, INSERT ON recipient_preferences TO arohha_app;
+GRANT UPDATE (promotional_bands_on, promotional_opt_out, promotional_opted_out_at, service_opt_out,
+              service_opted_out_at, whatsapp_opt_out, whatsapp_opted_out_at, consent_source,
+              consent_reference, consent_recorded_at, consent_expires_at)
+    ON recipient_preferences TO arohha_app;
+GRANT SELECT ON recipient_preferences TO arohha_platform;
+GRANT UPDATE (phone_lookup_hash, pii_erased_at) ON recipient_preferences TO arohha_platform;
 
 -- enterprise_mcp_tools and mcp_tool_invocations
 GRANT SELECT, INSERT ON enterprise_mcp_tools TO arohha_app;

@@ -102,7 +102,7 @@ Roles: R02 AI Engineer, R03 AI Research, R04 Backend, R05 Full-Stack, R06 Voice 
 | S4-16 | Chaos drill: forwarding on real SIMs `[GATE]` | R07 | S2-05 | Jio, Airtel, Vi and BSNL results logged, in Hyderabad and Mumbai. Verified by R10. |
 | S4-17 | Data residency egress audit (13:106) | R10 | S4-10 | Zero outbound outside India, apart from anything the founder has explicitly excepted. |
 | S4-18 | Mock stand-in audit (13:107) | R10 | all | Full list, with nothing hidden. |
-| S4-19 | Pilot launch runbook and rollback `[GATE]` | R08 | all | Reviewed by R10. |
+| S4-19 | Pilot launch runbook, rollback and release gate `[GATE]` | R08 | all | Reviewed by R10. The release gate builds both production images, one at a time, and passes `scripts/production_mock_gate.py --require-images`. |
 | S4-20 | Final Red-Team sign-off | R10 | all | Sign-off report. |
 
 ## Coverage check
