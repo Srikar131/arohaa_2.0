@@ -3,7 +3,8 @@
 Who runs what, matching the migration's grants:
 
 - ``arohha_app``, tenant-scoped: creates a principal, appends consent rows, raises an erasure request.
-- ``arohha_platform``, the erasure worker: restricts, schedules, destroys and verifies.
+- ``arohha_platform``, the erasure worker: restricts, schedules, destroys and verifies. It is also
+  the compliance role, the only one that can read a number an erasure request has locked (SC-269).
 
 Destruction is one database transaction. Personal data in the mutable tables and the wrapped key
 go together, so the database can never show one without the other. Stored objects (recordings,
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -56,6 +58,7 @@ __all__ = [
     "ERASURE_FLOOR",
     "ERASURE_WIPED_TABLES",
     "ConsentStore",
+    "ErasureCallInProgressError",
     "ErasureNotDueError",
     "ErasureOnLegalHoldError",
     "ErasureReceipt",
@@ -66,6 +69,8 @@ __all__ = [
     "UnreachableRecordingError",
     "tenant_scope",
 ]
+
+logger = logging.getLogger(__name__)
 
 # Rule 8(3) of the DPDP Rules: at least one year from the date of processing. 366 days, so the
 # floor is never a day short in a leap year.
@@ -106,6 +111,10 @@ _CONSENT_COLUMNS = (
     "chain_key_version, consent_artifact_signature, retention_expires_at, created_at"
 )
 _S3_URI_PREFIX = "s3://"
+# A call is in progress while it has not ended and is ringing or answered: the statuses ADR-005
+# calls live, the same ones the billing rebuild and the reconciler use. A stuck row leaves them
+# when the reconciler closes it.
+_CALL_IN_PROGRESS_STATUSES: tuple[str, ...] = ("RINGING", "IN_PROGRESS")
 
 
 class ErasureRequestError(RuntimeError):
@@ -132,6 +141,10 @@ class ErasureRetryError(RuntimeError):
     """A stored object appeared between deleting objects and locking the rows. Run the step again."""
 
 
+class ErasureCallInProgressError(ErasureRetryError):
+    """A call of this person is in progress (SC-269). Nothing changed. Run the step again later."""
+
+
 @dataclass(frozen=True, slots=True)
 class Principal:
     """One active pairing of tenant and phone number, with its working keys in memory."""
@@ -146,7 +159,9 @@ class ErasureReceipt:
     """What one destruction did. Counts and identifiers only, never caller data.
 
     ``wiped`` has one entry per table of ``ERASURE_WIPED_TABLES`` once a key is really destroyed,
-    and is empty when the key was already gone.
+    and is empty when the key was already gone. ``calls_left_in_progress`` counts calls in progress
+    on this number that a returning caller made after the request: the erasure did not touch them
+    (SC-269).
     """
 
     request_id: uuid.UUID
@@ -156,6 +171,21 @@ class ErasureReceipt:
     recordings_deleted: int
     audio_slices_deleted: int
     lead_files_deleted: int
+    calls_left_in_progress: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _PrincipalCalls:
+    """The calls one erasure can see, sorted by what it may do with each (SC-269, RT2-04).
+
+    ``reached`` are finished calls of this person: the erasure wipes them. ``waiting`` are this
+    person's own calls in progress: destruction stops until they end. ``left_alone`` counts calls
+    in progress on this number that started after the request: a returning caller's, not touched.
+    """
+
+    reached: list[uuid.UUID]
+    waiting: list[uuid.UUID]
+    left_alone: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -536,16 +566,29 @@ class ConsentStore:
         the clear and can only be found by it. If the key service or that read fails, nothing is
         destroyed and the request stays scheduled, so a retry runs the whole step again.
 
+        A call in progress is never reached by this erasure (SC-269, ``_principal_calls``). This
+        person's own call in progress stops the step with ``ErasureCallInProgressError`` before
+        anything changes, and the worker runs it again when the call has ended, so a request cannot
+        close while some of the person's data is still on a live call's row.
+
         Idempotent. A request for a key already destroyed is closed without doing anything further.
         Raises ``ErasureNotDueError`` before ``destroy_at`` and ``ErasureOnLegalHoldError`` under a hold.
         """
         request = await self._scheduled_request(connection, tenant_id, request_id, now)
         principal_id: uuid.UUID = request["data_principal_key_id"]
+        requested_at: dt.datetime = request["requested_at"]
 
         # The number lives only in this function's frame. It is never logged or returned.
         number = await self._principal_number(connection, tenant_id, principal_id)
-        call_ids = await self._principal_call_ids(connection, tenant_id, principal_id, number)
-        objects = await self._erasure_objects(connection, tenant_id, call_ids, number)
+        calls = await self._principal_calls(connection, tenant_id, principal_id, number, requested_at)
+        if calls.waiting and request["key_status"] != "DESTROYED":
+            logger.warning(
+                "erasure request %s waits for %d call(s) in progress", request_id, len(calls.waiting)
+            )
+            raise ErasureCallInProgressError(
+                "a call of this person is in progress, run the destruction again when it has ended"
+            )
+        objects = await self._erasure_objects(connection, tenant_id, calls.reached, number)
         for uri in sorted(objects.uris()):
             bucket, key = _split_s3_uri(uri)
             await delete_object(bucket, key)
@@ -574,6 +617,7 @@ class ConsentStore:
                     principal_id,
                     number=number,
                     lookup_hash=locked["phone_lookup_hash"],
+                    requested_at=requested_at,
                     now=now,
                     deleted_uris=objects.uris(),
                 )
@@ -603,6 +647,7 @@ class ConsentStore:
                             "recordings_deleted": len(objects.recordings),
                             "audio_slices_deleted": len(objects.audio_slices),
                             "lead_files_deleted": len(objects.lead_files),
+                            "calls_left_in_progress": calls.left_alone,
                         },
                         sort_keys=True,
                     ),
@@ -624,6 +669,7 @@ class ConsentStore:
             recordings_deleted=len(objects.recordings),
             audio_slices_deleted=len(objects.audio_slices),
             lead_files_deleted=len(objects.lead_files),
+            calls_left_in_progress=calls.left_alone,
         )
 
     async def _principal_number(
@@ -658,23 +704,37 @@ class ConsentStore:
             consent_id=row["consent_id"],
         )
 
-    async def _principal_call_ids(
+    async def _principal_calls(
         self,
         connection: asyncpg.Connection,
         tenant_id: uuid.UUID,
         principal_id: uuid.UUID,
         number: str | None,
-    ) -> list[uuid.UUID]:
-        """The calls that belong to this principal.
+        requested_at: dt.datetime,
+    ) -> _PrincipalCalls:
+        """The calls that belong to this principal, and what this erasure may do with each.
 
         A call belongs to them if the ledger says so, or if it carries their number and no other
         principal's ledger row claims it (a missed call, say, which has no consent row). A later
         call from the same number under a new key is that new principal's, not this one's
         (ADR-007 section 10). With no number known, only the ledger can link a call.
+
+        A call in progress is never reached by this erasure (SC-269, RT2-04). If it is this
+        principal's own, because their ledger row claims it or it carries their number and started
+        before the request, the whole destruction waits for it. If it started after the request, it
+        is a returning caller's, which can have no consent row for its first seconds because the row
+        is written after playout (section 7), and it is left alone.
         """
         rows = await connection.fetch(
             """
-            SELECT c.call_id
+            SELECT c.call_id,
+                   (c.ended_at IS NULL AND c.call_status = ANY($4::text[])) AS in_progress,
+                   c.started_at < $5 AS predates_request,
+                   EXISTS (
+                       SELECT 1 FROM dpdp_consent_audit_ledger AS own
+                       WHERE own.tenant_id = c.tenant_id AND own.call_id = c.call_id
+                         AND own.data_principal_key_id = $2
+                   ) AS claimed_by_this_principal
             FROM call_sessions AS c
             WHERE c.tenant_id = $1
               AND (
@@ -697,8 +757,20 @@ class ConsentStore:
             tenant_id,
             principal_id,
             number,
+            list(_CALL_IN_PROGRESS_STATUSES),
+            requested_at,
         )
-        return [row["call_id"] for row in rows]
+        reached: list[uuid.UUID] = []
+        waiting: list[uuid.UUID] = []
+        left_alone = 0
+        for row in rows:
+            if not row["in_progress"]:
+                reached.append(row["call_id"])
+            elif row["claimed_by_this_principal"] or row["predates_request"]:
+                waiting.append(row["call_id"])
+            else:
+                left_alone += 1
+        return _PrincipalCalls(reached=reached, waiting=waiting, left_alone=left_alone)
 
     async def _erasure_objects(
         self,
@@ -754,9 +826,12 @@ class ConsentStore:
     ) -> asyncpg.Record:
         request = await connection.fetchrow(
             """
-            SELECT status, data_principal_key_id, destroy_at, legal_hold_citation
-            FROM dpdp_erasure_requests
-            WHERE request_id = $1 AND tenant_id = $2
+            SELECT r.status, r.data_principal_key_id, r.destroy_at, r.legal_hold_citation,
+                   r.requested_at, k.status AS key_status
+            FROM dpdp_erasure_requests AS r
+            JOIN data_principal_keys AS k
+              ON k.tenant_id = r.tenant_id AND k.data_principal_key_id = r.data_principal_key_id
+            WHERE r.request_id = $1 AND r.tenant_id = $2
             """,
             request_id,
             tenant_id,
@@ -779,6 +854,7 @@ class ConsentStore:
         *,
         number: str | None,
         lookup_hash: str | None,
+        requested_at: dt.datetime,
         now: dt.datetime,
         deleted_uris: frozenset[str],
     ) -> dict[str, int]:
@@ -786,10 +862,18 @@ class ConsentStore:
 
         Runs inside the destruction transaction. Each statement only ever writes the erased state
         (``pii_erased_at`` and the columns its table's CHECK requires) and only for this tenant.
-        Returns the number of rows erased per table. Raises ``ErasureRetryError`` if an object
-        appeared since the deletion step: the transaction rolls back and nothing is lost.
+        Rows of a call in progress are never written (SC-269): that call is outside ``call_ids``,
+        and the number-based branches below skip rows whose call is in progress. Returns the number
+        of rows erased per table. Raises ``ErasureRetryError`` if an object appeared since the
+        deletion step and ``ErasureCallInProgressError`` if a call of this person is now in
+        progress: the transaction rolls back and nothing is lost.
         """
-        call_ids = await self._principal_call_ids(connection, tenant_id, principal_id, number)
+        calls = await self._principal_calls(connection, tenant_id, principal_id, number, requested_at)
+        if calls.waiting:
+            raise ErasureCallInProgressError(
+                "a call of this person is in progress, run the destruction again when it has ended"
+            )
+        call_ids = calls.reached
         objects = await self._erasure_objects(connection, tenant_id, call_ids, number)
         if objects.uris() - deleted_uris:
             raise ErasureRetryError("a stored object appeared during erasure, run the destruction again")
@@ -837,6 +921,11 @@ class ConsentStore:
                           AND other.data_principal_key_id IS NOT NULL
                           AND other.data_principal_key_id <> $5
                     )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM call_sessions AS live
+                        WHERE live.tenant_id = e.tenant_id AND live.call_id = e.call_id
+                          AND live.ended_at IS NULL AND live.call_status = ANY($6::text[])
+                    )
                 )
               )
             RETURNING e.escalation_id
@@ -846,6 +935,7 @@ class ConsentStore:
             now,
             number,
             principal_id,
+            list(_CALL_IN_PROGRESS_STATUSES),
         )
         wiped["needs_you_escalations"] = len(escalation_rows)
         wiped["whatsapp_messages"] = await update(
@@ -861,11 +951,18 @@ class ConsentStore:
                     AND w.peer_e164 = $6
                     AND (
                         w.call_id IS NULL
-                        OR NOT EXISTS (
-                            SELECT 1 FROM dpdp_consent_audit_ledger AS other
-                            WHERE other.tenant_id = w.tenant_id AND other.call_id = w.call_id
-                              AND other.data_principal_key_id IS NOT NULL
-                              AND other.data_principal_key_id <> $7
+                        OR (
+                            NOT EXISTS (
+                                SELECT 1 FROM dpdp_consent_audit_ledger AS other
+                                WHERE other.tenant_id = w.tenant_id AND other.call_id = w.call_id
+                                  AND other.data_principal_key_id IS NOT NULL
+                                  AND other.data_principal_key_id <> $7
+                            )
+                            AND NOT EXISTS (
+                                SELECT 1 FROM call_sessions AS live
+                                WHERE live.tenant_id = w.tenant_id AND live.call_id = w.call_id
+                                  AND live.ended_at IS NULL AND live.call_status = ANY($8::text[])
+                            )
                         )
                     )
                 )
@@ -878,19 +975,31 @@ class ConsentStore:
             list(_CALLER_FACING_CARDS),
             number,
             principal_id,
+            list(_CALL_IN_PROGRESS_STATUSES),
         )
         wiped["campaign_leads"] = await update(
             """
-            UPDATE campaign_leads
+            UPDATE campaign_leads AS l
             SET phone_e164 = NULL, customer_name = NULL, dynamic_session_facts = '{}'::jsonb,
                 pii_erased_at = $3
-            WHERE tenant_id = $1 AND pii_erased_at IS NULL
-              AND (call_id = ANY($2::uuid[]) OR phone_e164 = $4)
+            WHERE l.tenant_id = $1 AND l.pii_erased_at IS NULL
+              AND (
+                l.call_id = ANY($2::uuid[])
+                OR (
+                    l.phone_e164 = $4
+                    AND NOT EXISTS (
+                        SELECT 1 FROM call_sessions AS live
+                        WHERE live.tenant_id = l.tenant_id AND live.call_id = l.call_id
+                          AND live.ended_at IS NULL AND live.call_status = ANY($5::text[])
+                    )
+                )
+              )
             """,
             tenant_id,
             call_ids,
             now,
             number,
+            list(_CALL_IN_PROGRESS_STATUSES),
         )
         # A webhook payload names its call by the API id (SC-006) and a WhatsApp card by the plain id.
         # An event wiped while still pending must not be delivered: the outbox relay has to treat

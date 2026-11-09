@@ -47,11 +47,13 @@ from compliance.consent_store import (
     ERASURE_FLOOR,
     ERASURE_WIPED_TABLES,
     ConsentStore,
+    ErasureCallInProgressError,
     ErasureNotDueError,
     ErasureOnLegalHoldError,
     ErasureRetryError,
     Principal,
     PrincipalRestrictedError,
+    tenant_scope,
 )
 from compliance.masked_summary import mask_caller_number
 from mocks.key_management import LocalKmsMock
@@ -215,13 +217,24 @@ async def _object_exists(proof: Proof, bucket: str, key: str) -> bool:
 
 
 async def _seed_call(
-    proof: Proof, world: seed.World, caller: str | None, *, recording: bool = True, status: str | None = None
+    proof: Proof,
+    world: seed.World,
+    caller: str | None,
+    *,
+    recording: bool = True,
+    status: str = "COMPLETED_RESOLVED",
+    started_at: dt.datetime | None = None,
 ) -> dict[str, Any]:
-    """One call in the tenant's world, with a recording in the object store when asked."""
+    """One call in the tenant's world, with a recording in the object store when asked.
+
+    A finished call by default, which is what an erasure reaches. The scenarios for a call in
+    progress pass ``status="IN_PROGRESS"`` or ``status="RINGING"`` (SC-269).
+    """
     row: dict[str, Any] = seed.TABLES["call_sessions"].build(world, seed.unique())
     row["caller_e164"] = caller
-    if status is not None:
-        row["call_status"] = status
+    row["call_status"] = status
+    if started_at is not None:
+        row["started_at"] = started_at
     if recording:
         key = _recording_key(world, row["call_id"])
         row["recording_s3_uri"] = f"s3://{RECORDING_BUCKET}/{key}"
@@ -301,8 +314,9 @@ async def _append(
     *,
     at: dt.datetime,
     person: Person | None = None,
+    status: str = "COMPLETED_RESOLVED",
 ) -> dict[str, Any]:
-    call = await _seed_call(proof, world, number)
+    call = await _seed_call(proof, world, number, status=status)
     children = _CallChildren()
     if number is not None:
         children = await _seed_call_children(proof, world, call, number)
@@ -1245,3 +1259,285 @@ async def test_the_runtime_role_cannot_destroy_a_key(proof: Proof) -> None:
     with pytest.raises(asyncpg.PostgresError) as caught:
         await try_to_destroy()
     assert caught.value.sqlstate == INSUFFICIENT_PRIVILEGE
+
+
+# --------------------------------------------------------------------------------------------
+# SC-269, RT2-04: a call in progress is never reached by an erasure older than the call
+# --------------------------------------------------------------------------------------------
+
+
+async def _requested_and_scheduled(
+    proof: Proof, world: seed.World, principal: Principal, at: dt.datetime
+) -> tuple[uuid.UUID, dt.datetime]:
+    """An erasure request raised and scheduled at ``at``. Returns (request_id, destroy_at)."""
+    request_id = await proof.store.request_erasure(
+        proof.app,
+        world.tenant_id,
+        principal.data_principal_key_id,
+        request_source="DATA_PRINCIPAL",
+        requested_at=at,
+    )
+    destroy_at = await proof.store.schedule_erasure(proof.platform, world.tenant_id, request_id, now=at)
+    return request_id, destroy_at
+
+
+async def _key_status(proof: Proof, principal: Principal) -> asyncpg.Record:
+    return await _one_row(
+        proof.superuser,
+        """
+        SELECT status, wrapped_key IS NOT NULL AS has_key, phone_lookup_hash IS NOT NULL AS has_hash
+        FROM data_principal_keys WHERE data_principal_key_id = $1
+        """,
+        principal.data_principal_key_id,
+    )
+
+
+async def _request_status(proof: Proof, request_id: uuid.UUID) -> str:
+    status: str = await proof.superuser.fetchval(
+        "SELECT status FROM dpdp_erasure_requests WHERE request_id = $1", request_id
+    )
+    return status
+
+
+@pytest.mark.parametrize("live_status", ["RINGING", "IN_PROGRESS"])
+async def test_a_returning_callers_call_in_progress_and_what_hangs_off_it_are_not_reached(
+    proof: Proof, live_status: str
+) -> None:
+    """SC-269, RT2-04: the new principal has no consent row yet, so the ledger cannot claim the call."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    finished = await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+
+    # The same number rings again when the destruction runs. Its principal is new, and the consent
+    # row is written only after playout, so nothing on the ledger claims this call yet.
+    returning = await store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    assert returning.data_principal_key_id != principal.data_principal_key_id
+    live = await _seed_call(
+        proof, world, SHARED_NUMBER, status=live_status, recording=False, started_at=destroy_at
+    )
+    escalation = seed.TABLES["needs_you_escalations"].build(world, seed.unique())
+    escalation.update(call_id=live["call_id"], caller_phone=SHARED_NUMBER)
+    await seed.insert_row(proof.superuser, "needs_you_escalations", escalation)
+    card = seed.TABLES["whatsapp_messages"].build(world, seed.unique())
+    card.update(card_type="CUSTOMER_CONFIRMATION", peer_e164=SHARED_NUMBER, call_id=live["call_id"])
+    await seed.insert_row(proof.superuser, "whatsapp_messages", card)
+    campaign = seed.TABLES["campaigns"].build(world, seed.unique())
+    await seed.insert_row(proof.superuser, "campaigns", campaign)
+    lead = seed.TABLES["campaign_leads"].build(world, seed.unique())
+    lead.update(campaign_id=campaign["campaign_id"], phone_e164=SHARED_NUMBER, call_id=live["call_id"])
+    await seed.insert_row(proof.superuser, "campaign_leads", lead)
+    # A question raised on a withheld caller's live call, where the caller gave the number aloud.
+    withheld_live = await _seed_call(
+        proof, world, None, status=live_status, recording=False, started_at=destroy_at
+    )
+    withheld_question = seed.TABLES["needs_you_escalations"].build(world, seed.unique())
+    withheld_question.update(call_id=withheld_live["call_id"], caller_phone=SHARED_NUMBER)
+    await seed.insert_row(proof.superuser, "needs_you_escalations", withheld_question)
+
+    receipt = await store.destroy_principal(
+        proof.platform,
+        world.tenant_id,
+        request_id,
+        now=destroy_at + dt.timedelta(seconds=1),
+        delete_object=proof.objects.delete_object,
+    )
+    print(
+        f"\n{live_status}: wiped {dict(receipt.wiped)}; calls left in progress {receipt.calls_left_in_progress}"
+    )
+    assert receipt.already_destroyed is False
+    assert receipt.calls_left_in_progress == 1, "the number's call in progress is counted"
+    assert receipt.wiped["call_sessions"] == 1, "the person's finished call is still reached"
+    finished_row = await _one_row(
+        proof.superuser,
+        "SELECT caller_e164, pii_erased_at FROM call_sessions WHERE call_id = $1",
+        finished["call_id"],
+    )
+    assert finished_row["caller_e164"] is None
+    assert finished_row["pii_erased_at"] is not None
+
+    # The call in progress and everything that hangs off it are exactly as they were.
+    live_row = await _one_row(
+        proof.superuser,
+        "SELECT caller_e164, pii_erased_at FROM call_sessions WHERE call_id = $1",
+        live["call_id"],
+    )
+    assert live_row["caller_e164"] == SHARED_NUMBER
+    assert live_row["pii_erased_at"] is None
+    for question_id in (escalation["escalation_id"], withheld_question["escalation_id"]):
+        question = await _one_row(
+            proof.superuser,
+            "SELECT caller_phone, pii_erased_at FROM needs_you_escalations WHERE escalation_id = $1",
+            question_id,
+        )
+        assert question["caller_phone"] == SHARED_NUMBER, "a question on a live call stays"
+        assert question["pii_erased_at"] is None
+    card_row = await _one_row(
+        proof.superuser,
+        "SELECT peer_e164, pii_erased_at FROM whatsapp_messages WHERE message_id = $1",
+        card["message_id"],
+    )
+    assert card_row["peer_e164"] == SHARED_NUMBER
+    assert card_row["pii_erased_at"] is None
+    lead_row = await _one_row(
+        proof.superuser,
+        "SELECT phone_e164, pii_erased_at FROM campaign_leads WHERE lead_id = $1",
+        lead["lead_id"],
+    )
+    assert lead_row["phone_e164"] == SHARED_NUMBER
+    assert lead_row["pii_erased_at"] is None
+
+    # The returning caller's key is live, and the call's own end-of-call write still works.
+    assert (await _key_status(proof, returning))["status"] == "ACTIVE"
+    async with tenant_scope(proof.app, world.tenant_id):
+        await proof.app.execute(
+            """
+            UPDATE call_sessions
+            SET transcript_redacted = $1::jsonb, call_status = 'COMPLETED_RESOLVED', ended_at = now()
+            WHERE call_id = $2
+            """,
+            seed.json_text([{"speaker": "USER", "text": "end of the live call"}]),
+            live["call_id"],
+        )
+    stored = await proof.superuser.fetchval(
+        "SELECT transcript_redacted::text FROM call_sessions WHERE call_id = $1", live["call_id"]
+    )
+    assert "end of the live call" in stored
+    audit_metadata = await proof.superuser.fetchval(
+        "SELECT metadata::text FROM audit_logs WHERE tenant_id = $1 AND action = 'DPDP_ERASURE_DESTROYED'",
+        world.tenant_id,
+    )
+    assert '"calls_left_in_progress": 1' in audit_metadata
+    print("the live call, its question, card and lead: untouched; its end-of-call write still works")
+
+
+async def test_the_persons_own_call_in_progress_holds_the_destruction_back_until_it_ends(
+    proof: Proof,
+) -> None:
+    """SC-269: a request cannot close while the person's own call is still running, or its rows stay."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    finished = await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    live = await _append(
+        proof, world, principal, SHARED_NUMBER, at=now + dt.timedelta(seconds=1), status="IN_PROGRESS"
+    )
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+    done = destroy_at + dt.timedelta(seconds=1)
+    deleted: list[str] = []
+
+    async def record_delete(bucket: str, key: str) -> None:
+        deleted.append(f"{bucket}/{key}")
+        await proof.objects.delete_object(bucket, key)
+
+    with pytest.raises(ErasureCallInProgressError):
+        await store.destroy_principal(
+            proof.platform, world.tenant_id, request_id, now=done, delete_object=record_delete
+        )
+    assert deleted == [], "nothing is deleted while the person's own call is in progress"
+    key_row = await _key_status(proof, principal)
+    assert key_row["has_key"] is True
+    assert key_row["status"] == "RESTRICTED"
+    assert await _request_status(proof, request_id) == "SCHEDULED"
+    live_row = await _one_row(
+        proof.superuser,
+        "SELECT caller_e164, pii_erased_at FROM call_sessions WHERE call_id = $1",
+        live["call_id"],
+    )
+    assert live_row["caller_e164"] == SHARED_NUMBER, "the call in progress is not reached"
+    assert live_row["pii_erased_at"] is None
+    print("\nperson's own call in progress: destruction refused, nothing changed, request stays SCHEDULED")
+
+    # The call ends. The retry now reaches it, and the request closes with nothing left behind.
+    await proof.superuser.execute(
+        "UPDATE call_sessions SET call_status = 'COMPLETED_RESOLVED', ended_at = $1 WHERE call_id = $2",
+        done,
+        live["call_id"],
+    )
+    receipt = await store.destroy_principal(
+        proof.platform, world.tenant_id, request_id, now=done, delete_object=record_delete
+    )
+    assert receipt.already_destroyed is False
+    assert receipt.wiped["call_sessions"] == 2
+    assert len(deleted) == receipt.recordings_deleted + receipt.audio_slices_deleted
+    assert await _request_status(proof, request_id) == "DESTROYED"
+    left = await proof.superuser.fetchval(
+        "SELECT count(*) FROM call_sessions WHERE call_id = ANY($1::uuid[]) AND caller_e164 IS NOT NULL",
+        [finished["call_id"], live["call_id"]],
+    )
+    assert left == 0
+    print(
+        f"after the call ended, the retry wiped {receipt.wiped['call_sessions']} calls and closed the request"
+    )
+
+
+async def test_a_call_in_progress_on_the_number_older_than_the_request_also_holds_it_back(
+    proof: Proof,
+) -> None:
+    """A call on this number that started before the request can only be this person's own."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    earlier_call = await _seed_call(
+        proof,
+        world,
+        SHARED_NUMBER,
+        status="IN_PROGRESS",
+        recording=False,
+        started_at=now - dt.timedelta(minutes=5),
+    )
+    request_id, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+    with pytest.raises(ErasureCallInProgressError):
+        await store.destroy_principal(
+            proof.platform,
+            world.tenant_id,
+            request_id,
+            now=destroy_at + dt.timedelta(seconds=1),
+            delete_object=proof.objects.delete_object,
+        )
+    row = await _one_row(
+        proof.superuser,
+        "SELECT caller_e164, pii_erased_at FROM call_sessions WHERE call_id = $1",
+        earlier_call["call_id"],
+    )
+    assert row["caller_e164"] == SHARED_NUMBER
+    assert row["pii_erased_at"] is None
+    assert await _request_status(proof, request_id) == "SCHEDULED"
+
+
+async def test_an_already_destroyed_key_is_not_held_back_by_a_call_in_progress(proof: Proof) -> None:
+    """A second request for a destroyed key closes at once, whatever its rows look like now."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    row = await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    first, destroy_at = await _requested_and_scheduled(proof, world, principal, now)
+    done = destroy_at + dt.timedelta(seconds=1)
+    await store.destroy_principal(
+        proof.platform, world.tenant_id, first, now=done, delete_object=proof.objects.delete_object
+    )
+    second = await store.request_erasure(
+        proof.app,
+        world.tenant_id,
+        principal.data_principal_key_id,
+        request_source="TENANT_OWNER",
+        requested_at=now,
+    )
+    await store.schedule_erasure(proof.platform, world.tenant_id, second, now=now)
+    # The ledger still links this row to the principal. Mark it as if it were in progress again.
+    await proof.superuser.execute(
+        "UPDATE call_sessions SET call_status = 'IN_PROGRESS', ended_at = NULL WHERE call_id = $1",
+        row["call_id"],
+    )
+    receipt = await store.destroy_principal(
+        proof.platform, world.tenant_id, second, now=done, delete_object=proof.objects.delete_object
+    )
+    assert receipt.already_destroyed is True
+    assert receipt.wiped == {}
+    assert await _request_status(proof, second) == "DESTROYED"
