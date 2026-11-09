@@ -79,7 +79,8 @@ namespace_packages = true
 plugins = ["pydantic.mypy"]
 # redis-py's synchronous cluster client has no annotations; integration tests call it from the host.
 untyped_calls_exclude = ["redis.cluster"]
-exclude = ['(^|/)\.venv/', '(^|/)node_modules/']
+# The Red-Team's attack suite reaches into the apps through sys.path, and is written apart from the product code.
+exclude = ['(^|/)\.venv/', '(^|/)node_modules/', '(^|/)tests/adversarial/']
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
