@@ -38,6 +38,7 @@
 
 ## Waiting on the founder
 - Close the memory-heavy apps when the Docker steps are due.
+- Plivo KYC status. SC-170 records it as still to be confirmed, while the draft founder package says accepted. India data region and a Hyderabad company registration are confirmed (SC-170, SC-181).
 - The language review sheet goes to the founder's Telugu and Hindi reviewer when it is final.
 - PROPOSED entries in `engineering/spec-corrections.md`. These go in the founder review package.
 
