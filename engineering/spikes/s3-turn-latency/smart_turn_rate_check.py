@@ -34,7 +34,7 @@ from typing import Any, Final
 import _s3_bootstrap  # noqa: F401
 import httpx
 from audio_tools import read_wav_bytes
-from caller_clips import CallerAudioError, prepare_clip
+from caller_clips import CallerAudioError, CallerAudioRateLimited, prepare_clip, retry_rate_limited
 from harness_wiring import load_vendor_keys
 from s3_config import (
     AUDIO_DIR,
@@ -192,7 +192,8 @@ def _generate_wide_wav(
         )
         if response.status_code != 200:
             call.not_billed(f"HTTP {response.status_code}")
-            raise CallerAudioError(f"16 kHz TTS HTTP {response.status_code}: {response.text[:300]}")
+            error = CallerAudioRateLimited if response.status_code == 429 else CallerAudioError
+            raise error(f"16 kHz TTS HTTP {response.status_code}: {response.text[:300]}")
         call.actual({UNIT_CHARACTERS: characters})
         payload = response.json()
     audios = payload.get("audios")
@@ -211,7 +212,9 @@ def wide_frames(
     else:
         if not may_spend:
             raise CallerAudioError(f"{path.name} is not cached and --confirm-spend was not given")
-        wav_bytes = _generate_wide_wav(client, api_key, case.text, case.language, guard)
+        wav_bytes = retry_rate_limited(
+            lambda: _generate_wide_wav(client, api_key, case.text, case.language, guard)
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(wav_bytes)
     pcm, rate = read_wav_bytes(wav_bytes)
