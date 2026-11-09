@@ -43,6 +43,8 @@ The verifier never rewrites a clause. On a block the orchestrator aborts the chu
 - `BLOCKED_POLICY`: a header policy claim not equal to the map; a restricted word without a declared claim (unless status is `ESCALATE`, SC-037); `UNSPECIFIED_ESCALATE` not escalated; "free" without a true key containing the word `free` or a price of zero on the cited item (SC-038, SC-221); a discount claim outside `ALLOW_UP_TO_X_PCT`, over `max_discount_pct`, or on a non-negotiable item (SC-220, SC-222).
 - `BLOCKED_HOURS`: an hours claim the map or the current IST time contradicts, an open-or-closed statement without an hours claim (SC-029), a "right now" statement without a `today` claim (SC-224).
 
+A restricted term can carry its own "no". `offer ledu` and `offer nahi` are read as denials, exactly as `discount ledu` is, so a correct denial passes when `max_discount_pct` is declared false and blocks when a discount exists. The exceptions are terms where the "no" is the claim: every "free" term (`charge ledu`, `no charge`) and `no cost emi`. Reading those as denials would let an unbacked promise through, because a denial passes when the business says it is not free. `test_term_negation.py` lists all 24 such terms, so a new one has to be classified.
+
 ## 6. Number handling
 
 Numbers are found in every language regardless of the call language, because callers and the LLM code-switch. Composition covers Indian forms: lakh and crore, "twenty-four hundred", "pandrah sau", `dedh`, `dhai`, `saadhe`, `sava`, `paune`, Telugu `-న్నర`, sandhi hundreds such as రెండొందలు and fused forms such as నాలుగువందల. A run of adjacent numbers that do not compose is a digit read-out if long enough, otherwise a block ("do-teen sau", "ten fifteen minutes"). Near-misses are caught with a deletion-index edit-distance check that runs in microseconds. Approximation cues ("around", "lagbhag", "దాదాపు") beside a number block. A short per-language idiom list ("ek minute", "okka nimisham", "one moment") is the only exception (SC-032).
@@ -83,12 +85,12 @@ The gaps recorded here in the first version were ruled on in SC-220 to SC-225. H
 
 The contracts' `$id` values were also corrected, so the differential test now registers `common.v1.json` under its own `$id` only.
 
-Readings that go beyond the rulings and need the Chief Architect's confirmation:
+Four readings went beyond those rulings. The Chief Architect has since confirmed all of them:
 
-1. **Declaring "no discount".** The rulings give a way to declare a percentage but not a denial. A correct "no discount" still needs a declared claim (brief rule 6), so `policy_claims.max_discount_pct: false` is accepted as that declaration when no discount is offered, and `true` when one is. Any other value blocks.
-2. **Percentages that are not discounts.** Under SC-222 every percentage must be in `discount_claims`, so "GST 18%" cannot be spoken even from a typed fact. If GST quotes are wanted, the contract needs a field for them.
-3. **Non-negotiable items.** A discount claim citing an item with `negotiable: false`, or a percentage spoken next to such an item, blocks. SC-222 does not mention `negotiable`.
-4. **"Right now" statements.** SC-224 defines `state`. A phrase such as "open now" with no `state` is also checked against the clock and needs a `today` claim, so a weekday claim cannot carry it.
+1. **Declaring "no discount" (SC-227).** The rulings give a way to declare a percentage but not a denial. A correct "no discount" still needs a declared claim (brief rule 6), so `policy_claims.max_discount_pct: false` is accepted as that declaration when no discount is offered, and `true` when one is. Any other value blocks.
+2. **Percentages that are not discounts (SC-228).** Under SC-222 every percentage must be in `discount_claims`, so "GST 18%" cannot be spoken even from a typed fact. GST rates stay blocked at launch. The AI may say taxes are extra, without a number.
+3. **Non-negotiable items (SC-229).** A discount claim citing an item with `negotiable: false`, or a percentage spoken next to such an item, blocks.
+4. **"Right now" statements (follows SC-224).** A phrase such as "open now" with no `state` is also checked against the clock and needs a `today` claim, so a weekday claim cannot carry it.
 
 ## 11. Measured results (2026-11-08, this computer, 8 GB, CPython 3.12)
 
