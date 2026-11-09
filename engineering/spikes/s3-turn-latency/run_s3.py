@@ -47,7 +47,7 @@ from caller_clips import prepare_clip
 from fact_graph import DEFAULT_CATALOG_ITEMS
 from harness_wiring import build_asr_opener, fetch_cartesia_voices, load_vendor_keys, load_vertex
 from header_check import HeaderValidator
-from llm_stream import MODE_EXPLICIT, MODE_IMPLICIT, GeminiStreamer, PromptSource
+from llm_stream import MODE_EXPLICIT, MODE_IMPLICIT, GeminiStreamer, PromptSource, new_warm_http_client
 from prompt_variants import HEADER_STYLE_FULL, HEADER_STYLES, compile_s3_prefix
 from realtime_clock import FramePacer, windows_timer_resolution
 from s3_config import (
@@ -85,7 +85,6 @@ from vertex_client import (
     Redactor,
     create_cached_content,
     delete_cached_content,
-    new_http_client,
 )
 from ws_transport import AiohttpConnector
 
@@ -212,7 +211,7 @@ async def run_all(
     runs: list[InterleavedRun] = []
     models_per_group = len(groups[0])
 
-    with new_http_client() as http_client, httpx.Client(timeout=30.0) as rest_client:
+    with new_warm_http_client() as http_client, httpx.Client(timeout=30.0) as rest_client:
         voices = (
             fetch_cartesia_voices(rest_client, keys.cartesia)
             if any(config.tts_vendor == VENDOR_CARTESIA for group in groups for config in group)
