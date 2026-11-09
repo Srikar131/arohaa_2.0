@@ -11,9 +11,14 @@ caching is the default.
     uv run --isolated --no-project --python 3.12 --with httpx --with jsonschema --with referencing
         --with psutil --with google-auth --with requests --with "aiohttp==3.14.5" --with "pipecat-ai==1.15.0"
         python engineering/spikes/s3-turn-latency/run_s3.py --env-file "<path to .env.local>"
-        --stop-secs 0.2 0.15 0.1 --asr-models saaras:v3-realtime saaras:v4 --tts-vendors sarvam cartesia
-        --llm-models gemini-3.5-flash-lite gemini-3.5-flash --header-styles full claims_only
+        --stop-secs 0.2 0.15 0.1 --asr-models saaras:v3-realtime --tts-vendors sarvam
+        --llm-models gemini-3.5-flash-lite gemini-3.5-flash --header-styles full
         --turns 101 --confirm-spend
+
+Every setting listed more than once multiplies the number of runs, so the plan changes one factor at a time:
+the run above covers the VAD `stop_secs` values, then one more run each with `--stop-secs 0.2` and one change
+(`--asr-models saaras:v4`, `--tts-vendors cartesia`, or `--header-styles claims_only`). Crossing every setting
+is far over the S3 limit, and the script refuses to start a run whose projection exceeds the remaining budget.
 
 `AROHHA_SPEND_LEDGER` must point at the shared ledger (s3_pricing). The first turn of every configuration is a
 warm-up: it is recorded and paid for but left out of the percentiles, because it opens the connections.
