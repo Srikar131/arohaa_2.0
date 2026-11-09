@@ -18,7 +18,7 @@ The product can be built, but three of the specs' assumptions do not hold: the 6
 
 | Stage | Seconds |
 | :--- | ---: |
-| Turn detection, when it works | 0.34 / 0.35 |
+| Turn detection, when it works | 0.32 / 0.35 |
 | Turn detection, when it falls back to silence | 3.24 / 3.28 |
 | Speech to text | 0.15 / 0.27 |
 | Gemini to the first clause | 0.87 / 1.19 |
