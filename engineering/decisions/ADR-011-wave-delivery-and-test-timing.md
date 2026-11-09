@@ -1,0 +1,20 @@
+# ADR-011: Wave delivery and test timing
+
+**Status:** Decided by the founder on 2026-11-09 (FR-19, FR-26, FR-27).
+
+**Decision.**
+- Sprints 1 to 4 are built as three waves: Wave 1 backend API and voice worker, Wave 2 all 14 web pages, Wave 3 connectors, chaos tests and pilot.
+- At most 2 agents run at once on this 8 GB machine.
+- During a wave, a fast test subset runs on each code change, in under 30 seconds.
+- Once at the end of each wave, before Red-Team sign-off, the full verifier suite (54 s today) and the full 31-test PostgreSQL isolation suite (95 s today) run.
+- Every wave ends with an independent Red-Team sign-off and stops for the founder's written approval before the next wave.
+
+**Start of Wave 1 (FR-27).** The 31st isolation test and the Red-Team's adjudication of the Phase 0 verifier cases are finished first. Any verifier edge case that needs a fix is fixed first, so that the Red-Team passes 100%. Then work moves straight to Wave 1: the full FastAPI backend, a working voice orchestrator worker and end-to-end local stack startup. Work stops at the end of Wave 1 with the Red-Team sign-off report.
+
+**What did not change.** Doc 13's roles and veto, design before code, contracts first, one owner and a written brief per task, separate worktrees for parallel writers, the limits on spending, real calls, deployment and real personal data.
+
+**Dropped from Phase 0 (FR-19).** The repeat `saaras:v4` latency run and the P0-S5 barge-in experiments. Barge-in is verified in Wave 1, once the voice worker is wired up.
+
+**Consequence.** Doc 08's four-sprint schedule and the task lists in `engineering/sprint-plan.md` still describe the work, grouped differently. The Sprint 1 and Sprint 2 tasks fall in Wave 1, Sprint 3's in Wave 2, and Sprint 4's in Wave 3.
+
+**Rollback.** The founder can return to sprint-by-sprint delivery at any wave boundary.

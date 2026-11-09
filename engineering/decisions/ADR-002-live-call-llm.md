@@ -1,27 +1,35 @@
 # ADR-002: Live-call LLM model and caching
 
-**Status:** Proposed by the Chief Architect. The founder confirms, because the choice moves the margin.
+**Status:** Decided by the founder on 2026-11-09 (FR-22). It replaces the Chief Architect's earlier proposal of `gemini-3.5-flash` alone.
 
-**Decision.** Live calls use `gemini-3.5-flash` in `asia-south1`, on-demand, with implicit caching. Explicit caching is added for busy tenants once the cache manager exists (S1-15). The model is a configuration value behind the `llm_streaming` port.
+**Decision.**
+- Two tiers are supported through tenant configuration, both in `asia-south1`: `gemini-3.5-flash-lite` and `gemini-3.5-flash` with explicit context caching.
+- Routine Surface A SMB calls default to `gemini-3.5-flash-lite` with explicit caching where supported.
+- "Where supported" means the prefix meets the 4,096-token minimum and the tenant's volume covers the cache. Otherwise the tenant uses implicit caching.
+- The model is a configuration value behind the `llm_streaming` port.
 
-**Why.** Measured in P0-S2 and P0-S3 (`engineering/measurements.md`), with the two models alternating turn by turn:
+**Cost per minute, measured and published** (`engineering/cost-model.md`):
 
-| | `gemini-3.5-flash-lite` | `gemini-3.5-flash` |
+| Tier | ₹ per minute | Margin at ₹6.00 |
 | :--- | ---: | ---: |
-| First token P50 / P95 | 811 / 18,157 ms | 609 / 836 ms |
-| First token over 2 s | 36 of 103 turns | 0 of 103 turns |
-| Verifier blocked | 13.6% of turns | 5.8% of turns |
-| Cost of goods, ₹ per minute | 3.02 | 4.24 |
-| Margin at ₹6.00 | 50% | 29% |
+| `gemini-3.5-flash-lite`, implicit | 3.02 | 50% |
+| `gemini-3.5-flash-lite`, explicit | 2.58 | 57% |
+| `gemini-3.5-flash`, explicit | 3.16 | 47% |
 
-A caller cannot wait 18 seconds, and every blocked turn sends a caller to a safe script or a human. The ₹1.22 per minute saved does not pay for that.
+**Rejected.** `gemini-2.5-flash`, which returned 404 from `asia-south1` and is past its retirement date (SC-130).
 
-**Rejected.** `gemini-3.5-flash-lite` for the reasons above. `gemini-2.5-flash`, which returned 404 from `asia-south1` and is past its retirement date (SC-130).
+**Known risks, from Phase 0 measurements** (`engineering/measurements.md`):
 
-**Consequences.**
-- Cost of goods is ₹4.24 per minute at 4 turns per minute, and 29% margin before any GST question (SC-075). Explicit caching brings it to ₹3.16 and 47%, for tenants busy enough to cover the storage.
-- The 655 ms target is still not met. Model choice does not close that gap.
-- On-demand has a shared quota. One test run had 22 of 104 turns fail with HTTP 429. Production needs either a quota increase or Provisioned Throughput.
+| | Flash-Lite | Flash |
+| :--- | ---: | ---: |
+| First token P50 / P95, models alternating turn by turn, implicit cache | 811 / 18,157 ms | 609 / 836 ms |
+| First token over 2 s, same run | 36 of 103 turns | 0 of 103 turns |
+| Verifier blocked, same run | 13.6% | 5.8% |
+| First clause P95, explicit cache, S2 | 2,603 ms | 2,607 ms |
+
+- Neither ruled tier met FR-20's 1,850 ms P95 in S2. Flash with implicit caching did (1,240 ms) but costs ₹4.24 per minute and is outside the ruling. If Wave 1 misses the P95 on the real pipeline, this choice comes back to the founder with those numbers.
+- An always-warm explicit cache costs about ₹555 per month per tenant and saves about ₹0.44 per minute on Flash-Lite. It pays for itself at about 1,300 billed minutes per month. A ₹600 starter tenant would lose money on it.
+- On-demand has a shared quota. One test run had 22 of 104 turns fail with HTTP 429.
 - SC-132 stays open. Google has made no written India-processing commitment for on-demand requests, so production use stays blocked until that is settled. Single Zone Provisioned Throughput, the documented route, costs about ₹2,79,600 per month.
 
-**Rollback.** Change the model name in configuration, then repeat the latency and verifier checks for the new model. Nothing else depends on it.
+**Rollback.** Change the tenant's model configuration, then repeat the latency and verifier checks for that tier.
