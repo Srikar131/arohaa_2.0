@@ -25,20 +25,21 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from fractions import Fraction
 from functools import lru_cache
-from typing import Iterable, NamedTuple
+from typing import NamedTuple
 
 __all__ = [
     "IDIOMS_BY_LANGUAGE",
-    "NumberExpression",
-    "NumberKind",
-    "Token",
     "TOKEN_NUMBER",
     "TOKEN_SYMBOL",
     "TOKEN_WORD",
+    "NumberExpression",
+    "NumberKind",
+    "Token",
     "find_numbers",
     "is_near_miss",
     "normalize_word",
@@ -48,7 +49,7 @@ __all__ = [
 Number = int | Fraction
 
 
-class NumberKind(str, Enum):
+class NumberKind(StrEnum):
     """The kind of a numeric expression."""
 
     CURRENCY = "currency"
@@ -326,7 +327,16 @@ _HI_ROMAN: dict[int, tuple[str, ...]] = {
     41: ("iktalis", "iktaalis", "iktaalees", "iktalees", "ikataalees"),
     42: ("bayalis", "bayaalis", "bayalees", "bayaalees", "byalis", "byaalees"),
     43: ("taintalis", "taintaalis", "taintaalees", "taintalees", "tetalis"),
-    44: ("chauvalis", "chauvaalis", "chavalis", "chavaalis", "chauvaalees", "chauvalees", "chavalees", "chavaalees"),
+    44: (
+        "chauvalis",
+        "chauvaalis",
+        "chavalis",
+        "chavaalis",
+        "chauvaalees",
+        "chauvalees",
+        "chavalees",
+        "chavaalees",
+    ),
     45: ("paintalis", "paintaalis", "paintaalees", "paintalees", "paitalis"),
     46: ("chhiyalis", "chhiyaalis", "chhiyaalees", "chhiyalees", "chiyalis", "chhayalees"),
     47: ("saintalis", "saintaalis", "saintaalees", "saintalees", "saitalis"),
@@ -378,12 +388,43 @@ _HI_ROMAN: dict[int, tuple[str, ...]] = {
     93: ("tiranave", "tiraanave", "tiranbe", "tiranve", "tiraanve", "tiraanabe"),
     94: ("chauranave", "chauraanave", "chauranbe", "chauranve", "chauraanve", "chauraanabe"),
     95: (
-        "pachanave", "pachaanave", "pachanbe", "pachanve", "pachaanve", "pachaanabe",
-        "panchanave", "panchaanave", "panchanbe", "panchanve", "panchaanve", "panchaanabe",
+        "pachanave",
+        "pachaanave",
+        "pachanbe",
+        "pachanve",
+        "pachaanve",
+        "pachaanabe",
+        "panchanave",
+        "panchaanave",
+        "panchanbe",
+        "panchanve",
+        "panchaanve",
+        "panchaanabe",
     ),
-    96: ("chhiyanave", "chhiyaanave", "chiyanave", "chhiyanbe", "chhiyanve", "chhiyaanve", "chiyanve", "chiyaanave", "chhiyaanabe"),
+    96: (
+        "chhiyanave",
+        "chhiyaanave",
+        "chiyanave",
+        "chhiyanbe",
+        "chhiyanve",
+        "chhiyaanve",
+        "chiyanve",
+        "chiyaanave",
+        "chhiyaanabe",
+    ),
     97: ("sattanave", "sattaanave", "sattanbe", "sattanve", "sattaanve", "sataanave", "sattaanabe"),
-    98: ("atthanave", "atthaanave", "athanave", "athaanave", "atthanbe", "atthanve", "atthaanve", "athanve", "athaanve", "atthaanabe"),
+    98: (
+        "atthanave",
+        "atthaanave",
+        "athanave",
+        "athaanave",
+        "atthanbe",
+        "atthanve",
+        "atthaanve",
+        "athanve",
+        "athaanve",
+        "atthaanabe",
+    ),
     99: ("ninyanave", "ninyaanave", "ninyanbe", "ninyanve", "ninyaanve", "ninyaanabe"),
 }
 
@@ -494,33 +535,86 @@ _MULTIPLIERS: dict[int, tuple[int, tuple[str, ...]]] = {
     _HUND: (
         100,
         (
-            "hundred", "hundreds", "सौ", "sau", "వంద", "వందలు", "వందల", "వందా",
-            "vanda", "vandha", "vandalu", "vandhalu", "vandala", "vandhala", "vandaa",
+            "hundred",
+            "hundreds",
+            "सौ",
+            "sau",
+            "వంద",
+            "వందలు",
+            "వందల",
+            "వందా",
+            "vanda",
+            "vandha",
+            "vandalu",
+            "vandhalu",
+            "vandala",
+            "vandhala",
+            "vandaa",
         ),
     ),
     _THOU: (
         1000,
         (
-            "thousand", "thousands", "हज़ार", "हजार", "hazaar", "hazar", "hajaar", "hajar",
-            "వెయ్యి", "వేయి", "వేలు", "వేల",
-            "veyyi", "veyi", "velu", "vela",
+            "thousand",
+            "thousands",
+            "हज़ार",
+            "हजार",
+            "hazaar",
+            "hazar",
+            "hajaar",
+            "hajar",
+            "వెయ్యి",
+            "వేయి",
+            "వేలు",
+            "వేల",
+            "veyyi",
+            "veyi",
+            "velu",
+            "vela",
         ),
     ),
     _LAKH: (
         100000,
         (
-            "lakh", "lakhs", "lac", "lacs", "laakh", "laakhs", "लाख",
-            "లక్ష", "లక్షలు", "లక్షల", "లక్షా",
-            "laksha", "lakshalu", "lakshala", "lakshaa", "lacha", "lachalu", "laksa", "laksalu", "laksala",
+            "lakh",
+            "lakhs",
+            "lac",
+            "lacs",
+            "laakh",
+            "laakhs",
+            "लाख",
+            "లక్ష",
+            "లక్షలు",
+            "లక్షల",
+            "లక్షా",
+            "laksha",
+            "lakshalu",
+            "lakshala",
+            "lakshaa",
+            "lacha",
+            "lachalu",
+            "laksa",
+            "laksalu",
+            "laksala",
         ),
     ),
     _MILLION: (1_000_000, ("million", "millions", "मिलियन", "మిలియన్")),
     _CRORE: (
         10_000_000,
         (
-            "crore", "crores", "karod", "karor", "करोड़", "करोड",
-            "కోటి", "కోట్లు", "కోట్ల", "కోటీ",
-            "koti", "kotlu", "kotla",
+            "crore",
+            "crores",
+            "karod",
+            "karor",
+            "करोड़",
+            "करोड",
+            "కోటి",
+            "కోట్లు",
+            "కోట్ల",
+            "కోటీ",
+            "koti",
+            "kotlu",
+            "kotla",
         ),
     ),
     _BILLION: (1_000_000_000, ("billion", "billions", "अरब", "arab")),
@@ -621,14 +715,72 @@ _DETERMINERS_ONE = frozenset(
 # Das, Telugu "padi" and "vela", the locality Koti).
 _CONTEXT_REQUIRED = frozenset(
     {
-        "do", "das", "dus", "saath", "sath", "bara", "baara", "tera", "sola", "satra", "chauda", "gyara",
-        "padi", "padhi", "vela", "velu", "veyyi", "veyi", "koti", "nooru", "noru", "arab", "oh",
-        "aru", "adha", "adhe", "pav", "ara", "paav", "paun", "quarter", "half", "sagam",
-        "tin", "bis", "tis", "bais", "bavan", "bawan", "che", "chah", "unis", "edu",
-        "sava", "pone", "sade", "sawa", "pao", "sat", "ath",
-        "tihai", "tihaai", "chauthai", "chauthaai", normalize_word("तिहाई"), normalize_word("चौथाई"),
-        "sagamu", "ardha", "artha", normalize_word("సగము"), normalize_word("అర్ధము"), normalize_word("అర్ధ"), normalize_word("అర్థ"),
-        normalize_word("అర"), normalize_word("సగం"), normalize_word("పావు"),
+        "do",
+        "das",
+        "dus",
+        "saath",
+        "sath",
+        "bara",
+        "baara",
+        "tera",
+        "sola",
+        "satra",
+        "chauda",
+        "gyara",
+        "padi",
+        "padhi",
+        "vela",
+        "velu",
+        "veyyi",
+        "veyi",
+        "koti",
+        "nooru",
+        "noru",
+        "arab",
+        "oh",
+        "aru",
+        "adha",
+        "adhe",
+        "pav",
+        "ara",
+        "paav",
+        "paun",
+        "quarter",
+        "half",
+        "sagam",
+        "tin",
+        "bis",
+        "tis",
+        "bais",
+        "bavan",
+        "bawan",
+        "che",
+        "chah",
+        "unis",
+        "edu",
+        "sava",
+        "pone",
+        "sade",
+        "sawa",
+        "pao",
+        "sat",
+        "ath",
+        "tihai",
+        "tihaai",
+        "chauthai",
+        "chauthaai",
+        normalize_word("तिहाई"),
+        normalize_word("चौथाई"),
+        "sagamu",
+        "ardha",
+        "artha",
+        normalize_word("సగము"),
+        normalize_word("అర్ధము"),
+        normalize_word("అర్ధ"),
+        normalize_word("అర్థ"),
+        normalize_word("అర"),
+        normalize_word("సగం"),
+        normalize_word("పావు"),
     }
 )
 
@@ -730,9 +882,7 @@ _TE_ROMAN_SUFFIXES = ("ku", "ki", "ke", "lo", "le", "ne", "ni", "nu", "tho", "ga
 # Morphs eligible for the fused-word split, for Telugu and Roman Telugu written
 # without spaces (ఐదువందలు, naluguvandala) and fused English (twentyfive).
 _FUSED_KEYS: dict[str, tuple[int, Number]] = {
-    form: morph
-    for form, morph in _MORPHS.items()
-    if morph[0] != _AND and len(form) >= 3
+    form: morph for form, morph in _MORPHS.items() if morph[0] != _AND and len(form) >= 3
 }
 # Bound forms that occur only inside fused words: ఒకవేల (1,000), and the glide
 # forms in ఇరవైయొకటి (21), ఇరవైయైదు (25), ముప్పదియారు (36).
@@ -770,7 +920,7 @@ def _split_fused(norm: str) -> tuple[tuple[int, Number], ...] | None:
                 continue
             rest = solve(position + length)
             if rest is not None:
-                best[position] = (morph,) + rest
+                best[position] = (morph, *rest)
                 break
         return best[position]
 
@@ -916,25 +1066,84 @@ def _norm_set(forms: Iterable[str]) -> frozenset[str]:
 _TE_NATIVE_CASE = ("కు", "కి", "కే", "లో", "లే")
 
 _CURRENCY_WORD_FORMS = (
-    "rupee", "rupees", "rs", "inr", "bucks", "ruppees", "rupaye", "rupay", "rupaiya", "rupya", "rupiya", "rupaya",
-    "rupayalu", "rupayala", "rupayi", "rupaayi", "rupaayalu", "rupaayala", "roopayalu", "rupayalaku", "rupayaku",
-    "रुपये", "रुपए", "रुपया", "रुपयों", "रू", "रु",
-    "రూపాయలు", "రూపాయల", "రూపాయి", "రూపాయ", "రూపాయిలు", "రూ",
+    "rupee",
+    "rupees",
+    "rs",
+    "inr",
+    "bucks",
+    "ruppees",
+    "rupaye",
+    "rupay",
+    "rupaiya",
+    "rupya",
+    "rupiya",
+    "rupaya",
+    "rupayalu",
+    "rupayala",
+    "rupayi",
+    "rupaayi",
+    "rupaayalu",
+    "rupaayala",
+    "roopayalu",
+    "rupayalaku",
+    "rupayaku",
+    "रुपये",
+    "रुपए",
+    "रुपया",
+    "रुपयों",
+    "रू",
+    "रु",
+    "రూపాయలు",
+    "రూపాయల",
+    "రూపాయి",
+    "రూపాయ",
+    "రూపాయిలు",
+    "రూ",
 )
 _CURRENCY_WORDS = _norm_set(
-    tuple(_CURRENCY_WORD_FORMS)
-    + tuple(f + s for f in ("రూపాయల", "రూపాయి", "రూపాయ") for s in _TE_NATIVE_CASE)
+    tuple(_CURRENCY_WORD_FORMS) + tuple(f + s for f in ("రూపాయల", "రూపాయి", "రూపాయ") for s in _TE_NATIVE_CASE)
 )
 _PAISE_WORDS = _norm_set(("paise", "paisa", "paisalu", "पैसे", "पैसा", "పైసలు", "పైసా", "paise."))
 _PERCENT_WORDS = _norm_set(
     (
-        "percent", "percentage", "pct", "pratishat", "pratishath", "प्रतिशत",
-        "శాతం", "శాతము", "shaatam", "shatam", "satam", "feesadi", "फीसदी", "फ़ीसदी", "फीसद", "फ़ीसद",
+        "percent",
+        "percentage",
+        "pct",
+        "pratishat",
+        "pratishath",
+        "प्रतिशत",
+        "శాతం",
+        "శాతము",
+        "shaatam",
+        "shatam",
+        "satam",
+        "feesadi",
+        "फीसदी",
+        "फ़ीसदी",
+        "फीसद",
+        "फ़ीसद",
     )
 )
 _CLOCK_WORDS = _norm_set(
-    ("baje", "bajey", "bajay", "बजे", "o'clock", "oclock", "గంటలకు", "గంటలకి", "గంటకు", "గంటకి",
-     "gantalaku", "gantalaki", "gantaku", "gantaki", "बजकर", "bajkar", "bajakar")
+    (
+        "baje",
+        "bajey",
+        "bajay",
+        "बजे",
+        "o'clock",
+        "oclock",
+        "గంటలకు",
+        "గంటలకి",
+        "గంటకు",
+        "గంటకి",
+        "gantalaku",
+        "gantalaki",
+        "gantaku",
+        "gantaki",
+        "बजकर",
+        "bajkar",
+        "bajakar",
+    )
 )
 _BAJKAR_WORDS = _norm_set(("बजकर", "bajkar", "bajakar"))
 # The hour words of "ఐదు గంటలు అర" and "ఆరు గంటలు పది నిమిషాలు".
@@ -942,51 +1151,226 @@ _TE_HOUR_UNITS = _norm_set(("గంట", "గంటలు", "గంటల", "gan
 _MINUTE_FRACTION_WORDS: dict[str, int] = {
     normalize_word(k): v
     for k, v in {
-        "అర": 30, "ara": 30, "పావు": 15, "paavu": 15, "pavu": 15, "ముప్పావు": 45, "muppaavu": 45, "muppavu": 45,
+        "అర": 30,
+        "ara": 30,
+        "పావు": 15,
+        "paavu": 15,
+        "pavu": 15,
+        "ముప్పావు": 45,
+        "muppaavu": 45,
+        "muppavu": 45,
     }.items()
 }
 _TIME_OF_DAY: dict[str, str] = {
     normalize_word(k): v
     for k, v in {
-        "morning": "AM", "subah": "AM", "sawere": "AM", "udayam": "AM", "poddunna": "AM", "poddunne": "AM",
-        "tellavaru": "AM", "सुबह": "AM", "सवेरे": "AM", "ఉదయం": "AM", "ఉదయము": "AM", "పొద్దున": "AM", "పొద్దున్నే": "AM",
-        "afternoon": "PM", "dopahar": "PM", "madhyahnam": "PM", "मध्याह्न": "PM", "दोपहर": "PM", "మధ్యాహ్నం": "PM",
-        "evening": "PM", "shaam": "PM", "sham": "PM", "saayantram": "PM", "sayantram": "PM", "sayankalam": "PM",
-        "शाम": "PM", "సాయంత్రం": "PM", "సాయంకాలం": "PM",
-        "night": "PM", "raat": "PM", "raatri": "PM", "rathri": "PM", "రాత్రి": "PM", "रात": "PM",
+        "morning": "AM",
+        "subah": "AM",
+        "sawere": "AM",
+        "udayam": "AM",
+        "poddunna": "AM",
+        "poddunne": "AM",
+        "tellavaru": "AM",
+        "सुबह": "AM",
+        "सवेरे": "AM",
+        "ఉదయం": "AM",
+        "ఉదయము": "AM",
+        "పొద్దున": "AM",
+        "పొద్దున్నే": "AM",
+        "afternoon": "PM",
+        "dopahar": "PM",
+        "madhyahnam": "PM",
+        "मध्याह्न": "PM",
+        "दोपहर": "PM",
+        "మధ్యాహ్నం": "PM",
+        "evening": "PM",
+        "shaam": "PM",
+        "sham": "PM",
+        "saayantram": "PM",
+        "sayantram": "PM",
+        "sayankalam": "PM",
+        "शाम": "PM",
+        "సాయంత్రం": "PM",
+        "సాయంకాలం": "PM",
+        "night": "PM",
+        "raat": "PM",
+        "raatri": "PM",
+        "rathri": "PM",
+        "రాత్రి": "PM",
+        "रात": "PM",
     }.items()
 }
 _DURATION_UNITS: dict[str, Number | None] = {}
 for _form in (
-    "minute", "minutes", "min", "mins", "minit", "minat", "mint",
-    "मिनट", "मिनटों", "నిమిషం", "నిమిషాలు", "నిమిషాల", "నిమిషాల్లో", "నిమిషంలో", "మినిట్", "మినిట్స్",
-    "nimisham", "nimishalu", "nimishala", "nimishallo", "nimishamlo",
+    "minute",
+    "minutes",
+    "min",
+    "mins",
+    "minit",
+    "minat",
+    "mint",
+    "मिनट",
+    "मिनटों",
+    "నిమిషం",
+    "నిమిషాలు",
+    "నిమిషాల",
+    "నిమిషాల్లో",
+    "నిమిషంలో",
+    "మినిట్",
+    "మినిట్స్",
+    "nimisham",
+    "nimishalu",
+    "nimishala",
+    "nimishallo",
+    "nimishamlo",
 ):
     _DURATION_UNITS[normalize_word(_form)] = 1
 for _form in (
-    "hour", "hours", "hr", "hrs", "ghanta", "ghante", "ghanton", "घंटा", "घंटे", "घंटों", "घण्टा", "घण्टे",
-    "ganta", "gantalu", "gantala", "gantallo", "gantalalo", "gantasepu", "గంట", "గంటలు", "గంటల", "గంటల్లో", "గంటలలో", "గంటసేపు",
+    "hour",
+    "hours",
+    "hr",
+    "hrs",
+    "ghanta",
+    "ghante",
+    "ghanton",
+    "घंटा",
+    "घंटे",
+    "घंटों",
+    "घण्टा",
+    "घण्टे",
+    "ganta",
+    "gantalu",
+    "gantala",
+    "gantallo",
+    "gantalalo",
+    "gantasepu",
+    "గంట",
+    "గంటలు",
+    "గంటల",
+    "గంటల్లో",
+    "గంటలలో",
+    "గంటసేపు",
 ):
     _DURATION_UNITS[normalize_word(_form)] = 60
-for _form in ("second", "seconds", "sec", "secs", "सेकंड", "सेकेंड", "సెకను", "సెకన్లు", "సెకండ్", "సెకండ్లు", "second", "sekanu"):
+for _form in (
+    "second",
+    "seconds",
+    "sec",
+    "secs",
+    "सेकंड",
+    "सेकेंड",
+    "సెకను",
+    "సెకన్లు",
+    "సెకండ్",
+    "సెకండ్లు",
+    "second",
+    "sekanu",
+):
     _DURATION_UNITS[normalize_word(_form)] = Fraction(1, 60)
 for _form in ("day", "days", "din", "दिन", "दिनों", "రోజు", "రోజులు", "రోజుల్లో", "roju", "rojulu", "rojullo"):
     _DURATION_UNITS[normalize_word(_form)] = 1440
-for _form in ("week", "weeks", "hafta", "hafte", "हफ़्ता", "हफ्ता", "हफ़्ते", "हफ्ते", "సప్తాహం", "వారం", "వారాలు", "vaaram", "vaaralu"):
+for _form in (
+    "week",
+    "weeks",
+    "hafta",
+    "hafte",
+    "हफ़्ता",
+    "हफ्ता",
+    "हफ़्ते",
+    "हफ्ते",
+    "సప్తాహం",
+    "వారం",
+    "వారాలు",
+    "vaaram",
+    "vaaralu",
+):
     _DURATION_UNITS[normalize_word(_form)] = 10080
-for _form in ("month", "months", "mahina", "mahine", "महीना", "महीने", "నెల", "నెలలు", "నెలల్లో", "nela", "nelalu", "year", "years", "saal", "साल", "वर्ष", "సంవత్సరం", "సంవత్సరాలు"):
+for _form in (
+    "month",
+    "months",
+    "mahina",
+    "mahine",
+    "महीना",
+    "महीने",
+    "నెల",
+    "నెలలు",
+    "నెలల్లో",
+    "nela",
+    "nelalu",
+    "year",
+    "years",
+    "saal",
+    "साल",
+    "वर्ष",
+    "సంవత్సరం",
+    "సంవత్సరాలు",
+):
     _DURATION_UNITS[normalize_word(_form)] = None
 
 _DATE_ORDINAL_WORDS = _norm_set(("tareekh", "tarikh", "तारीख", "తేదీ", "తారీఖు", "tedi", "tedhi", "taareekh"))
 _WEEKDAYS: dict[str, str] = {}
 for _wd, _forms in {
     "mon": ("monday", "somvar", "somvaar", "somavaram", "somavaaram", "सोमवार", "సోమవారం", "సోమవారము", "సోమవారాన్ని"),
-    "tue": ("tuesday", "mangalvar", "mangalvaar", "mangalavaram", "mangalavaaram", "मंगलवार", "మంగళవారం", "మంగళవారము"),
+    "tue": (
+        "tuesday",
+        "mangalvar",
+        "mangalvaar",
+        "mangalavaram",
+        "mangalavaaram",
+        "मंगलवार",
+        "మంగళవారం",
+        "మంగళవారము",
+    ),
     "wed": ("wednesday", "budhvar", "budhvaar", "budhavaram", "budhavaaram", "बुधवार", "బుధవారం", "బుధవారము"),
-    "thu": ("thursday", "guruvar", "guruvaar", "guruvaram", "guruvaaram", "brihaspativar", "गुरुवार", "बृहस्पतिवार", "గురువారం", "గురువారము"),
-    "fri": ("friday", "shukravar", "shukravaar", "sukravaram", "sukravaaram", "shukravaram", "शुक्रवार", "శుక్రవారం", "శుక్రవారము"),
-    "sat": ("saturday", "shanivar", "shanivaar", "sanivaram", "sanivaaram", "shanivaram", "शनिवार", "శనివారం", "శనివారము"),
-    "sun": ("sunday", "ravivar", "ravivaar", "itwar", "itvaar", "aadivaram", "aadivaaram", "adivaram", "adivaaram", "रविवार", "इतवार", "ఆదివారం", "ఆదివారము"),
+    "thu": (
+        "thursday",
+        "guruvar",
+        "guruvaar",
+        "guruvaram",
+        "guruvaaram",
+        "brihaspativar",
+        "गुरुवार",
+        "बृहस्पतिवार",
+        "గురువారం",
+        "గురువారము",
+    ),
+    "fri": (
+        "friday",
+        "shukravar",
+        "shukravaar",
+        "sukravaram",
+        "sukravaaram",
+        "shukravaram",
+        "शुक्रवार",
+        "శుక్రవారం",
+        "శుక్రవారము",
+    ),
+    "sat": (
+        "saturday",
+        "shanivar",
+        "shanivaar",
+        "sanivaram",
+        "sanivaaram",
+        "shanivaram",
+        "शनिवार",
+        "శనివారం",
+        "శనివారము",
+    ),
+    "sun": (
+        "sunday",
+        "ravivar",
+        "ravivaar",
+        "itwar",
+        "itvaar",
+        "aadivaram",
+        "aadivaaram",
+        "adivaram",
+        "adivaaram",
+        "रविवार",
+        "इतवार",
+        "ఆదివారం",
+        "ఆదివారము",
+    ),
 }.items():
     for _f in _forms:
         _WEEKDAYS[normalize_word(_f)] = _wd
@@ -994,11 +1378,30 @@ for _wd, _forms in {
 _RELATIVE_DAYS: dict[str, str] = {
     normalize_word(k): v
     for k, v in {
-        "today": "today", "aaj": "today", "आज": "today", "ivala": "today", "ivaala": "today", "ee roju": "today",
-        "eeroju": "today", "ఇవాళ": "today", "ఈరోజు": "today", "ఈ రోజు": "today", "నేడు": "today", "nedu": "today",
-        "tomorrow": "tomorrow", "repu": "tomorrow", "రేపు": "tomorrow", "kal": "kal", "कल": "kal",
-        "yesterday": "yesterday", "ninna": "yesterday", "నిన్న": "yesterday",
-        "parson": "day_after_tomorrow", "परसों": "day_after_tomorrow", "ellundi": "day_after_tomorrow", "ఎల్లుండి": "day_after_tomorrow",
+        "today": "today",
+        "aaj": "today",
+        "आज": "today",
+        "ivala": "today",
+        "ivaala": "today",
+        "ee roju": "today",
+        "eeroju": "today",
+        "ఇవాళ": "today",
+        "ఈరోజు": "today",
+        "ఈ రోజు": "today",
+        "నేడు": "today",
+        "nedu": "today",
+        "tomorrow": "tomorrow",
+        "repu": "tomorrow",
+        "రేపు": "tomorrow",
+        "kal": "kal",
+        "कल": "kal",
+        "yesterday": "yesterday",
+        "ninna": "yesterday",
+        "నిన్న": "yesterday",
+        "parson": "day_after_tomorrow",
+        "परसों": "day_after_tomorrow",
+        "ellundi": "day_after_tomorrow",
+        "ఎల్లుండి": "day_after_tomorrow",
         "day after tomorrow": "day_after_tomorrow",
     }.items()
 }
@@ -1029,12 +1432,23 @@ _UNIT_LOOKUP_STRIP_SUFFIXES = _TE_SUFFIXES + _TE_ROMAN_SUFFIXES
 @lru_cache(maxsize=8192)
 def _canonical_unit(norm: str) -> str:
     """Return the base unit word for a possibly case-suffixed unit, else ``norm``."""
-    if norm in _CURRENCY_WORDS or norm in _PERCENT_WORDS or norm in _CLOCK_WORDS or norm in _DURATION_UNITS or norm in _PAISE_WORDS:
+    if (
+        norm in _CURRENCY_WORDS
+        or norm in _PERCENT_WORDS
+        or norm in _CLOCK_WORDS
+        or norm in _DURATION_UNITS
+        or norm in _PAISE_WORDS
+    ):
         return norm
     for suffix in _UNIT_LOOKUP_STRIP_SUFFIXES:
         if norm.endswith(suffix) and len(norm) > len(suffix) + 1:
             base = norm[: -len(suffix)]
-            if base in _CURRENCY_WORDS or base in _PERCENT_WORDS or base in _CLOCK_WORDS or base in _DURATION_UNITS:
+            if (
+                base in _CURRENCY_WORDS
+                or base in _PERCENT_WORDS
+                or base in _CLOCK_WORDS
+                or base in _DURATION_UNITS
+            ):
                 return base
     return norm
 
@@ -1047,14 +1461,51 @@ def is_time_unit(norm: str) -> bool:
 
 _APPROX_BEFORE = _norm_set(
     (
-        "around", "about", "approx", "approximately", "roughly", "nearly", "almost", "maybe", "perhaps",
-        "lagbhag", "लगभग", "takreeban", "takriban", "तकरीबन", "तक़रीबन", "kareeb", "karib", "करीब", "क़रीब",
-        "daadaapu", "dadapu", "దాదాపు", "దాదాపుగా", "sumaaru", "sumaru", "సుమారు", "సుమారుగా", "अंदाज़न", "andaazan",
+        "around",
+        "about",
+        "approx",
+        "approximately",
+        "roughly",
+        "nearly",
+        "almost",
+        "maybe",
+        "perhaps",
+        "lagbhag",
+        "लगभग",
+        "takreeban",
+        "takriban",
+        "तकरीबन",
+        "तक़रीबन",
+        "kareeb",
+        "karib",
+        "करीब",
+        "क़रीब",
+        "daadaapu",
+        "dadapu",
+        "దాదాపు",
+        "దాదాపుగా",
+        "sumaaru",
+        "sumaru",
+        "సుమారు",
+        "సుమారుగా",
+        "अंदाज़न",
+        "andaazan",
     )
 )
 _APPROX_AFTER = _norm_set(
     (
-        "ish", "kareeb", "karib", "करीब", "क़रीब", "daggara", "దగ్గర", "aaspaas", "आसपास", "आस-पास", "paas", "పాటుగా",
+        "ish",
+        "kareeb",
+        "karib",
+        "करीब",
+        "क़रीब",
+        "daggara",
+        "దగ్గర",
+        "aaspaas",
+        "आसपास",
+        "आस-पास",
+        "paas",
+        "పాటుగా",
     )
 )
 
@@ -1068,12 +1519,7 @@ def _meridiem_after(tokens: list[Token], j: int) -> tuple[str | None, int]:
     norm = tokens[j].norm
     if norm in ("am", "pm"):
         return norm.upper(), j + 1
-    if (
-        norm in ("a", "p")
-        and j + 2 < len(tokens)
-        and tokens[j + 1].text == "."
-        and tokens[j + 2].norm == "m"
-    ):
+    if norm in ("a", "p") and j + 2 < len(tokens) and tokens[j + 1].text == "." and tokens[j + 2].norm == "m":
         end = j + 3
         if end < len(tokens) and tokens[end].text == ".":
             end += 1
@@ -1134,7 +1580,9 @@ def _interpret_blob(norm: str) -> _BlobResult:
     if match:
         year, month, day = (int(g) for g in match.groups())
         if 1 <= month <= 12 and 1 <= day <= 31:
-            return _BlobResult("expr", expr_kind=NumberKind.DATE, expr_value=f"{year:04d}-{month:02d}-{day:02d}")
+            return _BlobResult(
+                "expr", expr_kind=NumberKind.DATE, expr_value=f"{year:04d}-{month:02d}-{day:02d}"
+            )
         return _BlobResult("unknown", detail="MALFORMED_DATE")
     match = _BLOB_DMY.fullmatch(norm)
     if match:
@@ -1142,7 +1590,9 @@ def _interpret_blob(norm: str) -> _BlobResult:
         if year < 100:
             year += 2000
         if 1 <= month <= 12 and 1 <= day <= 31:
-            return _BlobResult("expr", expr_kind=NumberKind.DATE, expr_value=f"{year:04d}-{month:02d}-{day:02d}")
+            return _BlobResult(
+                "expr", expr_kind=NumberKind.DATE, expr_value=f"{year:04d}-{month:02d}-{day:02d}"
+            )
         return _BlobResult("unknown", detail="MALFORMED_DATE")
     match = _BLOB_DM.fullmatch(norm)
     if match:
@@ -1165,7 +1615,10 @@ def _interpret_blob(norm: str) -> _BlobResult:
             return _BlobResult("unknown", detail="MALFORMED_TIME")
         known = hour > 12 or hour == 0
         return _BlobResult(
-            "expr", expr_kind=NumberKind.CLOCK_TIME, expr_value=f"{hour:02d}:{minute:02d}", meridiem_known=known
+            "expr",
+            expr_kind=NumberKind.CLOCK_TIME,
+            expr_value=f"{hour:02d}:{minute:02d}",
+            meridiem_known=known,
         )
     match = _BLOB_DOT_CLOCK.fullmatch(norm)
     if match:
@@ -1183,13 +1636,19 @@ def _interpret_blob(norm: str) -> _BlobResult:
     if match:
         first = _BLOB_NUMBER.fullmatch(match.group(1))
         second = _BLOB_NUMBER.fullmatch(match.group(2))
-        if first and second and not first.group(3) and not second.group(3):
-            if _grouping_ok(first.group(1)) and _grouping_ok(second.group(1)):
-                return _BlobResult(
-                    "range",
-                    value=_plain_blob_value(first.group(1), first.group(2)),
-                    second=_plain_blob_value(second.group(1), second.group(2)),
-                )
+        if (
+            first
+            and second
+            and not first.group(3)
+            and not second.group(3)
+            and _grouping_ok(first.group(1))
+            and _grouping_ok(second.group(1))
+        ):
+            return _BlobResult(
+                "range",
+                value=_plain_blob_value(first.group(1), first.group(2)),
+                second=_plain_blob_value(second.group(1), second.group(2)),
+            )
         return _BlobResult("unknown", detail="MALFORMED_NUMBER")
     if "/" in norm or ":" in norm or ("-" in norm):
         return _BlobResult("unknown", detail="MALFORMED_NUMBER")
@@ -1220,7 +1679,9 @@ def _interpret_blob(norm: str) -> _BlobResult:
 def _meridiem_blob(hour: Number, minute: int, suffix: str) -> _BlobResult:
     if not isinstance(hour, int) or hour < 1 or hour > 12 or minute > 59:
         return _BlobResult("unknown", detail="MALFORMED_TIME")
-    return _BlobResult("expr", expr_kind=NumberKind.CLOCK_TIME, expr_value=_to_clock(hour, minute, suffix.upper()))
+    return _BlobResult(
+        "expr", expr_kind=NumberKind.CLOCK_TIME, expr_value=_to_clock(hour, minute, suffix.upper())
+    )
 
 
 def _grouping_ok(body: str) -> bool:
@@ -1270,18 +1731,96 @@ def _clock_expression(value: Number, meridiem: str | None) -> tuple[str | None, 
 _NEAR_MISS_STOPLIST = _norm_set(
     (
         # English words close to an English number word.
-        "there", "these", "threw", "tree", "theme", "weight", "height", "right", "night", "light", "might",
-        "sight", "fight", "tight", "bright", "flight", "slight", "eighth", "weighty", "mighty", "freight",
-        "forth", "fifth", "sixth", "seventh", "ninth", "tenth", "twelfth", "thirteenth", "fourteenth",
-        "thirsty", "store", "score", "chore", "shore", "lakes", "solar", "render", "panda", "vandal",
-        "seven's", "sever", "seeing", "event", "evening", "given", "riven", "hover", "lever", "never", "river",
-        "three's", "thrown", "throw", "thrive", "ninety's", "nineties", "hundreds", "thousands",
-        "cancel", "person", "second", "seconds", "pardon", "dozens", "unity", "units", "unit",
+        "there",
+        "these",
+        "threw",
+        "tree",
+        "theme",
+        "weight",
+        "height",
+        "right",
+        "night",
+        "light",
+        "might",
+        "sight",
+        "fight",
+        "tight",
+        "bright",
+        "flight",
+        "slight",
+        "eighth",
+        "weighty",
+        "mighty",
+        "freight",
+        "forth",
+        "fifth",
+        "sixth",
+        "seventh",
+        "ninth",
+        "tenth",
+        "twelfth",
+        "thirteenth",
+        "fourteenth",
+        "thirsty",
+        "store",
+        "score",
+        "chore",
+        "shore",
+        "lakes",
+        "solar",
+        "render",
+        "panda",
+        "vandal",
+        "seven's",
+        "sever",
+        "seeing",
+        "event",
+        "evening",
+        "given",
+        "riven",
+        "hover",
+        "lever",
+        "never",
+        "river",
+        "three's",
+        "thrown",
+        "throw",
+        "thrive",
+        "ninety's",
+        "nineties",
+        "hundreds",
+        "thousands",
+        "cancel",
+        "person",
+        "second",
+        "seconds",
+        "pardon",
+        "dozens",
+        "unity",
+        "units",
+        "unit",
         # Common Hinglish and Tenglish words that happen to be close to a number word.
-        "kotha", "chappal", "paani", "padandi", "kodaali", "maaku", "meeku",
-        "pandu", "mundu", "vandanam", "vandanalu", "vandhanam", "vandanaalu", "shaam",
+        "kotha",
+        "chappal",
+        "paani",
+        "padandi",
+        "kodaali",
+        "maaku",
+        "meeku",
+        "pandu",
+        "mundu",
+        "vandanam",
+        "vandanalu",
+        "vandhanam",
+        "vandanaalu",
+        "shaam",
         # Common given names close to a Roman number word.
-        "latha", "lalitha", "lakshman", "padma", "padmaja", "vasantha",
+        "latha",
+        "lalitha",
+        "lakshman",
+        "padma",
+        "padmaja",
+        "vasantha",
     )
 )
 
@@ -1466,9 +2005,33 @@ def _mask_idioms(tokens: list[Token], language: str | None) -> set[int]:
 
 _HELP_CUES = _norm_set(
     (
-        "help", "assist", "helping", "madad", "मदद", "sahayam", "సహాయం", "సాయం", "sayam", "sahayata", "सहायता",
-        "thanks", "thank", "धन्यवाद", "ధన్యవాదాలు", "dhanyavaad", "dhanyavadalu", "calling",
-        "how", "kaise", "kaisa", "kaisi", "कैसे", "कैसा", "कैसी", "ela", "ఎలా",
+        "help",
+        "assist",
+        "helping",
+        "madad",
+        "मदद",
+        "sahayam",
+        "సహాయం",
+        "సాయం",
+        "sayam",
+        "sahayata",
+        "सहायता",
+        "thanks",
+        "thank",
+        "धन्यवाद",
+        "ధన్యవాదాలు",
+        "dhanyavaad",
+        "dhanyavadalu",
+        "calling",
+        "how",
+        "kaise",
+        "kaisa",
+        "kaisi",
+        "कैसे",
+        "कैसा",
+        "कैसी",
+        "ela",
+        "ఎలా",
     )
 )
 
@@ -1481,7 +2044,9 @@ class _Group(NamedTuple):
     digits: str | None
 
 
-def _parse_cardinal(tokens: list[Token], i: int, skip: set[int], *, allow_leading_article: bool) -> _Group | None:
+def _parse_cardinal(
+    tokens: list[Token], i: int, skip: set[int], *, allow_leading_article: bool
+) -> _Group | None:
     """Parse the longest cardinal number starting at token i."""
     n = len(tokens)
     j = i
@@ -1526,7 +2091,7 @@ def _parse_cardinal(tokens: list[Token], i: int, skip: set[int], *, allow_leadin
             continue
 
         if token.kind == TOKEN_SYMBOL:
-            if token.text in ("-", "–") and consumed and j + 1 < n and (j + 1) not in skip:
+            if token.text in ("-", "\u2013") and consumed and j + 1 < n and (j + 1) not in skip:
                 # A hyphen joins a compound only if composition continues validly.
                 next_token = tokens[j + 1]
                 candidate = _candidate_state(state, next_token)
@@ -1596,9 +2161,16 @@ def _parse_cardinal(tokens: list[Token], i: int, skip: set[int], *, allow_leadin
         ):
             following = tokens[j + 1].norm
             following_morphs = _token_morphs(following)
-            if (following_morphs and following_morphs[0][0] >= _HUND and following_morphs[0][0] != _AND) or following in _DURATION_UNITS:
+            if (
+                following_morphs and following_morphs[0][0] >= _HUND and following_morphs[0][0] != _AND
+            ) or following in _DURATION_UNITS:
                 j += 1
-        if j < n and tokens[j].kind == TOKEN_WORD and tokens[j].norm in _ADD_FRACTIONS and state.stage != _STAGE_START:
+        if (
+            j < n
+            and tokens[j].kind == TOKEN_WORD
+            and tokens[j].norm in _ADD_FRACTIONS
+            and state.stage != _STAGE_START
+        ):
             break
 
     # "sava ghanta", "paune ghante": a fraction word directly before a unit means one.
@@ -1694,9 +2266,7 @@ def _approximation_before(tokens: list[Token], index: int) -> bool:
         return False
     if previous.norm in _APPROX_BEFORE:
         return True
-    if previous.norm == "to" and index >= 2 and tokens[index - 2].norm == "close":
-        return True
-    return False
+    return bool(previous.norm == "to" and index >= 2 and tokens[index - 2].norm == "close")
 
 
 def _approximation_after(tokens: list[Token], index: int) -> bool:
@@ -1710,12 +2280,22 @@ def _approximation_after(tokens: list[Token], index: int) -> bool:
         return True
     if following.text == "-" and index + 1 < len(tokens) and tokens[index + 1].norm == "ish":
         return True
-    if following.norm in ("ke", "के", "ki", "की") and index + 1 < len(tokens) and tokens[index + 1].norm in _APPROX_AFTER:
-        return True
-    return False
+    return bool(
+        following.norm in ("ke", "के", "ki", "की")
+        and index + 1 < len(tokens)
+        and tokens[index + 1].norm in _APPROX_AFTER
+    )
 
 
-def _make(tokens: list[Token], text: str, value: Number | str | None, kind: NumberKind, first: int, last: int, **extra) -> NumberExpression:
+def _make(
+    tokens: list[Token],
+    text: str,
+    value: Number | str | None,
+    kind: NumberKind,
+    first: int,
+    last: int,
+    **extra,
+) -> NumberExpression:
     start = tokens[first].start
     end = tokens[last - 1].end
     return NumberExpression(value, kind, start, end, text[start:end], first, last, **extra)
@@ -1732,7 +2312,12 @@ def _hours_and_minutes(tokens: list[Token], index: int, skip: set[int]) -> tuple
     if fraction_minutes is not None:
         return fraction_minutes, index + 1
     group = _parse_cardinal(tokens, index, skip, allow_leading_article=False)
-    if group is None or not isinstance(group.value, int) or not 0 <= group.value <= 59 or group.end_index >= len(tokens):
+    if (
+        group is None
+        or not isinstance(group.value, int)
+        or not 0 <= group.value <= 59
+        or group.end_index >= len(tokens)
+    ):
         return None
     if _DURATION_UNITS.get(_canonical_unit(tokens[group.end_index].norm)) != 1:
         return None
@@ -1755,12 +2340,7 @@ def _classify(
     # Percent.
     if following is not None and (following.text == "%" or following_unit in _PERCENT_WORDS):
         return _make(tokens, text, value, NumberKind.PERCENT, first, j + 1), j + 1
-    if (
-        following is not None
-        and following.norm == "per"
-        and j + 1 < n
-        and tokens[j + 1].norm == "cent"
-    ):
+    if following is not None and following.norm == "per" and j + 1 < n and tokens[j + 1].norm == "cent":
         return _make(tokens, text, value, NumberKind.PERCENT, first, j + 2), j + 2
 
     # Currency after the number.
@@ -1768,12 +2348,7 @@ def _classify(
         return _make(tokens, text, value, NumberKind.CURRENCY, first, j + 1), j + 1
     if following is not None and following_unit in _PAISE_WORDS:
         return _make(tokens, text, Fraction(value) / 100, NumberKind.CURRENCY, first, j + 1), j + 1
-    if (
-        following is not None
-        and following.text == "/"
-        and j + 1 < n
-        and tokens[j + 1].text == "-"
-    ):
+    if following is not None and following.text == "/" and j + 1 < n and tokens[j + 1].text == "-":
         return _make(tokens, text, value, NumberKind.CURRENCY, first, j + 2), j + 2
 
     # Currency before the number: ₹500, Rs. 500, rupees five hundred.
@@ -1786,19 +2361,38 @@ def _classify(
     # Clock times with an explicit marker.
     meridiem, after_meridiem = _meridiem_after(tokens, j)
     dotted = _dotted_time(tokens, first, j)
-    if dotted is not None and (meridiem is not None or (following is not None and following_unit in _CLOCK_WORDS)):
+    if dotted is not None and (
+        meridiem is not None or (following is not None and following_unit in _CLOCK_WORDS)
+    ):
         # "10.30 am" and "10.30 baje" are hours and minutes, not a decimal.
         hour, minute = dotted
         if meridiem is not None:
             return (
-                _make(tokens, text, _to_clock(hour, minute, meridiem), NumberKind.CLOCK_TIME, first, after_meridiem),
+                _make(
+                    tokens,
+                    text,
+                    _to_clock(hour, minute, meridiem),
+                    NumberKind.CLOCK_TIME,
+                    first,
+                    after_meridiem,
+                ),
                 after_meridiem,
             )
         spoken = _TIME_OF_DAY.get(previous.norm) if previous is not None else None
         if spoken is not None:
-            return _make(tokens, text, _to_clock(hour, minute, spoken), NumberKind.CLOCK_TIME, first, j + 1), j + 1
+            return _make(
+                tokens, text, _to_clock(hour, minute, spoken), NumberKind.CLOCK_TIME, first, j + 1
+            ), j + 1
         return (
-            _make(tokens, text, f"{hour:02d}:{minute:02d}", NumberKind.CLOCK_TIME, first, j + 1, meridiem_known=False),
+            _make(
+                tokens,
+                text,
+                f"{hour:02d}:{minute:02d}",
+                NumberKind.CLOCK_TIME,
+                first,
+                j + 1,
+                meridiem_known=False,
+            ),
             j + 1,
         )
     if meridiem is None and following is not None and following_unit in _CLOCK_WORDS:
@@ -1811,23 +2405,44 @@ def _classify(
             if composite is not None:
                 minutes, end = composite
                 if spoken_meridiem is not None:
-                    return _make(tokens, text, _to_clock(value, minutes, spoken_meridiem), NumberKind.CLOCK_TIME, first, end), end
-                return _make(tokens, text, f"{value:02d}:{minutes:02d}", NumberKind.CLOCK_TIME, first, end, meridiem_known=False), end
+                    return _make(
+                        tokens,
+                        text,
+                        _to_clock(value, minutes, spoken_meridiem),
+                        NumberKind.CLOCK_TIME,
+                        first,
+                        end,
+                    ), end
+                return _make(
+                    tokens,
+                    text,
+                    f"{value:02d}:{minutes:02d}",
+                    NumberKind.CLOCK_TIME,
+                    first,
+                    end,
+                    meridiem_known=False,
+                ), end
         clock_value, known = _clock_expression(value, spoken_meridiem)
         if clock_value is None:
             return (
                 _make(tokens, text, None, NumberKind.UNKNOWN, first, j + 1, detail="UNPARSEABLE_TIME"),
                 j + 1,
             )
-        return _make(tokens, text, clock_value, NumberKind.CLOCK_TIME, first, j + 1, meridiem_known=known), j + 1
+        return _make(
+            tokens, text, clock_value, NumberKind.CLOCK_TIME, first, j + 1, meridiem_known=known
+        ), j + 1
     if meridiem is not None:
         clock_value, known = _clock_expression(value, meridiem)
         if clock_value is None:
             return (
-                _make(tokens, text, None, NumberKind.UNKNOWN, first, after_meridiem, detail="UNPARSEABLE_TIME"),
+                _make(
+                    tokens, text, None, NumberKind.UNKNOWN, first, after_meridiem, detail="UNPARSEABLE_TIME"
+                ),
                 after_meridiem,
             )
-        return _make(tokens, text, clock_value, NumberKind.CLOCK_TIME, first, after_meridiem, meridiem_known=known), after_meridiem
+        return _make(
+            tokens, text, clock_value, NumberKind.CLOCK_TIME, first, after_meridiem, meridiem_known=known
+        ), after_meridiem
     if (
         following is not None
         and following_unit in _DURATION_UNITS
@@ -1836,20 +2451,33 @@ def _classify(
         and previous.norm in _TIME_OF_DAY
     ):
         # "సాయంత్రం ఐదు గంటలు" is a clock time, not five hours.
-        composite = _hours_and_minutes(tokens, j + 1, skip) if isinstance(value, int) and 1 <= value <= 12 else None
+        composite = (
+            _hours_and_minutes(tokens, j + 1, skip) if isinstance(value, int) and 1 <= value <= 12 else None
+        )
         if composite is not None:
             minutes, end = composite
-            return _make(tokens, text, _to_clock(value, minutes, _TIME_OF_DAY[previous.norm]), NumberKind.CLOCK_TIME, first, end), end
+            return _make(
+                tokens,
+                text,
+                _to_clock(value, minutes, _TIME_OF_DAY[previous.norm]),
+                NumberKind.CLOCK_TIME,
+                first,
+                end,
+            ), end
         clock_value, known = _clock_expression(value, _TIME_OF_DAY[previous.norm])
         if clock_value is not None:
-            return _make(tokens, text, clock_value, NumberKind.CLOCK_TIME, first, j + 1, meridiem_known=known), j + 1
+            return _make(
+                tokens, text, clock_value, NumberKind.CLOCK_TIME, first, j + 1, meridiem_known=known
+            ), j + 1
 
     # Durations.
     if following is not None and following_unit in _DURATION_UNITS:
         per_unit = _DURATION_UNITS[following_unit]
         if per_unit is None:
             return (
-                _make(tokens, text, None, NumberKind.UNKNOWN, first, j + 1, detail="DURATION_IN_MONTHS_OR_YEARS"),
+                _make(
+                    tokens, text, None, NumberKind.UNKNOWN, first, j + 1, detail="DURATION_IN_MONTHS_OR_YEARS"
+                ),
                 j + 1,
             )
         if per_unit == 60 and isinstance(value, int):
@@ -1858,22 +2486,50 @@ def _classify(
             composite = _hours_and_minutes(tokens, j + 1, skip)
             if composite is not None:
                 minutes, end = composite
-                alternate = f"{value:02d}:{minutes:02d}" if following_unit in _TE_HOUR_UNITS and 1 <= value <= 12 else None
-                return _make(tokens, text, value * 60 + minutes, NumberKind.DURATION, first, end, alternate_clock=alternate), end
+                alternate = (
+                    f"{value:02d}:{minutes:02d}"
+                    if following_unit in _TE_HOUR_UNITS and 1 <= value <= 12
+                    else None
+                )
+                return _make(
+                    tokens,
+                    text,
+                    value * 60 + minutes,
+                    NumberKind.DURATION,
+                    first,
+                    end,
+                    alternate_clock=alternate,
+                ), end
         return _make(tokens, text, value * per_unit, NumberKind.DURATION, first, j + 1), j + 1
 
     # Dates by month name or ordinal words.
     if following is not None and following.norm in _DATE_ORDINAL_WORDS:
         return _make(tokens, text, f"--xx-{int(value):02d}", NumberKind.DATE, first, j + 1), j + 1
-    if following is not None and following.norm in ("వ",) and j + 1 < n and tokens[j + 1].norm in _DATE_ORDINAL_WORDS:
+    if (
+        following is not None
+        and following.norm in ("వ",)
+        and j + 1 < n
+        and tokens[j + 1].norm in _DATE_ORDINAL_WORDS
+    ):
         return _make(tokens, text, f"--xx-{int(value):02d}", NumberKind.DATE, first, j + 2), j + 2
     if following is not None and following.norm in _MONTHS and isinstance(value, int) and 1 <= value <= 31:
         month = _MONTHS[following.norm]
         year_index = j + 1
-        if year_index < n and tokens[year_index].kind == TOKEN_NUMBER and re.fullmatch(r"\d{4}", tokens[year_index].norm):
+        if (
+            year_index < n
+            and tokens[year_index].kind == TOKEN_NUMBER
+            and re.fullmatch(r"\d{4}", tokens[year_index].norm)
+        ):
             year = int(tokens[year_index].norm)
             return (
-                _make(tokens, text, f"{year:04d}-{month:02d}-{value:02d}", NumberKind.DATE, first, year_index + 1),
+                _make(
+                    tokens,
+                    text,
+                    f"{year:04d}-{month:02d}-{value:02d}",
+                    NumberKind.DATE,
+                    first,
+                    year_index + 1,
+                ),
                 year_index + 1,
             )
         return _make(tokens, text, f"--{month:02d}-{value:02d}", NumberKind.DATE, first, j + 1), j + 1
@@ -1885,10 +2541,17 @@ def _classify(
     if previous is not None and previous.norm in _TIME_OF_DAY:
         clock_value, known = _clock_expression(value, _TIME_OF_DAY[previous.norm])
         if clock_value is not None:
-            return _make(tokens, text, clock_value, NumberKind.CLOCK_TIME, first - 1, j, meridiem_known=known), j
+            return _make(
+                tokens, text, clock_value, NumberKind.CLOCK_TIME, first - 1, j, meridiem_known=known
+            ), j
 
     # A long digit string with no unit is a phone number.
-    if j - first == 1 and tokens[first].kind == TOKEN_NUMBER and tokens[first].norm.isdigit() and len(tokens[first].norm) >= 10:
+    if (
+        j - first == 1
+        and tokens[first].kind == TOKEN_NUMBER
+        and tokens[first].norm.isdigit()
+        and len(tokens[first].norm) >= 10
+    ):
         digits = tokens[first].norm
         return _make(tokens, text, digits, NumberKind.PHONE, first, j, digits=digits), j
 
@@ -1947,12 +2610,22 @@ def _clock_from_words(tokens: list[Token], i: int, skip: set[int]) -> tuple[str,
             return f"{hour:02d}:{minutes:02d}", False, group.end_index
     # N MM AM / N MM baje in words.
     first = _parse_cardinal(tokens, i, skip, allow_leading_article=False)
-    if first is None or not isinstance(first.value, int) or not 1 <= first.value <= 12 or first.has_multiplier:
+    if (
+        first is None
+        or not isinstance(first.value, int)
+        or not 1 <= first.value <= 12
+        or first.has_multiplier
+    ):
         return None
     if first.end_index >= n or first.end_index in skip:
         return None
     second = _parse_cardinal(tokens, first.end_index, skip, allow_leading_article=False)
-    if second is None or not isinstance(second.value, int) or not 0 <= second.value <= 59 or second.has_multiplier:
+    if (
+        second is None
+        or not isinstance(second.value, int)
+        or not 0 <= second.value <= 59
+        or second.has_multiplier
+    ):
         return None
     if tokens[first.start_index].kind == TOKEN_NUMBER and tokens[first.end_index].kind == TOKEN_NUMBER:
         # Digits such as "9 30": require the meridiem; handled below as well.
@@ -1999,7 +2672,9 @@ def find_numbers(
                 if following is None or not (
                     following.kind == TOKEN_NUMBER or _token_morphs(following.norm) is not None
                 ):
-                    results.append(_make(toks, text, None, NumberKind.UNKNOWN, i, i + 1, detail="CURRENCY_NO_AMOUNT"))
+                    results.append(
+                        _make(toks, text, None, NumberKind.UNKNOWN, i, i + 1, detail="CURRENCY_NO_AMOUNT")
+                    )
                 i += 1
                 continue
             if token.text.isnumeric():
@@ -2065,7 +2740,9 @@ def find_numbers(
                 clock_value, known = _clock_expression(clock_hour, spoken_meridiem)
                 results.append(
                     _apply_approximation(
-                        toks, text, _make(toks, text, clock_value, NumberKind.CLOCK_TIME, i, i + 1, meridiem_known=known)
+                        toks,
+                        text,
+                        _make(toks, text, clock_value, NumberKind.CLOCK_TIME, i, i + 1, meridiem_known=known),
                     )
                 )
                 i += 1
@@ -2117,14 +2794,44 @@ def find_numbers(
 _TE_CLOCK_HOURS: dict[str, int] = {
     normalize_word(k): v
     for k, v in {
-        "ఒంటికి": 1, "ఒంటిగంటకు": 1, "ఒంటిగంటకి": 1, "ఒంటిగంట": 1,
-        "రెండింటికి": 2, "మూడింటికి": 3, "నాలుగింటికి": 4, "ఐదింటికి": 5, "అయిదింటికి": 5, "ఆరింటికి": 6,
-        "ఏడింటికి": 7, "ఎనిమిదింటికి": 8, "తొమ్మిదింటికి": 9, "పదింటికి": 10, "పదకొండింటికి": 11, "పన్నెండింటికి": 12,
-        "ontiki": 1, "ontigantaku": 1, "ontigantaki": 1, "ontiganta": 1,
-        "rendintiki": 2, "moodintiki": 3, "mudintiki": 3, "nalugintiki": 4, "naalugintiki": 4,
-        "aidintiki": 5, "ayidintiki": 5, "aarintiki": 6, "arintiki": 6, "edintiki": 7, "yedintiki": 7,
-        "enimidintiki": 8, "tommidintiki": 9, "thommidintiki": 9, "padintiki": 10, "padhintiki": 10,
-        "padakondintiki": 11, "pannendintiki": 12,
+        "ఒంటికి": 1,
+        "ఒంటిగంటకు": 1,
+        "ఒంటిగంటకి": 1,
+        "ఒంటిగంట": 1,
+        "రెండింటికి": 2,
+        "మూడింటికి": 3,
+        "నాలుగింటికి": 4,
+        "ఐదింటికి": 5,
+        "అయిదింటికి": 5,
+        "ఆరింటికి": 6,
+        "ఏడింటికి": 7,
+        "ఎనిమిదింటికి": 8,
+        "తొమ్మిదింటికి": 9,
+        "పదింటికి": 10,
+        "పదకొండింటికి": 11,
+        "పన్నెండింటికి": 12,
+        "ontiki": 1,
+        "ontigantaku": 1,
+        "ontigantaki": 1,
+        "ontiganta": 1,
+        "rendintiki": 2,
+        "moodintiki": 3,
+        "mudintiki": 3,
+        "nalugintiki": 4,
+        "naalugintiki": 4,
+        "aidintiki": 5,
+        "ayidintiki": 5,
+        "aarintiki": 6,
+        "arintiki": 6,
+        "edintiki": 7,
+        "yedintiki": 7,
+        "enimidintiki": 8,
+        "tommidintiki": 9,
+        "thommidintiki": 9,
+        "padintiki": 10,
+        "padhintiki": 10,
+        "padakondintiki": 11,
+        "pannendintiki": 12,
     }.items()
 }
 
@@ -2156,7 +2863,12 @@ def _relative_day(tokens: list[Token], i: int) -> tuple[str, int] | None:
         bigram = norm + " " + tokens[i + 1].norm
         if bigram in _RELATIVE_DAY_BIGRAMS:
             return _RELATIVE_DAYS[bigram], i + 2
-    if norm == "day" and i + 2 < len(tokens) and tokens[i + 1].norm == "after" and tokens[i + 2].norm == "tomorrow":
+    if (
+        norm == "day"
+        and i + 2 < len(tokens)
+        and tokens[i + 1].norm == "after"
+        and tokens[i + 2].norm == "tomorrow"
+    ):
         return "day_after_tomorrow", i + 3
     return None
 
@@ -2180,7 +2892,12 @@ def _start_of_number(tokens: list[Token], i: int) -> bool:
 
 
 def _consume_number_run(
-    tokens: list[Token], text: str, i: int, skip: set[int], results: list[NumberExpression], language: str | None
+    tokens: list[Token],
+    text: str,
+    i: int,
+    skip: set[int],
+    results: list[NumberExpression],
+    language: str | None,
 ) -> int:
     """Parse a run of adjacent number groups starting at token i and append results."""
     n = len(tokens)
@@ -2200,15 +2917,39 @@ def _consume_number_run(
             if kind is NumberKind.COUNT and blob.detail == "ORDINAL":
                 # 5th November, November 5th, 5th tareekh.
                 following = _next_token(tokens, end)
-                if following is not None and following.norm in _MONTHS and isinstance(value, int) and 1 <= value <= 31:
+                if (
+                    following is not None
+                    and following.norm in _MONTHS
+                    and isinstance(value, int)
+                    and 1 <= value <= 31
+                ):
                     results.append(
-                        _make(tokens, text, f"--{_MONTHS[following.norm]:02d}-{value:02d}", NumberKind.DATE, i, end + 1)
+                        _make(
+                            tokens,
+                            text,
+                            f"--{_MONTHS[following.norm]:02d}-{value:02d}",
+                            NumberKind.DATE,
+                            i,
+                            end + 1,
+                        )
                     )
                     return end + 1
                 previous = _previous_token(tokens, i)
-                if previous is not None and previous.norm in _MONTHS and isinstance(value, int) and 1 <= value <= 31:
+                if (
+                    previous is not None
+                    and previous.norm in _MONTHS
+                    and isinstance(value, int)
+                    and 1 <= value <= 31
+                ):
                     results.append(
-                        _make(tokens, text, f"--{_MONTHS[previous.norm]:02d}-{value:02d}", NumberKind.DATE, i - 1, end)
+                        _make(
+                            tokens,
+                            text,
+                            f"--{_MONTHS[previous.norm]:02d}-{value:02d}",
+                            NumberKind.DATE,
+                            i - 1,
+                            end,
+                        )
                     )
                     return end
                 if following is not None and following.norm in _DATE_ORDINAL_WORDS and isinstance(value, int):
@@ -2219,24 +2960,51 @@ def _consume_number_run(
                 if meridiem is not None and isinstance(value, str) and not blob.meridiem_known:
                     hour, minute = int(value[:2]), int(value[3:])
                     results.append(
-                        _make(tokens, text, _to_clock(hour, minute, meridiem), NumberKind.CLOCK_TIME, i, after)
+                        _make(
+                            tokens, text, _to_clock(hour, minute, meridiem), NumberKind.CLOCK_TIME, i, after
+                        )
                     )
                     return after
                 previous = _previous_token(tokens, i)
-                if previous is not None and previous.norm in _TIME_OF_DAY and isinstance(value, str) and not blob.meridiem_known:
+                if (
+                    previous is not None
+                    and previous.norm in _TIME_OF_DAY
+                    and isinstance(value, str)
+                    and not blob.meridiem_known
+                ):
                     hour, minute = int(value[:2]), int(value[3:])
                     results.append(
-                        _make(tokens, text, _to_clock(hour, minute, _TIME_OF_DAY[previous.norm]), NumberKind.CLOCK_TIME, i - 1, end)
+                        _make(
+                            tokens,
+                            text,
+                            _to_clock(hour, minute, _TIME_OF_DAY[previous.norm]),
+                            NumberKind.CLOCK_TIME,
+                            i - 1,
+                            end,
+                        )
                     )
                     return end
             results.append(
-                _make(tokens, text, value, kind, i, end, digits=digits, meridiem_known=blob.meridiem_known, detail=blob.detail)
+                _make(
+                    tokens,
+                    text,
+                    value,
+                    kind,
+                    i,
+                    end,
+                    digits=digits,
+                    meridiem_known=blob.meridiem_known,
+                    detail=blob.detail,
+                )
             )
             return end
         if blob.kind == "range":
-            assert blob.value is not None and blob.second is not None
+            assert blob.value is not None
+            assert blob.second is not None
             if _approximation_before(tokens, i) or _approximation_after(tokens, i + 1):
-                results.append(_make(tokens, text, None, NumberKind.UNKNOWN, i, i + 1, detail="APPROXIMATION"))
+                results.append(
+                    _make(tokens, text, None, NumberKind.UNKNOWN, i, i + 1, detail="APPROXIMATION")
+                )
                 return i + 1
             # Two numbers written with a hyphen: both are spoken values.
             first_end = token.start + token.text.index("-")
@@ -2249,19 +3017,32 @@ def _consume_number_run(
                 end_index = i + 2
             elif previous is not None and (previous.text == "₹" or previous.norm in _CURRENCY_WORDS):
                 kind = NumberKind.CURRENCY
-            elif following is not None and following.norm in _DURATION_UNITS and _DURATION_UNITS[following.norm]:
+            elif (
+                following is not None
+                and following.norm in _DURATION_UNITS
+                and _DURATION_UNITS[following.norm]
+            ):
                 # 2-3 minutes, 10-15 hours: approximation.
                 results.append(
                     _make(tokens, text, None, NumberKind.UNKNOWN, i, i + 2, detail="APPROXIMATE_RANGE")
                 )
                 return i + 2
-            elif previous is not None and previous.text == "." and i >= 2 and tokens[i - 2].norm in _CURRENCY_WORDS:
+            elif (
+                previous is not None
+                and previous.text == "."
+                and i >= 2
+                and tokens[i - 2].norm in _CURRENCY_WORDS
+            ):
                 kind = NumberKind.CURRENCY
             results.append(
-                NumberExpression(blob.value, kind, token.start, first_end, text[token.start:first_end], i, i + 1)
+                NumberExpression(
+                    blob.value, kind, token.start, first_end, text[token.start : first_end], i, i + 1
+                )
             )
             results.append(
-                NumberExpression(blob.second, kind, first_end + 1, token.end, text[first_end + 1:token.end], i, i + 1)
+                NumberExpression(
+                    blob.second, kind, first_end + 1, token.end, text[first_end + 1 : token.end], i, i + 1
+                )
             )
             return end_index
         # kind == "plain": fall through to the cardinal parser.
@@ -2269,22 +3050,33 @@ def _consume_number_run(
     groups: list[_Group] = []
     j = i
     while j < n and j not in skip:
-        group = _parse_doubled_digit(tokens, j, skip) or _parse_cardinal(tokens, j, skip, allow_leading_article=True)
+        group = _parse_doubled_digit(tokens, j, skip) or _parse_cardinal(
+            tokens, j, skip, allow_leading_article=True
+        )
         if group is None:
             break
         groups.append(group)
         j = group.end_index
         # Hyphen or nothing between groups.
-        if j < n and tokens[j].text in ("-", "–"):
-            if j + 1 < n and j + 1 not in skip and _start_of_number(tokens, j + 1):
-                # do-teen, paanch-saat: a hyphen joining two numbers without composing.
-                if tokens[j + 1].kind == TOKEN_NUMBER or tokens[j + 1].kind == TOKEN_WORD:
-                    next_group = _parse_cardinal(tokens, j + 1, skip, allow_leading_article=False)
-                    if next_group is not None and _hyphen_run_continues(group, next_group):
-                        j += 1
-                        continue
+        if j < n and tokens[j].text in ("-", "\u2013"):
+            # do-teen, paanch-saat: a hyphen joining two numbers without composing.
+            if (
+                j + 1 < n
+                and j + 1 not in skip
+                and _start_of_number(tokens, j + 1)
+                and tokens[j + 1].kind in (TOKEN_NUMBER, TOKEN_WORD)
+            ):
+                next_group = _parse_cardinal(tokens, j + 1, skip, allow_leading_article=False)
+                if next_group is not None and _hyphen_run_continues(group, next_group):
+                    j += 1
+                    continue
             break
-        if j < n and _start_of_number(tokens, j) and not _unit_or_cue(tokens, j) and not _weak_number_word(tokens, j):
+        if (
+            j < n
+            and _start_of_number(tokens, j)
+            and not _unit_or_cue(tokens, j)
+            and not _weak_number_word(tokens, j)
+        ):
             continue
         break
 
@@ -2370,10 +3162,21 @@ def _handle_adjacent_groups(
     last_token_end = next_index
     detail = "APPROXIMATE_OR_ADJACENT"
     if len(groups) >= 2 and expression is not None:
-        unknown = _make(tokens, text, None, NumberKind.UNKNOWN, start_index, last_token_end, detail=detail, digits=digits or None)
+        unknown = _make(
+            tokens,
+            text,
+            None,
+            NumberKind.UNKNOWN,
+            start_index,
+            last_token_end,
+            detail=detail,
+            digits=digits or None,
+        )
         results.append(unknown)
         return last_token_end
-    results.append(_make(tokens, text, None, NumberKind.UNKNOWN, start_index, end, detail=detail, digits=digits or None))
+    results.append(
+        _make(tokens, text, None, NumberKind.UNKNOWN, start_index, end, detail=detail, digits=digits or None)
+    )
     return end
 
 
@@ -2381,7 +3184,9 @@ def _apply_approximation(tokens: list[Token], text: str, expression: NumberExpre
     """Convert an expression into UNKNOWN if an approximation cue touches it."""
     if expression.kind in (NumberKind.DATE, NumberKind.PHONE):
         return expression
-    if _approximation_before(tokens, expression.token_start) or _approximation_after(tokens, expression.token_end):
+    if _approximation_before(tokens, expression.token_start) or _approximation_after(
+        tokens, expression.token_end
+    ):
         return NumberExpression(
             None,
             NumberKind.UNKNOWN,

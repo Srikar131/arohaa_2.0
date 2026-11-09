@@ -92,20 +92,21 @@ Four readings went beyond those rulings. The Chief Architect has since confirmed
 3. **Non-negotiable items (SC-229).** A discount claim citing an item with `negotiable: false`, or a percentage spoken next to such an item, blocks.
 4. **"Right now" statements (follows SC-224).** A phrase such as "open now" with no `state` is also checked against the clock and needs a `today` claim, so a weekday claim cannot carry it.
 
-## 11. Measured results (2026-11-08, this computer, 8 GB, CPython 3.12)
+## 11. Measured results (2026-11-08 and 2026-11-09, this computer, 8 GB, CPython 3.12)
 
 `verify` on 12 typical clauses, single process, with the header re-validated every run (the conservative case). Doc 03 targets under 0.5 ms. The reference loop is a fixed pure-Python loop timed between batches, outside the measured section: about 10 ms when this computer runs at full speed, higher when it slows down.
 
-| Condition (final code) | Runs | P50 | P95 | P99 | Reference loop, median |
+| Condition | Runs | P50 | P95 | P99 | Reference loop, median |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Whole test suite | 100,000 | 394.7 µs | 807.6 µs | 1,030.2 µs | 35.1 ms |
+| **Final code, whole test suite, computer at full speed** | 100,000 | **94.8 µs** | **156.6 µs** | **247.6 µs** | 9.2 ms |
+| Whole test suite, computer slowed under load | 100,000 | 394.7 µs | 807.6 µs | 1,030.2 µs | 35.1 ms |
 | `test_performance.py` alone, run 1 | 100,000 | 355.4 µs | 825.9 µs | 1,042.2 µs | 37.1 ms |
 | `test_performance.py` alone, run 2 | 100,000 | 337.9 µs | 751.4 µs | 1,001.0 µs | 31.6 ms |
 | Plain Python without pytest, run 1 | 100,000 | 373.0 µs | 888.9 µs | 1,190.7 µs | 34.3 ms |
 | Plain Python without pytest, run 2 | 100,000 | 308.7 µs | 719.0 µs | 964.1 µs | 30.8 ms |
 | Fresh processes at full speed, median of 8 | 2,400 each | 113.1 µs | 243.9 µs | not measured | 12 ms |
 
-**Verdict against the target.** P50 is under 500 µs in every run. P95 is under 500 µs only while the processor runs at full speed. Under the sustained load on this computer it was 719 to 889 µs, which misses the target.
+**Verdict against the target.** P50 is under 500 µs in every run. P95 meets the target while the processor runs at full speed: 156.6 µs over 100,000 runs on the final code, with P99 at 247.6 µs. When this computer was slowed under sustained load, P95 was 719 to 889 µs, which misses the target.
 
 **Why the numbers moved.** The first version measured P50 91 to 108 µs and P95 145 to 234 µs. Those runs had no reference loop, so the state of the computer at that time is not known. Three measurements show the later slowdown is the computer and not the code:
 
