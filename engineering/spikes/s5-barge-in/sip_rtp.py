@@ -425,19 +425,47 @@ class SipCall:
         self._rtp.timestamp += len(payload)
         self._rtp_endpoint.transport.sendto(packet, self._rtp.target)
 
-    async def stream_pcm(self, pcm: bytes, *, frame_ms: int = 20) -> None:
-        """Send 16-bit 8 kHz PCM in real time, one 20 ms packet at a time, on absolute deadlines."""
+    def _skip_packet(self, payload_length: int) -> None:
+        """Advance the RTP counters as if a packet had been sent, which is what a lost packet looks like."""
+        self._rtp.sequence += 1
+        self._rtp.timestamp += payload_length
+
+    async def stream_pcm(
+        self,
+        pcm: bytes,
+        *,
+        frame_ms: int = 20,
+        jitter_ms: float = 0.0,
+        loss_rate: float = 0.0,
+        seed: int = 0,
+    ) -> None:
+        """Send 16-bit 8 kHz PCM in real time, one 20 ms packet at a time, on absolute deadlines.
+
+        `jitter_ms` delays each packet by up to that much past its own slot, and `loss_rate` drops that
+        fraction of packets, to simulate a poor network for E-08. The delay is measured from the packet's slot
+        and not from the previous send, so it does not build up over the stream. Packets stay in order:
+        reordering is not simulated. The same seed gives the same impairment pattern.
+        """
         frame_bytes = _ULAW_SAMPLES_PER_FRAME * 2
+        impairment = random.Random(seed)  # noqa: S311 (a repeatable test pattern, not security)
         started = self._clock()
-        for index in range(0, len(pcm), frame_bytes):
+        offsets = range(0, len(pcm), frame_bytes)
+        for slot, index in enumerate(offsets):
             frame = pcm[index : index + frame_bytes]
             if len(frame) < frame_bytes:
                 frame = frame + bytes(frame_bytes - len(frame))
-            self.send_payload(pcm_to_ulaw(frame))
-            deadline = started + (index // frame_bytes + 1) * frame_ms / 1000.0
-            delay = deadline - self._clock()
-            if delay > 0:
-                await asyncio.sleep(delay)
+            late_by_s = impairment.uniform(0.0, jitter_ms) / 1000.0 if jitter_ms > 0.0 else 0.0
+            await self._sleep_until(started + slot * frame_ms / 1000.0 + late_by_s)
+            if loss_rate > 0.0 and impairment.random() < loss_rate:
+                self._skip_packet(_ULAW_SAMPLES_PER_FRAME)
+            else:
+                self.send_payload(pcm_to_ulaw(frame))
+        await self._sleep_until(started + len(offsets) * frame_ms / 1000.0)
+
+    async def _sleep_until(self, deadline: float) -> None:
+        delay = deadline - self._clock()
+        if delay > 0:
+            await asyncio.sleep(delay)
 
     async def stream_silence(self, seconds: float, *, frame_ms: int = 20) -> None:
         """Send silence in real time, so the SIP service keeps receiving a media stream."""
