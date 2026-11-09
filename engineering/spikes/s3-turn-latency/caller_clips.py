@@ -61,7 +61,7 @@ def retry_rate_limited[T](
     attempts: int = _RATE_LIMIT_ATTEMPTS,
     wait_s: float = _RATE_LIMIT_WAIT_S,
 ) -> T:
-    """Run `generate`, waiting and retrying when the vendor rate-limits it. Clips are made before any timing."""
+    """Run `generate`, waiting and retrying on a rate limit. Clips are made before any timing starts."""
     for attempt in range(1, attempts + 1):
         try:
             return generate()
