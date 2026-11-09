@@ -313,7 +313,9 @@ def inventory_overview(client: Client) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("env_file", type=Path, help="absolute path of the env file holding the Plivo keys")
     parser.add_argument("output", type=Path, help="where to write the redacted JSON evidence")
     args = parser.parse_args()

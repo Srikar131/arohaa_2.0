@@ -1,0 +1,140 @@
+{
+  "sip_target": "127.0.0.1:5060",
+  "trunk": "ST_doCejZzbamf2",
+  "invite_result": {
+    "final_status": 487,
+    "final_reason": "Request Terminated",
+    "n_100": 1,
+    "n_180": 6,
+    "outcome": "rejected"
+  },
+  "first_lines": [
+    "tx INVITE sip:+914047362999@127.0.0.1 SIP/2.0",
+    "rx SIP/2.0 100 Processing",
+    "rx SIP/2.0 180 Ringing",
+    "rx SIP/2.0 180 Ringing",
+    "rx SIP/2.0 180 Ringing",
+    "rx SIP/2.0 180 Ringing",
+    "rx SIP/2.0 180 Ringing",
+    "rx SIP/2.0 180 Ringing",
+    "tx CANCEL sip:+914047362999@127.0.0.1 SIP/2.0",
+    "rx SIP/2.0 200 OK",
+    "rx SIP/2.0 487 Request Terminated",
+    "tx ACK sip:+914047362999@127.0.0.1 SIP/2.0"
+  ],
+  "full_sip_trace": [
+    {
+      "t": 1794214868.279487,
+      "dir": "tx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "INVITE sip:+914047362999@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@127.0.0.1:15062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 230\r\n\r\nv=0\r\no=- 542705 1 IN IP4 127.0.0.1\r\ns=arohha-spike\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 21002 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+    },
+    {
+      "t": 1794214868.2880821,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214868.2954097,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214869.2966452,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214870.2958438,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214871.2957366,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214872.2953374,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214873.2958088,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+    },
+    {
+      "t": 1794214874.2911203,
+      "dir": "tx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "CANCEL sip:+914047362999@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 CANCEL\r\nContent-Length: 0\r\n\r\n"
+    },
+    {
+      "t": 1794214874.300554,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=2d1465a0-db22-42b5-a45e-661d06d6864d\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 CANCEL\r\nContent-Length: 0\r\n\r\n"
+    },
+    {
+      "t": 1794214874.300554,
+      "dir": "rx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "SIP/2.0 487 Request Terminated\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport=50550;received=172.31.250.1\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+    },
+    {
+      "t": 1794214874.300554,
+      "dir": "tx",
+      "transport": "udp",
+      "peer": "127.0.0.1:5060",
+      "text": "ACK sip:+914047362999@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe\r\nTo: <sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG\r\nCall-ID: e3ceff729bd34b91804817ee56a24c3e@127.0.0.1\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+    }
+  ],
+  "sip_participant_seen": {
+    "room": "s4hostprobe-_+919000011111_KjSBjs6WGjrt",
+    "identity": "sip_+919000011111",
+    "attributes": {
+      "sip.h.max-forwards": "70",
+      "sip.callTag": "de9c73ef7ffe",
+      "sip.phoneNumber": "+919000011111",
+      "sip.callIDFull": "e3ceff729bd34b91804817ee56a24c3e@127.0.0.1",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@127.0.0.1>;tag=de9c73ef7ffe",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.content-type": "application/sdp",
+      "lk.sip.inviteTime": "1794214868286",
+      "sip.hostname": "127.0.0.1",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.contact": "<sip:+919000011111@127.0.0.1:15062>",
+      "sip.callID": "SCL_mFQtagMcn3HG",
+      "sip.callStatus": "ringing",
+      "sip.h.via": "SIP/2.0/UDP 127.0.0.1:15062;branch=z9hG4bK4670ce55cdd06282;rport",
+      "sip.h.content-length": "230",
+      "sip.h.cseq": "1 INVITE",
+      "sip.ruleID": "SDR_WbGeMSmbSjZ2",
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "sip.h.to": "<sip:+914047362999@127.0.0.1>;tag=SCL_mFQtagMcn3HG",
+      "sip.h.call-id": "e3ceff729bd34b91804817ee56a24c3e@127.0.0.1",
+      "sip.trunkID": "ST_doCejZzbamf2",
+      "sip.trunkPhoneNumber": "+914047362999",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS"
+    }
+  }
+}

@@ -1,0 +1,1491 @@
+{
+  "timed_runs": [
+    {
+      "room": "s4e02-_+919000011111_6vjuN4PmcKEq",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.471
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.93,
+        "invite_to_first_180": 8.28,
+        "invite_to_sip_participant_visible_in_api": 71.4,
+        "worker_join_room": 135.55,
+        "invite_to_worker_joined": 206.98,
+        "rpc_get_remote_headers": 9.57,
+        "router_resolve_real_redis": 2.471,
+        "invite_to_tenant_resolved": 219.24,
+        "publish_call_duration": 11.75,
+        "publish_started_to_200_ok": 36.14,
+        "invite_to_200_ok": 255.42,
+        "ring_held_first_180_to_200": 247.14
+      },
+      "published_at": 1794214334.5378864
+    },
+    {
+      "room": "s4e02-_+919000011111_76Q33xmKRGuc",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.93
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 1.02,
+        "invite_to_first_180": 8.03,
+        "invite_to_sip_participant_visible_in_api": 70.4,
+        "worker_join_room": 85.91,
+        "invite_to_worker_joined": 156.34,
+        "rpc_get_remote_headers": 32.08,
+        "router_resolve_real_redis": 0.93,
+        "invite_to_tenant_resolved": 189.52,
+        "publish_call_duration": 11.61,
+        "publish_started_to_200_ok": 20.6,
+        "invite_to_200_ok": 210.15,
+        "ring_held_first_180_to_200": 202.12
+      },
+      "published_at": 1794214342.370223
+    },
+    {
+      "room": "s4e02-_+919000011111_TVVXt8gTgcq8",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.794
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.71,
+        "invite_to_first_180": 7.1,
+        "invite_to_sip_participant_visible_in_api": 61.79,
+        "worker_join_room": 97.53,
+        "invite_to_worker_joined": 159.34,
+        "rpc_get_remote_headers": 25.0,
+        "router_resolve_real_redis": 1.794,
+        "invite_to_tenant_resolved": 186.4,
+        "publish_call_duration": 7.03,
+        "publish_started_to_200_ok": 23.65,
+        "invite_to_200_ok": 210.09,
+        "ring_held_first_180_to_200": 203.0
+      },
+      "published_at": 1794214350.161234
+    },
+    {
+      "room": "s4e02-_+919000011111_F9EgJUiFVcXR",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.675
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.65,
+        "invite_to_first_180": 7.33,
+        "invite_to_sip_participant_visible_in_api": 46.85,
+        "worker_join_room": 70.28,
+        "invite_to_worker_joined": 117.16,
+        "rpc_get_remote_headers": 19.31,
+        "router_resolve_real_redis": 0.675,
+        "invite_to_tenant_resolved": 137.23,
+        "publish_call_duration": 9.91,
+        "publish_started_to_200_ok": 21.32,
+        "invite_to_200_ok": 158.59,
+        "ring_held_first_180_to_200": 151.26
+      },
+      "published_at": 1794214357.9021924
+    },
+    {
+      "room": "s4e02-_+919000011111_EHspDkGhRYvZ",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.882
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.87,
+        "invite_to_first_180": 7.74,
+        "invite_to_sip_participant_visible_in_api": 72.23,
+        "worker_join_room": 119.16,
+        "invite_to_worker_joined": 191.41,
+        "rpc_get_remote_headers": 38.49,
+        "router_resolve_real_redis": 2.882,
+        "invite_to_tenant_resolved": 232.92,
+        "publish_call_duration": 8.63,
+        "publish_started_to_200_ok": 28.1,
+        "invite_to_200_ok": 261.04,
+        "ring_held_first_180_to_200": 253.31
+      },
+      "published_at": 1794214365.7261446
+    },
+    {
+      "room": "s4e02-_+919000011111_kiLPfckXwBK6",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 4.563
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.63,
+        "invite_to_first_180": 5.34,
+        "invite_to_sip_participant_visible_in_api": 47.34,
+        "worker_join_room": 86.91,
+        "invite_to_worker_joined": 134.29,
+        "rpc_get_remote_headers": 27.93,
+        "router_resolve_real_redis": 4.563,
+        "invite_to_tenant_resolved": 166.87,
+        "publish_call_duration": 7.57,
+        "publish_started_to_200_ok": 28.06,
+        "invite_to_200_ok": 195.14,
+        "ring_held_first_180_to_200": 189.8
+      },
+      "published_at": 1794214373.4982371
+    },
+    {
+      "room": "s4e02-_+919000011111_BAog8ZEnTRdf",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.82
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.82,
+        "invite_to_first_180": 9.36,
+        "invite_to_sip_participant_visible_in_api": 69.01,
+        "worker_join_room": 75.74,
+        "invite_to_worker_joined": 144.77,
+        "rpc_get_remote_headers": 22.19,
+        "router_resolve_real_redis": 0.82,
+        "invite_to_tenant_resolved": 167.88,
+        "publish_call_duration": 5.61,
+        "publish_started_to_200_ok": 25.58,
+        "invite_to_200_ok": 193.49,
+        "ring_held_first_180_to_200": 184.14
+      },
+      "published_at": 1794214381.263486
+    },
+    {
+      "room": "s4e02-_+919000011111_RRwpeR6P5sgk",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.501
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 1.07,
+        "invite_to_first_180": 8.31,
+        "invite_to_sip_participant_visible_in_api": 57.67,
+        "worker_join_room": 123.75,
+        "invite_to_worker_joined": 181.45,
+        "rpc_get_remote_headers": 34.75,
+        "router_resolve_real_redis": 1.501,
+        "invite_to_tenant_resolved": 217.87,
+        "publish_call_duration": 13.13,
+        "publish_started_to_200_ok": 73.45,
+        "invite_to_200_ok": 291.39,
+        "ring_held_first_180_to_200": 283.08
+      },
+      "published_at": 1794214389.0893214
+    },
+    {
+      "room": "s4e02-_+919000011111_agh8n25VyaiV",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.46
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.61,
+        "invite_to_first_180": 5.18,
+        "invite_to_sip_participant_visible_in_api": 48.26,
+        "worker_join_room": 83.93,
+        "invite_to_worker_joined": 132.23,
+        "rpc_get_remote_headers": 29.56,
+        "router_resolve_real_redis": 2.46,
+        "invite_to_tenant_resolved": 164.37,
+        "publish_call_duration": 4.38,
+        "publish_started_to_200_ok": 21.37,
+        "invite_to_200_ok": 186.01,
+        "ring_held_first_180_to_200": 180.83
+      },
+      "published_at": 1794214396.909824
+    },
+    {
+      "room": "s4e02-_+919000011111_xggvJsuND6dS",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 24,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.934
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.66,
+        "invite_to_first_180": 6.63,
+        "invite_to_sip_participant_visible_in_api": 50.18,
+        "worker_join_room": 88.4,
+        "invite_to_worker_joined": 138.61,
+        "rpc_get_remote_headers": 21.85,
+        "router_resolve_real_redis": 1.934,
+        "invite_to_tenant_resolved": 162.53,
+        "publish_call_duration": 5.69,
+        "publish_started_to_200_ok": 23.51,
+        "invite_to_200_ok": 186.27,
+        "ring_held_first_180_to_200": 179.64
+      },
+      "published_at": 1794214404.666018
+    },
+    {
+      "room": "s4e02-_+919000011111_xfTaphTP2qxF",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.427
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.72,
+        "invite_to_first_180": 9.26,
+        "invite_to_sip_participant_visible_in_api": 72.38,
+        "worker_join_room": 107.63,
+        "invite_to_worker_joined": 180.03,
+        "rpc_get_remote_headers": 22.13,
+        "router_resolve_real_redis": 2.427,
+        "invite_to_tenant_resolved": 204.72,
+        "publish_call_duration": 11.3,
+        "publish_started_to_200_ok": 32.8,
+        "invite_to_200_ok": 237.58,
+        "ring_held_first_180_to_200": 228.31
+      },
+      "published_at": 1794214412.474307
+    },
+    {
+      "room": "s4e02-_+919000011111_7DZsLKr2qYVw",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.722
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.58,
+        "invite_to_first_180": 5.24,
+        "invite_to_sip_participant_visible_in_api": 51.13,
+        "worker_join_room": 92.65,
+        "invite_to_worker_joined": 143.81,
+        "rpc_get_remote_headers": 34.8,
+        "router_resolve_real_redis": 2.722,
+        "invite_to_tenant_resolved": 181.42,
+        "publish_call_duration": 7.6,
+        "publish_started_to_200_ok": 20.7,
+        "invite_to_200_ok": 202.15,
+        "ring_held_first_180_to_200": 196.92
+      },
+      "published_at": 1794214420.2686448
+    },
+    {
+      "room": "s4e02-_+919000011111_whxgvaQjBDFB",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.219
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.77,
+        "invite_to_first_180": 8.08,
+        "invite_to_sip_participant_visible_in_api": 46.81,
+        "worker_join_room": 88.09,
+        "invite_to_worker_joined": 134.92,
+        "rpc_get_remote_headers": 27.44,
+        "router_resolve_real_redis": 1.219,
+        "invite_to_tenant_resolved": 163.72,
+        "publish_call_duration": 7.69,
+        "publish_started_to_200_ok": 24.92,
+        "invite_to_200_ok": 188.86,
+        "ring_held_first_180_to_200": 180.79
+      },
+      "published_at": 1794214428.0265098
+    },
+    {
+      "room": "s4e02-_+919000011111_9h4DGZTsCaf3",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 24,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.577
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.83,
+        "invite_to_first_180": 7.15,
+        "invite_to_sip_participant_visible_in_api": 49.05,
+        "worker_join_room": 103.52,
+        "invite_to_worker_joined": 152.59,
+        "rpc_get_remote_headers": 28.02,
+        "router_resolve_real_redis": 2.577,
+        "invite_to_tenant_resolved": 183.29,
+        "publish_call_duration": 5.78,
+        "publish_started_to_200_ok": 22.9,
+        "invite_to_200_ok": 206.26,
+        "ring_held_first_180_to_200": 199.11
+      },
+      "published_at": 1794214435.8095827
+    },
+    {
+      "room": "s4e02-_+919000011111_2Spxx6L3EkBE",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.09
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.75,
+        "invite_to_first_180": 12.23,
+        "invite_to_sip_participant_visible_in_api": 80.37,
+        "worker_join_room": 141.68,
+        "invite_to_worker_joined": 219.3,
+        "rpc_get_remote_headers": 27.11,
+        "router_resolve_real_redis": 1.09,
+        "invite_to_tenant_resolved": 247.64,
+        "publish_call_duration": 142.06,
+        "publish_started_to_200_ok": 229.44,
+        "invite_to_200_ok": 477.14,
+        "ring_held_first_180_to_200": 464.91
+      },
+      "published_at": 1794214443.789234
+    },
+    {
+      "room": "s4e02-_+919000011111_yjZdSQYPw9jM",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 22,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.262
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.82,
+        "invite_to_first_180": 7.85,
+        "invite_to_sip_participant_visible_in_api": 68.6,
+        "worker_join_room": 72.21,
+        "invite_to_worker_joined": 140.83,
+        "rpc_get_remote_headers": 6.79,
+        "router_resolve_real_redis": 1.262,
+        "invite_to_tenant_resolved": 149.1,
+        "publish_call_duration": 11.68,
+        "publish_started_to_200_ok": 17.52,
+        "invite_to_200_ok": 166.66,
+        "ring_held_first_180_to_200": 158.81
+      },
+      "published_at": 1794214451.6123724
+    },
+    {
+      "room": "s4e02-_+919000011111_ieeQPiLQuUaK",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.756
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.61,
+        "invite_to_first_180": 6.07,
+        "invite_to_sip_participant_visible_in_api": 67.89,
+        "worker_join_room": 72.33,
+        "invite_to_worker_joined": 140.23,
+        "rpc_get_remote_headers": 19.36,
+        "router_resolve_real_redis": 0.756,
+        "invite_to_tenant_resolved": 160.52,
+        "publish_call_duration": 11.16,
+        "publish_started_to_200_ok": 33.18,
+        "invite_to_200_ok": 193.72,
+        "ring_held_first_180_to_200": 187.65
+      },
+      "published_at": 1794214459.3639154
+    },
+    {
+      "room": "s4e02-_+919000011111_2tp77Tqtm3UK",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 24,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.973
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.67,
+        "invite_to_first_180": 7.41,
+        "invite_to_sip_participant_visible_in_api": 49.27,
+        "worker_join_room": 141.03,
+        "invite_to_worker_joined": 190.32,
+        "rpc_get_remote_headers": 5.45,
+        "router_resolve_real_redis": 0.973,
+        "invite_to_tenant_resolved": 196.88,
+        "publish_call_duration": 12.9,
+        "publish_started_to_200_ok": 29.12,
+        "invite_to_200_ok": 226.02,
+        "ring_held_first_180_to_200": 218.61
+      },
+      "published_at": 1794214467.1783316
+    },
+    {
+      "room": "s4e02-_+919000011111_JdYAC4GbGoUk",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.08
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 1.2,
+        "invite_to_first_180": 10.03,
+        "invite_to_sip_participant_visible_in_api": 61.45,
+        "worker_join_room": 94.81,
+        "invite_to_worker_joined": 156.28,
+        "rpc_get_remote_headers": 4.95,
+        "router_resolve_real_redis": 1.08,
+        "invite_to_tenant_resolved": 162.53,
+        "publish_call_duration": 10.84,
+        "publish_started_to_200_ok": 28.69,
+        "invite_to_200_ok": 191.27,
+        "ring_held_first_180_to_200": 181.25
+      },
+      "published_at": 1794214474.9430583
+    },
+    {
+      "room": "s4e02-_+919000011111_Bt2DCRtosnw8",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.68
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 1.45,
+        "invite_to_first_180": 10.0,
+        "invite_to_sip_participant_visible_in_api": 70.37,
+        "worker_join_room": 83.2,
+        "invite_to_worker_joined": 153.59,
+        "rpc_get_remote_headers": 33.56,
+        "router_resolve_real_redis": 2.68,
+        "invite_to_tenant_resolved": 190.0,
+        "publish_call_duration": 5.92,
+        "publish_started_to_200_ok": 23.43,
+        "invite_to_200_ok": 213.47,
+        "ring_held_first_180_to_200": 203.47
+      },
+      "published_at": 1794214482.7374055
+    },
+    {
+      "room": "s4e02-_+919000011111_LcVm6No3oKtQ",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.786
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.69,
+        "invite_to_first_180": 6.71,
+        "invite_to_sip_participant_visible_in_api": 72.01,
+        "worker_join_room": 63.48,
+        "invite_to_worker_joined": 135.51,
+        "rpc_get_remote_headers": 5.48,
+        "router_resolve_real_redis": 1.786,
+        "invite_to_tenant_resolved": 142.94,
+        "publish_call_duration": 11.02,
+        "publish_started_to_200_ok": 24.25,
+        "invite_to_200_ok": 167.24,
+        "ring_held_first_180_to_200": 160.53
+      },
+      "published_at": 1794214490.4920926
+    },
+    {
+      "room": "s4e02-_+919000011111_PY8qrewd6Wof",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.808
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 1.38,
+        "invite_to_first_180": 19.45,
+        "invite_to_sip_participant_visible_in_api": 72.06,
+        "worker_join_room": 134.67,
+        "invite_to_worker_joined": 206.75,
+        "rpc_get_remote_headers": 15.57,
+        "router_resolve_real_redis": 0.808,
+        "invite_to_tenant_resolved": 223.28,
+        "publish_call_duration": 18.43,
+        "publish_started_to_200_ok": 47.76,
+        "invite_to_200_ok": 271.06,
+        "ring_held_first_180_to_200": 251.61
+      },
+      "published_at": 1794214498.3451533
+    },
+    {
+      "room": "s4e02-_+919000011111_Q5UGGZqADiCc",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.038
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.64,
+        "invite_to_first_180": 6.45,
+        "invite_to_sip_participant_visible_in_api": 46.75,
+        "worker_join_room": 87.63,
+        "invite_to_worker_joined": 134.39,
+        "rpc_get_remote_headers": 8.02,
+        "router_resolve_real_redis": 1.038,
+        "invite_to_tenant_resolved": 143.55,
+        "publish_call_duration": 8.56,
+        "publish_started_to_200_ok": 37.27,
+        "invite_to_200_ok": 180.87,
+        "ring_held_first_180_to_200": 174.42
+      },
+      "published_at": 1794214506.098376
+    },
+    {
+      "room": "s4e02-_+919000011111_RdUJSpEa745g",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 5.338
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.73,
+        "invite_to_first_180": 7.08,
+        "invite_to_sip_participant_visible_in_api": 70.25,
+        "worker_join_room": 143.12,
+        "invite_to_worker_joined": 213.41,
+        "rpc_get_remote_headers": 4.8,
+        "router_resolve_real_redis": 5.338,
+        "invite_to_tenant_resolved": 223.68,
+        "publish_call_duration": 14.31,
+        "publish_started_to_200_ok": 33.28,
+        "invite_to_200_ok": 257.02,
+        "ring_held_first_180_to_200": 249.94
+      },
+      "published_at": 1794214513.9455054
+    },
+    {
+      "room": "s4e02-_+919000011111_6EFiLwe58E6w",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.994
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.71,
+        "invite_to_first_180": 7.43,
+        "invite_to_sip_participant_visible_in_api": 70.43,
+        "worker_join_room": 74.65,
+        "invite_to_worker_joined": 145.11,
+        "rpc_get_remote_headers": 13.51,
+        "router_resolve_real_redis": 0.994,
+        "invite_to_tenant_resolved": 159.72,
+        "publish_call_duration": 8.04,
+        "publish_started_to_200_ok": 29.55,
+        "invite_to_200_ok": 189.32,
+        "ring_held_first_180_to_200": 181.89
+      },
+      "published_at": 1794214521.7044084
+    },
+    {
+      "room": "s4e02-_+919000011111_8fggiZtXK6hW",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.887
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.72,
+        "invite_to_first_180": 6.54,
+        "invite_to_sip_participant_visible_in_api": 46.07,
+        "worker_join_room": 82.38,
+        "invite_to_worker_joined": 128.47,
+        "rpc_get_remote_headers": 18.41,
+        "router_resolve_real_redis": 0.887,
+        "invite_to_tenant_resolved": 147.86,
+        "publish_call_duration": 4.13,
+        "publish_started_to_200_ok": 21.14,
+        "invite_to_200_ok": 169.01,
+        "ring_held_first_180_to_200": 162.47
+      },
+      "published_at": 1794214529.4555357
+    },
+    {
+      "room": "s4e02-_+919000011111_CVbMkTZ6vcxe",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.266
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.76,
+        "invite_to_first_180": 7.88,
+        "invite_to_sip_participant_visible_in_api": 50.6,
+        "worker_join_room": 142.91,
+        "invite_to_worker_joined": 193.53,
+        "rpc_get_remote_headers": 24.57,
+        "router_resolve_real_redis": 1.266,
+        "invite_to_tenant_resolved": 219.52,
+        "publish_call_duration": 6.22,
+        "publish_started_to_200_ok": 41.11,
+        "invite_to_200_ok": 260.69,
+        "ring_held_first_180_to_200": 252.8
+      },
+      "published_at": 1794214537.2811809
+    },
+    {
+      "room": "s4e02-_+919000011111_tmCMxfxdBFtU",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 0.964
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.7,
+        "invite_to_first_180": 7.34,
+        "invite_to_sip_participant_visible_in_api": 47.74,
+        "worker_join_room": 76.12,
+        "invite_to_worker_joined": 123.89,
+        "rpc_get_remote_headers": 9.05,
+        "router_resolve_real_redis": 0.964,
+        "invite_to_tenant_resolved": 134.06,
+        "publish_call_duration": 9.32,
+        "publish_started_to_200_ok": 20.53,
+        "invite_to_200_ok": 154.65,
+        "ring_held_first_180_to_200": 147.31
+      },
+      "published_at": 1794214545.0276337
+    },
+    {
+      "room": "s4e02-_+919000011111_4RwbwPmZGY7Z",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.711
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.63,
+        "invite_to_first_180": 7.94,
+        "invite_to_sip_participant_visible_in_api": 50.37,
+        "worker_join_room": 61.63,
+        "invite_to_worker_joined": 112.03,
+        "rpc_get_remote_headers": 15.85,
+        "router_resolve_real_redis": 2.711,
+        "invite_to_tenant_resolved": 130.68,
+        "publish_call_duration": 10.51,
+        "publish_started_to_200_ok": 21.25,
+        "invite_to_200_ok": 151.97,
+        "ring_held_first_180_to_200": 144.03
+      },
+      "published_at": 1794214552.7597136
+    },
+    {
+      "room": "s4e02-_+919000011111_bnogYT4W48xF",
+      "final_status": 200,
+      "n_180": 1,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.71
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.64,
+        "invite_to_first_180": 7.6,
+        "invite_to_sip_participant_visible_in_api": 46.38,
+        "worker_join_room": 91.62,
+        "invite_to_worker_joined": 138.03,
+        "rpc_get_remote_headers": 28.43,
+        "router_resolve_real_redis": 1.71,
+        "invite_to_tenant_resolved": 168.29,
+        "publish_call_duration": 8.2,
+        "publish_started_to_200_ok": 25.74,
+        "invite_to_200_ok": 194.07,
+        "ring_held_first_180_to_200": 186.48
+      },
+      "published_at": 1794214560.515783
+    }
+  ],
+  "held_runs": [
+    {
+      "room": "s4e02-_+919000011111_KfQyf3W7jAS5",
+      "final_status": 200,
+      "n_180": 3,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 2.19
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.83,
+        "invite_to_first_180": 7.51,
+        "invite_to_sip_participant_visible_in_api": 70.11,
+        "worker_join_room": 80.74,
+        "invite_to_worker_joined": 150.86,
+        "rpc_get_remote_headers": 13.97,
+        "router_resolve_real_redis": 2.19,
+        "invite_to_tenant_resolved": 167.13,
+        "publish_call_duration": 5.85,
+        "publish_started_to_200_ok": 22.52,
+        "invite_to_200_ok": 2392.83,
+        "ring_held_first_180_to_200": 2385.32
+      },
+      "published_at": 1794214570.4789906
+    },
+    {
+      "room": "s4e02-_+919000011111_VGQHsWFz92i4",
+      "final_status": 200,
+      "n_180": 3,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 1.254
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.58,
+        "invite_to_first_180": 5.65,
+        "invite_to_sip_participant_visible_in_api": 46.28,
+        "worker_join_room": 92.89,
+        "invite_to_worker_joined": 139.19,
+        "rpc_get_remote_headers": 16.09,
+        "router_resolve_real_redis": 1.254,
+        "invite_to_tenant_resolved": 156.69,
+        "publish_call_duration": 6.16,
+        "publish_started_to_200_ok": 27.55,
+        "invite_to_200_ok": 2387.14,
+        "ring_held_first_180_to_200": 2381.49
+      },
+      "published_at": 1794214580.438061
+    },
+    {
+      "room": "s4e02-_+919000011111_W6E2bMCDcyng",
+      "final_status": 200,
+      "n_180": 3,
+      "codec": "PCMU",
+      "outcome": "completed",
+      "rtp_packets_received_by_ua": 23,
+      "decision": {
+        "kind": "route",
+        "tenant_id": "11111111-1111-4111-8111-111111111111",
+        "source": "DIVERSION",
+        "matched_number": "+919849022222",
+        "diverted_from_e164": "+919849022222",
+        "diversion_reason": "no-answer",
+        "trusted_source": true,
+        "forwarding_numbers": [
+          "+919849022222"
+        ],
+        "anomalies": [],
+        "lookups": 1,
+        "elapsed_ms": 3.471
+      },
+      "answered_before_publish": false,
+      "ms": {
+        "invite_to_100": 0.58,
+        "invite_to_first_180": 6.1,
+        "invite_to_sip_participant_visible_in_api": 46.48,
+        "worker_join_room": 86.98,
+        "invite_to_worker_joined": 133.48,
+        "rpc_get_remote_headers": 28.48,
+        "router_resolve_real_redis": 3.471,
+        "invite_to_tenant_resolved": 165.63,
+        "publish_call_duration": 4.96,
+        "publish_started_to_200_ok": 24.85,
+        "invite_to_200_ok": 2392.02,
+        "ring_held_first_180_to_200": 2385.92
+      },
+      "published_at": 1794214590.4112926
+    }
+  ],
+  "lk_sip_endcall_during_ringing_no_tenant": {
+    "router_decision": {
+      "kind": "no_route",
+      "reason": "NO_TENANT",
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.126
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 14.773823000041375
+    },
+    "ua_final_status": 486,
+    "ua_final_reason": "Rejected",
+    "end_rpc_to_final_status_ms": 2.07,
+    "sip_trace": [
+      {
+        "t": 1794214598.0008347,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362902@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK50999eca59d476a0;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bb6a2776f979\r\nTo: <sip:+914047362902@172.31.250.21>\r\nCall-ID: 9952a5d68e5b4f10a03fb48cf2f11737@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919000033333>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 730315 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21128 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214598.001501,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK50999eca59d476a0;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bb6a2776f979\r\nTo: <sip:+914047362902@172.31.250.21>;tag=SCL_oVBdRnXiCGuy\r\nCall-ID: 9952a5d68e5b4f10a03fb48cf2f11737@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214598.0076642,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK50999eca59d476a0;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bb6a2776f979\r\nTo: <sip:+914047362902@172.31.250.21>;tag=SCL_oVBdRnXiCGuy\r\nCall-ID: 9952a5d68e5b4f10a03fb48cf2f11737@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214598.1752722,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK50999eca59d476a0;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bb6a2776f979\r\nTo: <sip:+914047362902@172.31.250.21>;tag=SCL_oVBdRnXiCGuy\r\nCall-ID: 9952a5d68e5b4f10a03fb48cf2f11737@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214598.1762023,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362902@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK50999eca59d476a0;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=bb6a2776f979\r\nTo: <sip:+914047362902@172.31.250.21>;tag=SCL_oVBdRnXiCGuy\r\nCall-ID: 9952a5d68e5b4f10a03fb48cf2f11737@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "first_lines": [
+      "tx INVITE sip:+914047362902@172.31.250.21 SIP/2.0",
+      "rx SIP/2.0 100 Processing",
+      "rx SIP/2.0 180 Ringing",
+      "rx SIP/2.0 486 Rejected",
+      "tx ACK sip:+914047362902@172.31.250.21 SIP/2.0"
+    ]
+  },
+  "ringing_timeout": {
+    "default_status": {
+      "final_status": 486,
+      "final_reason": "Busy Here",
+      "seconds_to_final": 2.07,
+      "n_180": 3,
+      "first_lines": [
+        "tx INVITE sip:+914047362903@172.31.250.21 SIP/2.0",
+        "rx SIP/2.0 100 Processing",
+        "rx SIP/2.0 180 Ringing",
+        "rx SIP/2.0 180 Ringing",
+        "rx SIP/2.0 180 Ringing",
+        "rx SIP/2.0 486 Busy Here",
+        "tx ACK sip:+914047362903@172.31.250.21 SIP/2.0"
+      ],
+      "elapsed_s": 2.12
+    },
+    "configured_480": {
+      "final_status": 480,
+      "final_reason": "Temporarily Unavailable",
+      "seconds_to_final": 2.07,
+      "n_180": 3,
+      "first_lines": [
+        "tx INVITE sip:+914047362906@172.31.250.21 SIP/2.0",
+        "rx SIP/2.0 100 Processing",
+        "rx SIP/2.0 180 Ringing",
+        "rx SIP/2.0 180 Ringing",
+        "rx SIP/2.0 180 Ringing",
+        "rx SIP/2.0 480 Temporarily Unavailable",
+        "tx ACK sip:+914047362906@172.31.250.21 SIP/2.0"
+      ],
+      "elapsed_s": 2.12
+    }
+  },
+  "timing_summary": {
+    "invite_to_100": {
+      "n": 30,
+      "p50_ms": 0.72,
+      "p95_ms": 1.3,
+      "min_ms": 0.58,
+      "max_ms": 1.45,
+      "mean_ms": 0.8
+    },
+    "invite_to_first_180": {
+      "n": 30,
+      "p50_ms": 7.51,
+      "p95_ms": 11.24,
+      "min_ms": 5.18,
+      "max_ms": 19.45,
+      "mean_ms": 8.03
+    },
+    "invite_to_sip_participant_visible_in_api": {
+      "n": 30,
+      "p50_ms": 59.56,
+      "p95_ms": 72.31,
+      "min_ms": 46.07,
+      "max_ms": 80.37,
+      "mean_ms": 59.5
+    },
+    "worker_join_room": {
+      "n": 30,
+      "p50_ms": 88.25,
+      "p95_ms": 142.36,
+      "min_ms": 61.63,
+      "max_ms": 143.12,
+      "mean_ms": 97.42
+    },
+    "invite_to_worker_joined": {
+      "n": 30,
+      "p50_ms": 144.94,
+      "p95_ms": 210.52,
+      "min_ms": 112.03,
+      "max_ms": 219.3,
+      "mean_ms": 156.85
+    },
+    "rpc_get_remote_headers": {
+      "n": 30,
+      "p50_ms": 21.99,
+      "p95_ms": 34.78,
+      "min_ms": 4.8,
+      "max_ms": 38.49,
+      "mean_ms": 20.47
+    },
+    "router_resolve_real_redis": {
+      "n": 30,
+      "p50_ms": 1.38,
+      "p95_ms": 3.81,
+      "min_ms": 0.68,
+      "max_ms": 5.34,
+      "mean_ms": 1.81
+    },
+    "invite_to_tenant_resolved": {
+      "n": 30,
+      "p50_ms": 168.08,
+      "p95_ms": 228.76,
+      "min_ms": 130.68,
+      "max_ms": 247.64,
+      "mean_ms": 179.27
+    },
+    "publish_call_duration": {
+      "n": 30,
+      "p50_ms": 8.98,
+      "p95_ms": 16.58,
+      "min_ms": 4.13,
+      "max_ms": 142.06,
+      "mean_ms": 13.7
+    },
+    "publish_started_to_200_ok": {
+      "n": 30,
+      "p50_ms": 25.66,
+      "p95_ms": 61.89,
+      "min_ms": 17.52,
+      "max_ms": 229.44,
+      "mean_ms": 35.55
+    },
+    "invite_to_200_ok": {
+      "n": 30,
+      "p50_ms": 194.6,
+      "p95_ms": 282.24,
+      "min_ms": 151.97,
+      "max_ms": 477.14,
+      "mean_ms": 214.89
+    },
+    "ring_held_first_180_to_200": {
+      "n": 30,
+      "p50_ms": 188.73,
+      "p95_ms": 269.68,
+      "min_ms": 144.03,
+      "max_ms": 464.91,
+      "mean_ms": 206.85
+    }
+  },
+  "counts": {
+    "timed_runs": 30,
+    "answered_200": 30,
+    "answered_before_publish": 0,
+    "routed": 30
+  }
+}

@@ -1,0 +1,2475 @@
+[
+  {
+    "scenario": "diversion_one_line_tel",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_5s79R6wDX3jV",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_q4qMDjoqA3sb",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK02d32c04406bd469;rport",
+      "sip.h.content-length": "238",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.call-id": "98163883d76241faa686a5dba5ae5105@172.31.250.40",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_q4qMDjoqA3sb",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_q4qMDjoqA3sb",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"98163883d76241faa686a5dba5ae5105@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919849022222>;reason=no-answer;counter=1\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_q4qMDjoqA3sb\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 12.13,
+    "worker_join_ms": 243.63,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.676
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 9.301434000008157
+    },
+    "ua_summary": {
+      "call_id": "98163883d76241faa686a5dba5ae5105@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214204.836685,
+      "first_180_at": 1794214204.8595338,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214205.2328477,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214204.8238692,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214204.824495,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK02d32c04406bd469;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: 98163883d76241faa686a5dba5ae5105@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer;counter=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 359578 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21032 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214204.836685,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK02d32c04406bd469;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_q4qMDjoqA3sb\r\nCall-ID: 98163883d76241faa686a5dba5ae5105@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214204.8595338,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK02d32c04406bd469;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_q4qMDjoqA3sb\r\nCall-ID: 98163883d76241faa686a5dba5ae5105@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214205.2328477,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK02d32c04406bd469;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_q4qMDjoqA3sb\r\nCall-ID: 98163883d76241faa686a5dba5ae5105@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214205.2339628,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK02d32c04406bd469;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=9f1e5e55f26e\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_q4qMDjoqA3sb\r\nCall-ID: 98163883d76241faa686a5dba5ae5105@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "diversion_one_line_sip",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_Y9JuhQ7qLHxf",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1",
+      "arohha.sip.diversion.first": "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_95wjR2RkKnsT",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.diversion": "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.call-id": "e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK70cdfd4a4785f8a4;rport",
+      "sip.h.content-length": "238",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_95wjR2RkKnsT",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1",
+      "arohha.sip.diversion.first": "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_95wjR2RkKnsT",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_95wjR2RkKnsT\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 18.02,
+    "worker_join_ms": 102.84,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 0.786
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 13.72659499998008
+    },
+    "ua_summary": {
+      "call_id": "e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214212.3066967,
+      "first_180_at": 1794214212.3129184,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214212.5113995,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214212.3049915,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214212.3051283,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK70cdfd4a4785f8a4;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <sip:+919849022222@10.50.1.12>;reason=no-answer;counter=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 888908 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21034 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214212.3066967,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK70cdfd4a4785f8a4;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_95wjR2RkKnsT\r\nCall-ID: e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214212.3129184,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK70cdfd4a4785f8a4;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_95wjR2RkKnsT\r\nCall-ID: e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214212.5113995,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK70cdfd4a4785f8a4;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_95wjR2RkKnsT\r\nCall-ID: e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214212.511629,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK70cdfd4a4785f8a4;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=23d3509ce660\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_95wjR2RkKnsT\r\nCall-ID: e3cf0959c44c49f6a9e8f7af5b5a71aa@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "diversion_two_lines_original_number_on_bottom_line",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919701100002>;reason=user-busy;counter=1"
+      ],
+      [
+        "Diversion",
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_kaD6wW3dZDk3",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "arohha.sip.diversion.first": "<tel:+919701100002>;reason=user-busy;counter=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_uswFxPKJWSAw",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK8ed2648607cba408;rport",
+      "sip.h.content-length": "238",
+      "sip.h.call-id": "cfe1761aef044de088ed6a71d6d86288@172.31.250.40",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_uswFxPKJWSAw",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "arohha.sip.diversion.first": "<tel:+919701100002>;reason=user-busy;counter=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_uswFxPKJWSAw",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"cfe1761aef044de088ed6a71d6d86288@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919849022222>;reason=no-answer;counter=1\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_uswFxPKJWSAw\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 26.57,
+    "worker_join_ms": 256.09,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<tel:+919701100002>;reason=user-busy;counter=1",
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+919701100002"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 0.801
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 3.5019470000179354
+    },
+    "ua_summary": {
+      "call_id": "cfe1761aef044de088ed6a71d6d86288@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214219.5858767,
+      "first_180_at": 1794214219.596306,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214219.9200206,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214219.584022,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214219.584284,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK8ed2648607cba408;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: cfe1761aef044de088ed6a71d6d86288@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919701100002>;reason=user-busy;counter=1\r\nDiversion: <tel:+919849022222>;reason=no-answer;counter=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 115968 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21036 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214219.5858767,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK8ed2648607cba408;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_uswFxPKJWSAw\r\nCall-ID: cfe1761aef044de088ed6a71d6d86288@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214219.596306,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK8ed2648607cba408;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_uswFxPKJWSAw\r\nCall-ID: cfe1761aef044de088ed6a71d6d86288@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214219.9200206,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK8ed2648607cba408;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_uswFxPKJWSAw\r\nCall-ID: cfe1761aef044de088ed6a71d6d86288@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214219.9203453,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK8ed2648607cba408;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=83844dd429f6\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_uswFxPKJWSAw\r\nCall-ID: cfe1761aef044de088ed6a71d6d86288@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "diversion_comma_separated_one_line",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_FLuSMdiL6F6Z",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer",
+      "arohha.sip.diversion.first": "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_wH7hZ8bgPubh",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.diversion": "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_wH7hZ8bgPubh",
+      "sip.h.max-forwards": "70",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK31182efa4f1c5b4a;rport",
+      "sip.h.content-length": "238",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.call-id": "ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer",
+      "arohha.sip.diversion.first": "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_wH7hZ8bgPubh",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_wH7hZ8bgPubh\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 13.68,
+    "worker_join_ms": 106.16,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+919701100002"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 0.939
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 11.94507100001374
+    },
+    "ua_summary": {
+      "call_id": "ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214226.989165,
+      "first_180_at": 1794214226.9955218,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214227.1841245,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214226.988344,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214226.988591,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK31182efa4f1c5b4a;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919701100002>;reason=user-busy, <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 144189 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21038 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214226.989165,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK31182efa4f1c5b4a;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_wH7hZ8bgPubh\r\nCall-ID: ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214226.9955218,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK31182efa4f1c5b4a;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_wH7hZ8bgPubh\r\nCall-ID: ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214227.1841245,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK31182efa4f1c5b4a;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_wH7hZ8bgPubh\r\nCall-ID: ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214227.18428,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK31182efa4f1c5b4a;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=e253d9d8c5e0\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_wH7hZ8bgPubh\r\nCall-ID: ec51fc78eb12492da8e57a9cc96de6a9@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "history_info_one_line_doc04_example",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "History-Info",
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_wSJtjh7gYPiC",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_oB9RkBgQde8F",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_oB9RkBgQde8F",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK194394591abf0a16;rport",
+      "sip.h.content-length": "238",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154",
+      "sip.h.call-id": "ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.history_info.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.from",
+      "sip.h.history-info",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_oB9RkBgQde8F",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154\", \"History-Info\":\"<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_oB9RkBgQde8F\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 35.79,
+    "worker_join_ms": 63.91,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [],
+      "history_info_lines": [
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1"
+      ]
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "HISTORY_INFO",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "busy",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.632
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 4.324400999962563
+    },
+    "ua_summary": {
+      "call_id": "ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214234.2519379,
+      "first_180_at": 1794214234.260806,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214234.4253502,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214234.2489455,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214234.2509885,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK194394591abf0a16;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nHistory-Info: <sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 242208 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21040 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214234.2519379,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK194394591abf0a16;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_oB9RkBgQde8F\r\nCall-ID: ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214234.260806,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK194394591abf0a16;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_oB9RkBgQde8F\r\nCall-ID: ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214234.4253502,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK194394591abf0a16;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_oB9RkBgQde8F\r\nCall-ID: ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214234.4258797,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK194394591abf0a16;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=47c69a1e2154\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_oB9RkBgQde8F\r\nCall-ID: ab90ddd5f1894d048111b036a4e5fc4e@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "history_info_comma_separated_with_ingress_entry",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "History-Info",
+        "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_NenrPBga3MPp",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Dc2L3JyA96Co",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.call-id": "9629cad49bb34549a40a96b92b852728@172.31.250.40",
+      "sip.h.max-forwards": "70",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK4fbcf5a946af3b61;rport",
+      "sip.h.content-length": "238",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_Dc2L3JyA96Co",
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.history_info.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.from",
+      "sip.h.history-info",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Dc2L3JyA96Co",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"9629cad49bb34549a40a96b92b852728@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b\", \"History-Info\":\"<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_Dc2L3JyA96Co\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 24.98,
+    "worker_join_ms": 119.61,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [],
+      "history_info_lines": [
+        "<sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ]
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "HISTORY_INFO",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "busy",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+914047362900"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.339
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 8.918285999925502
+    },
+    "ua_summary": {
+      "call_id": "9629cad49bb34549a40a96b92b852728@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214241.5140984,
+      "first_180_at": 1794214241.5215068,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214241.7580533,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214241.5033512,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214241.5035572,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK4fbcf5a946af3b61;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: 9629cad49bb34549a40a96b92b852728@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nHistory-Info: <sip:+919849022222@ims.airtel.in;user=phone?Reason=SIP%3Bcause%3D486>;index=1,<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 554449 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21042 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214241.5140984,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK4fbcf5a946af3b61;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Dc2L3JyA96Co\r\nCall-ID: 9629cad49bb34549a40a96b92b852728@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214241.5215068,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK4fbcf5a946af3b61;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Dc2L3JyA96Co\r\nCall-ID: 9629cad49bb34549a40a96b92b852728@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214241.7580533,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK4fbcf5a946af3b61;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Dc2L3JyA96Co\r\nCall-ID: 9629cad49bb34549a40a96b92b852728@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214241.7582278,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK4fbcf5a946af3b61;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=4d831d779c4b\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Dc2L3JyA96Co\r\nCall-ID: 9629cad49bb34549a40a96b92b852728@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "history_info_two_lines_original_on_first_line",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "History-Info",
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1"
+      ],
+      [
+        "History-Info",
+        "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_JGT4sjPz7FNV",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.history-info": "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Q6dWzSBq5Fo8",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.max-forwards": "70",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK915d75e82a477e2f;rport",
+      "sip.h.content-length": "237",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.call-id": "87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_Q6dWzSBq5Fo8",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.history-info": "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.history_info.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.from",
+      "sip.h.history-info",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.history-info": "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Q6dWzSBq5Fo8",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71\", \"History-Info\":\"<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_Q6dWzSBq5Fo8\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 33.64,
+    "worker_join_ms": 90.04,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [],
+      "history_info_lines": [
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+        "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ]
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "HISTORY_INFO",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "busy",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+914047362900"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.149
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 4.387256999962119
+    },
+    "ua_summary": {
+      "call_id": "87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214248.829352,
+      "first_180_at": 1794214248.837158,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214249.01356,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214248.8285396,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214248.8286536,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK915d75e82a477e2f;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: 87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nHistory-Info: <sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1\r\nHistory-Info: <sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\r\nContent-Type: application/sdp\r\nContent-Length: 237\r\n\r\nv=0\r\no=- 52884 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21044 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214248.829352,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK915d75e82a477e2f;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Q6dWzSBq5Fo8\r\nCall-ID: 87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214248.837158,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK915d75e82a477e2f;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Q6dWzSBq5Fo8\r\nCall-ID: 87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214249.01356,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK915d75e82a477e2f;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Q6dWzSBq5Fo8\r\nCall-ID: 87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214249.0137236,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK915d75e82a477e2f;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=00c14f2ecd71\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Q6dWzSBq5Fo8\r\nCall-ID: 87ce37e55cce4e9c93b792e3477e6c68@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "history_info_two_lines_original_on_last_line",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "History-Info",
+        "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ],
+      [
+        "History-Info",
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_oqXzWtSqvC7y",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "arohha.sip.history_info.first": "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_LBQuFUPjZnWu",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3ef00493d0d9b53d;rport",
+      "sip.h.content-length": "237",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.call-id": "160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_LBQuFUPjZnWu",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.history_info.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.from",
+      "sip.h.history-info",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.history-info": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "arohha.sip.history_info.first": "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_LBQuFUPjZnWu",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9\", \"History-Info\":\"<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_LBQuFUPjZnWu\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 20.48,
+    "worker_join_ms": 68.52,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [],
+      "history_info_lines": [
+        "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1",
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1"
+      ]
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "HISTORY_INFO",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "busy",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+914047362900"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.596
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 7.719478000012714
+    },
+    "ua_summary": {
+      "call_id": "160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214256.0805902,
+      "first_180_at": 1794214256.0875418,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214256.2429063,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214256.079901,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214256.0800092,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3ef00493d0d9b53d;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: 160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nHistory-Info: <sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\r\nHistory-Info: <sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1\r\nContent-Type: application/sdp\r\nContent-Length: 237\r\n\r\nv=0\r\no=- 17299 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21046 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214256.0805902,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3ef00493d0d9b53d;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_LBQuFUPjZnWu\r\nCall-ID: 160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214256.0875418,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3ef00493d0d9b53d;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_LBQuFUPjZnWu\r\nCall-ID: 160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214256.2429063,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3ef00493d0d9b53d;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_LBQuFUPjZnWu\r\nCall-ID: 160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214256.2430685,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3ef00493d0d9b53d;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=470ecfd987b9\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_LBQuFUPjZnWu\r\nCall-ID: 160d6cf9b0db4db7830f2f3fdbb24108@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "diversion_and_history_info_together",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919849022222>;reason=no-answer"
+      ],
+      [
+        "History-Info",
+        "<sip:+919701100002@x>;index=1"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_ziCQSKbKwLMR",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "sip.h.history-info": "<sip:+919701100002@x>;index=1",
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer",
+      "arohha.sip.history_info.first": "<sip:+919701100002@x>;index=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Pyv3fTVKicnd",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe10ff1a487ed6135;rport",
+      "sip.h.content-length": "238",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_Pyv3fTVKicnd",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.history-info": "<sip:+919701100002@x>;index=1",
+      "sip.h.call-id": "a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "arohha.sip.history_info.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.history-info",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "sip.h.history-info": "<sip:+919701100002@x>;index=1",
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer",
+      "arohha.sip.history_info.first": "<sip:+919701100002@x>;index=1",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Pyv3fTVKicnd",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919849022222>;reason=no-answer\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe\", \"History-Info\":\"<sip:+919701100002@x>;index=1\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_Pyv3fTVKicnd\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 24.59,
+    "worker_join_ms": 73.99,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<tel:+919849022222>;reason=no-answer"
+      ],
+      "history_info_lines": [
+        "<sip:+919701100002@x>;index=1"
+      ]
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+919701100002"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.432
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 7.618962999913492
+    },
+    "ua_summary": {
+      "call_id": "a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214263.309122,
+      "first_180_at": 1794214263.3144352,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214263.4575114,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214263.3084831,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214263.308682,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe10ff1a487ed6135;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nHistory-Info: <sip:+919701100002@x>;index=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 192863 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21048 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214263.309122,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe10ff1a487ed6135;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Pyv3fTVKicnd\r\nCall-ID: a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214263.3144352,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe10ff1a487ed6135;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Pyv3fTVKicnd\r\nCall-ID: a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214263.4575114,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe10ff1a487ed6135;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Pyv3fTVKicnd\r\nCall-ID: a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214263.4576445,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKe10ff1a487ed6135;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=1348cf4a5ebe\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_Pyv3fTVKicnd\r\nCall-ID: a4bef06ff88d4109afbc1fa259b4fe28@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "national_format_diversion",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_yJLWop7KyhYZ",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer",
+      "arohha.sip.diversion.first": "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_EWy7X5PaLJwm",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.diversion": "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.max-forwards": "70",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKef8371a0135098d2;rport",
+      "sip.h.content-length": "238",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_EWy7X5PaLJwm",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.call-id": "c1af2910003542ca91774ec589b5e02d@172.31.250.40",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer",
+      "arohha.sip.diversion.first": "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_EWy7X5PaLJwm",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"c1af2910003542ca91774ec589b5e02d@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_EWy7X5PaLJwm\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 50.31,
+    "worker_join_ms": 118.51,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<sip:09849022222@ims.jio.com;user=phone>;reason=no-answer"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.785
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 7.6060290000441455
+    },
+    "ua_summary": {
+      "call_id": "c1af2910003542ca91774ec589b5e02d@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214270.5250785,
+      "first_180_at": 1794214270.5319765,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214270.7449088,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214270.5243402,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214270.5244212,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKef8371a0135098d2;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: c1af2910003542ca91774ec589b5e02d@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <sip:09849022222@ims.jio.com;user=phone>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 844121 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21050 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214270.5250785,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKef8371a0135098d2;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_EWy7X5PaLJwm\r\nCall-ID: c1af2910003542ca91774ec589b5e02d@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214270.5319765,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKef8371a0135098d2;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_EWy7X5PaLJwm\r\nCall-ID: c1af2910003542ca91774ec589b5e02d@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214270.7449088,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKef8371a0135098d2;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_EWy7X5PaLJwm\r\nCall-ID: c1af2910003542ca91774ec589b5e02d@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214270.745039,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKef8371a0135098d2;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=53201d8ca9f3\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_EWy7X5PaLJwm\r\nCall-ID: c1af2910003542ca91774ec589b5e02d@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "forged_attribute_name_headers",
+    "to": "+914047362900",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919849022222>;reason=no-answer"
+      ],
+      [
+        "sip.trunkID",
+        "ST_FORGED"
+      ],
+      [
+        "sip.phoneNumber",
+        "+910000000000"
+      ],
+      [
+        "X-Test-Map",
+        "x-header-value"
+      ]
+    ],
+    "room": "s4e01all-_+919000011111_jGzrUunybc8z",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer",
+      "arohha.x_test": "x-header-value",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_poCWGuGPRsg8",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.cseq": "1 INVITE",
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.call-id": "9674b6f042124bef9eb9644ca546ce6b@172.31.250.40",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3678bd5b17205b27;rport",
+      "sip.h.content-length": "236",
+      "sip.h.sip.phonenumber": "+910000000000",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.x-test-map": "x-header-value",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_poCWGuGPRsg8",
+      "sip.h.sip.trunkid": "ST_FORGED"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "arohha.x_test",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.diversion",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.sip.phonenumber",
+      "sip.h.sip.trunkid",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.h.x-test-map",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.h.diversion": "<tel:+919849022222>;reason=no-answer",
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer",
+      "arohha.x_test": "x-header-value",
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_poCWGuGPRsg8",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"9674b6f042124bef9eb9644ca546ce6b@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919849022222>;reason=no-answer\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_poCWGuGPRsg8\", \"User-Agent\":\"arohha-spike-ua/1.0\", \"X-Test-Map\":\"x-header-value\", \"sip.phoneNumber\":\"+910000000000\", \"sip.trunkID\":\"ST_FORGED\"}}",
+    "rpc_ms": 27.49,
+    "worker_join_ms": 90.47,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [
+        "<tel:+919849022222>;reason=no-answer"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.0
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 14.191232999905878
+    },
+    "ua_summary": {
+      "call_id": "9674b6f042124bef9eb9644ca546ce6b@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214277.8154478,
+      "first_180_at": 1794214277.8212287,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214277.9823182,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214277.8146493,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214277.8147087,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3678bd5b17205b27;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: 9674b6f042124bef9eb9644ca546ce6b@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nsip.trunkID: ST_FORGED\r\nsip.phoneNumber: +910000000000\r\nX-Test-Map: x-header-value\r\nContent-Type: application/sdp\r\nContent-Length: 236\r\n\r\nv=0\r\no=- 5059 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21052 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214277.8154478,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3678bd5b17205b27;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_poCWGuGPRsg8\r\nCall-ID: 9674b6f042124bef9eb9644ca546ce6b@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214277.8212287,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3678bd5b17205b27;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_poCWGuGPRsg8\r\nCall-ID: 9674b6f042124bef9eb9644ca546ce6b@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214277.9823182,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3678bd5b17205b27;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_poCWGuGPRsg8\r\nCall-ID: 9674b6f042124bef9eb9644ca546ce6b@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214277.9824584,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK3678bd5b17205b27;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ef3930983fbd\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_poCWGuGPRsg8\r\nCall-ID: 9674b6f042124bef9eb9644ca546ce6b@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "no_forwarding_headers",
+    "to": "+914047362900",
+    "sent_headers": [],
+    "room": "s4e01all-_+919000011111_gogZ3QAqU5Nw",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_a6snbwxCpHk6",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "all_sip_h_attributes_server_api": {
+      "sip.h.allow": "INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS",
+      "sip.h.max-forwards": "70",
+      "sip.h.contact": "<sip:+919000011111@172.31.250.40:5062>",
+      "sip.h.via": "SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2fc4345d8769ab15;rport",
+      "sip.h.content-length": "238",
+      "sip.h.call-id": "e123982e330e42f5b6d31bbada51a178@172.31.250.40",
+      "sip.h.supported": "replaces, timer",
+      "sip.h.to": "<sip:+914047362900@172.31.250.21>;tag=SCL_a6snbwxCpHk6",
+      "sip.h.from": "\"Caller\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889",
+      "sip.h.user-agent": "arohha-spike-ua/1.0",
+      "sip.h.content-type": "application/sdp",
+      "sip.h.cseq": "1 INVITE"
+    },
+    "all_attribute_names_seen_by_server_api": [
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.h.allow",
+      "sip.h.call-id",
+      "sip.h.contact",
+      "sip.h.content-length",
+      "sip.h.content-type",
+      "sip.h.cseq",
+      "sip.h.from",
+      "sip.h.max-forwards",
+      "sip.h.supported",
+      "sip.h.to",
+      "sip.h.user-agent",
+      "sip.h.via",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "sip.trunkID": "ST_ShBsHqfYum4k",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362900",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_a6snbwxCpHk6",
+      "sip.ruleID": "SDR_nqBkvSt5uaVd"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"e123982e330e42f5b6d31bbada51a178@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889\", \"To\":\"<sip:+914047362900@172.31.250.21>;tag=SCL_a6snbwxCpHk6\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 22.35,
+    "worker_join_ms": 76.9,
+    "router_input": {
+      "trunk_id": "ST_ShBsHqfYum4k",
+      "called_number": "+914047362900",
+      "diversion_lines": [],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "no_route",
+      "reason": "NO_TENANT",
+      "anomalies": [],
+      "lookups": 0,
+      "elapsed_ms": 0.048
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 3.1418119999671035
+    },
+    "ua_summary": {
+      "call_id": "e123982e330e42f5b6d31bbada51a178@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214285.0512278,
+      "first_180_at": 1794214285.0588849,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214285.1971602,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214285.049932,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214285.0506015,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2fc4345d8769ab15;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: e123982e330e42f5b6d31bbada51a178@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 677734 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21054 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214285.0512278,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2fc4345d8769ab15;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_a6snbwxCpHk6\r\nCall-ID: e123982e330e42f5b6d31bbada51a178@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214285.0588849,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2fc4345d8769ab15;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_a6snbwxCpHk6\r\nCall-ID: e123982e330e42f5b6d31bbada51a178@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214285.1971602,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2fc4345d8769ab15;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_a6snbwxCpHk6\r\nCall-ID: e123982e330e42f5b6d31bbada51a178@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214285.1974044,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK2fc4345d8769ab15;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=a13e58824889\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_a6snbwxCpHk6\r\nCall-ID: e123982e330e42f5b6d31bbada51a178@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": null,
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "explicit_map_only__diversion_one_line_tel",
+    "to": "+914047362901",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ]
+    ],
+    "room": "s4e01map-_+919000011111_wFALUnk6EawB",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "sip.trunkID": "ST_GLu92yb9J95y",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362901",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_UZDEpkzkiJ8y",
+      "sip.ruleID": "SDR_BuKeyw7eoWBM"
+    },
+    "all_sip_h_attributes_server_api": {},
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "arohha.sip.diversion.first": "<tel:+919849022222>;reason=no-answer;counter=1",
+      "sip.trunkID": "ST_GLu92yb9J95y",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362901",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_UZDEpkzkiJ8y",
+      "sip.ruleID": "SDR_BuKeyw7eoWBM"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"5bdee2a5b4e34923ab196e2b97774525@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919849022222>;reason=no-answer;counter=1\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=908d7ef89e89\", \"To\":\"<sip:+914047362901@172.31.250.21>;tag=SCL_UZDEpkzkiJ8y\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 25.64,
+    "worker_join_ms": 76.13,
+    "router_input": {
+      "trunk_id": "ST_GLu92yb9J95y",
+      "called_number": "+914047362901",
+      "diversion_lines": [
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 1.524
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 10.050771000010172
+    },
+    "ua_summary": {
+      "call_id": "5bdee2a5b4e34923ab196e2b97774525@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214292.2698257,
+      "first_180_at": 1794214292.2767606,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214292.4494445,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214292.2691314,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214292.2693148,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362901@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKcc0cb50b819feefc;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=908d7ef89e89\r\nTo: <sip:+914047362901@172.31.250.21>\r\nCall-ID: 5bdee2a5b4e34923ab196e2b97774525@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer;counter=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 904849 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21056 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214292.2698257,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKcc0cb50b819feefc;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=908d7ef89e89\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_UZDEpkzkiJ8y\r\nCall-ID: 5bdee2a5b4e34923ab196e2b97774525@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214292.2767606,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKcc0cb50b819feefc;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=908d7ef89e89\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_UZDEpkzkiJ8y\r\nCall-ID: 5bdee2a5b4e34923ab196e2b97774525@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214292.4494445,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKcc0cb50b819feefc;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=908d7ef89e89\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_UZDEpkzkiJ8y\r\nCall-ID: 5bdee2a5b4e34923ab196e2b97774525@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214292.449616,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362901@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bKcc0cb50b819feefc;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=908d7ef89e89\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_UZDEpkzkiJ8y\r\nCall-ID: 5bdee2a5b4e34923ab196e2b97774525@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "explicit_map_only__diversion_two_lines_original_number_on_bottom_line",
+    "to": "+914047362901",
+    "sent_headers": [
+      [
+        "Diversion",
+        "<tel:+919701100002>;reason=user-busy;counter=1"
+      ],
+      [
+        "Diversion",
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ]
+    ],
+    "room": "s4e01map-_+919000011111_Bw3SHv7HihLJ",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "arohha.sip.diversion.first": "<tel:+919701100002>;reason=user-busy;counter=1",
+      "sip.trunkID": "ST_GLu92yb9J95y",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362901",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Kiw6i3WxgTd4",
+      "sip.ruleID": "SDR_BuKeyw7eoWBM"
+    },
+    "all_sip_h_attributes_server_api": {},
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.diversion.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "arohha.sip.diversion.first": "<tel:+919701100002>;reason=user-busy;counter=1",
+      "sip.trunkID": "ST_GLu92yb9J95y",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362901",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_Kiw6i3WxgTd4",
+      "sip.ruleID": "SDR_BuKeyw7eoWBM"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"Diversion\":\"<tel:+919849022222>;reason=no-answer;counter=1\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=2d5d0e619111\", \"To\":\"<sip:+914047362901@172.31.250.21>;tag=SCL_Kiw6i3WxgTd4\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 15.93,
+    "worker_join_ms": 100.88,
+    "router_input": {
+      "trunk_id": "ST_GLu92yb9J95y",
+      "called_number": "+914047362901",
+      "diversion_lines": [
+        "<tel:+919701100002>;reason=user-busy;counter=1",
+        "<tel:+919849022222>;reason=no-answer;counter=1"
+      ],
+      "history_info_lines": []
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "DIVERSION",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "no-answer",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+919701100002"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 9.445
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 6.231978999949206
+    },
+    "ua_summary": {
+      "call_id": "89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214299.5178928,
+      "first_180_at": 1794214299.5268936,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214299.7088282,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214299.51717,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214299.517239,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362901@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK75b80b7abd529894;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2d5d0e619111\r\nTo: <sip:+914047362901@172.31.250.21>\r\nCall-ID: 89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919701100002>;reason=user-busy;counter=1\r\nDiversion: <tel:+919849022222>;reason=no-answer;counter=1\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 439465 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21058 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214299.5178928,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK75b80b7abd529894;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2d5d0e619111\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_Kiw6i3WxgTd4\r\nCall-ID: 89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214299.5268936,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK75b80b7abd529894;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2d5d0e619111\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_Kiw6i3WxgTd4\r\nCall-ID: 89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214299.7088282,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK75b80b7abd529894;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2d5d0e619111\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_Kiw6i3WxgTd4\r\nCall-ID: 89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214299.7089882,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362901@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK75b80b7abd529894;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=2d5d0e619111\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_Kiw6i3WxgTd4\r\nCall-ID: 89bb3bab63d64bc394e6d5c0c42e9477@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "explicit_map_only__history_info_two_lines_original_on_first_line",
+    "to": "+914047362901",
+    "sent_headers": [
+      [
+        "History-Info",
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1"
+      ],
+      [
+        "History-Info",
+        "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ]
+    ],
+    "room": "s4e01map-_+919000011111_Vm2K7ekubmGg",
+    "sip_identity": "sip_+919000011111",
+    "sip_participant_kind": 3,
+    "attributes_seen_by_server_api": {
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.trunkID": "ST_GLu92yb9J95y",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362901",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_H2JzgzxkgPhK",
+      "sip.ruleID": "SDR_BuKeyw7eoWBM"
+    },
+    "all_sip_h_attributes_server_api": {},
+    "all_attribute_names_seen_by_server_api": [
+      "arohha.sip.history_info.first",
+      "lk.sip.inviteTime",
+      "sip.callID",
+      "sip.callIDFull",
+      "sip.callStatus",
+      "sip.callTag",
+      "sip.hostname",
+      "sip.phoneNumber",
+      "sip.ruleID",
+      "sip.trunkID",
+      "sip.trunkPhoneNumber"
+    ],
+    "attributes_seen_by_worker": {
+      "arohha.sip.history_info.first": "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+      "sip.trunkID": "ST_GLu92yb9J95y",
+      "sip.phoneNumber": "+919000011111",
+      "sip.trunkPhoneNumber": "+914047362901",
+      "sip.callStatus": "ringing",
+      "sip.callID": "SCL_H2JzgzxkgPhK",
+      "sip.ruleID": "SDR_BuKeyw7eoWBM"
+    },
+    "rpc_GetRemoteHeaders_raw": "{\"headers\":{\"Call-ID\":\"d920e42dcad54b13a67662920b3bde68@172.31.250.40\", \"Contact\":\"<sip:+919000011111@172.31.250.40:5062>\", \"From\":\"\\\"Caller\\\" <sip:+919000011111@172.31.250.40>;tag=ecf3e7c0b8d3\", \"History-Info\":\"<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\", \"To\":\"<sip:+914047362901@172.31.250.21>;tag=SCL_H2JzgzxkgPhK\", \"User-Agent\":\"arohha-spike-ua/1.0\"}}",
+    "rpc_ms": 22.56,
+    "worker_join_ms": 70.01,
+    "router_input": {
+      "trunk_id": "ST_GLu92yb9J95y",
+      "called_number": "+914047362901",
+      "diversion_lines": [],
+      "history_info_lines": [
+        "<sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1",
+        "<sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1"
+      ]
+    },
+    "router_decision": {
+      "kind": "route",
+      "tenant_id": "11111111-1111-4111-8111-111111111111",
+      "source": "HISTORY_INFO",
+      "matched_number": "+919849022222",
+      "diverted_from_e164": "+919849022222",
+      "diversion_reason": "busy",
+      "trusted_source": true,
+      "forwarding_numbers": [
+        "+919849022222",
+        "+914047362900"
+      ],
+      "anomalies": [],
+      "lookups": 1,
+      "elapsed_ms": 2.941
+    },
+    "end_call_rpc": {
+      "response": "{}",
+      "rpc_ms": 6.231223999975555
+    },
+    "ua_summary": {
+      "call_id": "d920e42dcad54b13a67662920b3bde68@172.31.250.40",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214306.7840364,
+      "first_180_at": 1794214306.7915142,
+      "final_status": 486,
+      "final_reason": "Rejected",
+      "final_at": 1794214306.905282,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214306.7828708,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214306.7829318,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362901@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0d35ff207f6d88ad;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ecf3e7c0b8d3\r\nTo: <sip:+914047362901@172.31.250.21>\r\nCall-ID: d920e42dcad54b13a67662920b3bde68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.40:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nHistory-Info: <sip:+919849022222@ims.airtel.in?Reason=SIP%3Bcause%3D486>;index=1\r\nHistory-Info: <sip:+914047362900@ims.airtel.in;user=phone>;index=1.1;mp=1\r\nContent-Type: application/sdp\r\nContent-Length: 237\r\n\r\nv=0\r\no=- 12548 1 IN IP4 172.31.250.40\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.40\r\nt=0 0\r\nm=audio 21060 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214306.7840364,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0d35ff207f6d88ad;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ecf3e7c0b8d3\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_H2JzgzxkgPhK\r\nCall-ID: d920e42dcad54b13a67662920b3bde68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214306.7915142,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0d35ff207f6d88ad;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ecf3e7c0b8d3\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_H2JzgzxkgPhK\r\nCall-ID: d920e42dcad54b13a67662920b3bde68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214306.905282,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 486 Rejected\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0d35ff207f6d88ad;rport=5062;received=172.31.250.40\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ecf3e7c0b8d3\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_H2JzgzxkgPhK\r\nCall-ID: d920e42dcad54b13a67662920b3bde68@172.31.250.40\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"
+      },
+      {
+        "t": 1794214306.905434,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362901@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.40:5062;branch=z9hG4bK0d35ff207f6d88ad;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.40>;tag=ecf3e7c0b8d3\r\nTo: <sip:+914047362901@172.31.250.21>;tag=SCL_H2JzgzxkgPhK\r\nCall-ID: d920e42dcad54b13a67662920b3bde68@172.31.250.40\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "expect_tenant": "11111111-1111-4111-8111-111111111111",
+    "routed_as_expected": true
+  },
+  {
+    "scenario": "forged_source_address_ua_b",
+    "ua_summary": {
+      "call_id": "7be9ad4d69ea409d9a015670a05672c2@172.31.250.41",
+      "transport": "udp",
+      "n_180": 1,
+      "n_100": 1,
+      "first_100_at": 1794214314.0128458,
+      "first_180_at": 1794214314.0188873,
+      "final_status": 404,
+      "final_reason": "Does not match Trunks or Dispatch Rules",
+      "final_at": 1794214314.0265772,
+      "answer_sdp": null,
+      "refer": [],
+      "rtp_packets_received": 0,
+      "byes_received": 0,
+      "tls": {},
+      "invite_sent_at": 1794214314.009072,
+      "sdp_in_180": false,
+      "final_headers": {},
+      "outcome": "rejected"
+    },
+    "sip_trace": [
+      {
+        "t": 1794214314.0098414,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "INVITE sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.41:5062;branch=z9hG4bK0aab2e7c8044ad13;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.41>;tag=5efef73490d4\r\nTo: <sip:+914047362900@172.31.250.21>\r\nCall-ID: 7be9ad4d69ea409d9a015670a05672c2@172.31.250.41\r\nCSeq: 1 INVITE\r\nContact: <sip:+919000011111@172.31.250.41:5062>\r\nUser-Agent: arohha-spike-ua/1.0\r\nAllow: INVITE, ACK, CANCEL, BYE, REFER, NOTIFY, OPTIONS\r\nSupported: replaces, timer\r\nDiversion: <tel:+919849022222>;reason=no-answer\r\nContent-Type: application/sdp\r\nContent-Length: 238\r\n\r\nv=0\r\no=- 811021 1 IN IP4 172.31.250.41\r\ns=arohha-spike\r\nc=IN IP4 172.31.250.41\r\nt=0 0\r\nm=audio 21004 RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=sendrecv\r\na=ptime:20\r\n"
+      },
+      {
+        "t": 1794214314.0128458,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 100 Processing\r\nVia: SIP/2.0/UDP 172.31.250.41:5062;branch=z9hG4bK0aab2e7c8044ad13;rport=5062;received=172.31.250.41\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.41>;tag=5efef73490d4\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_PWpY7h9Lntyh\r\nCall-ID: 7be9ad4d69ea409d9a015670a05672c2@172.31.250.41\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214314.0188873,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 180 Ringing\r\nVia: SIP/2.0/UDP 172.31.250.41:5062;branch=z9hG4bK0aab2e7c8044ad13;rport=5062;received=172.31.250.41\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.41>;tag=5efef73490d4\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_PWpY7h9Lntyh\r\nCall-ID: 7be9ad4d69ea409d9a015670a05672c2@172.31.250.41\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\n\r\n"
+      },
+      {
+        "t": 1794214314.0265772,
+        "dir": "rx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "SIP/2.0 404 Does not match Trunks or Dispatch Rules\r\nVia: SIP/2.0/UDP 172.31.250.41:5062;branch=z9hG4bK0aab2e7c8044ad13;rport=5062;received=172.31.250.41\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.41>;tag=5efef73490d4\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_PWpY7h9Lntyh\r\nCall-ID: 7be9ad4d69ea409d9a015670a05672c2@172.31.250.41\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\nAllow: INVITE, ACK, CANCEL, BYE, NOTIFY, REFER, MESSAGE, OPTIONS, INFO, SUBSCRIBE\r\nContact: <sip:172.31.250.21:5060;transport=udp>\r\n\r\n"
+      },
+      {
+        "t": 1794214314.0271082,
+        "dir": "tx",
+        "transport": "udp",
+        "peer": "172.31.250.21:5060",
+        "text": "ACK sip:+914047362900@172.31.250.21 SIP/2.0\r\nVia: SIP/2.0/UDP 172.31.250.41:5062;branch=z9hG4bK0aab2e7c8044ad13;rport\r\nMax-Forwards: 70\r\nFrom: \"Caller\" <sip:+919000011111@172.31.250.41>;tag=5efef73490d4\r\nTo: <sip:+914047362900@172.31.250.21>;tag=SCL_PWpY7h9Lntyh\r\nCall-ID: 7be9ad4d69ea409d9a015670a05672c2@172.31.250.41\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+      }
+    ],
+    "rooms_after": [
+      "s4e01map-_+919000011111_Vm2K7ekubmGg",
+      "s4e01map-_+919000011111_Bw3SHv7HihLJ"
+    ]
+  },
+  {
+    "trunk_creation_findings": {
+      "s4-e01-all-headers": "accepted a headers_to_attributes map with non-X- names",
+      "s4-e01-explicit-map-only": "accepted a headers_to_attributes map with non-X- names"
+    }
+  }
+]
