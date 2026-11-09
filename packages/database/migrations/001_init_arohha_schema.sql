@@ -1486,6 +1486,8 @@ GRANT UPDATE (description, transport, endpoint_url, hmac_secret_encrypted, timeo
 GRANT SELECT ON enterprise_mcp_tools TO arohha_platform;
 GRANT SELECT, INSERT ON mcp_tool_invocations TO arohha_app;
 GRANT SELECT ON mcp_tool_invocations TO arohha_platform;
+-- Only the erasure workflow writes here, and only the erased state (ck_invocations_erased_state).
+GRANT UPDATE (request_redacted, response_mapped, pii_erased_at) ON mcp_tool_invocations TO arohha_platform;
 
 -- api_keys: tenants never read a key hash. The platform can read for support.
 GRANT SELECT (key_id, tenant_id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_by, created_at)

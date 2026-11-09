@@ -1,7 +1,8 @@
 """Column grants proven with real statements on real PostgreSQL (brief P0-B2-F1).
 
 The P0-B5 proofs found that arohha_app could update tenant_id on tenant_phoneme_lexicons, which
-no other tenant-owned table allows.
+no other tenant-owned table allows, and that no role could write the erased state of
+mcp_tool_invocations (ADR-007).
 
 Every statement here runs as the real login role and the result is read back from a separate
 session. A catalog row shows only that a grant exists, and an update that row-level security
@@ -11,18 +12,21 @@ filters out does not fail: it reports UPDATE 0.
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
 import asyncpg
 import pytest
-from seed import World, build_world, fresh_row, insert_row
+from seed import World, build_world, fresh_row, insert_row, json_text
 
 pytestmark = pytest.mark.stack
 
 INSUFFICIENT_PRIVILEGE = "42501"
 
 LEXICONS = "tenant_phoneme_lexicons"
+INVOCATIONS = "mcp_tool_invocations"
 
 # What a tenant manages on its own pronunciation rows, with a value each seeded row does not hold.
 LEXICON_TENANT_EDITS: dict[str, object] = {
@@ -33,6 +37,10 @@ LEXICON_TENANT_EDITS: dict[str, object] = {
 }
 # The row's identity and its owner. A new column has to be placed in one of these two groups.
 LEXICON_PROTECTED = ("lexicon_id", "tenant_id", "created_at")
+
+# What ck_invocations_erased_state needs written, and all the erasure workflow may touch.
+INVOCATION_ERASED_STATE = ("request_redacted", "response_mapped", "pii_erased_at")
+ERASED_AT = dt.datetime(2026, 11, 9, 12, 0, tzinfo=dt.UTC)
 
 
 @pytest.fixture(scope="module")
@@ -95,6 +103,30 @@ async def seeded_lexicon(superuser: asyncpg.Connection, world: World) -> dict[st
     row = fresh_row(LEXICONS, world)
     await insert_row(superuser, LEXICONS, row)
     return row
+
+
+async def seeded_invocation(superuser: asyncpg.Connection, world: World) -> dict[str, Any]:
+    """An invocation still holding the content erasure has to remove."""
+    row = fresh_row(INVOCATIONS, world)
+    row["request_redacted"] = json_text({"preferred_date": "[DATE]"})
+    row["response_mapped"] = json_text({"available_slots": ["10:00", "11:30"]})
+    await insert_row(superuser, INVOCATIONS, row)
+    return row
+
+
+def invocation_changes_outside_the_erased_state(other_tenant: World) -> dict[str, object]:
+    """A real change for every invocation column that is not part of the erased state."""
+    return {
+        "invocation_id": uuid.uuid4(),
+        "tenant_id": other_tenant.tenant_id,
+        "call_id": other_tenant.pk("call_sessions"),
+        "tool_id": other_tenant.pk("enterprise_mcp_tools"),
+        "outcome": "TIMEOUT",
+        "latency_ms": 1500,
+        "filler_played": True,
+        "http_status": 504,
+        "created_at": dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
+    }
 
 
 async def test_app_update_rights_on_lexicons_are_the_columns_a_tenant_edits(
@@ -221,3 +253,218 @@ async def test_the_runtime_role_cannot_update_the_tenant_column_on_any_table(
     print(f"\ntables with tenant_id: {len(rows)}, where arohha_app may update it: {offenders}")
     assert len(rows) == 30
     assert offenders == []
+
+
+async def test_platform_update_rights_on_invocations_are_the_erased_state_only(
+    superuser: asyncpg.Connection,
+) -> None:
+    writable = await columns_writable_by(superuser, "arohha_platform", INVOCATIONS)
+    print(f"\narohha_platform may update on {INVOCATIONS}: {sorted(writable)}")
+    assert writable == set(INVOCATION_ERASED_STATE)
+
+
+async def test_platform_writes_the_erased_state_through_row_level_security(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    """A real erasure on two tenants' rows, with row-level security on and no tenant set."""
+    enforcement = await superuser.fetchrow(
+        """
+        SELECT c.relrowsecurity, c.relforcerowsecurity, r.rolsuper, r.rolbypassrls
+        FROM pg_class AS c
+        CROSS JOIN pg_roles AS r
+        WHERE c.oid = $1::text::regclass AND r.rolname = 'arohha_platform'
+        """,
+        f"public.{INVOCATIONS}",
+    )
+    assert enforcement is not None
+    assert enforcement["relrowsecurity"]
+    assert enforcement["relforcerowsecurity"]
+    assert not enforcement["rolsuper"]
+    assert not enforcement["rolbypassrls"]
+    assert await platform_connection.fetchval("SELECT current_user") == "arohha_platform"
+
+    erase = """
+        UPDATE mcp_tool_invocations
+        SET request_redacted = NULL, response_mapped = NULL, pii_erased_at = $1
+        WHERE invocation_id = $2
+    """
+    for world in worlds:
+        row = await seeded_invocation(superuser, world)
+        before = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+        assert before["request_redacted"] is not None
+        assert before["response_mapped"] is not None
+        assert before["pii_erased_at"] is None
+
+        status = await platform_connection.execute(erase, ERASED_AT, row["invocation_id"])
+        print(f"\nerasure as arohha_platform, tenant {world.tenant_id}: {status}")
+        assert status == "UPDATE 1"
+
+        erased = {**before, "request_redacted": None, "response_mapped": None, "pii_erased_at": ERASED_AT}
+        assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == erased
+
+        # ADR-007 section 10: a crashed erasure is retried, so running it again has to succeed.
+        assert await platform_connection.execute(erase, ERASED_AT, row["invocation_id"]) == "UPDATE 1"
+        assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == erased
+
+
+async def test_the_erased_state_check_still_binds_the_platform(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, _ = worlds
+    row = await seeded_invocation(superuser, world)
+
+    # Marking a row erased while it still holds content is refused.
+    with pytest.raises(asyncpg.CheckViolationError) as content_kept:
+        await platform_connection.execute(
+            "UPDATE mcp_tool_invocations SET pii_erased_at = $1 WHERE invocation_id = $2",
+            ERASED_AT,
+            row["invocation_id"],
+        )
+    assert content_kept.value.constraint_name == "ck_invocations_erased_state"
+
+    status = await platform_connection.execute(
+        """
+        UPDATE mcp_tool_invocations
+        SET request_redacted = NULL, response_mapped = NULL, pii_erased_at = $1
+        WHERE invocation_id = $2
+        """,
+        ERASED_AT,
+        row["invocation_id"],
+    )
+    assert status == "UPDATE 1"
+
+    # Content cannot be written back onto an erased row.
+    with pytest.raises(asyncpg.CheckViolationError) as refilled:
+        await platform_connection.execute(
+            "UPDATE mcp_tool_invocations SET request_redacted = $1 WHERE invocation_id = $2",
+            json_text({"preferred_date": "[DATE]"}),
+            row["invocation_id"],
+        )
+    assert refilled.value.constraint_name == "ck_invocations_erased_state"
+
+
+async def test_platform_cannot_change_any_other_column_on_an_invocation(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, other_tenant = worlds
+    row = await seeded_invocation(superuser, world)
+    before = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+
+    changes = invocation_changes_outside_the_erased_state(other_tenant)
+    # A new column fails here until someone decides which group it belongs to.
+    assert set(changes) == await table_columns(superuser, INVOCATIONS) - set(INVOCATION_ERASED_STATE)
+
+    for column, new_value in changes.items():
+        assert before[column] != new_value, column
+        with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused:
+            await platform_connection.execute(
+                f"UPDATE mcp_tool_invocations SET {column} = $1 WHERE invocation_id = $2",  # noqa: S608 - fixed column names
+                new_value,
+                row["invocation_id"],
+            )
+        assert_refused_by_the_grant(refused.value, INVOCATIONS)
+    print(f"\ncolumns refused for arohha_platform: {len(changes)}: {sorted(changes)}")
+
+    # One forbidden column refuses the whole statement, including its erased-state assignments.
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused_together:
+        await platform_connection.execute(
+            """
+            UPDATE mcp_tool_invocations
+            SET request_redacted = NULL, response_mapped = NULL, pii_erased_at = $1, latency_ms = 0
+            WHERE invocation_id = $2
+            """,
+            ERASED_AT,
+            row["invocation_id"],
+        )
+    assert_refused_by_the_grant(refused_together.value, INVOCATIONS)
+
+    assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == before
+
+
+async def test_platform_gained_no_other_rights_on_invocations(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, _ = worlds
+    row = await seeded_invocation(superuser, world)
+    before = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused_delete:
+        await platform_connection.execute(
+            "DELETE FROM mcp_tool_invocations WHERE invocation_id = $1", row["invocation_id"]
+        )
+    assert_refused_by_the_grant(refused_delete.value, INVOCATIONS)
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused_insert:
+        await insert_row(platform_connection, INVOCATIONS, fresh_row(INVOCATIONS, world))
+    assert_refused_by_the_grant(refused_insert.value, INVOCATIONS)
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused_truncate:
+        await platform_connection.execute("TRUNCATE mcp_tool_invocations")
+    assert_refused_by_the_grant(refused_truncate.value, INVOCATIONS)
+
+    assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == before
+
+
+async def test_app_gained_no_update_rights_on_invocations(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, other_tenant = worlds
+    assert await columns_writable_by(superuser, "arohha_app", INVOCATIONS) == set()
+
+    row = await seeded_invocation(superuser, world)
+    before = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+
+    changes: dict[str, object] = {
+        **invocation_changes_outside_the_erased_state(other_tenant),
+        "request_redacted": None,
+        "response_mapped": None,
+        "pii_erased_at": ERASED_AT,
+    }
+    assert set(changes) == await table_columns(superuser, INVOCATIONS)
+
+    for column, new_value in changes.items():
+        with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused:
+            async with tenant_transaction(app_connection, world.tenant_id):
+                await app_connection.execute(
+                    f"UPDATE mcp_tool_invocations SET {column} = $1 WHERE invocation_id = $2",  # noqa: S608 - fixed column names
+                    new_value,
+                    row["invocation_id"],
+                )
+        assert_refused_by_the_grant(refused.value, INVOCATIONS)
+    print(f"\ncolumns refused for arohha_app: {len(changes)}: {sorted(changes)}")
+
+    assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == before
+
+
+async def test_the_platform_can_write_every_erased_state_in_the_schema(
+    superuser: asyncpg.Connection,
+) -> None:
+    """The rule the invocation grant broke, checked on every CHECK that uses pii_erased_at."""
+    rows = await superuser.fetch(
+        """
+        SELECT src.relname, a.attname,
+               has_column_privilege('arohha_platform'::name, con.conrelid, a.attnum, 'UPDATE') AS platform_may_update
+        FROM pg_constraint AS con
+        JOIN pg_class AS src ON src.oid = con.conrelid
+        JOIN pg_namespace AS n ON n.oid = src.relnamespace
+        JOIN pg_attribute AS a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
+        WHERE con.contype = 'c' AND n.nspname = 'public'
+          AND pg_get_constraintdef(con.oid) LIKE '%pii_erased_at%'
+        ORDER BY src.relname, a.attname
+        """
+    )
+    tables = {row["relname"] for row in rows}
+    blocked = sorted({f"{row['relname']}.{row['attname']}" for row in rows if not row["platform_may_update"]})
+    print(f"\ntables with an erased state: {len(tables)}, column checks: {len(rows)}, blocked: {blocked}")
+    assert len(tables) == 12
+    assert blocked == []
