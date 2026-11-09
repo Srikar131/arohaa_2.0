@@ -95,6 +95,16 @@ def test_lua_scripts_contain_no_float_handling() -> None:
     assert problems == []
 
 
+def test_billing_sql_never_uses_a_float_returning_clock_function() -> None:
+    """``date_part`` returns double precision. ``EXTRACT`` is numeric on PostgreSQL 14 and later."""
+    offenders = [
+        path.name
+        for path in sorted(BILLING_DIRECTORY.glob("*.py"))
+        if "date_part" in path.read_text(encoding="utf-8").lower()
+    ]
+    assert offenders == []
+
+
 def test_migration_declares_no_float_or_money_type_columns() -> None:
     sql = MIGRATION.read_text(encoding="utf-8")
     without_comments = "\n".join(line.split("--", 1)[0] for line in sql.splitlines())
