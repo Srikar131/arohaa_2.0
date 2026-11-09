@@ -1348,8 +1348,11 @@ GRANT UPDATE (email, phone_e164, full_name, role, last_login_at, pii_erased_at) 
 GRANT SELECT ON voice_model_registry TO arohha_app;
 GRANT SELECT, INSERT, UPDATE ON voice_model_registry TO arohha_platform;
 
--- tenant_phoneme_lexicons: tenant-managed, including removal.
-GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_phoneme_lexicons TO arohha_app;
+-- tenant_phoneme_lexicons: tenant-managed, including removal. A tenant edits the pronunciation,
+-- never the row's identity or which tenant owns it.
+GRANT SELECT, INSERT, DELETE ON tenant_phoneme_lexicons TO arohha_app;
+GRANT UPDATE (raw_word_or_phrase, language_code, ipa_or_phonetic_override, is_active)
+    ON tenant_phoneme_lexicons TO arohha_app;
 GRANT SELECT ON tenant_phoneme_lexicons TO arohha_platform;
 
 -- prosody_finetune_dataset and call_cogs_audit: internal, arohha_app has no access.
