@@ -33,7 +33,7 @@ The specs budgeted 0.19 s for Gemini's first token. It measured 0.68 s. The fall
 3. Play a cached filler when the turn ends. It starts at about 0.32 s and hides the wait, though how well it hides it is a judgement.
 4. Set a new working target for the real answer, about 1.1 s P50 and 1.4 s P95, and check it in Wave 1 on the real pipeline. Those are estimates. This is your decision, and 655 ms stays the target until you change it.
 
-**Your ruling (FR-20, FR-21, ADR-008):** Silero VAD plus Indic particle detection plus ASR stability on Indic calls; filler at 320 to 450 ms when generation exceeds 450 ms; verified first clause at P50 ≤ 1,150 ms and P95 ≤ 1,850 ms on the laptop, and P50 ≤ 850 ms in Mumbai.
+**Your rulings (FR-20, FR-21, FR-29, ADR-008):** on Indic calls, sentence-final markers (`undha`, `entha`, `cheppandi`, `kavali`, `andi`, `kya`, `hai`, `bataiye`) with Silero VAD at 350 ms of silence, for a turn close of about 400 to 450 ms, and a 650 ms silence fallback when there is no marker; filler at 320 to 450 ms when generation exceeds 450 ms; verified first clause at P50 ≤ 1,150 ms and P95 ≤ 1,850 ms on the laptop, and P50 ≤ 850 ms in Mumbai.
 
 **A shorter control header is worth doing but is not the fix.** Shortening it to claims only saved 19 to 40 ms at P50. The whole header costs 131 to 154 ms, so removing it entirely would still leave P50 at about 1.5 s or more. The header format is also a frozen contract, so a change goes through the Chief Architect.
 
@@ -57,9 +57,9 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 4. Replace Doc 05's figures and the 65% margin flag in Doc 09, which would trip on every tenant.
 5. Rule on GST (SC-075). If ₹6.00 includes it, every margin above falls by ₹0.92 per minute.
 
-**Your ruling (FR-22, FR-23, FR-24, ADR-002, ADR-010):** both tiers supported by tenant configuration, with routine SMB calls defaulting to `gemini-3.5-flash-lite` and explicit caching where supported; no GPUs at launch; ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
+**Your rulings (FR-23, FR-24, FR-28, ADR-002, ADR-010):** `gemini-3.5-flash` with implicit caching is the default for SMB tenants below 1,300 billed minutes a month, explicit caching applies at or above that, and Flash-Lite is selectable per tenant where latency matters less. No GPUs at launch. ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
 
-**Measured risks on that default.** Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it, and 36 of 103 turns took over 2 s. With explicit caching, the S2 first-clause P95 was 2.6 s on both Flash-Lite and Flash, above your 1,850 ms target. An always-warm explicit cache pays for itself only above about 1,300 billed minutes a month. Wave 1 measures this on the real pipeline.
+**What that means.** The default costs ₹4.24 a minute, a 29% margin. A ₹600 starter tenant using 100 minutes with a dedicated number at ₹200 a month loses ₹24 a month. With explicit caching, the S2 first-clause P95 was 2.6 s, above your 1,850 ms target, so the high-volume tier needs checking on the real pipeline in Wave 1. On Flash an always-warm cache pays for itself at about 510 billed minutes a month, so 1,300 is the more cautious line. Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it.
 
 ### 2.3 Outbound numbers
 
@@ -67,7 +67,7 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 
 **What I recommend:** launch inbound first (SC-201). Keep outbound behind the compliance gate until a telecom lawyer and Plivo confirm a route.
 
-**Your ruling (FR-25, ADR-010):** inbound first on native call forwarding and dedicated Plivo numbers. 1600 and 1601 gated strictly to verified BFSI tenants, and other outbound gated behind Plivo trunk verification. The compliance gate still applies to anything that dials.
+**Your rulings (FR-25, FR-30, ADR-010):** inbound first on native call forwarding and dedicated Plivo numbers. 1600 for BFSI and Government. 1601 for verified Commercial/Service, Utilities and Logistics entities, as TRAI permits and Plivo confirms. Today TRAI has opened 1601 only to Utilities and to Logistics and Courier, so Commercial/Service entities wait until it notifies them. The compliance gate still applies to anything that dials.
 
 ## 3. What exists
 
@@ -129,7 +129,7 @@ No regulator or vendor publishes reliable lead times for most of these.
 
 | Item | Status | Lead time |
 | :--- | :--- | :--- |
-| Plivo account | India data region and Hyderabad registration confirmed. **KYC acceptance not confirmed** (SC-170) | Please confirm |
+| Plivo account | India data region and Hyderabad registration confirmed. KYC acceptance not confirmed (SC-170), so live dialing stays behind the gate until you confirm it (FR-33) | Your call |
 | Dedicated numbers | 080 and 022 only; no 040, 011 or 044 today | Unknown for 040 |
 | Telecom lawyer's opinion | Not started. Questions are ready in `vendor-check/05-regulatory.md` | Your call |
 | Sarvam and Google written India-only terms | Not started | Unknown |
@@ -186,12 +186,11 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 
 ## 11. Decisions needed from you
 
-**Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21), model tiers (FR-22), no GPUs at launch (FR-23), GST on top (FR-24), inbound first (FR-25), test timing (FR-26), and the start of Wave 1 once the Red-Team passes (FR-27).
+**Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
-**Before Wave 1:**
-1. Whether Wave 1 may spend on real vendor tests. The ₹2,500 exception covers Phase 0 only (FR-11), and ₹1,639.09 of it is unspent.
-2. Confirm Plivo KYC (SC-170), and ask Plivo about per-tenant KYC (SC-180).
-3. The 65% margin flag in Doc 09:107, which every tenant would trip at these margins (SC-144).
+**Still open, none of which holds up Wave 1:**
+1. The 65% margin flag in Doc 09:107, which every tenant would trip at these margins (SC-144).
+2. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
 
 **Before any real caller's data flows** (these do not block the build):
 - Google's written India commitment, or reserved capacity (SC-132).

@@ -31,7 +31,7 @@ Per-turn cost is measured from 1,200 requests with an 8,000-token business prefi
 | `gemini-3.5-flash-lite`, implicit | 0.152 | 0.61 |
 | `gemini-3.5-flash-lite`, explicit | 0.043 | 0.17 |
 
-Explicit caching also costs about ₹0.77 per hour of storage per tenant (about ₹555 per month if always warm), plus ₹0.25 to ₹1.27 per creation, so it suits only busy tenants. On Flash-Lite it saves about ₹0.44 per minute, so an always-warm cache pays for itself at about 1,300 billed minutes per month.
+Explicit caching also costs about ₹0.77 per hour of storage per tenant (about ₹555 per month if always warm), plus ₹0.25 to ₹1.27 per creation, so it suits only busy tenants. On Flash-Lite it saves about ₹0.44 per minute, so an always-warm cache pays for itself at about 1,300 billed minutes per month. On Flash it saves about ₹1.08 per minute, so it pays for itself at about 510. FR-28 sets the switch at 1,300, with Flash on implicit caching as the default below that.
 
 ### Total and margin at ₹6.00 per minute
 
@@ -96,4 +96,4 @@ Shared numbers would remove the ₹200, but they depend on carrier headers that 
 - Whether Sarvam bills silence, and how Telugu characters are counted, from a real invoice.
 - Whether Zentrunk has its own rate at Plivo.
 - The 65% margin flag in Doc 09:107, which the founder has not reset (SC-144).
-- Single Zone Provisioned Throughput (SC-132). Model tiers are set by FR-22 and ADR-002.
+- Single Zone Provisioned Throughput (SC-132). Model tiers are set by FR-28 and ADR-002.

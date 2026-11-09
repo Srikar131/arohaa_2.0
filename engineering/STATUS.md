@@ -3,10 +3,10 @@
 **Phase:** 0, not signed off. The Red-Team's verdict on Part 1 is BLOCK. Wave 1 starts only when the Red-Team passes Phase 0 (FR-27). Waves 2 and 3 are not authorized.
 **Last updated:** 2026-11-09
 
-**Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations. The cap covers Phase 0 only.
+**Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations. Under FR-32 the cap covers Phase 0 and Waves 1 to 3 together, in small smoke tests of 5 to 15 turns per check.
 
 ## Done
-- Founder rulings, FR-01 to FR-27, and the spec audit (`engineering/spec-corrections.md`).
+- Founder rulings, FR-01 to FR-33, and the spec audit (`engineering/spec-corrections.md`).
 - All 6 vendor checks (`engineering/vendor-check/`).
 - Architecture, service designs, decision records, sprint plan, cost model.
 - P0-B1 monorepo: CI, web builds and contract lock pass. The `data` and `media` partial stacks are proven. The full stack has never started; it is in Wave 1's scope (SC-264).
@@ -32,8 +32,7 @@
 - P0-S5 barge-in experiments and the repeat `saaras:v4` run: dropped from Phase 0 by FR-19. Barge-in is verified in Wave 1.
 
 ## Waiting on the founder
-- Whether Wave 1 may spend on real vendor tests. ₹1,639.09 of the Phase 0 cap is unspent, and the exception covers Phase 0 only.
-- Plivo KYC status (SC-170).
+- Plivo KYC and number provisioning. Live dialing stays behind the gate until the founder confirms them (FR-33).
 - The 65% margin flag in Doc 09:107 (SC-144).
 - The language review sheet goes to the founder's Telugu and Hindi reviewer when it is final.
 - The remaining PROPOSED entries, listed in section 11 of the founder package.
