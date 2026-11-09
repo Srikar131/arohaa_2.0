@@ -815,6 +815,12 @@ def test_a_numeric_looking_word_beside_a_number_is_unknown(text: str) -> None:
     assert any(number.kind is NumberKind.UNKNOWN for number in find_numbers(text)), text
 
 
+def test_a_word_beside_the_rupee_sign_is_not_a_number_stem(maps: CompiledMaps, session: SessionFacts) -> None:
+    # "charges" starts with "char" (4), but the rupee sign is not a currency word beside it.
+    result = check({"item_price_claims": [CONSULT]}, "Consultation charges ₹500 sir.", maps, session)
+    assert result.passed, result
+
+
 def test_until_is_not_a_near_miss() -> None:
     assert find_numbers("We are open until 9 PM.")[0].kind is NumberKind.CLOCK_TIME
 

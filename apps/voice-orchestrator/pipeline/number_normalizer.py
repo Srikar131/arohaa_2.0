@@ -3802,7 +3802,7 @@ _NUMBER_STEMS: tuple[str, ...] = tuple(
         {
             form
             for form, (category, value) in _FUSED_KEYS.items()
-            if len(form) >= 4 and (category >= _HUND or (isinstance(value, int) and value >= 1))
+            if len(form) >= 5 and (category >= _HUND or (isinstance(value, int) and value >= 1))
         },
         key=len,
         reverse=True,
@@ -3824,10 +3824,10 @@ def _has_number_stem(norm: str) -> bool:
 
 
 def _indices_beside_currency(tokens: list[Token]) -> set[int]:
-    """Token indices directly before or after a currency word or the rupee sign."""
+    """Token indices directly before or after a currency word such as "rupaye"."""
     around: set[int] = set()
     for index, token in enumerate(tokens):
-        if token.text == "₹" or _canonical_unit(token.norm) in _CURRENCY_WORDS:
+        if token.kind == TOKEN_WORD and _canonical_unit(token.norm) in _CURRENCY_WORDS:
             around.update((index - 1, index + 1))
     return around
 
