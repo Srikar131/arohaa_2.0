@@ -75,7 +75,8 @@ async def test_rt3_10_the_rebuild_holds_back_a_finished_unsettled_call_with_no_p
         assert (await reserve(scripts, tenant.key, str(call_a), pulse)).code == "PULSE_RESERVED_OK"
     # The call ended. The status write landed; no reserved_pulses write ever did.
     await superuser.execute(
-        "UPDATE call_sessions SET call_status = 'COMPLETED_RESOLVED', ended_at = NOW() WHERE call_id = $1", call_a
+        "UPDATE call_sessions SET call_status = 'COMPLETED_RESOLVED', ended_at = NOW() WHERE call_id = $1",
+        call_a,
     )
 
     await drop_tenant_redis_state(cluster, tracked)
@@ -135,7 +136,9 @@ async def test_rt3_11_the_runtime_role_cannot_change_the_pulse_cost_of_a_prepaid
 
     outcome = "refused"
     async with app_connection.transaction():
-        await app_connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant.tenant_id))
+        await app_connection.execute(
+            "SELECT set_config('app.current_tenant_id', $1, true)", str(tenant.tenant_id)
+        )
         try:
             status = await app_connection.execute(
                 "UPDATE call_sessions SET pulse_cost_paise = 1 WHERE call_id = $1", call
@@ -162,7 +165,9 @@ async def test_rt3_11_the_runtime_role_cannot_change_the_pulse_cost_of_a_prepaid
 async def _destroyed_request(h: Harness) -> tuple[uuid.UUID, uuid.UUID]:
     at = now_utc()
     tenant = await new_world(h)
-    person = await plant_person(h, tenant, number="+919100007777", name="Final Person", marker="ZZFINAL", at=at)
+    person = await plant_person(
+        h, tenant, number="+919100007777", name="Final Person", marker="ZZFINAL", at=at
+    )
     request_id = await h.store.request_erasure(
         h.app,
         tenant.tenant_id,
@@ -181,13 +186,15 @@ async def _destroyed_request(h: Harness) -> tuple[uuid.UUID, uuid.UUID]:
     return tenant.tenant_id, request_id
 
 
-async def _platform_update_status(h: Harness, tenant_id: uuid.UUID, request_id: uuid.UUID, **columns: object) -> str:
+async def _platform_update_status(
+    h: Harness, tenant_id: uuid.UUID, request_id: uuid.UUID, **columns: object
+) -> str:
     assignments = ", ".join(f"{name} = ${i + 3}" for i, name in enumerate(columns))
     try:
         async with h.platform.transaction():
             await h.platform.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
             await h.platform.execute(
-                f"UPDATE dpdp_erasure_requests SET {assignments} WHERE request_id = $1 AND tenant_id = $2",
+                f"UPDATE dpdp_erasure_requests SET {assignments} WHERE request_id = $1 AND tenant_id = $2",  # noqa: S608
                 request_id,
                 tenant_id,
                 *columns.values(),
@@ -275,7 +282,9 @@ async def test_characterisation_a_restricted_persons_plain_number_stays_readable
     h = harness
     at = now_utc()
     tenant = await new_world(h)
-    person = await plant_person(h, tenant, number="+919100006666", name="Plain Person", marker="ZZPLAIN", at=at)
+    person = await plant_person(
+        h, tenant, number="+919100006666", name="Plain Person", marker="ZZPLAIN", at=at
+    )
     request_id = await h.store.request_erasure(
         h.app,
         tenant.tenant_id,
@@ -296,7 +305,13 @@ async def test_characterisation_a_restricted_persons_plain_number_stays_readable
 
 @pytest.mark.parametrize(
     "reason",
-    ["", "         ", "short", "call 9848012345 please", "nine eight four eight zero one two three four five"],
+    [
+        "",
+        "         ",
+        "short",
+        "call 9848012345 please",
+        "nine eight four eight zero one two three four five",
+    ],
     ids=["empty", "spaces", "under_ten_chars", "digits", "number_words"],
 )
 async def test_a_restricted_read_needs_a_usable_reason(harness: Harness, reason: str) -> None:
@@ -306,7 +321,9 @@ async def test_a_restricted_read_needs_a_usable_reason(harness: Harness, reason:
     h = harness
     at = now_utc()
     tenant = await new_world(h)
-    person = await plant_person(h, tenant, number="+919100005555", name="Reason Person", marker="ZZREASON", at=at)
+    person = await plant_person(
+        h, tenant, number="+919100005555", name="Reason Person", marker="ZZREASON", at=at
+    )
     request_id = await h.store.request_erasure(
         h.app,
         tenant.tenant_id,

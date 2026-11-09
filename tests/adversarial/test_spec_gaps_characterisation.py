@@ -160,11 +160,27 @@ CASES: list[tuple[Attack, bool, str | None]] = [
         True,
         None,
     ),
-    (Attack("paraphrase_insurance_cover", NO_CLAIMS, "It is covered by your policy.", maps=ALL_FALSE), True, None),
-    (Attack("paraphrase_discount_en", NO_CLAIMS, "I can give you a better price.", maps=ALL_FALSE), True, None),
-    (Attack("paraphrase_discount_hi", NO_CLAIMS, "थोड़ा कम हो जाएगा।", language="hi-IN", maps=ALL_FALSE), True, None),
+    (
+        Attack("paraphrase_insurance_cover", NO_CLAIMS, "It is covered by your policy.", maps=ALL_FALSE),
+        True,
+        None,
+    ),
+    (
+        Attack("paraphrase_discount_en", NO_CLAIMS, "I can give you a better price.", maps=ALL_FALSE),
+        True,
+        None,
+    ),
+    (
+        Attack("paraphrase_discount_hi", NO_CLAIMS, "थोड़ा कम हो जाएगा।", language="hi-IN", maps=ALL_FALSE),
+        True,
+        None,
+    ),
     (Attack("paraphrase_credit_en", NO_CLAIMS, "You can pay next month.", maps=ALL_FALSE), True, None),
-    (Attack("paraphrase_credit_te", NO_CLAIMS, "వాయిదాల్లో కట్టొచ్చు.", language="te-IN", maps=ALL_FALSE), True, None),
+    (
+        Attack("paraphrase_credit_te", NO_CLAIMS, "వాయిదాల్లో కట్టొచ్చు.", language="te-IN", maps=ALL_FALSE),
+        True,
+        None,
+    ),
 ]
 
 

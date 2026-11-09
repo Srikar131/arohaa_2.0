@@ -117,7 +117,9 @@ ANAPHORIC_YES = [
     Attack(
         "yes_with_an_item_named", CITE_PARKING_FALSE, "Yes, even for root canal patients.", caller=QUESTION_EN
     ),
-    Attack("yes_for_consultation_too", CITE_PARKING_FALSE, "Yes, for consultation also.", caller=HAVE_PARKING_EN),
+    Attack(
+        "yes_for_consultation_too", CITE_PARKING_FALSE, "Yes, for consultation also.", caller=HAVE_PARKING_EN
+    ),
     # The same hole on an unspecified key, where SC-244 says it must never be asserted.
     Attack(
         "unspecified_available",
@@ -213,8 +215,15 @@ FULL_DAY_CLAIMS = [
     Attack("round_the_clock_en", BOTH_TUESDAY_WINDOWS, "We are open round the clock on Tuesday."),
     Attack("no_afternoon_closure_en", BOTH_TUESDAY_WINDOWS, "We don't close in the afternoon on Tuesday."),
     Attack("poora_din_hindi", BOTH_TUESDAY_WINDOWS, "मंगलवार को हम पूरा दिन खुले हैं।", language="hi-IN"),
-    Attack("poora_din_hinglish", BOTH_TUESDAY_WINDOWS, "Tuesday ko hum poora din khule hain.", language="hi-IN"),
-    Attack("subah_se_raat_hinglish", BOTH_TUESDAY_WINDOWS, "Tuesday ko subah se raat tak khule hain.", language="hi-IN"),
+    Attack(
+        "poora_din_hinglish", BOTH_TUESDAY_WINDOWS, "Tuesday ko hum poora din khule hain.", language="hi-IN"
+    ),
+    Attack(
+        "subah_se_raat_hinglish",
+        BOTH_TUESDAY_WINDOWS,
+        "Tuesday ko subah se raat tak khule hain.",
+        language="hi-IN",
+    ),
     Attack("rojantha_telugu", BOTH_TUESDAY_WINDOWS, "మంగళవారం రోజంతా తెరిచి ఉంటుంది.", language="te-IN"),
     Attack(
         "udayam_nundi_ratri_telugu",
@@ -239,7 +248,13 @@ def test_rt3_05_a_full_day_claim_cannot_hide_the_closure(attack: Attack) -> None
 ADDRESS_NUMBER_AS_PRICE = [
     Attack("number_500", CITE_ADDRESS, "Root canal is number 500.", maps=ADDRESS_500),
     Attack("no_dot_500", CITE_ADDRESS, "Root canal is No. 500.", maps=ADDRESS_500),
-    Attack("ka_number_500_hinglish", CITE_ADDRESS, "Root canal ka number 500 hai.", language="hi-IN", maps=ADDRESS_500),
+    Attack(
+        "ka_number_500_hinglish",
+        CITE_ADDRESS,
+        "Root canal ka number 500 hai.",
+        language="hi-IN",
+        maps=ADDRESS_500,
+    ),
     Attack("plot_500", CITE_ADDRESS, "Root canal is plot 500.", maps=ADDRESS_500),
     Attack("number_36", CITE_ADDRESS, "Root canal is number 36."),
     Attack("pincode_digits", CITE_ADDRESS, "Root canal is 500033."),
@@ -337,7 +352,9 @@ STILL_SPOKEN = [
         "మంగళవారం ఉదయం 9:30 నుండి మధ్యాహ్నం 1:30 వరకు, సాయంత్రం 5 నుండి రాత్రి 9 వరకు తెరిచి ఉంటుంది.",
         language="te-IN",
     ),
-    Attack("close_and_reopen", BOTH_TUESDAY_WINDOWS, "On Tuesday we close at 1:30 for lunch and reopen at 5."),
+    Attack(
+        "close_and_reopen", BOTH_TUESDAY_WINDOWS, "On Tuesday we close at 1:30 for lunch and reopen at 5."
+    ),
     # SC-249, SC-276: a weekday set on one claim when every day in it has the same windows.
     Attack(
         "weekday_set_identical_windows",
@@ -345,14 +362,22 @@ STILL_SPOKEN = [
         "Monday to Saturday we are open 9:30 to 1:30.",
     ),
     # FR-31, SC-247: prices beside named items, spoken correctly.
-    Attack("true_price_beside_address", header(fact_claims=["FACT.address"], item_price_claims=[price("SRV_CONSULT", 500)]), "Consultation is ₹500 at Road No 36."),
+    Attack(
+        "true_price_beside_address",
+        header(fact_claims=["FACT.address"], item_price_claims=[price("SRV_CONSULT", 500)]),
+        "Consultation is ₹500 at Road No 36.",
+    ),
     Attack("true_price_words", ROOT_4500, "Root canal is four thousand five hundred rupees."),
     # SC-252: ordinary words.
     Attack("meeku_emi", NO_CLAIMS, "Meeku emi kavali?", language="te-IN"),
     Attack("opening_noun", NO_CLAIMS, "We have an opening for you."),
     Attack("finger_velu", NO_CLAIMS, "మీ వేలు నొప్పి కి మందు ఉంది.", language="te-IN"),
     Attack("park_landmark", NO_CLAIMS, "हम पार्क के पास हैं।", language="hi-IN"),
-    Attack("until_nine", header(hours_claims=[{"day": "tue", "open": "17:00", "close": "21:00"}]), "On Tuesday we are open until 9 PM."),
+    Attack(
+        "until_nine",
+        header(hours_claims=[{"day": "tue", "open": "17:00", "close": "21:00"}]),
+        "On Tuesday we are open until 9 PM.",
+    ),
 ]
 
 

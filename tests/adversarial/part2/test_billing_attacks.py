@@ -841,7 +841,9 @@ async def test_redis_loss_mid_call_recovers_exactly_with_no_overdraft_and_no_dou
     assert _check_double_entry(entries) == ledger
 
 
-async def _backdate_start_so_three_pulses_are_on_schedule(superuser: asyncpg.Connection, call: uuid.UUID) -> None:
+async def _backdate_start_so_three_pulses_are_on_schedule(
+    superuser: asyncpg.Connection, call: uuid.UUID
+) -> None:
     """Moves a call's start 56 seconds back on the database's clock, so three pulses are possible.
 
     These two tests come from RT2-01, written when the rebuild read only the persisted copy. They
