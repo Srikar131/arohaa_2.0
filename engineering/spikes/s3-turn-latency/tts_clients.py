@@ -13,7 +13,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any, Final, Protocol
 from urllib.parse import urlencode
@@ -47,6 +47,10 @@ class TtsResult:
     finished_at: float | None = None
     audio_bytes: int = 0
     error: str | None = None
+    #: The synthesized PCM, kept only when the client was asked to collect it.
+    audio: bytearray | None = None
+    #: (word, start seconds, end seconds) from Cartesia, in order. Sarvam provides no word timing.
+    word_timings: list[tuple[str, float, float]] = field(default_factory=list)
 
 
 class TtsClient(Protocol):
@@ -65,8 +69,8 @@ class TtsClient(Protocol):
 class _Pending:
     """One in-flight synthesis, driven by the socket's reader task."""
 
-    def __init__(self, sent_at: float) -> None:
-        self.result = TtsResult(sent_at=sent_at)
+    def __init__(self, sent_at: float, *, collect_audio: bool = False) -> None:
+        self.result = TtsResult(sent_at=sent_at, audio=bytearray() if collect_audio else None)
         self.first_audio = asyncio.Event()
         self.done = asyncio.Event()
 
@@ -75,6 +79,8 @@ class _Pending:
             self.result.first_audio_at = arrival
             self.first_audio.set()
         self.result.audio_bytes += len(data)
+        if self.result.audio is not None:
+            self.result.audio.extend(data)
 
     def finish(self, arrival: float) -> None:
         self.result.finished_at = arrival
@@ -89,9 +95,16 @@ class _Pending:
 class _PersistentSocket:
     """Connection management and the reader task shared by both TTS clients."""
 
-    def __init__(self, connector: WsConnector, *, clock: Callable[[], float] = perf_counter) -> None:
+    def __init__(
+        self,
+        connector: WsConnector,
+        *,
+        clock: Callable[[], float] = perf_counter,
+        collect_audio: bool = False,
+    ) -> None:
         self._connector = connector
         self._clock = clock
+        self._collect_audio = collect_audio
         self._websocket: WsConnection | None = None
         self._reader: asyncio.Task[None] | None = None
         self._pending: _Pending | None = None
@@ -196,8 +209,9 @@ class SarvamTts(_PersistentSocket):
         sample_rate: int = SAMPLE_RATE,
         clock: Callable[[], float] = perf_counter,
         language_field: str = "language_code",
+        collect_audio: bool = False,
     ) -> None:
-        super().__init__(connector, clock=clock)
+        super().__init__(connector, clock=clock, collect_audio=collect_audio)
         self._api_key = api_key
         self._sample_rate = sample_rate
         self._language_field = language_field
@@ -234,7 +248,7 @@ class SarvamTts(_PersistentSocket):
 
     async def speak(self, text: str, language: LanguageMode) -> TtsResult:
         await self.prepare(language)
-        pending = _Pending(self._clock())
+        pending = _Pending(self._clock(), collect_audio=self._collect_audio)
         self._pending = pending
         await self._send_json({"type": "text", "data": {"text": text}})
         await self._send_json({"type": "flush"})
@@ -276,11 +290,14 @@ class CartesiaTts(_PersistentSocket):
         *,
         sample_rate: int = SAMPLE_RATE,
         clock: Callable[[], float] = perf_counter,
+        collect_audio: bool = False,
+        add_timestamps: bool = False,
     ) -> None:
-        super().__init__(connector, clock=clock)
+        super().__init__(connector, clock=clock, collect_audio=collect_audio)
         self._api_key = api_key
         self._voice_ids = dict(voice_ids)
         self._sample_rate = sample_rate
+        self._add_timestamps = add_timestamps
         self._active_context: str | None = None
 
     def _url(self) -> str:
@@ -297,7 +314,7 @@ class CartesiaTts(_PersistentSocket):
     async def speak(self, text: str, language: LanguageMode) -> TtsResult:
         await self.prepare(language)
         context_id = uuid.uuid4().hex
-        pending = _Pending(self._clock())
+        pending = _Pending(self._clock(), collect_audio=self._collect_audio)
         self._pending = pending
         self._active_context = context_id
         await self._send_json(
@@ -314,7 +331,7 @@ class CartesiaTts(_PersistentSocket):
                 },
                 "continue": False,
                 "max_buffer_delay_ms": 0,
-                "add_timestamps": False,
+                "add_timestamps": self._add_timestamps,
             }
         )
         return await self._await_synthesis(pending)
@@ -326,6 +343,16 @@ class CartesiaTts(_PersistentSocket):
         message_type = payload.get("type")
         if message_type == "chunk":
             pending.audio(base64.b64decode(payload.get("data") or ""), arrival)
+        elif message_type == "timestamps":
+            timestamps = payload.get("word_timestamps") or {}
+            pending.result.word_timings.extend(
+                zip(
+                    timestamps.get("words", []),
+                    timestamps.get("start", []),
+                    timestamps.get("end", []),
+                    strict=True,
+                )
+            )
         elif message_type == "done":
             pending.finish(arrival)
         elif message_type == "error":

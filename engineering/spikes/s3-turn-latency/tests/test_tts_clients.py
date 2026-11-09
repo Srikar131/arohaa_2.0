@@ -230,6 +230,69 @@ def test_cartesia_message_shape_and_headers() -> None:
     assert connector.headers == [{"X-API-Key": "cart-key", "Cartesia-Version": "2026-08-14"}]
 
 
+def test_cartesia_word_timestamps_and_audio_are_collected_when_asked() -> None:
+    async def scenario():
+        websocket = FakeWebSocket()
+        tts = CartesiaTts(FakeConnector(websocket), "k", VOICES, collect_audio=True, add_timestamps=True)
+        await tts.prepare(TE)
+        speaking = asyncio.create_task(tts.speak("hello world", TE))
+        await until(lambda: len(websocket.sent) == 1)
+        assert websocket.sent[0]["add_timestamps"] is True
+        context = websocket.sent[0]["context_id"]
+        websocket.server_json({"type": "chunk", "data": AUDIO_B64, "context_id": context})
+        websocket.server_json(
+            {
+                "type": "timestamps",
+                "context_id": context,
+                "word_timestamps": {"words": ["hello", "world"], "start": [0.0, 0.5], "end": [0.4, 0.9]},
+            }
+        )
+        websocket.server_json({"type": "done", "context_id": context})
+        result = await speaking
+        await tts.close()
+        return result
+
+    result = run(scenario())
+    assert result.word_timings == [("hello", 0.0, 0.4), ("world", 0.5, 0.9)]
+    assert bytes(result.audio) == base64.b64decode(AUDIO_B64)
+
+
+def test_audio_is_not_kept_unless_asked() -> None:
+    async def scenario():
+        websocket = FakeWebSocket()
+        tts = CartesiaTts(FakeConnector(websocket), "k", VOICES)
+        await tts.prepare(TE)
+        speaking = asyncio.create_task(tts.speak("hello", TE))
+        await until(lambda: len(websocket.sent) == 1)
+        assert websocket.sent[0]["add_timestamps"] is False
+        context = websocket.sent[0]["context_id"]
+        websocket.server_json({"type": "chunk", "data": AUDIO_B64, "context_id": context})
+        websocket.server_json({"type": "done", "context_id": context})
+        result = await speaking
+        await tts.close()
+        return result
+
+    result = run(scenario())
+    assert result.audio is None
+    assert result.audio_bytes == 160
+
+
+def test_sarvam_collects_audio_when_asked() -> None:
+    async def scenario():
+        websocket = FakeWebSocket()
+        tts = SarvamTts(FakeConnector(websocket), "k", collect_audio=True)
+        await tts.prepare(TE)
+        speaking = asyncio.create_task(tts.speak("hello", TE))
+        await until(lambda: {"type": "flush"} in websocket.sent)
+        websocket.server_json({"type": "audio", "data": {"audio": AUDIO_B64}})
+        websocket.server_json({"type": "event", "data": {"event_type": "final"}})
+        result = await speaking
+        await tts.close()
+        return result
+
+    assert bytes(run(scenario()).audio) == base64.b64decode(AUDIO_B64)
+
+
 def test_cartesia_ignores_another_context() -> None:
     async def scenario():
         websocket = FakeWebSocket()
