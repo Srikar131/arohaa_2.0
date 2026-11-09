@@ -52,6 +52,7 @@ Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 ver
 - First full stack start, and the production images, so the image check in the mock gate runs.
 - SC-271 to SC-274: columns that must hold no personal data, stranded reservations, net or gross on payments, a ledger row even when the caller hangs up during disclosure.
 - The worker writes the call row before its first reservation, and renews on the schedule, which `reserve_pulse.lua` does not enforce (SC-266, ADR-005).
+- `reserve_pulse.lua` takes its price from the caller, so a wrong prepaid price is stopped only at settlement. The worker reserves its first pulse only once the call is answered (SC-284), proves in its first acceptance test that it cannot reserve ahead of the schedule (SC-286), and stamps `settled_at` on every call end, including the compliance gate. Campaign and callback paths honour the restricted state.
 - The turn loop supplies `recent_item_ids` (SC-256). S1-14 generates spellings and short forms (SC-275). The prompt fixes in SC-277.
 - SRV_010 in the S3 fixture lexicon needs the short form `रूट कैनाल`, for `test_the_verifier_passes_a_full_range_kept_in_one_clause`.
 - `arohha_platform` has table-level update on `prosody_finetune_dataset`.
