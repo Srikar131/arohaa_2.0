@@ -1036,6 +1036,30 @@ CREATE TABLE mcp_tool_invocations (
 COMMENT ON TABLE mcp_tool_invocations IS 'SC-013. One row per mid-call tool attempt: outcome, latency, whether the filler played (Doc 07 section 3.2, Doc 09 P04 mode E).';
 CREATE INDEX idx_invocations_call ON mcp_tool_invocations(tenant_id, call_id);
 
+-- SC-270, RT2-07. The only update this table takes is erasure, and it goes one way. On a live row
+-- the content may be cleared but never replaced. Once a row is erased pii_erased_at never changes.
+-- ck_invocations_erased_state refuses content written back onto an erased row.
+CREATE FUNCTION arohha_guard_invocation_erasure() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF (OLD.pii_erased_at IS NOT NULL AND NEW.pii_erased_at IS DISTINCT FROM OLD.pii_erased_at)
+        OR (OLD.pii_erased_at IS NULL AND (
+            (NEW.request_redacted IS NOT NULL AND NEW.request_redacted IS DISTINCT FROM OLD.request_redacted)
+            OR (NEW.response_mapped IS NOT NULL AND NEW.response_mapped IS DISTINCT FROM OLD.response_mapped)
+        ))
+    THEN
+        RAISE EXCEPTION 'mcp_tool_invocations: content can only move to its erased state, one way (SC-270)'
+            USING ERRCODE = 'AH003';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION arohha_guard_invocation_erasure() FROM PUBLIC;
+CREATE TRIGGER trg_invocation_erasure_only
+    BEFORE UPDATE ON mcp_tool_invocations
+    FOR EACH ROW EXECUTE FUNCTION arohha_guard_invocation_erasure();
+ALTER TABLE mcp_tool_invocations ENABLE ALWAYS TRIGGER trg_invocation_erasure_only;
+
 CREATE TABLE api_keys (
     key_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(tenant_id) ON DELETE RESTRICT,
@@ -1403,8 +1427,19 @@ GRANT UPDATE (status, attempts, call_id, phone_e164, customer_name, dynamic_sess
     ON campaign_leads TO arohha_platform;
 
 -- call_sessions: the runtime role cannot touch money columns (billed_pulses, charged_amount_paise,
--- settled_at, settled_by, billing_flag, carrier_answered_seconds); only the settler can.
-GRANT SELECT, INSERT ON call_sessions TO arohha_app;
+-- settled_at, settled_by, billing_flag, carrier_answered_seconds) on INSERT or UPDATE; only the
+-- settler can (SC-270). started_at is written only by the column default, so a worker's clock never
+-- reaches it (SC-266). pii_erased_at comes only from the erasure workflow, never a new row.
+GRANT SELECT ON call_sessions TO arohha_app;
+GRANT INSERT (call_id, tenant_id, fact_graph_id, voice_model_id, campaign_id, direction, caller_e164,
+              did_or_trunk_e164, sip_diversion_e164, trai_series_route, a2p_declaration_ref, call_status,
+              duration_seconds, reserved_pulses, last_billing_sync_at, pulse_cost_paise, detected_languages,
+              p50_turn_latency_ms, p95_turn_latency_ms, barge_in_count, zero_guess_intercepts,
+              live_mos_estimate, structured_extraction, transcript_redacted, recording_s3_uri,
+              whatsapp_summary_sent, dynamic_session_facts, dynamic_fact_types, call_objective,
+              structured_output_schema, missed_call_whatsapp_bridge, webhook_url, from_channel_type,
+              language_preference, regional_hint, scheduled_at, ended_at)
+    ON call_sessions TO arohha_app;
 GRANT UPDATE (caller_e164, sip_diversion_e164, call_status, duration_seconds, reserved_pulses,
               last_billing_sync_at, pulse_cost_paise, detected_languages, p50_turn_latency_ms,
               p95_turn_latency_ms, barge_in_count, zero_guess_intercepts, live_mos_estimate,
@@ -1461,8 +1496,11 @@ GRANT UPDATE (wrapped_key, phone_lookup_hash, status, last_processing_at, destro
 GRANT SELECT, INSERT ON dpdp_consent_audit_ledger TO arohha_app;
 GRANT SELECT, INSERT ON dpdp_consent_audit_ledger TO arohha_platform;
 
--- dpdp_erasure_requests
-GRANT SELECT, INSERT ON dpdp_erasure_requests TO arohha_app;
+-- dpdp_erasure_requests: the tenant only raises a request (ADR-007 section 6). The status and every
+-- later step belong to the erasure worker, so a new row can only start as RECEIVED (SC-270).
+GRANT SELECT ON dpdp_erasure_requests TO arohha_app;
+GRANT INSERT (request_id, tenant_id, data_principal_key_id, request_source, requested_at)
+    ON dpdp_erasure_requests TO arohha_app;
 GRANT SELECT ON dpdp_erasure_requests TO arohha_platform;
 GRANT UPDATE (status, restricted_at, destroy_at, destroyed_at, verified_at, legal_hold_citation,
               handled_by, rejection_reason)
@@ -1496,7 +1534,8 @@ GRANT UPDATE (description, transport, endpoint_url, hmac_secret_encrypted, timeo
 GRANT SELECT ON enterprise_mcp_tools TO arohha_platform;
 GRANT SELECT, INSERT ON mcp_tool_invocations TO arohha_app;
 GRANT SELECT ON mcp_tool_invocations TO arohha_platform;
--- Only the erasure workflow writes here, and only the erased state (ck_invocations_erased_state).
+-- Only the erasure workflow writes here, and only the erased state, one way (SC-270). The column
+-- grant limits which columns; trg_invocation_erasure_only and ck_invocations_erased_state limit the values.
 GRANT UPDATE (request_redacted, response_mapped, pii_erased_at) ON mcp_tool_invocations TO arohha_platform;
 
 -- api_keys: tenants never read a key hash. The platform can read for support.
