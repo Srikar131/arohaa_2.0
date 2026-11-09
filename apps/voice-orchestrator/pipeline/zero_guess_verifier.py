@@ -2975,6 +2975,14 @@ class _ClauseChecker:
         if not self.callback_cue:
             return None
         for expression in self.numbers:
+            # A day is no more the SLA than a time of day is, unless a cited fact holds it.
+            if expression.kind is NumberKind.DATE and not self.claims.declared_dates:
+                return _block(
+                    BlockReason.BLOCKED_ORPHAN_NUMBER,
+                    self._span(expression),
+                    "CALLBACK_NOT_SLA",
+                    expression.text,
+                )
             # A cited fact can hold a time agreed with the caller. The hours map cannot.
             if expression.kind is NumberKind.CLOCK_TIME and not self._clock_in(
                 self.claims.fact_clocks, str(expression.value), expression.meridiem_known

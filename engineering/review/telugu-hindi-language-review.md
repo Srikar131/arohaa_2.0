@@ -2580,3 +2580,22 @@ The check now blocks anything it cannot positively recognise, so these words mat
 | 1824 | pe | at, on, in English letters |  |
 | 1825 | paas | near, in English letters |  |
 | 1826 | lo | in, in English letters |  |
+
+### Saying no in other letters
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1827 | నో | no, in Telugu letters |  |
+| 1828 | नो | no, in Hindi letters |  |
+
+### Saying the clinic never closes
+
+| No. | Form | Means | Correct / wrong / should be |
+| :--- | :--- | :--- | :--- |
+| 1829 | हमेशा खुला | always open |  |
+| 1830 | हमेशा खुले | always open (plural) |  |
+| 1831 | hamesha khula | always open, in English letters |  |
+| 1832 | hamesha khule | always open, in English letters |  |
+| 1833 | hamesha open | always open, in English letters |  |
+| 1834 | ఎప్పుడూ తెరిచి | always open |  |
+| 1835 | eppudu terichi | always open, in English letters |  |

@@ -1094,6 +1094,8 @@ _NEGATION_WORDS = frozenset(
         "kadandi",
         "ledandi",
         "ledhandi",
+        "నో",
+        "नो",
         "vaddu",
         "undadu",
         "undavu",
@@ -2103,7 +2105,9 @@ def item_has_additive_word(
     """Is this item name marked as "too", or tied to the amount already said (SC-279)?"""
     n = len(tokens)
     j = token_end
-    while j < n and tokens[j].kind == 0 and tokens[j].norm in _ITEM_POSTPOSITIONS:
+    while j < n and (
+        (tokens[j].kind == 0 and tokens[j].norm in _ITEM_POSTPOSITIONS) or tokens[j].text == ","
+    ):
         j += 1
     if j < n and tokens[j].kind == 0:
         if tokens[j].norm in _ADDITIVE_WORDS:
@@ -2116,11 +2120,7 @@ def item_has_additive_word(
         and tokens[token_start - 1].norm in _ADDITIVE_WORDS
     ):
         return True
-    segment = segments[token_start]
-    return any(
-        segments[k] == segment and tokens[k].kind == 0 and tokens[k].norm in _SAME_AMOUNT_WORDS
-        for k in range(n)
-    )
+    return any(tokens[k].kind == 0 and tokens[k].norm in _SAME_AMOUNT_WORDS for k in range(n))
 
 
 def asserts_availability(tokens: Sequence[Token]) -> bool:
@@ -2133,6 +2133,19 @@ _DENIAL_TRAILERS = frozenset(
     normalize_word(word) for word in ("है", "हैं", "hai", "hain", "था", "थी", "होगा", "होगी", "hoga", "hogi")
 )
 _WHY_WORDS = frozenset(normalize_word(word) for word in ("why", "kyun", "kyon", "क्यों", "enduku", "ఎందుకు"))
+
+
+def _has_bare_assertion(tokens: Sequence[Token], segments: Sequence[int]) -> bool:
+    """Is one part of the clause only pronouns and verbs with no negation ("It is there, ...")?"""
+    by_segment: dict[int, list[int]] = {}
+    for k, token in enumerate(tokens):
+        if token.kind == 0 and token.norm not in _COURTESY_WORDS:
+            by_segment.setdefault(segments[k], []).append(k)
+    return any(
+        all(tokens[k].norm in _DENIAL_WORDS for k in indices)
+        and not any(_is_real_negation(tokens, k) for k in indices)
+        for indices in by_segment.values()
+    )
 
 
 def _has_real_negation(tokens: Sequence[Token]) -> bool:
@@ -2198,7 +2211,9 @@ def answer_form(
         for k in words
     ):
         explicit_yes = any(tokens[k].norm in _EXPLICIT_YES_WORDS for k in words)
-        asserted = asserts_availability(tokens) and not _has_real_negation(tokens)
+        asserted = (asserts_availability(tokens) and not _has_real_negation(tokens)) or _has_bare_assertion(
+            tokens, segments
+        )
         return AnswerForm.OTHER if explicit_yes or asserted else AnswerForm.DEFERRAL
     if _is_recognised_negative(tokens, segments, extra_words):
         return AnswerForm.NEGATIVE
@@ -2608,6 +2623,18 @@ _ROUND_THE_CLOCK_PHRASES = (
     "round the clock",
     "around the clock",
     "day and night",
+    "always open",
+    "open always",
+    "never close",
+    "never closes",
+    "never closed",
+    "hamesha khula",
+    "hamesha khule",
+    "hamesha open",
+    "हमेशा खुला",
+    "हमेशा खुले",
+    "ఎప్పుడూ తెరిచి",
+    "eppudu terichi",
     "दिन रात",
     "दिन-रात",
     "din raat",

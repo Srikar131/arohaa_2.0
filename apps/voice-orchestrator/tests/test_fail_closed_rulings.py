@@ -212,6 +212,7 @@ class TestAnswersToAFalsePolicy:
             "It is available, the owner will confirm.",
             "Yes, let me check with the owner.",
             "Haan, owner se poochh kar bataunga.",
+            "It is there, let me just confirm with the owner.",
         ],
     )
     def test_a_deferral_beside_an_assertion_is_not_a_deferral(
@@ -475,6 +476,9 @@ class TestTrailingItems:
             ("root canal as well.", "en-IN"),
             ("also root canal.", "en-IN"),
             ("root canal is also.", "en-IN"),
+            ("Root canal: same.", "en-IN"),
+            ("For root canal, same rate.", "en-IN"),
+            ("root canal, also.", "en-IN"),
             ("root canal costs the same.", "en-IN"),
             ("root canal is equal.", "en-IN"),
             ("रूट कैनाल भी।", "hi-IN"),
@@ -595,6 +599,9 @@ class TestFullDayClaims:
             ("On Tuesday we are open from morning till night.", "en-IN"),
             ("We are open day and night on Tuesday.", "en-IN"),
             ("We do not shut for lunch on Tuesday.", "en-IN"),
+            ("We never close on Tuesday.", "en-IN"),
+            ("We are always open on Tuesday.", "en-IN"),
+            ("Tuesday ko hamesha khula hai.", "hi-IN"),
             ("मंगलवार को हम दिन भर खुले रहते हैं।", "hi-IN"),
             ("मंगलवार को सुबह से रात तक खुला है।", "hi-IN"),
             ("Tuesday ko lagatar khule hain.", "hi-IN"),
@@ -781,6 +788,13 @@ class TestCallbackPromises:
     ) -> None:
         result = check(CITE_SLA, clause, maps, session, language=language)
         assert result.detail == "CALLBACK_NOT_SLA", (clause, result)
+
+    def test_a_day_promise_is_blocked_even_when_the_day_is_declared(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        fields = {**CITE_SLA, "hours_claims": [{"day": "tomorrow", "open": "09:30"}]}
+        result = check(fields, "We will call you back tomorrow.", maps, session)
+        assert result.detail == "CALLBACK_NOT_SLA", result
 
     def test_a_clock_time_promise_is_blocked_even_when_the_time_is_declared(
         self, maps: CompiledMaps, session: SessionFacts
