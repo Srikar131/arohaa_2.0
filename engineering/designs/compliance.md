@@ -7,8 +7,8 @@
 | Part | State |
 | :--- | :--- |
 | Masked owner summary (FR-13) | Built and tested in Phase 0 (`apps/api-gateway/compliance/`). Runs on the mock (FR-09). |
-| Consent evidence and erasure | Design in `engineering/decisions/ADR-007-erasure-and-consent.md`, status proposed. The working proof waits for the migration (P0-B5, Part 2). |
-| Tenant isolation test | Waits for the migration (P0-B5, Part 2). |
+| Consent evidence and erasure | Built and proven on real PostgreSQL 16 with the real roles (`compliance/consent_ledger.py`, `compliance/consent_store.py`, `tests/test_erasure_proof.py`). The design, `engineering/decisions/ADR-007-erasure-and-consent.md`, stays proposed until the founder and a lawyer decide. The key service and object storage in the proof are local mocks. |
+| Tenant isolation test | Passing on real PostgreSQL 16 (`packages/database/tests/test_tenant_isolation.py`): catalog-driven, every tenant-owned table, including deliberate breaks that must be caught. |
 | Outbound compliance gate | Design only, built in Sprint 3 (Doc 08 §4). |
 | Transcript PII redaction (Doc 06 §4.2) | Design only, later sprint. No live call transcripts exist in Phase 0. |
 | Live tap and whisper (A07) | **Proposal.** Nothing is built. It needs the founder and a lawyer (SC-039, SC-214). |
@@ -17,7 +17,7 @@
 
 ## 1. Masked owner summary
 
-**What it does.** `build_owner_summary` returns the one line for `NEEDS_YOU_OWNER` and `POST_CALL_SUMMARY` cards. `mask_caller_number` returns `+91 XXXXX XXX23`. Both meet the `MaskedSummaryLine` and `MaskedPhone` contract.
+**What it does.** `build_owner_summary` returns the one line for `NEEDS_YOU_OWNER` and `POST_CALL_SUMMARY` cards. `mask_caller_number` returns `+91 XXXXX XXX23` for an Indian number, `+1 XXXXXXXX23` for a foreign one (country code and last two digits, with the length hidden) and `WITHHELD` when the network hides the number (SC-231). Both meet the `MaskedSummaryLine` and `MaskedPhone` contract.
 
 **The design.** A candidate line, usually written by the LLM, is sent only if it can be shown safe. Everything is checked on the canonical text that would actually be sent: NFKC, invisible characters removed, one line, only Latin, Devanagari and Telugu. Then, in this order:
 
@@ -48,11 +48,13 @@ Reason codes are returned for metrics. They never carry caller data.
 - The acceptance rate for real LLM summaries is unknown until Sprint 2. Anything refused falls back to the generic line, so the failure is a less detailed card, not a leak.
 - The Hindi and Telugu vocabulary and generic lines have not been reviewed by a native speaker. They should go on the founder's review sheet.
 
-**Contract gap (reported to the Chief Architect).** `MaskedPhone` accepts only `+91` numbers and `caller_masked` is required on the owner cards, so a withheld or foreign caller has no valid masked form. Inventing digits would be false data. `mask_caller_number` raises `CallerNotMaskableError` with a reason code, the dashboard card still works, and the WhatsApp card is not built. Proposed contract change: allow a fixed `WITHHELD` value and a foreign-number form.
+**Callers without an Indian number (SC-231).** `caller_masked` is required on owner cards. A withheld number becomes `WITHHELD`, and a foreign number keeps only its country code and last two digits, using the ITU's country-code lengths so no extra digit shows as a code. A stored value that is present but is not a valid international number raises `CallerNotMaskableError`, a data fault with no caller data in its message, rather than being reported as withheld.
 
 ## 2. Consent, retention and erasure
 
 ADR-007 governs. Retention is by purpose with a one-year floor (Rule 8(3)). Personal data is cryptographically erased at the end. Audit metadata holding no personal data stays for 7 years as a founder rule (SC-207). An erasure request is honoured subject to the floor: data is locked at once and destroyed when the floor ends.
+
+A caller's erasure is decided table by table in ADR-007 section 5. It wipes nine of the twelve tables with an erased state (the call, its escalations, leads, WhatsApp cards, outbox payloads, tool calls, the fine-tuning queue, the recipient's preferences, and the lead files that list the person) and excludes three (the business's own contacts, staff accounts and forwarding tests). The list is enforced by a catalog-driven test that fails if a table with an erased state has no decision. Open legal questions from that work, including whether an opt-out should survive erasure, are questions Q11 to Q13 in ADR-007.
 
 ## 3. Outbound compliance gate (Sprint 3)
 
@@ -82,7 +84,7 @@ Nothing here is built, and no live call may be tapped until the founder and a la
 4. Not a class excluded pending legal advice: tenants serving minors (Q9 in ADR-007), and BFSI tenants until each regulator's rule is confirmed.
 5. Operator inside India, enforced by network allow-list. Tap audio stays on the India path and is not stored by the session (FR-02).
 
-**Staff access.** Named individuals on an allow-list, each approved by the Compliance Lead, with multi-factor sign-in per session. Doc 10's role enum has no QA role, so the list sits beside `SUPERADMIN_COMPLIANCE` and a QA role to be added (for the Chief Architect and Role 04). Access expires and is re-approved, proposed every 90 days.
+**Staff access.** Named individuals on an allow-list, each approved by the Compliance Lead, with multi-factor sign-in per session. The list sits beside the `SUPERADMIN_COMPLIANCE` and `SUPERADMIN_QA` roles (SC-232): holding the role is not enough without being named on it. Access expires and is re-approved, proposed every 90 days.
 
 **Each session.** A reason code from a closed list (for example QA sampling, an incident, a tenant's request) and a ticket reference, with no personal data in either. Listening is subscribe-only: the operator cannot speak on the call. Proposed limits: 10 minutes, renewable once with a new reason; one operator per call; a daily cap per operator. These numbers are proposals, not measured and not derived from law, and the founder sets them.
 
@@ -116,7 +118,7 @@ Nothing here is built, and no live call may be tapped until the founder and a la
 
 ## 6. Test plan
 
-Now: `apps/api-gateway/tests/test_masked_summary.py`: 152 hand-written adversarial inputs and 3,856 generated combinations (phone numbers in 14 renderings, across digit scripts and spoken forms, and 62 names in native, Roman and mixed scripts, each placed in several sentences), contract validation with the real JSON schema, full card shapes, parity with the verifier's number words, and tests of the vocabulary itself. Part 2: the catalog-driven cross-tenant test and the erasure proof on the real database. Sprint 3: gate tests per corrected rule.
+Now: `apps/api-gateway/tests/test_masked_summary.py`: 152 hand-written adversarial inputs and 3,856 generated combinations (phone numbers in 14 renderings, across digit scripts and spoken forms, and 62 names in native, Roman and mixed scripts, each placed in several sentences), contract validation with the real JSON schema, full card shapes, parity with the verifier's number words, and tests of the vocabulary itself. Part 2, done: the catalog-driven cross-tenant test on every tenant-owned table (`packages/database/tests/test_tenant_isolation.py`, with deliberate-break runs that must be caught) and the erasure proof on the real database (`apps/api-gateway/tests/test_erasure_proof.py`), which shows per table that one person's rows are erased and everyone else's, including the same number in another tenant, are byte-identical. Sprint 3: gate tests per corrected rule.
 
 ## 7. Rollback
 

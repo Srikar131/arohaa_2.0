@@ -1,8 +1,8 @@
 # ADR-007: Erasure, retention and consent evidence
 
 **Status:** PROPOSED. It needs the founder and an Indian lawyer before it is final (SC-040, SC-207, SC-214). SC-041, SC-081, SC-015, SC-016 and SC-018 are accepted rulings it builds on.
-**Owner:** Role 09. **Date:** 2026-11-08.
-**Working proof on the real database:** not done yet. It waits for the migration from Role 04 (brief P0-B5, Part 2). Nothing below claims that it has been run.
+**Owner:** Role 09. **Date:** 2026-11-08, revised 2026-11-09 (brief P0-B5-F1: the coverage decisions in section 5 and the proof on the real database).
+**Working proof on the real database:** done for the mechanism, in `apps/api-gateway/tests/test_erasure_proof.py`, run on real PostgreSQL 16 with the real database roles. The key service and object storage in that proof are the local mocks (MOCK_PROVIDER_NOT_FOR_PROD). The legal questions in section 12 remain open: passing the proof does not settle them.
 
 This is an engineering reading of official text, not legal advice. Every legal statement cites the official source. The sources were opened on 2026-11-08 for P0-V5; the quotes come from `engineering/vendor-check/05-regulatory.md`, and were not re-opened for this ADR (the link is slow today). Section 12 lists what a lawyer has to confirm.
 
@@ -81,6 +81,31 @@ Two hard rules follow:
 - Metadata carries no free text. `consent_purpose` is a closed set, so the metadata cannot acquire personal data by accident.
 - `ledger_journal_entries.metadata` and the money tables never hold a caller's number or name. Billing refers to `call_id`.
 
+### What a caller's erasure reaches, table by table
+
+The migration gives twelve tables an erased state (a `pii_erased_at` column). Each is decided here, one row per table. WIPED means a caller's erasure erases the personal data for that person. EXCLUDED means it does not, and the Reason column says why and what removes that data instead.
+
+The code holds the same list in `apps/api-gateway/compliance/consent_store.py` (`ERASURE_WIPED_TABLES` and `ERASURE_EXCLUDED_TABLES`). A test reads the catalog, this table and the code, and it fails if a table with an erased state has no decision, if a table is listed as both, or if this table and the code disagree.
+
+| Table | Decision | Reached through | Reason |
+| :--- | :--- | :--- | :--- |
+| `call_sessions` | WIPED | Calls the ledger links to this principal, and calls with this number that no other principal's ledger row claims (a missed call has no consent row). | Holds the caller's number, transcript, extraction, session facts and the recording's location. A later call under a new key belongs to that new principal and stays (section 10). |
+| `needs_you_escalations` | WIPED | The principal's calls, and any escalation holding this number that no other principal's call owns (a withheld caller can give their number on the line). | Holds the caller's number and the question they asked. |
+| `campaign_leads` | WIPED | Every lead of this tenant with this number, dialled or not, and any lead linked to the principal's calls. | A lead row is the person's number and name. A lead never dialled has no call link, so the number is the only way to find it, and step 2 of section 6 excludes this person from campaigns anyway. |
+| `whatsapp_messages` | WIPED | The principal's calls and escalations, and cards sent directly to this number (`CUSTOMER_CONFIRMATION`, `MISSED_SERVICE_CALL`). Owner-facing cards are reached only through the person's own calls. | Holds the payload and the peer's number. An owner whose number is also a caller keeps the cards about other people's calls. |
+| `outbox_events` | WIPED | Events whose payload names one of the principal's calls, in the webhook shape (`data.call_id`) or the card shape (`call_id`). | Webhook payloads carry numbers and transcripts. A wiped event that was still pending must not be delivered: the relay treats `pii_erased_at` as "do not send". |
+| `mcp_tool_invocations` | WIPED | The principal's calls. | `request_redacted` and `response_mapped` can still identify the caller after redaction, through a booking, order or account reference (Doc 07, SC-013). |
+| `prosody_finetune_dataset` | WIPED | The principal's calls, and the audio slice object in S3. | Text and an audio slice cut from the caller's call (Doc 09 A07). `FLAG_FOR_FINETUNE` is off for real calls until a lawyer rules (SC-039), and this path exists for the day it is on. What a trained checkpoint keeps is question Q12. |
+| `recipient_preferences` | WIPED | The keyed hash of this number. The row stays if another live principal still holds the same number. | The hash is personal data while `K_lookup` exists (section 4). Whether an opt-out should outlive erasure as a suppression record is question Q11, which this table does not settle: until a lawyer answers, the hash is removed as the schema's erased state requires. |
+| `uploads` | WIPED | Only `CAMPAIGN_CSV` lead files of campaigns that list this person, found through their lead rows. The file object and the row's pointers go. | A lead file names many people, so the whole file is deleted: rewriting a shared CSV in place would be more complicated and more fragile. Everyone it lists keeps their row in `campaign_leads`, so nothing about them is lost. Other kinds of upload (brochures, catalogs, voice notes, URLs) are the tenant's own content and stay. |
+| `tenants` | EXCLUDED | Not reached. | The business's own owner and fallback numbers, not a caller's. Cleared by tenant offboarding (SC-020), which is not built yet. |
+| `users_rbac` | EXCLUDED | Not reached. | Tenant staff and Arohha staff accounts, not callers. Cleared by a staff member's own account erasure, which is not built yet. |
+| `loopback_verifications` | EXCLUDED | Not reached. | Only the tenant's own numbers in forwarding set-up tests (Doc 04). No caller is ever in it. |
+
+Several of these tables hold the number in the clear and can only be found by it, so the worker reads the number once, with this principal's key, from one ledger row just before destruction (section 6, step 4). `recipient_preferences` needs no number: it is found by the lookup hash stored on the key row itself.
+
+Free text that has no erased state, and that the erasure worker cannot write, is listed in section 9 (item 8). Those columns are the Chief Architect's to rule on.
+
 ## 6. Erasure workflow
 
 States of a `dpdp_erasure_requests` row: `RECEIVED`, `RESTRICTED`, `SCHEDULED`, `DESTROYED`, `VERIFIED`, or `REJECTED` (not the person, or a named legal hold).
@@ -88,9 +113,9 @@ States of a `dpdp_erasure_requests` row: `RECEIVED`, `RESTRICTED`, `SCHEDULED`, 
 1. **Receive.** The tenant, as Data Fiduciary, confirms the person's identity and raises the request; Arohha is its Data Processor (P0-V5 Q8). The request row stores a reference to the principal, never the number.
 2. **Restrict, immediately.** No product use from this moment: excluded from campaigns and callbacks. Decryption only through the compliance role, with a reason, audited. A lookup of this number reports "restricted".
 3. **Schedule.** `destroy_at = max(now, latest processing timestamp + floor)`. The floor is the Rule 8(3) one year. A named law can extend it, and then the citation is recorded on the request. Inside the floor the person gets a dated answer, not silence (wording is a lawyer's call).
-4. **Destroy, at `destroy_at`,** in one database transaction: wipe the mutable PII of this principal in the tables of section 5, and in `data_principal_keys` set `wrapped_key` and `phone_lookup_hash` to NULL and record `destroyed_at`. The row stays as a tombstone with no way back to a number.
-5. **Delete objects** (recordings) outside the transaction, with bounded retries and an alarm. Each object's status is recorded on the request.
-6. **Verify.** Decryption of a sample row now fails. The chain over the tenant's rows still verifies. The request row and an `audit_logs` entry record the outcome. No ledger row is added or changed: the ledger records consent, and erasure is not a correction of a consent record.
+4. **Delete the stored objects first,** outside the transaction: recordings, audio slices, and the campaign lead files that list the person (section 5). Deleting an object twice is harmless, so a crash before the commit simply runs this step again. The reverse order could lose an object's location in a crash and leave a recording nobody can find. Before deleting, the worker reads the person's phone number once from a ledger row, using this principal's key, because several tables hold the number in the clear (section 5). This read belongs to the erasure workflow, not to product use. If the key service or the read fails, destruction stops here and the request stays scheduled: a key is never destroyed while its rows cannot be found.
+5. **Destroy, at `destroy_at`,** in one database transaction: erase the rows of every table marked WIPED in section 5 for this principal (each statement writes only the erased state and only for this tenant), and in `data_principal_keys` set `wrapped_key` and `phone_lookup_hash` to NULL and record `destroyed_at`. The row stays as a tombstone with no way back to a number. If an object appeared after step 4 (a recording found by the transaction that was not deleted), the transaction rolls back and the step is retried, so an object's location is never erased while the object still exists.
+6. **Verify.** Decryption of a sample row now fails. The chain over the tenant's rows still verifies. The request row and an `audit_logs` row record the outcome, and that audit row holds references and counts only. No ledger row is added or changed: the ledger records consent, and erasure is not a correction of a consent record.
 
 A person who rings again after erasing gets a new principal with a new key and token. Nothing connects the two.
 
@@ -117,8 +142,8 @@ Fields come from Doc 06 and Doc 10 as corrected. Added by this design: `chain_se
 | Item | After erasure |
 | :--- | :--- |
 | `data_principal_keys.wrapped_key` and `phone_lookup_hash` | Set to NULL. Key material gone from the live database. |
-| Mutable PII (section 5) | Overwritten to the erased state or deleted. |
-| Recordings | Objects deleted. |
+| Mutable PII (section 5) | Overwritten to the erased state, in every table section 5 marks WIPED. |
+| Stored objects | Recordings, audio slices and the campaign lead files that list the person: deleted. |
 | Ledger row fields (chain, metadata, token, ciphertext, signature) | Unchanged. |
 | `dpdp_erasure_requests` and the tombstone | Kept as audit of the erasure. They hold no personal data. |
 | Chain verification | Still passes. |
@@ -134,15 +159,19 @@ Stated plainly, because a lawyer has to judge it (Q2, Q7):
 5. **The tenant's own systems.** A tenant's CRM or staff notes are the tenant's to erase.
 6. **Key-service audit logs** hold key and principal identifiers only.
 7. **Sole proprietors.** A tenant that is an individual has a `tenant_id`, which links to their own business identity. Their own data is handled under their account, not a caller's erasure request.
+8. **Free text outside the erased state.** `call_sessions.call_objective`, `call_sessions.structured_output_schema` and `call_sessions.missed_call_whatsapp_bridge` come from the tenant's API request and can name a person (Doc 07's own example mentions an address); `needs_you_escalations.owner_response_text` is the owner's typed reply. None of these is in the table's erased-state CHECK, and the erasure worker has no grant to write them. `idempotency_keys.response_body` can hold a response body until its row expires and is purged, and `recipient_preferences.consent_reference` (an external consent-register identifier) stays on the erased row because the worker has no grant to write it. These stay after a caller's erasure. Either the columns join the erased state (a migration change for the Chief Architect), or the API contract forbids personal data in them. Until one of those happens they are named here rather than wiped.
 
 ## 10. Failure modes
 
 | Failure | Behaviour |
 | :--- | :--- |
 | Key service down at write time | The consent event waits on the durable path and is retried with bounded backoff. Plain numbers are never stored in its place. Past the limit it alarms, and the record simply does not exist rather than claiming consent. |
-| Crash during erasure | Each step is idempotent and tracked on the request. Key and PII change in one transaction, so the database can never show one without the other. Object deletes retry. |
+| Key service or ledger read fails at destruction | Destruction stops before anything is changed and the request stays `SCHEDULED`. The worker retries. A key is never destroyed while the number needed to reach its rows cannot be read. |
+| A principal has no consent row at all | No ciphertext exists, so the number cannot be recovered. Its key, its lookup hash and its preference row are still destroyed, but rows known only by the number (a missed call, a lead) cannot be found. This can only happen when a principal was created and the consent write never followed (a crash between them). |
+| Crash during erasure | Objects go first, and deleting one twice is harmless. Key and PII change in one transaction, so the database can never show one without the other. A request for a key already destroyed closes without doing anything further. |
+| An object appears between the deletion step and the row locks | The destruction transaction sees it, rolls back, and raises `ErasureRetryError`. The next run deletes it too. No object's location is erased while the object still exists. |
 | Decrypt attempted after destruction | Fails, because there is no key. Treated as expected, and logged. |
-| New call for a number with a pending erasure | Processing for the new call uses a new key; the old one keeps its schedule. |
+| New call for a number with a pending erasure | Processing for the new call uses a new key; the old one keeps its schedule. That new call is not reached by the old erasure: only calls the old principal's ledger rows claim, or calls with no other principal's claim, are. The number's `recipient_preferences` row stays while the new key holds the number. |
 | Two erasure requests | The second is a no-op against the same principal. |
 | Concurrent appends to a chain | Advisory lock and the unique sequence key. A failed insert retries. |
 | Verification mismatch | Alarm and incident. The job stops declaring that tenant's chain healthy. |
@@ -173,6 +202,9 @@ These expand and add to P0-V5 List 2 (items 5, 6, 8, 9, 10 and 11). Q3, Q6 and Q
 | Q8 | Confirm the roles: tenant as Data Fiduciary, Arohha as Data Processor, with a section 8(2) contract per tenant, and that the tenant handles requests from callers. |
 | Q9 | Children's data: how do floors and erasure apply where a caller is a minor (Fourth Schedule, coaching institutes)? |
 | Q10 | Does any sectoral rule require longer retention for banking, healthcare or other regulated tenants (P0-V5 List 2 items 5, 8)? |
+| Q11 | Must an opt-out outlive the person's erasure as a suppression record? TCCCPR preferences and promotional opt-outs protect the person from unwanted calls, and erasing them removes that protection, while keeping any trace of the number works against section 12(3) and against the keyed-hash reasoning in section 4. Is a separate, minimal, unlinkable suppression marker allowed or required, and for how long? Until this is answered, `recipient_preferences` is wiped on erasure as section 5 records. Reversing that needs a schema change, and it is the founder's and the lawyer's decision, not an engineering one. |
+| Q12 | Does "erase" reach a model checkpoint already trained on a person's audio? `prosody_finetune_dataset` rows are wiped, but a sample marked `TRAINED_IN_OPEN_LORA` has already influenced the open-weight checkpoint. `FLAG_FOR_FINETUNE` is off for real calls until a lawyer rules (SC-039), so today this cannot arise, and this question must be answered before that switch is turned on. |
+| Q13 | The lead file of a campaign lists many people, and one person's erasure deletes the whole file, including the other people's copy of their own number and name (their rows in `campaign_leads` stay). Is deleting a shared file because one person asked acceptable, and does the tenant need to be told? |
 
 ## 13. Rejected alternatives
 
@@ -186,11 +218,15 @@ These expand and add to P0-V5 List 2 (items 5, 6, 8, 9, 10 and 11). Q3, Q6 and Q
 | Exclude the token from the chain | Satisfies a literal reading of "the chain covers no PII", but a writer could reassign consent records to other people undetected, which defeats the s.6(10) purpose. Kept as a fallback if the lawyer answers Q2 against the token. |
 | Encrypt call content under the per-principal key | Content has different retention and needs different access. It would tie every transcript to this key and make all content unreadable the moment one floor expires. |
 | Per-record keys | More key material and more moving parts, for no gain while the ledger's only personal datum is one phone number. |
+| Reach a person's rows only through the ledger | Misses every row with no consent row: a missed call, a lead never dialled, a card with no call link. The number is the only way to find those. Rejected in favour of reading the number once with the principal's key at destruction, recorded in section 6. |
+| Keep `recipient_preferences` hashes as a suppression list | Attractive for honouring opt-outs, but a surviving keyed hash is recomputable by anyone holding `K_lookup` and a number, so it stays personal data and defeats the erasure (section 4). Kept as an option only if a lawyer answers Q11 in its favour, in which case the schema needs a separate, unlinkable marker. |
+| Edit a shared lead file instead of deleting it | One person's number would have to be removed from a CSV in place: parsing, rewriting and re-encrypting the object, with the risk of a partly edited file. Deleting the file loses nothing, because the file was the import source and the leads live in `campaign_leads`. |
 
 ## 14. Consequences
 
-- Every read of the phone number in the ledger needs the key service, so it is an audited event.
-- The ledger cannot be used as a search index for people. Lookups go through `data_principal_keys`.
+- Every read of the phone number in the ledger needs the key service, so it is an audited event. Destruction reads it once more, itself, and records the erasure in `audit_logs`.
+- The ledger cannot be used as a search index for people. Lookups go through `data_principal_keys`. A person's rows that only hold the plain number are found by the number during destruction, which is a tenant-wide scan: no index exists for it, and its cost is measured in Sprint 3 before any index is added.
+- The outbox relay, when it is built, must treat `pii_erased_at` as "do not send".
 - The founder decides the retention periods. Until then the schema has no default and each write must state one.
 - Backup retention and the restore runbook become compliance items for Role 08.
 - A lawyer's answers to Q1 or Q2 can change this design. Section 13 records which alternatives they would bring back.
