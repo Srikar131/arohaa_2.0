@@ -93,6 +93,7 @@ class DuckingController:
         self.ducked = False
         self.duck_commands = 0
         self.restore_commands = 0
+        self.speech_bytes_processed = 0
 
     def set_sample_rate(self, sample_rate: int) -> None:
         self._gain.set_sample_rate(sample_rate)
@@ -112,6 +113,13 @@ class DuckingController:
         return self._gain.current
 
     def process(self, pcm: bytes) -> bytes:
+        """Apply the gain to one outgoing chunk, counting the speech that passed through.
+
+        The mixer also receives silence while the output queue is empty, which must not count as handed-off
+        speech when E-04 works out how far playback had reached.
+        """
+        if pcm.count(0) != len(pcm):
+            self.speech_bytes_processed += len(pcm)
         return self._gain.apply(pcm)
 
 

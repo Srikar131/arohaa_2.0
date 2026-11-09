@@ -77,6 +77,28 @@ class PlaybackTracker:
             )
         )
 
+    def add_planned_clause(
+        self,
+        text: str,
+        *,
+        start_s: float,
+        end_s: float,
+        word_timings: Sequence[WordTiming] | None = None,
+    ) -> None:
+        """Register a clause whose place in the audio is known, because it was all synthesized first."""
+        self._clauses.append(
+            _Clause(
+                text=text,
+                start_s=start_s,
+                word_timings=tuple(word_timings) if word_timings is not None else None,
+                end_s=end_s,
+            )
+        )
+
+    def set_handed_off_total(self, seconds: float) -> None:
+        """Use a measured total of audio written to the transport, instead of the running count."""
+        self._handed_off_s = seconds
+
     def audio_handed_off(self, seconds: float) -> None:
         """Audio was just written to the transport (this does not mean it was heard yet)."""
         self._handed_off_s += seconds

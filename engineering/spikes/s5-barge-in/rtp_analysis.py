@@ -74,6 +74,14 @@ def last_audible_after(levels: Sequence[AudioLevel], moment: float) -> float | N
     return last
 
 
+def audible_span_seconds(levels: Sequence[AudioLevel], *, packet_s: float = 0.02) -> float:
+    """Seconds of audio the caller received: first to last audible packet, plus that last packet's length."""
+    audible = [level.arrival for level in levels if level.level_dbfs >= AUDIBLE_THRESHOLD_DBFS]
+    if not audible:
+        return 0.0
+    return audible[-1] - audible[0] + packet_s
+
+
 def flush_tail_ms(levels: Sequence[AudioLevel], interrupt_time: float) -> float | None:
     """Milliseconds from the interruption to the last audible packet the caller receives."""
     last = last_audible_after(levels, interrupt_time)

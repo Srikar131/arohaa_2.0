@@ -77,6 +77,7 @@ class ExperimentWorker:
         self._on_vad_onset = on_vad_onset
         self._clock = clock
         self.observations = InputObservations()
+        self._transport: Any = None
         self._worker: Any = None
         self._runner: Any = None
         self._runner_task: asyncio.Task[None] | None = None
@@ -158,6 +159,7 @@ class ExperimentWorker:
         async def on_audio_track_subscribed(_transport: Any, _participant_id: str) -> None:
             self.track_subscribed.set()
 
+        self._transport = transport
         pipeline = Pipeline([transport.input(), InputProbe(), transport.output()])
         self._worker = PipelineWorker(
             pipeline,
@@ -176,6 +178,15 @@ class ExperimentWorker:
         """Queue audio into the output, exactly as TTS audio enters it."""
         assert self._frame_factory is not None
         await self._worker.queue_frame(self._frame_factory(pcm))
+
+    def local_queue_seconds(self) -> float:
+        """Audio still waiting in LiveKit's `AudioSource`, in seconds.
+
+        LiveKit exposes this as `queued_duration` (P0-V3 Q3). Pipecat keeps the source in a private attribute,
+        so this reaches for it directly: acceptable in a spike, to be replaced by a proper hook in the worker.
+        """
+        source = self._transport._client._audio_source
+        return float(source.queued_duration) if source is not None else 0.0
 
     async def interrupt(self) -> float:
         """Raise a real interruption and return the moment it was raised."""
