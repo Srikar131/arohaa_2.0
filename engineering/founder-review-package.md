@@ -1,0 +1,187 @@
+# Founder Review Package: Phase 0
+
+**Status on 2026-11-09:** all measured numbers are final. Two checks were still running when this was written, and both are marked **PENDING** below: the last tenant isolation test and the Red-Team verdict.
+
+## 1. Where things stand
+
+Phase 0 is built and tested on this computer. Nothing has been deployed, no real phone call was placed, and no real WhatsApp or payment traffic was sent. Test calls to Vertex AI, Sarvam and Cartesia cost ₹860.91 of the ₹2,500 cap.
+
+The product can be built, but three of the specs' assumptions do not hold: the 655 ms target, the ₹1.60 cost per minute, and the outbound phone numbers.
+
+## 2. The three assumptions that failed
+
+### 2.1 The 655 ms response target
+
+**What happened.** From the moment the caller stops speaking to the first spoken word, P50 is 1.96 s and P95 is 4.6 s, against 0.655 s and 0.92 s. No configuration met it, and the best case was still more than double the target.
+
+**Where the time goes** (P50 / P95):
+
+| Stage | Seconds |
+| :--- | ---: |
+| Turn detection, when it works | 0.34 / 0.35 |
+| Turn detection, when it falls back to silence | 3.24 / 3.28 |
+| Speech to text | 0.15 / 0.27 |
+| Gemini to the first clause | 0.87 / 1.19 |
+| Verifier | 0.0003 / 0.0009 |
+| Text to speech, first audio | 0.23 / 0.41 |
+
+The specs budgeted 0.19 s for Gemini's first token. It measured 0.68 s. The fallback hits 44% of turns overall, and 80% of Telugu and 85% of Tenglish turns.
+
+**What I recommend, in order:**
+1. Fix end-of-turn detection for Telugu and Tenglish first. It is the largest single gain, about 2.9 s on most turns in those languages.
+2. Start Gemini on a stable partial transcript, and open with a short verified clause. Estimated from measured turns: 1.10 s P50, 1.43 s P95.
+3. Play a cached filler when the turn ends. It starts at about 0.32 s and hides the wait, though how well it hides it is a judgement.
+4. Set a new working target for the real answer, about 1.1 s P50 and 1.4 s P95, and check it in Wave 1 on the real pipeline. Those are estimates. This is your decision, and 655 ms stays the target until you change it.
+
+**A shorter control header is worth doing but is not the fix.** Shortening it to claims only saved 19 to 40 ms at P50. The whole header costs 131 to 154 ms, so removing it entirely would still leave P50 at about 1.5 s or more. The header format is also a frozen contract, so a change goes through the Chief Architect.
+
+### 2.2 ₹1.60 per minute
+
+**What happened.** Measured and published prices give ₹3.02 to ₹4.24 per minute on the two models with automatic caching, at an assumed 4 turns per minute and before GST. Doc 05's 73% margin does not exist.
+
+| Model and cache | Cost, ₹ per minute | Margin at ₹6.00 |
+| :--- | ---: | ---: |
+| `gemini-3.5-flash`, implicit | 4.24 | 29% |
+| `gemini-3.5-flash`, explicit | 3.16 | 47% |
+| `gemini-3.5-flash-lite`, implicit | 3.02 | 50% |
+| `gemini-3.5-flash-lite`, explicit | 2.58 | 57% |
+
+Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four times Doc 05's figure. That and the LLM are most of the difference.
+
+**What I recommend:**
+1. Launch on `gemini-3.5-flash` (ADR-002). Flash-Lite is cheaper, but its first token took over 2 s on 36 of 103 turns, against none for Flash, and the verifier blocked more of its answers.
+2. Move busy tenants to explicit caching (₹3.16, 47%) once the cache manager exists.
+3. Do not buy the two GPUs at launch: ₹3,70,092 per month.
+4. Replace Doc 05's figures and the 65% margin flag in Doc 09, which would trip on every tenant.
+5. Rule on GST (SC-075). If ₹6.00 includes it, every margin above falls by ₹0.92 per minute.
+
+### 2.3 Outbound numbers
+
+**What happened.** 1600 is only for Government and BFSI. 1601 is open only to Utilities and Logistics or Courier so far. Clinics, coaching institutes and D2C brands cannot get either, so Doc 01's three outbound playbooks do not work as written. The 140-series on Plivo needs a telemarketer entity registered in Mumbai or Karnataka, and the company is in Hyderabad.
+
+**What I recommend:** launch inbound first (SC-201). Keep outbound behind the compliance gate until a telecom lawyer and Plivo confirm a route.
+
+## 3. What exists
+
+| Piece | State | Evidence |
+| :--- | :--- | :--- |
+| Spec audit and your rulings | Done | 200 entries: 19 founder rulings, 181 corrections. 20 still need your decision (section 11) |
+| Vendor reality check (6 reports) | Done | Official sources, dated 2026-11-08 |
+| Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
+| Contracts | Frozen with a checksum lock | Any change fails CI |
+| Database (32 tables) | Done | 225 tests on real PostgreSQL and Redis, plus 9 that need no database |
+| Live billing engine | Done | 400 race rounds, 0 overdrafts, recovery from Redis loss tested |
+| Price and policy verifier | Built, attack review **PENDING** | 3,328 tests pass in its project. 0.3 ms P50 on real model output |
+| Tenant isolation | **PENDING** | 30 of 31 tests passed, 1,597 attacks, before the last test fix |
+| Consent ledger and erasure | Proven, final rerun **PENDING** | 32 of 32 and 6 of 6 on real PostgreSQL |
+| Phone routing | Local only | Real carriers unproven |
+| Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. The production images are not built yet, so that one check has not run |
+| Architecture, designs, sprint plan, cost model | Done | `engineering/` |
+
+The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
+
+## 4. Measured results
+
+Measured from this computer on 2026-11-09, without the phone network. Full tables are in `measurements.md`.
+
+**Caller stops speaking to first spoken word** (`gemini-3.5-flash`, Sarvam, 103 turns):
+
+| | P50 | P95 | Target |
+| :--- | ---: | ---: | ---: |
+| All turns | 1.96 s | 4.6 s | 0.655 / 0.92 s |
+| Turns where turn detection worked (61) | 1.65 s | 2.15 s | |
+| After turn detection, to first audio | 1.31 s | 1.84 s | |
+| All turns, with the assumed phone legs | 2.04 s | 4.71 s | |
+| Estimate from a Mumbai server | 1.90 s | 4.54 s | |
+
+**Turn detection accuracy** at a 0.2 s stop, 20 cases per language: English 85%, Hindi 80%, Hinglish 75%, Telugu 60%, Tenglish 60%. Telugu recognised only 2 of 10 finished sentences. Audio was synthetic.
+
+**Cartesia** came out faster, but its first-audio time is lower than the network round trip to its server, which should not be possible. I am not relying on those figures. Cartesia is not a production path.
+
+## 5. Not done
+
+| Item | Why | Where it goes |
+| :--- | :--- | :--- |
+| Barge-in and ducking, under 120 ms | Your ruling FR-19 | Wave 1, when the voice worker exists |
+| Repeat `saaras:v4` latency run | Your ruling FR-19. The one run stopped at 86 of 104 turns | Not measured |
+| The whole system started end to end | Never started on this machine, for lack of memory | First item in Wave 1 |
+| Real phone network, carriers, Krisp, Track A normalizer | Not allowed or not built in Phase 0 | Later waves |
+
+## 6. Stand-in vendors still in place
+
+WhatsApp, Razorpay, DLT and DND lookup, S3 file storage, AWS key management, Krisp and turn detection, Plivo and LiveKit call control. Gemini, Sarvam and Cartesia also have stand-ins for offline tests, and only the test harnesses call the real ones so far.
+
+## 7. Outside approvals and lead times
+
+No regulator or vendor publishes reliable lead times for most of these.
+
+| Item | Status | Lead time |
+| :--- | :--- | :--- |
+| Plivo account | India data region and Hyderabad registration confirmed. **KYC acceptance not confirmed** (SC-170) | Please confirm |
+| Dedicated numbers | 080 and 022 only; no 040, 011 or 044 today | Unknown for 040 |
+| Telecom lawyer's opinion | Not started. Questions are ready in `vendor-check/05-regulatory.md` | Your call |
+| Sarvam and Google written India-only terms | Not started | Unknown |
+| DLT and A2P declaration | Not started | Not published |
+| 140-series | Needs a telemarketer entity in Mumbai or Karnataka on Plivo | Unknown |
+| WhatsApp templates and business verification | Not started | Templates up to 24 hours; verification not published |
+| Razorpay onboarding, UPI AutoPay pricing | Not started | Not published |
+| AWS account and GPU quota | Not started | Not published |
+
+**Honest timeline (my estimate):** Doc 08's 30 days is not realistic. About 8 to 12 weeks to a pilot, with inbound first and the legal answers running in parallel.
+
+## 8. Monthly fixed costs
+
+| Item | ₹ per month |
+| :--- | ---: |
+| Always-on platform | 1,10,215 |
+| 2 always-on GPUs (recommended not to buy at launch) | 3,70,092 |
+| Each voice node | 24,534 |
+| Each dedicated number | 200 |
+| Gemini reserved capacity, if chosen | about 2,79,600 |
+
+Break-even on the platform alone, at `gemini-3.5-flash` implicit, is about 62,600 billed minutes per month.
+
+## 9. Open risks
+
+1. Google has not committed to in-India processing for pay-as-you-go Gemini (SC-132).
+2. Sarvam is a single point of failure, with no working India fallback for speech yet, so an outage sends every call to a human.
+3. Pay-as-you-go Gemini can be rate-limited. One run had 22 of 104 turns fail with HTTP 429.
+4. One complaint-threshold suspension on shared numbers would hit every business.
+5. Real carriers may strip the forwarded-from number. Dedicated numbers avoid this at ₹200 a month each.
+6. Turn detection fails on most Telugu and Tenglish turns in tests on synthetic audio.
+7. Barge-in is unmeasured until Wave 1.
+8. Everything was measured on one laptop.
+
+## 10. Red-Team verdict
+
+**PENDING.** The review is still running, so Phase 0 is not signed off. An earlier review pass was cut off before it wrote a report and left about 150 failing attack tests on the verifier. Some may be bad tests and some may be real gaps. The current review decides which.
+
+## 11. Decisions needed from you
+
+**Before Wave 1:**
+1. Go-ahead for Wave 1 (FR-19).
+2. A working latency target for the real answer (section 2.1).
+3. The model: `gemini-3.5-flash`, ADR-002.
+4. Whether ₹6.00 includes GST (SC-075).
+5. Inbound first (SC-201, SC-181).
+6. How the 30-second test rule applies. The full verifier suite takes 54 s and tenant isolation takes 95 s today. I propose that each change runs a fast set under 30 s, and the full suites run once at the end of each wave before the Red-Team.
+7. Confirm Plivo KYC (SC-170), and ask Plivo about per-tenant KYC (SC-180).
+
+**Before any real caller's data flows** (these do not block the build):
+- Google's written India commitment, or reserved capacity (SC-132).
+- Sarvam's signed India-only terms (SC-140).
+- Plivo's written answer on where Indian call logs are stored (SC-171).
+- Whether Krisp's licence traffic is an acceptable exception (SC-164).
+- A lawyer on live tap (SC-039, SC-214), retention and erasure (SC-040, SC-207), the consent purposes (SC-236) and open-weight licences (SC-152).
+
+**Later:**
+- Whether webhook destinations must be in India (SC-091).
+- Enterprise SIP security (SC-156).
+- Plivo Enterprise above 50 concurrent calls (SC-179).
+- GPUs (SC-189).
+- WhatsApp's data exception (SC-212).
+- Confirm the cost model replaces Doc 05's rows (SC-144).
+
+## 12. How the build runs after this
+
+Under FR-19, Sprints 1 to 4 become three waves: Wave 1 backend API and voice worker, Wave 2 all 14 web pages, Wave 3 connectors, chaos tests and pilot. At most 2 agents run at once. Every wave ends with an independent Red-Team sign-off and stops for your written approval.
