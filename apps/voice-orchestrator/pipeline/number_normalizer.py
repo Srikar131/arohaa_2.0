@@ -928,12 +928,7 @@ def _split_fused(norm: str) -> tuple[tuple[int, Number], ...] | None:
     if pieces is None or len(pieces) < 2:
         return None
     # The pieces must themselves compose into a number.
-    state: _State | None = _START
-    for category, value in pieces:
-        state = _feed(state, category, value)
-        if state is None:
-            return None
-    if _finish(state) is None:
+    if _finish(_feed_all(_START, pieces)) is None:
         return None
     return pieces
 
@@ -967,7 +962,11 @@ def _feed(state: _State, category: int, value: Number) -> _State | None:
     total, current, stage, last_scale, add_fraction, has_mult = state
 
     if category == _ADD_FRAC:
-        if add_fraction is not None or stage not in (_STAGE_START, _STAGE_GROUP):
+        if (
+            add_fraction is not None
+            or stage not in (_STAGE_START, _STAGE_GROUP)
+            or not isinstance(value, Fraction)
+        ):
             return None
         return _State(total, current, _STAGE_FRACTION, last_scale, value, has_mult)
 
@@ -1018,6 +1017,16 @@ def _feed(state: _State, category: int, value: Number) -> _State | None:
         return _State(total + group * scale, None, _STAGE_GROUP, scale, None, True)
 
     return None
+
+
+def _feed_all(state: _State, morphs: Iterable[tuple[int, Number]]) -> _State | None:
+    """Feed morphs in order, or return None as soon as one is invalid."""
+    for category, value in morphs:
+        next_state = _feed(state, category, value)
+        if next_state is None:
+            return None
+        state = next_state
+    return state
 
 
 def _finish(state: _State | None) -> Number | None:
@@ -2136,11 +2145,7 @@ def _parse_cardinal(
             break
 
         # Try to feed all morphs of this (possibly fused) token atomically.
-        trial: _State | None = state
-        for category, value in morphs:
-            trial = _feed(trial, category, value)
-            if trial is None:
-                break
+        trial = _feed_all(state, morphs)
         if trial is None:
             break
         state = trial
@@ -2226,12 +2231,7 @@ def _candidate_state(state: _State, token: Token) -> _State | None:
     morphs = _token_morphs(token.norm)
     if morphs is None:
         return None
-    trial: _State | None = state
-    for category, value in morphs:
-        trial = _feed(trial, category, value)
-        if trial is None:
-            return None
-    return trial
+    return _feed_all(state, morphs)
 
 
 def _is_numeric_context(token: Token | None) -> bool:
@@ -2294,11 +2294,27 @@ def _make(
     kind: NumberKind,
     first: int,
     last: int,
-    **extra,
+    *,
+    detail: str | None = None,
+    meridiem_known: bool = True,
+    digits: str | None = None,
+    alternate_clock: str | None = None,
 ) -> NumberExpression:
     start = tokens[first].start
     end = tokens[last - 1].end
-    return NumberExpression(value, kind, start, end, text[start:end], first, last, **extra)
+    return NumberExpression(
+        value,
+        kind,
+        start,
+        end,
+        text[start:end],
+        first,
+        last,
+        detail=detail,
+        meridiem_known=meridiem_known,
+        digits=digits,
+        alternate_clock=alternate_clock,
+    )
 
 
 def _hours_and_minutes(tokens: list[Token], index: int, skip: set[int]) -> tuple[int, int] | None:
@@ -2451,19 +2467,18 @@ def _classify(
         and previous.norm in _TIME_OF_DAY
     ):
         # "సాయంత్రం ఐదు గంటలు" is a clock time, not five hours.
-        composite = (
-            _hours_and_minutes(tokens, j + 1, skip) if isinstance(value, int) and 1 <= value <= 12 else None
-        )
-        if composite is not None:
-            minutes, end = composite
-            return _make(
-                tokens,
-                text,
-                _to_clock(value, minutes, _TIME_OF_DAY[previous.norm]),
-                NumberKind.CLOCK_TIME,
-                first,
-                end,
-            ), end
+        if isinstance(value, int) and 1 <= value <= 12:
+            composite = _hours_and_minutes(tokens, j + 1, skip)
+            if composite is not None:
+                minutes, end = composite
+                return _make(
+                    tokens,
+                    text,
+                    _to_clock(value, minutes, _TIME_OF_DAY[previous.norm]),
+                    NumberKind.CLOCK_TIME,
+                    first,
+                    end,
+                ), end
         clock_value, known = _clock_expression(value, _TIME_OF_DAY[previous.norm])
         if clock_value is not None:
             return _make(
@@ -2884,7 +2899,7 @@ def _start_of_number(tokens: list[Token], i: int) -> bool:
         return True
     if token.norm in _DIGIT_DOUBLERS and i + 1 < len(tokens):
         next_morphs = _token_morphs(tokens[i + 1].norm)
-        return bool(next_morphs) and next_morphs[0][0] == _CARD
+        return bool(next_morphs and next_morphs[0][0] == _CARD)
     morphs = _token_morphs(token.norm)
     if morphs is None:
         return False

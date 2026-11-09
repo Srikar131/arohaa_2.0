@@ -7,8 +7,9 @@ items named only by a synonym, and the caller-named-item rule.
 from __future__ import annotations
 
 import pytest
-from fixture_data import context, header
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
+
+from tests.fixture_data import context, header
 
 CONSULT_CLAIM = {"item_price_claims": [{"item_id": "SRV_001", "quoted_inr": [500]}]}
 RCT_RANGE_CLAIM = {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500, 6500]}]}
@@ -243,7 +244,7 @@ class TestItemNamesAreNotClaims:
         assert result.passed, result
 
     def test_item_name_masks_its_own_digits(self, session: SessionFacts) -> None:
-        from fixture_data import make_maps
+        from tests.fixture_data import make_maps
 
         maps_with_digits = make_maps({"item_lexicon": {"SRV_003": ["3D Teeth Scan", "scaling"]}})
         result = verify(header(), "3D Teeth Scan ki rawachu sir.", maps_with_digits, session, context())

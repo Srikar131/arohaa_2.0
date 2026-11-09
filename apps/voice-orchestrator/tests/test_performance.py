@@ -21,8 +21,9 @@ import statistics
 import time
 
 import pytest
-from fixture_data import context, header
 from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts, _parse_header, verify
+
+from tests.fixture_data import context, header
 
 RUNS = 100_000
 REFERENCE_EVERY = 10_000

@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 from fractions import Fraction
 from functools import lru_cache
-from typing import Any
+from typing import Any, TypeGuard
 
 from .number_normalizer import (
     TOKEN_SYMBOL,
@@ -122,6 +122,8 @@ _ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 _POLICY_UNSPECIFIED = "UNSPECIFIED_ESCALATE"
+# A policy_claim_map value: true, false, UNSPECIFIED_ESCALATE, a limit or free text.
+_PolicyValue = bool | int | str
 _HEADER_KEYS = frozenset(
     (
         "status",
@@ -208,7 +210,7 @@ def _reject_constant(name: str) -> Any:
     raise _HeaderError("NON_FINITE_NUMBER")
 
 
-def _is_plain_int(value: Any) -> bool:
+def _is_plain_int(value: Any) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -555,6 +557,22 @@ class CompiledMaps:
         "version_number",
         "weekly_hours",
     )
+
+    fact_graph_id: str
+    version_number: int
+    bargaining_policy: str
+    entity_prices: dict[str, _EntityPrice]
+    addon_parents: dict[str, str]
+    addon_prices: dict[str, int]
+    max_discount_pct: int
+    discount_offered: bool
+    policy_map: dict[str, _PolicyValue]
+    policy_keys_by_category: dict[RestrictedCategory, tuple[str, ...]]
+    weekly_hours: dict[str, tuple[tuple[str, str], ...]]
+    hours_overrides: dict[str, tuple[tuple[str, str], ...]]
+    facts: dict[str, _IndexedFact]
+    _lexicon: PhraseIndex
+    _named_cache: dict[str, frozenset[str]]
 
     def __init__(self) -> None:
         raise TypeError("use CompiledMaps.from_dict")
@@ -1525,7 +1543,7 @@ class _ClauseChecker:
                     expression.text,
                 )
             value = int(value)
-        if isinstance(value, str):
+        if value is None or isinstance(value, str):
             return _block(
                 BlockReason.BLOCKED_ORPHAN_NUMBER,
                 self._span(expression),

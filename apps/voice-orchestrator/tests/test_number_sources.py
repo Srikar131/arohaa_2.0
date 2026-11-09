@@ -10,10 +10,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from fractions import Fraction
 
-import number_sources as src
 import pytest
 from pipeline import number_normalizer as normalizer
 from pipeline.number_normalizer import NumberKind, find_numbers, is_near_miss, normalize_word
+
+from tests import number_sources as src
 
 _IAST_TO_ASCII = str.maketrans(
     {
