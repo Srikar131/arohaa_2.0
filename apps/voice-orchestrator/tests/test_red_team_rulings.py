@@ -123,13 +123,18 @@ class TestPriceBinding:
         result = check({"item_price_claims": [CONSULT]}, "It costs ₹500 for a root canal.", maps, session)
         assert result.detail == "PRICE_BELONGS_TO_OTHER_ITEM"
 
-    def test_a_later_name_tied_by_same_shares_the_price(
+    def test_a_later_name_shares_the_price_whatever_joins_them(
         self, maps: CompiledMaps, session: SessionFacts
     ) -> None:
+        # SC-279 replaced the "same" word list: any name after the last price carries it.
         claims = {"item_price_claims": [CONSULT]}
-        clause = "Consultation is ₹500, and root canal costs the same."
-        assert check(claims, clause, maps, session).detail == "PRICE_BELONGS_TO_OTHER_ITEM"
-        assert check(claims, "Consultation is ₹500, and root canal is extra.", maps, session).passed
+        for clause in (
+            "Consultation is ₹500, and root canal costs the same.",
+            "Consultation is ₹500, and root canal is extra.",
+        ):
+            assert check(claims, clause, maps, session).detail == "PRICE_BELONGS_TO_OTHER_ITEM", clause
+        # What the chunker sends as a clause of its own carries no price and no additive word.
+        assert check(claims, "and root canal is extra.", maps, session).passed
 
     def test_an_addon_price_is_not_the_parent_fee(self, maps: CompiledMaps, session: SessionFacts) -> None:
         cited = {"item_price_claims": [{"item_id": "SRV_001", "quoted_inr": [300]}]}

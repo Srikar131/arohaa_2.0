@@ -1227,6 +1227,7 @@ _TIME_OF_DAY: dict[str, str] = {
         "night": "PM",
         "raat": "PM",
         "raatri": "PM",
+        "ratri": "PM",
         "rathri": "PM",
         "రాత్రి": "PM",
         "रात": "PM",

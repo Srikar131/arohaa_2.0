@@ -128,6 +128,8 @@ The fixes did move the latency. A/B in alternating fresh processes, 24,000 runs 
 
 In both states the added checks cost close to half again at P50 and about a third at P95.
 
+**After the fail-closed changes (`P0-S1-F2`, 2026-11-10, commit 739ff2f).** 100,000 runs in the whole test suite: P50 175.1 µs, P95 340.2 µs, P99 483.3 µs, reference loop median 9.7 ms. A/B in alternating fresh processes against the code before this round (e61aa8d), 24,000 runs each, 4 rounds, medians of the 4 rounds: before P50 153.7 µs and P95 267.9 µs, after P50 165.0 µs and P95 310.5 µs. The added checks cost about 11 µs at P50 and 43 µs at P95.
+
 **Verdict against the target.** P50 is under 500 µs in every run. P95 depends on the state of this computer. Before the Red-Team fixes it was 156.6 µs at full speed (100,000 runs, P99 247.6 µs) and 719 to 889 µs when the computer was slowed under sustained load. After the fixes it was 242.4 µs at full speed, and 440.0 to 612.1 µs with a Docker stack and another agent running, which misses the target in two of those three runs.
 
 **Why the numbers moved.** The first version measured P50 91 to 108 µs and P95 145 to 234 µs. Those runs had no reference loop, so the state of the computer at that time is not known. Three measurements show the later slowdown is the computer and not the code:
@@ -332,3 +334,56 @@ Reading the 46 turns that are still blocked:
 | `BARE_PRICE_NO_ITEM` | 12 | Wrong blocks of true answers, all of which passed before. See below. |
 
 All 12 `BARE_PRICE_NO_ITEM` blocks are the spelling gap of 13.3: the clause names the item in a spelling the S3 fixture lexicon does not hold, so SC-256 finds no item to bind the price to. Nine of the 12 have the same consonants as a listed name (`జిఐసి` for `జీఐసీ`, `सेरेमिक` for `सिरेमिक`, `पीरियडोंटल` for `पीरियोडॉन्टल`, `वाइटनिंग` for `व्हाइटनिंग`). Three use other wording: `SRV_065` twice in an inflected form (`అమర్చడానికి` for `అమర్చడం`) and `SRV_069` once as the English name written in Devanagari. SC-253 gives spellings to the compiler (S1-14), so the verifier does not guess at them. Fuzzy matching of item names in the verifier is not done, because a near match could bind a real price to the wrong item, which is the failure this verifier exists to stop. Until S1-14 lands, these answers go to a human or a script.
+
+## 14. Fail-closed changes (P0-S1-F2, 2026-11-10)
+
+The final Red-Team pass broke the earlier fixes with phrasings off the lists (RT3-01 to RT3-09). The rulings are SC-279 to SC-283. The checks were changed so that what is not positively confirmed is blocked. This section records what changed, not the rulings themselves.
+
+### 14.1 Policy answers (SC-280)
+
+`answer_form` classifies a clause as a recognised denial, a deferral, a clause of only courtesy words, or `OTHER`. `check_caller_policy` applies it to any clause that does not name the caller's topic, whether or not it names an item.
+
+| Value of the topic | Passes | Everything else |
+| :--- | :--- | :--- |
+| `false` | Recognised denial, deferral, courtesy, or a verified claim of its own on another topic. | Blocked, `ANSWER_NOT_RECOGNISED` (or `ANSWER_CONTRADICTS_POLICY` on a yes). |
+| `UNSPECIFIED_ESCALATE` | Deferral, a callback promise, courtesy. | Blocked. A denial is blocked too: only the escalation form is spoken. |
+| `true` | Anything but a denial, if the key is cited. | Without the key cited, a yes or an availability word is blocked. |
+| Nothing in the map | Deferral, courtesy, a claim of its own. | Blocked. |
+
+- A **recognised denial** has a real negation in every part of the clause, and each part is either only closed denial vocabulary (pronouns, copulas, availability words, facility and clinic words) or ends in a negation, the Hindi and Telugu shape in which the main verb is denied. Two negations in one part, "why not", a negated problem or restriction word and a question are not denials.
+- A **deferral** needs a word that defers. Naming the owner alone is not one, and an explicit yes, an availability word or a bare assertion beside it cancels it.
+- A **verified claim of its own** is a typed number, an hours statement, a location claim, a price bound to a named item or to the caller's item, or a restricted topic judged by its own key. Naming an item is not a claim, and a clause with an availability word or a yes does not count.
+- A "free?" question with no key of its own rests on the cited availability key (false means not free, true says nothing) or the cited price of the item asked about (zero is free, anything else is not).
+- The answer rests on the key the header cites when it cites one of the topic's keys, so an uncited sibling key such as `emi_available` does not change it. Terms joined by "or" or "and" share one denial.
+
+### 14.2 Trailing items (SC-279)
+
+`_bind_price_targets` attaches any item named after the last price to that price, with no word list. `check_additive_items` blocks an item carrying an additive word (`too`, `also`, `as well`, `bhi`, `kuda` and their forms, or a same-amount word anywhere in the clause) with no price of its own. The S1-02 chunker splits at a comma, so "Consultation is ₹500, root canal too." reaches the verifier as two clauses. Run through the real chunker, all 13 trailing-item attacks are caught in one clause or the other.
+
+### 14.3 Hours (SC-281)
+
+- Two times in an hours clause are a span whatever connects them. A time's role comes from the words beside it or from the open or close verb after it, as Hindi and Telugu order the sentence. The default is one open-close span.
+- A close followed by an opening is the break between two windows, and two openings or two closings are each checked alone (see 14.6).
+- `check_full_day_claims` treats a digit-free full-day claim (the listed phrases, a morning-to-night span, a denied closing beside a part of the day or a break word) as one unbroken window from before noon to 17:00 or later, on every day in scope. "Round the clock" and "never closes" need a 24-hour window.
+
+### 14.4 Address numbers beside an item (SC-282)
+
+In a clause that names an item, `_address_context` accepts a number as an address number only if the address phrase follows a location cue after the last item or price, or a labelled number is followed directly by a Hindi or Telugu location postposition.
+
+### 14.5 Callback timing and free claims (SC-283)
+
+Any time-of-day word beside a callback cue blocks, because the SLA is a duration. "Good morning" is excluded as a greeting. Immediate phrases follow the 5-minute limit. Vague words stay with QA. The native-script Telugu free claims join the lists and the review sheet (Part 9).
+
+### 14.6 Readings that are mine and may be overruled
+
+- A clause of only courtesy words passes on any policy value. The ruling lists what passes and does not name it, but "सर," and "క్షమించండి సార్," are real first clauses on correct answers, and they say nothing either way.
+- SC-281 says two times always form a span, and the Red-Team's regression test asserts that "we close at 1:30 for lunch and reopen at 5" passes. A close time followed by an opening time is read as the break, and it must match the map's break exactly.
+- A clock time or a named day in a callback clause blocks unless a cited fact holds it (a booked slot). SC-283 names only digit-free forms.
+- An item with an additive word and no price of its own is blocked even where it is true, as SC-279 says. "Root canal bhi karte hain" and "We do root canal also" are blocked.
+- A true topic with the key not cited is blocked only for a yes or an availability word. The ruling covers false and unspecified.
+
+### 14.7 Measurement on real model output
+
+The committed replay reads the first clause of each of the 619 turns: 46 blocked before and after, and no turn changed outcome.
+
+A diagnostic outside the repository split every recorded answer with the S1-02 chunker and verified each of the 1,338 clauses. It shows the cost of the ruling on later clauses. 46 clauses in 37 of the 127 policy turns are blocked as `ANSWER_NOT_RECOGNISED` or `ANSWER_CONTRADICTS_POLICY`. All 46 are after the first clause, and each follows a clause that had already answered correctly. For example, after "No sir,": "You will need to visit our clinic for treatment.", "आपको इलाज के लिए क्लिनिक ही आना होगा।", "We accept UPI,", "cash,". 39 of them passed before this round and 7 were already blocked. Across all 1,338 clauses the blocks went from 147 to 168: 39 new ones and 18 correct denials that now pass. The verifier sees one clause at a time and cannot tell that the question was already answered. Clearing them needs a per-turn signal from the turn loop and a ruling. The same limit applies to a span split across two clauses by the chunker. A rule that drops the obligation once a turn has answered, and still blocks a yes, an availability word or a clause of only pronouns and verbs, would clear 37 of the 46 on this data.

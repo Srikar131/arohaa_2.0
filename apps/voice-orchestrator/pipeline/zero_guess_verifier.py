@@ -40,22 +40,29 @@ from .number_normalizer import (
     tokenize,
 )
 from .restricted_lexicon import (
+    AnswerForm,
     AnswerStance,
     HoursStatement,
     ItemNameIndex,
+    LocationClaim,
     Polarity,
     RestrictedCategory,
     RestrictedMention,
+    answer_form,
     answer_stance,
+    asserts_availability,
+    find_full_day_claim,
     find_hours_statements,
     find_location_claims,
     find_restricted_mentions,
     has_callback_cue,
     immediate_timing_span,
+    item_has_additive_word,
     place_skeleton,
     polarity_of,
     qualifier_attached,
     segment_ids,
+    time_of_day_span,
 )
 
 __all__ = [
@@ -510,6 +517,29 @@ _ADDRESS_NUMBER_WORDS = frozenset(
     normalize_word(word) for word in ("no", "number", "num", "नंबर", "नं", "నంబర్", "నెంబర్", "code", "కోడ్", "कोड")
 )
 _ADDRESS_LABEL_SKIP = frozenset((".", ":", "#", "-"))
+# Words that introduce an address phrase in a clause that also names an item (SC-282).
+_LOCATION_CUE_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "at",
+        "in",
+        "near",
+        "opposite",
+        "behind",
+        "beside",
+        "located",
+        "situated",
+        "address",
+        "पता",
+        "एड्रेस",
+        "అడ్రస్",
+        "చిరునామా",
+    )
+)
+_LOCATION_POSTPOSITION_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("par", "pe", "mein", "paas", "पर", "में", "पास", "lo", "daggara", "vadda", "లో", "దగ్గర", "వద్ద")
+)
 _IDENTIFIER_CUE_WORDS = frozenset(
     normalize_word(word)
     for word in (
@@ -984,6 +1014,10 @@ class CompiledMaps:
         """The Latin-script words of an item's names, for matching a policy key's subject."""
         return self._item_words.get(item_id, frozenset())
 
+    def topic_words_of(self, key: str) -> frozenset[str]:
+        """The words of a boolean policy key, as a caller or a denial would say them."""
+        return frozenset(key.split("_"))
+
     def entity_of(self, item_id: str) -> _EntityPrice | None:
         """The catalog entry for an item, or for an add-on's parent item."""
         return self.entity_prices.get(self.addon_parents.get(item_id, item_id))
@@ -1230,10 +1264,12 @@ def verify(
 
     for check in (
         checker.check_numbers,
+        checker.check_additive_items,
         checker.check_policy,
         checker.check_caller_policy,
         checker.check_hours_statements,
         checker.check_hours_spans,
+        checker.check_full_day_claims,
         checker.check_callback_timing,
         checker.check_location_claims,
     ):
@@ -1262,6 +1298,8 @@ class _HeaderClaims:
         self.duration_values: set[int] = set()
         self.hours_days: list[tuple[str, date | None]] = []
         self.declared_clocks: set[str] = set()
+        # Clock times held by a cited fact, such as a booked slot, and not by the hours map.
+        self.fact_clocks: set[str] = set()
         self.declared_dates: list[str] = []
         self.fact_entries: list[_IndexedFact] = []
         self.callback_minutes: set[int] = set()
@@ -1353,6 +1391,7 @@ class _HeaderClaims:
                 return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, None, "FACT_UNKNOWN", key)
             self.fact_entries.append(fact)
             self.declared_clocks.update(fact.clock_times)
+            self.fact_clocks.update(fact.clock_times)
             self.declared_dates.extend(fact.iso_dates)
             # The callback promise is the reserved key only (SC-032, SC-223).
             if key == "FACT.callback_sla_minutes":
@@ -1485,10 +1524,21 @@ _RANGE_JOINERS = frozenset(
     )
 )
 _FREE_KEY_PART = "free"
-# Words that tie a later item name to an earlier price (SC-247).
-_SAME_PRICE_WORDS = frozenset(
+# Number kinds that state their own subject, so one in a clause is a claim of its own (SC-280).
+_SELF_TYPED_CLAIMS = frozenset(
+    (
+        NumberKind.CLOCK_TIME,
+        NumberKind.DURATION,
+        NumberKind.DATE,
+        NumberKind.PHONE,
+        NumberKind.ADDRESS,
+        NumberKind.PERCENT,
+    )
+)
+# Words that may join two restricted terms sharing one predicate: "credit or udhaar is not allowed".
+_TERM_JOINERS = frozenset(
     normalize_word(word)
-    for word in ("same", "equal", "equally", "both", "utna", "utne", "उतना", "उतनी", "उतने")
+    for word in ("or", "ya", "या", "leda", "లేదా", "and", "aur", "और", "mariyu", "మరియు", "/")
 )
 
 
@@ -1564,6 +1614,7 @@ class _ClauseChecker:
         self.quoted_bounds_spoken: dict[str, set[int]] = {}
         self.price_targets = self._bind_price_targets()
         self._accepted_address: frozenset[int] | None = None
+        self._location_claims_found: list[LocationClaim] | None = None
 
     # -- numbers ------------------------------------------------------------
 
@@ -1740,15 +1791,12 @@ class _ClauseChecker:
             if bound:
                 last_targets = bound
             last_price = expression
-        # "Consultation is ₹500 and root canal costs the same": a name after the
-        # last price is tied to it by the "same" word, so the price must hold for it too.
-        if open_items and last_price is not None and self._has_same_price_cue():
+        # SC-247, SC-279: an item named after the last price counts as attached to it,
+        # whatever word connects them, so the price must be that item's too.
+        if open_items and last_price is not None:
             last_index = self.numbers.index(last_price)
             targets[last_index] = tuple(dict.fromkeys((*targets[last_index], *open_items)))
         return targets
-
-    def _has_same_price_cue(self) -> bool:
-        return any(token.kind == 0 and token.norm in _SAME_PRICE_WORDS for token in self.tokens)
 
     def _items_after(
         self, events: list[tuple[int, int, int]], position: int, consumed: set[int]
@@ -1768,6 +1816,28 @@ class _ClauseChecker:
             following.pop()
         consumed.update(following)
         return tuple(dict.fromkeys(self.item_mentions[events[later][2]].item_id for later in following))
+
+    def check_additive_items(self) -> VerifyResult | None:
+        """SC-279: "root canal too" with no price of its own claims someone else's.
+
+        The clause chunker splits at a comma, so "Consultation is ₹500, root canal too."
+        reaches the verifier as two clauses. The second has no price at all, and the
+        additive word on its item is the only thing left that shows the inheritance.
+        """
+        priced = {item_id for targets in self.price_targets.values() for item_id in targets}
+        for mention in self.item_mentions:
+            if mention.item_id not in priced and item_has_additive_word(
+                self.tokens, self.segments, mention.token_start, mention.token_end
+            ):
+                first = self.tokens[mention.token_start]
+                last = self.tokens[mention.token_end - 1]
+                return _block(
+                    BlockReason.BLOCKED_PRICE,
+                    (first.start, last.end),
+                    "ITEM_INHERITS_A_PRICE",
+                    self.clause[first.start : last.end],
+                )
+        return None
 
     def _cited_for(self, item_id: str, value: int) -> bool:
         """Is this value cited for this item? An add-on's price may be cited under its parent."""
@@ -1929,8 +1999,12 @@ class _ClauseChecker:
         return None
 
     def _clock_is_declared(self, value: str, meridiem_known: bool) -> bool:
-        """Is this clock time declared? An unstated AM or PM matches either."""
-        declared = self.claims.declared_clocks
+        """Is this clock time declared by the hours claims or a cited fact?"""
+        return self._clock_in(self.claims.declared_clocks, value, meridiem_known)
+
+    @staticmethod
+    def _clock_in(declared: Collection[str], value: str, meridiem_known: bool) -> bool:
+        """Is this clock time in the set? An unstated AM or PM matches either."""
         if value in declared:
             return True
         if meridiem_known:
@@ -2085,8 +2159,14 @@ class _ClauseChecker:
     # -- address numbers (SC-251, FR-31) --------------------------------------
 
     def _address_context(self, expression: NumberExpression) -> tuple[bool, str | None]:
-        """Do the words around this number make it an address number? (is_address, label)"""
+        """Do the words around this number make it an address number? (is_address, label)
+
+        In a clause that names an item, only an address phrase after a location cue
+        counts. Anything else is a number beside the item (SC-282, SC-247).
+        """
         if not self.address_facts:
+            return False, None
+        if self.item_mentions and not self._follows_location_cue(expression):
             return False, None
         label = _address_label_before(self.tokens, expression.token_start)
         if expression.kind is NumberKind.ADDRESS:
@@ -2100,6 +2180,34 @@ class _ClauseChecker:
         if not self.item_mentions and self._beside_address_word(expression):
             return True, None
         return False, None
+
+    def _follows_location_cue(self, expression: NumberExpression) -> bool:
+        """Is this number in an address phrase, after a location cue (SC-282)?
+
+        The cue must come after the last item or price before the number, so "Consultation
+        is ₹500 at Road No 36" counts and "Root canal is number 500" does not. Hindi and
+        Telugu mark the place after it, so a postposition right after a labelled number
+        counts too: "Road No 36 par", "ప్లాట్ 500 లో".
+        """
+        start = expression.token_start
+        since = 0
+        for mention in self.item_mentions:
+            if mention.token_end <= start:
+                since = max(since, mention.token_end)
+        for other in self.numbers:
+            if other.kind is NumberKind.CURRENCY and other.token_end <= start:
+                since = max(since, other.token_end)
+        if any(
+            self.tokens[k].kind == 0 and self.tokens[k].norm in _LOCATION_CUE_WORDS
+            for k in range(since, start)
+        ):
+            return True
+        after = expression.token_end
+        return (
+            after < len(self.tokens)
+            and self.tokens[after].norm in _LOCATION_POSTPOSITION_WORDS
+            and _address_label_before(self.tokens, start) is not None
+        )
 
     def _beside_address_word(self, expression: NumberExpression) -> bool:
         words = frozenset().union(*(fact.address_words for fact in self.address_facts))
@@ -2229,22 +2337,39 @@ class _ClauseChecker:
 
     # -- policy -------------------------------------------------------------
 
-    def check_policy(self) -> VerifyResult | None:
+    def _joined_to_next_term(self, index: int) -> bool:
+        """Do this restricted term and the next share one predicate ("credit or udhaar")?"""
+        between = self.tokens[self.restricted[index].token_end : self.restricted[index + 1].token_start]
+        return bool(between) and all(token.norm in _TERM_JOINERS for token in between)
+
+    def _term_polarities(self) -> list[Polarity]:
+        """Each term's polarity. Terms joined by "or" or "and" share a denial, in either order."""
         spans = [(m.token_start, m.token_end) for m in self.restricted]
-        policy_map = self.maps.policy_map
-        declared_claims = dict(self.header.policy_claims)
-        for mention in self.restricted:
-            others = [span for span in spans if span != (mention.token_start, mention.token_end)]
-            polarity = polarity_of(
+        polarities = [
+            polarity_of(
                 self.tokens,
                 mention.token_start,
                 mention.token_end,
                 self.segments,
-                others,
+                [span for span in spans if span != (mention.token_start, mention.token_end)],
                 denies_topic=mention.denies_topic,
                 category=mention.category,
                 free_claim_in_segment=self._free_mention_in_segment(mention),
             )
+            for mention in self.restricted
+        ]
+        for index in range(len(polarities) - 2, -1, -1):
+            if self._joined_to_next_term(index) and Polarity.NEGATIVE in polarities[index : index + 2]:
+                polarities[index] = polarities[index + 1] = Polarity.NEGATIVE
+        for index in range(len(polarities) - 1):
+            if self._joined_to_next_term(index) and polarities[index] is Polarity.NEGATIVE:
+                polarities[index + 1] = Polarity.NEGATIVE
+        return polarities
+
+    def check_policy(self) -> VerifyResult | None:
+        policy_map = self.maps.policy_map
+        declared_claims = dict(self.header.policy_claims)
+        for mention, polarity in zip(self.restricted, self._term_polarities(), strict=True):
             keys = self.maps.policy_keys_by_category[mention.category]
             cited = [key for key in keys if key in declared_claims]
             result = self._policy_mention_verdict(mention, polarity, keys, cited, policy_map)
@@ -2330,6 +2455,10 @@ class _ClauseChecker:
                 cited = []
 
         if not cited and not discount_declared:
+            # "It is not free, it is ₹500": a denial backed by the cited price or a
+            # cited false availability key needs no free key of its own (SC-280).
+            if is_free and polarity is Polarity.NEGATIVE and self._free_denial_is_backed(mention):
+                return None
             if status == "ESCALATE":
                 # A declared claim is not required on the escalation path, but
                 # the clause must not assert something the map does not hold.
@@ -2362,6 +2491,22 @@ class _ClauseChecker:
             if not self._polarity_allowed(value, polarity):
                 return _block(BlockReason.BLOCKED_POLICY, span, "CLAUSE_CONTRADICTS_POLICY", mention.text)
         return None
+
+    def _free_denial_is_backed(self, mention: RestrictedMention) -> bool:
+        """Does the header cite what makes "not free" true (SC-280, SC-221)?"""
+        declared = {key for key, _value in self.header.policy_claims}
+        subject = self._free_subject(mention)
+        if subject is None:
+            return False
+        kind, value = subject
+        if kind == "item":
+            prices = self.claims.cited_price_items.get(value, ())
+            return bool(prices) and all(price != 0 for price in prices)
+        return any(
+            key in declared and self.maps.policy_map[key] is False
+            for key in self.maps.policy_keys_by_category[value]
+            if not _key_is_free(key) and key != "max_discount_pct"
+        )
 
     def _free_price_zero(self, mention: RestrictedMention) -> bool:
         """Is a zero price cited for the item this "free" is spoken about?
@@ -2433,101 +2578,140 @@ class _ClauseChecker:
             return _POLICY_UNSPECIFIED
         return not any(value is False for value in values)
 
-    def _anaphoric_verdict(
+    def _carries_its_own_claim(self) -> bool:
+        """SC-280: does the clause state something verified on another topic?
+
+        A price, time, date, duration, phone number, percentage or address, an
+        hours statement, or a restricted topic judged by its own key. Naming an item
+        is not a claim, and a word saying something is available ties the clause to
+        the question ("It is available till 9 PM").
+        """
+        if asserts_availability(self.tokens):
+            return False
+        if self.restricted or self.statements or self._location_claims():
+            return True
+        for index, expression in enumerate(self.numbers):
+            if expression.kind in _SELF_TYPED_CLAIMS:
+                return True
+            if expression.kind in (NumberKind.CURRENCY, NumberKind.COUNT) and (
+                self.price_targets.get(index) or self.caller_items
+            ):
+                return True
+        return False
+
+    def _answer_verdict(
         self,
         topic: str,
         value: Any,
         cited: bool,
-        stance: AnswerStance,
-        span: tuple[int, int],
+        words: frozenset[str],
     ) -> VerifyResult | None:
-        """An answer with no noun, checked against the map and the cited keys (FR-31)."""
-        if stance is AnswerStance.NONE:
+        """SC-280: a clause not naming the topic passes only by what is positively recognised."""
+        span = (0, len(self.clause))
+        form = answer_form(self.tokens, self.segments, words)
+        if form in (AnswerForm.COURTESY, AnswerForm.DEFERRAL):
             return None
-        escalating = self.header.status == "ESCALATE" or self.header.escalation
+        stance = answer_stance(self.tokens)
         if value == _POLICY_UNSPECIFIED:
-            detail = "UNSPECIFIED_ASSERTED" if stance is AnswerStance.YES else "ANSWER_NEEDS_POLICY_KEY"
+            # Only the escalation form is spoken on an unspecified key.
+            if self.callback_cue and stance is not AnswerStance.YES:
+                return None
+            detail = "ANSWER_NEEDS_POLICY_KEY" if stance is AnswerStance.NO else "UNSPECIFIED_ASSERTED"
+            return _block(BlockReason.BLOCKED_POLICY, span, detail, topic)
+        own_claim = stance is not AnswerStance.YES and self._carries_its_own_claim()
+        if value is False:
+            if form is AnswerForm.NEGATIVE or own_claim:
+                return None
+            detail = "ANSWER_CONTRADICTS_POLICY" if stance is AnswerStance.YES else "ANSWER_NOT_RECOGNISED"
             return _block(BlockReason.BLOCKED_POLICY, span, detail, topic)
         if value is True:
-            if stance is AnswerStance.NO:
+            # A restricted term in the clause has been judged by its own key already.
+            if stance is AnswerStance.NO and not self.restricted:
                 return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_CONTRADICTS_POLICY", topic)
-            return (
-                None if cited else _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", topic)
-            )
-        if value is False:
-            if stance is AnswerStance.YES:
-                return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_CONTRADICTS_POLICY", topic)
-            if cited or escalating:
+            if cited or self.restricted:
                 return None
-            return _block(BlockReason.BLOCKED_POLICY, span, "CALLER_POLICY_NOT_CITED", topic)
+            if stance is AnswerStance.YES or asserts_availability(self.tokens):
+                return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", topic)
+            return None
+        # The map holds nothing on this topic, so only another verified claim stands.
+        if own_claim:
+            return None
         return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", topic)
 
-    def _clause_is_anaphoric(self) -> bool:
-        """Does the clause answer without repeating any item or topic ("Yes, it is")?"""
-        return not self.restricted and not self.item_mentions
+    def _resolve_free_question(self, declared: set[str]) -> tuple[Any, bool]:
+        """SC-280: a "free?" question with no key of its own rests on what the header cites.
+
+        A cited availability key that is false means it cannot be free. A true one
+        says nothing either way (SC-038). Otherwise the cited price of the item asked
+        about answers it: zero is free, anything else is not.
+        """
+        for topic in self.caller_terms - {RestrictedCategory.FREE}:
+            values = [
+                self.maps.discount_offered if key == "max_discount_pct" else self.maps.policy_map[key]
+                for key in self._intent_keys(topic)
+                if key in declared
+            ]
+            if values:
+                if _POLICY_UNSPECIFIED in values:
+                    return _POLICY_UNSPECIFIED, True
+                return (False, True) if False in values else (None, True)
+        prices = [
+            value
+            for item_id in (self.caller_items or self.recent_items)
+            for value in self.claims.cited_price_items.get(item_id, ())
+        ]
+        if prices and all(value == 0 for value in prices):
+            return True, True
+        if prices and all(value != 0 for value in prices):
+            return False, True
+        return None, False
 
     def check_caller_policy(self) -> VerifyResult | None:
-        """Bind the answer to the caller's policy question (SC-244, FR-31).
+        """Bind the answer to the caller's policy question (SC-244, SC-280, FR-31).
 
         A clause that names the topic is checked by its own words in ``check_policy``.
-        A clause that answers without naming it ("Yes, it is") is checked here, against
-        the caller's question, the map and the keys the header cites.
+        Any other clause is checked here, and on a false or unspecified topic it must
+        be positively recognised as a denial, a deferral or a claim of its own.
         """
         if not self.caller_terms and not self.caller_boolean_keys:
             return None
         declared = {key for key, _value in self.header.policy_claims}
         mentioned = {mention.category for mention in self.restricted}
-        anaphoric = self._clause_is_anaphoric()
-        stance = answer_stance(self.tokens) if anaphoric else AnswerStance.NONE
-        span = (0, len(self.clause))
         escalating = self.header.status == "ESCALATE" or self.header.escalation
         for category in sorted(self.caller_terms, key=str):
             if category in mentioned:
                 continue
             keys = self._intent_keys(category)
-            value = self._intent_value(category, keys)
-            cited = any(key in declared for key in keys)
+            # The answer rests on the key the header cites, when it cites one of the topic's keys.
+            cited_keys = [key for key in keys if key in declared]
+            value = self._intent_value(category, cited_keys or keys)
+            cited = bool(cited_keys)
             if category is RestrictedCategory.DISCOUNT and self.header.discount_claims:
                 cited = True
-            if value == _POLICY_UNSPECIFIED or value is False:
-                if not cited:
-                    if not escalating:
-                        return _block(
-                            BlockReason.BLOCKED_POLICY, span, "CALLER_POLICY_NOT_CITED", category.value
-                        )
-                    if stance is AnswerStance.YES:
-                        return _block(
-                            BlockReason.BLOCKED_POLICY, span, "ASSERTION_ON_ESCALATION", category.value
-                        )
-                    continue
-                if stance is AnswerStance.YES:
-                    detail = (
-                        "UNSPECIFIED_ASSERTED"
-                        if value == _POLICY_UNSPECIFIED
-                        else "ANSWER_CONTRADICTS_POLICY"
-                    )
-                    return _block(BlockReason.BLOCKED_POLICY, span, detail, category.value)
-                continue
-            if value is True:
-                if stance is AnswerStance.NO:
-                    return _block(
-                        BlockReason.BLOCKED_POLICY, span, "ANSWER_CONTRADICTS_POLICY", category.value
-                    )
-                if stance is AnswerStance.YES and not cited:
-                    return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", category.value)
-                continue
-            # The map holds nothing on this topic: a yes or a no has nothing behind it.
-            if stance in (AnswerStance.YES, AnswerStance.NO):
-                return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", category.value)
-        # A boolean policy outside the six restricted topics (FR-31): the caller's words
-        # name it through the policy key, and a bare answer rests on the key too.
-        if anaphoric:
-            for key in self.caller_boolean_keys:
-                verdict = self._anaphoric_verdict(
-                    key, self.maps.policy_map[key], key in declared, stance, span
+            if category is RestrictedCategory.FREE and value is None:
+                value, cited = self._resolve_free_question(declared)
+            if (value == _POLICY_UNSPECIFIED or value is False) and not cited and not escalating:
+                return _block(
+                    BlockReason.BLOCKED_POLICY,
+                    (0, len(self.clause)),
+                    "CALLER_POLICY_NOT_CITED",
+                    category.value,
                 )
-                if verdict is not None:
-                    return verdict
+            verdict = self._answer_verdict(category.value, value, cited, frozenset())
+            if verdict is not None:
+                return verdict
+        # A boolean policy outside the six restricted topics (FR-31): the caller's words
+        # name it through the policy key, and the answer rests on the key too.
+        for key in self.caller_boolean_keys:
+            value = self.maps.policy_map[key]
+            cited = key in declared
+            if (value == _POLICY_UNSPECIFIED or value is False) and not cited and not escalating:
+                return _block(
+                    BlockReason.BLOCKED_POLICY, (0, len(self.clause)), "CALLER_POLICY_NOT_CITED", key
+                )
+            verdict = self._answer_verdict(key, value, cited, self.maps.topic_words_of(key))
+            if verdict is not None:
+                return verdict
         return None
 
     # -- hours --------------------------------------------------------------
@@ -2635,6 +2819,14 @@ class _ClauseChecker:
             _same_clock(time.value, time.known, window[0 if role == "OPEN" else 1]) for window in day_windows
         )
 
+    def _is_a_break(self, closing: _SpokenTime, reopening: _SpokenTime, day_windows: Sequence[Any]) -> bool:
+        """Is this the close of one window and the opening of the next?"""
+        return any(
+            _same_clock(closing.value, closing.known, first[1])
+            and _same_clock(reopening.value, reopening.known, second[0])
+            for first, second in itertools.pairwise(day_windows)
+        )
+
     def _span_is_a_window(
         self, opening: _SpokenTime, closing: _SpokenTime, day_windows: Sequence[Any]
     ) -> bool:
@@ -2652,6 +2844,9 @@ class _ClauseChecker:
         previous = tokens[before].norm if before >= 0 else ""
         previous_two = f"{tokens[before - 1].norm} {tokens[before].norm}" if before >= 1 else previous
         after = expression.token_end
+        # "9:00 बजे तक", "9 గంటల వరకు": the hour word sits between the time and "until".
+        while after < len(tokens) and tokens[after].norm in _HOUR_WORDS:
+            after += 1
         following = tokens[after].norm if after < len(tokens) else ""
         if (
             previous in _CLOSE_TIME_CUES_BEFORE
@@ -2663,8 +2858,48 @@ class _ClauseChecker:
             return "OPEN"
         return None
 
+    def _role_of(self, time: _SpokenTime, next_time: _SpokenTime | None) -> str | None:
+        """A time's role, from the words beside it or the open or close verb governing it.
+
+        Hindi and Telugu put the verb after the time ("9:30 बजे खुलते हैं"), so the
+        verb between this time and the next one governs it.
+        """
+        role = self._time_role(time)
+        if role is not None:
+            return role
+        expression = self.numbers[time.index]
+        limit = self.numbers[next_time.index].token_start if next_time is not None else len(self.tokens)
+        for statement in self.statements:
+            if statement.state is not None and statement.token_end == expression.token_start:
+                return "OPEN" if statement.state == "OPEN" else "CLOSE"
+        for statement in self.statements:
+            if statement.state is not None and expression.token_end <= statement.token_start < limit:
+                return "OPEN" if statement.state == "OPEN" else "CLOSE"
+        return None
+
+    def _pair_holds(
+        self,
+        first: _SpokenTime,
+        second: _SpokenTime,
+        first_role: str | None,
+        second_role: str | None,
+        day_windows: Sequence[Any],
+    ) -> bool:
+        """Two times in an hours clause (SC-281), checked by what the words make of them.
+
+        Close then open is the break between two windows, and two openings or two
+        closings are each checked alone. Anything else is one open-close span.
+        """
+        if first_role == "CLOSE" and second_role == "OPEN":
+            return self._is_a_break(first, second, day_windows)
+        if first_role is not None and first_role == second_role:
+            return self._time_matches_window(first, day_windows, first_role) and self._time_matches_window(
+                second, day_windows, first_role
+            )
+        return self._span_is_a_window(first, second, day_windows)
+
     def check_hours_spans(self) -> VerifyResult | None:
-        """SC-249, FR-31: spoken hours are checked as open-close spans against the map."""
+        """SC-249, SC-281, FR-31: spoken hours are checked as open-close spans against the map."""
         if not self.header.hours_claims:
             return None
         times = self._spoken_times()
@@ -2674,35 +2909,37 @@ class _ClauseChecker:
         if not days:
             return None
         day_holds = all if every_day_must_hold else any
-        spans: list[tuple[_SpokenTime, _SpokenTime]] = []
-        singles: list[_SpokenTime] = []
         index = 0
+        singles: list[tuple[_SpokenTime, str | None]] = []
         while index < len(times):
-            if index + 1 < len(times) and self._span_joined(times[index], times[index + 1]):
-                spans.append((times[index], times[index + 1]))
-                index += 2
-            else:
-                singles.append(times[index])
+            current = times[index]
+            following = times[index + 1] if index + 1 < len(times) else None
+            if following is None:
+                singles.append((current, self._role_of(current, None)))
+                break
+            after_following = times[index + 2] if index + 2 < len(times) else None
+            joined = self._span_joined(current, following)
+            if not joined and after_following is not None and self._span_joined(following, after_following):
+                # This time stands alone: the next two are a span of their own.
+                singles.append((current, self._role_of(current, following)))
                 index += 1
-        # "opens at 9:30 and closes at 9 PM" is a span too.
-        roles = {time.index: self._time_role(time) for time in singles}
-        paired_singles: set[int] = set()
-        for first, second in itertools.pairwise(singles):
-            if roles[first.index] == "OPEN" and roles[second.index] == "CLOSE":
-                spans.append((first, second))
-                paired_singles.update((first.index, second.index))
-        for opening, closing in spans:
-            if not day_holds(self._span_is_a_window(opening, closing, windows) for windows in days):
-                expression = self.numbers[opening.index]
+                continue
+            # Two times in an hours clause always form a span, whatever connects them.
+            first_role = None if joined else self._role_of(current, following)
+            second_role = None if joined else self._role_of(following, after_following)
+            if not day_holds(
+                self._pair_holds(current, following, first_role, second_role, windows) for windows in days
+            ):
+                expression = self.numbers[current.index]
                 return _block(
                     BlockReason.BLOCKED_HOURS,
                     self._span(expression),
                     "SPAN_NOT_A_WINDOW",
                     expression.text,
                 )
-        for time in singles:
-            role = roles.get(time.index)
-            if role is None or time.index in paired_singles:
+            index += 2
+        for time, role in singles:
+            if role is None:
                 continue
             if not day_holds(self._time_matches_window(time, windows, role) for windows in days):
                 expression = self.numbers[time.index]
@@ -2710,11 +2947,61 @@ class _ClauseChecker:
                 return _block(BlockReason.BLOCKED_HOURS, self._span(expression), detail, expression.text)
         return None
 
+    def check_full_day_claims(self) -> VerifyResult | None:
+        """SC-281: "all day" or "subah se raat tak" is a span over the whole day, checked against the map."""
+        names_a_day = any(e.kind is NumberKind.DATE for e in self.numbers)
+        if not (self.statements or names_a_day or asserts_availability(self.tokens)):
+            return None
+        claim = find_full_day_claim(self.tokens, self.clause, self.statements)
+        if claim is None:
+            return None
+        span = (claim.start, claim.end)
+        if not self.header.hours_claims:
+            return _block(BlockReason.BLOCKED_HOURS, span, "HOURS_NOT_DECLARED", claim.text)
+        days, _every_day_must_hold = self._hours_scope()
+        holds = _window_is_round_the_clock if claim.round_the_clock else _window_is_a_full_day
+        if not days or not all(holds(windows) for windows in days):
+            return _block(BlockReason.BLOCKED_HOURS, span, "FULL_DAY_NOT_IN_MAP", claim.text)
+        return None
+
     # -- callback timing (SC-250) ---------------------------------------------
 
     def check_callback_timing(self) -> VerifyResult | None:
-        """A callback promise with immediate timing and no digits is checked against the SLA."""
-        if not self.callback_cue or any(e.kind is NumberKind.DURATION for e in self.numbers):
+        """A callback promise must be the SLA: a duration, never a time of day (SC-250, SC-283).
+
+        Immediate words hold only for an SLA of 5 minutes or less (SC-276). Vague words
+        such as "soon" stay with QA.
+        """
+        if not self.callback_cue:
+            return None
+        for expression in self.numbers:
+            # A day is no more the SLA than a time of day is, unless a cited fact holds it.
+            if expression.kind is NumberKind.DATE and not self.claims.declared_dates:
+                return _block(
+                    BlockReason.BLOCKED_ORPHAN_NUMBER,
+                    self._span(expression),
+                    "CALLBACK_NOT_SLA",
+                    expression.text,
+                )
+            # A cited fact can hold a time agreed with the caller. The hours map cannot.
+            if expression.kind is NumberKind.CLOCK_TIME and not self._clock_in(
+                self.claims.fact_clocks, str(expression.value), expression.meridiem_known
+            ):
+                return _block(
+                    BlockReason.BLOCKED_ORPHAN_NUMBER,
+                    self._span(expression),
+                    "CALLBACK_NOT_SLA",
+                    expression.text,
+                )
+        day_part = time_of_day_span(self.tokens)
+        if day_part is not None:
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER,
+                day_part,
+                "CALLBACK_NOT_SLA",
+                self.clause[day_part[0] : day_part[1]],
+            )
+        if any(e.kind is NumberKind.DURATION for e in self.numbers):
             return None
         span = immediate_timing_span(self.tokens)
         if span is None:
@@ -2728,9 +3015,14 @@ class _ClauseChecker:
 
     # -- location claims (SC-259) ----------------------------------------------
 
+    def _location_claims(self) -> list[LocationClaim]:
+        if self._location_claims_found is None:
+            self._location_claims_found = find_location_claims(self.tokens, self.clause, self.segments)
+        return self._location_claims_found
+
     def check_location_claims(self) -> VerifyResult | None:
         """A location claim must cite the address, and the places it names must be in it."""
-        claims = find_location_claims(self.tokens, self.clause, self.segments)
+        claims = self._location_claims()
         if not claims:
             return None
         address = self.maps.facts.get("FACT.address") if "FACT.address" in self.header.fact_claims else None
@@ -2796,6 +3088,10 @@ _SPAN_FILLERS = frozenset(
         "గంట",
     )
 )
+_HOUR_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("baje", "बजे", "గంటలు", "గంటల", "గంటలకు", "గంట", "ganta", "gantala", "gantalaku")
+)
 _CLOSE_TIME_CUES_BEFORE = frozenset(
     (
         "till",
@@ -2812,6 +3108,12 @@ _CLOSE_TIME_CUES_BEFORE = frozenset(
         "open till",
         "open until",
         "open upto",
+        "finish at",
+        "finishes at",
+        "finishing at",
+        "end at",
+        "ends at",
+        "ending at",
     )
 )
 _CLOSE_TIME_CUES_AFTER = frozenset(
@@ -2828,8 +3130,23 @@ _OPEN_TIME_CUES_BEFORE = frozenset(
         "starts at",
         "start at",
         "starting at",
+        "begin at",
+        "begins at",
+        "reopen at",
+        "reopens at",
+        "reopening at",
+        "again at",
     )
 )
+
+
+def _window_is_a_full_day(windows: Sequence[Any]) -> bool:
+    """One unbroken window that runs from before noon to the evening."""
+    return len(windows) == 1 and windows[0][0] < "12:00" and windows[0][1] >= "17:00"
+
+
+def _window_is_round_the_clock(windows: Sequence[Any]) -> bool:
+    return len(windows) == 1 and windows[0][0] == "00:00" and windows[0][1] in ("23:59", "24:00")
 
 
 def _is_time_of_day(norm: str) -> bool:

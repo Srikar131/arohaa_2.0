@@ -36,7 +36,9 @@ __all__ = [
     "CALLBACK_CUE_PHRASES",
     "RANGE_FROM_CUES",
     "RANGE_UP_TO_CUES",
+    "AnswerForm",
     "AnswerStance",
+    "FullDayClaim",
     "HoursStatement",
     "ItemNameIndex",
     "LocationClaim",
@@ -44,16 +46,21 @@ __all__ = [
     "Polarity",
     "RestrictedCategory",
     "RestrictedMention",
+    "answer_form",
     "answer_stance",
+    "asserts_availability",
+    "find_full_day_claim",
     "find_hours_statements",
     "find_location_claims",
     "find_restricted_mentions",
     "has_callback_cue",
     "immediate_timing_span",
+    "item_has_additive_word",
     "place_skeleton",
     "polarity_of",
     "qualifier_attached",
     "segment_ids",
+    "time_of_day_span",
 ]
 
 
@@ -100,6 +107,7 @@ class HoursStatement:
     end: int
     text: str
     now: bool = False  # True when the clause says open or closed right now
+    denies_closing: bool = False  # True for "we don't close": a closed phrase that is negated
 
 
 # ---------------------------------------------------------------------------
@@ -401,7 +409,12 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "డబ్బులు లేవు",
             "డబ్బులు కట్టనవసరం లేదు",
             "డబ్బులు ఇవ్వనవసరం లేదు",
+            "డబ్బులు ఇవ్వక్కర్లేదు",
+            "డబ్బులు కట్టక్కర్లేదు",
             "డబ్బులు అవసరం లేదు",
+            "పైసలు అవసరం లేదు",
+            "పైసలు ఇవ్వక్కర్లేదు",
+            "పైసలు కట్టక్కర్లేదు",
             "ఖర్చు లేదు",
             "ఫీజు లేదు",
             "ఛార్జీలు లేవు",
@@ -465,6 +478,9 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "dabbulu avasaram ledu",
             "dabbulu kattakkarledu",
             "dabbulu ivvakkarledu",
+            "paisalu avasaram ledu",
+            "paisalu ivvakkarledu",
+            "paisalu kattakkarledu",
             "kharchu ledu",
         ),
         "hinglish": (
@@ -584,6 +600,7 @@ _EXCLUSION_PHRASES: dict[RestrictedCategory, tuple[str, ...]] = {
         "क्रेडिट कार्ड",
         "credit card lo",
         "debit credit",
+        "credit debit",
     ),
     RestrictedCategory.DISCOUNT: (),
     RestrictedCategory.PARKING: (),
@@ -710,7 +727,7 @@ def _match_parts(
     last = len(parts) - 1
     for k, part in enumerate(parts):
         if k > 0:
-            while j < n and tokens[j].text in ("-", "\u2013"):
+            while j < n and tokens[j].text in ("-", "\u2013", "/"):
                 j += 1
         if j >= n:
             return None
@@ -1044,6 +1061,10 @@ _NEGATION_WORDS = frozenset(
         "కాదు",
         "కాదండి",
         "కాదండీ",
+        "లేదండి",
+        "లేదండీ",
+        "లేవండి",
+        "లేవండీ",
         "వద్దు",
         "ఉండదు",
         "ఉండవు",
@@ -1060,6 +1081,7 @@ _NEGATION_WORDS = frozenset(
         "తీసుకోం",
         "అంగీకరించము",
         "ఇవ్వడం",
+        "ఇవ్వబడదు",
         # Telugu, Roman.
         "ledu",
         "ledhu",
@@ -1070,6 +1092,10 @@ _NEGATION_WORDS = frozenset(
         "kadu",
         "kaadandi",
         "kadandi",
+        "ledandi",
+        "ledhandi",
+        "నో",
+        "नो",
         "vaddu",
         "undadu",
         "undavu",
@@ -1083,6 +1109,7 @@ _NEGATION_WORDS = frozenset(
         "ivvam",
         "teesukomu",
         "teesukom",
+        "ivvabadadu",
         "angeekarinchamu",
         "levandi",
         # Hindi, native.
@@ -1160,6 +1187,23 @@ for _phrase in (
     "not certain",
     "ask the doctor",
     "ask the owner",
+    "can't say for sure",
+    "cannot say for sure",
+    "can't confirm",
+    "cannot confirm",
+    "connect you",
+    "transfer you",
+    "transfer your call",
+    "कनेक्ट",
+    "ट्रांसफर",
+    "connect kar",
+    "transfer kar",
+    "కనెక్ట్",
+    "ట్రాన్స్ఫర్",
+    "connect chestha",
+    "connect chesta",
+    "transfer chestha",
+    "transfer chesta",
     # Telugu, native.
     "తెలియదు",
     "తెలీదు",
@@ -1176,6 +1220,8 @@ for _phrase in (
     "చెబుతాను",
     "తెలుసుకొని",
     "కనుక్కుంటాను",
+    "చెప్పలేను",
+    "చెప్పలేము",
     # Telugu, Roman.
     "teliyadu",
     "teleedu",
@@ -1186,6 +1232,8 @@ for _phrase in (
     "yajamani",
     "cheptanu",
     "chebutanu",
+    "cheppalenu",
+    "cheppalemu",
     # Hindi, native.
     "पता नहीं",
     "मालूम नहीं",
@@ -1201,6 +1249,12 @@ for _phrase in (
     "बताऊंगा",
     "बताएंगे",
     "बताएँगे",
+    "पक्का नहीं",
+    "नहीं बता सकती",
+    "नहीं बता सकता",
+    "नहीं बता सकते",
+    "बता नहीं सकती",
+    "बता नहीं सकता",
     # Hindi, Roman.
     "pata nahi",
     "maloom nahi",
@@ -1213,6 +1267,11 @@ for _phrase in (
     "bataungi",
     "bataunga",
     "batayenge",
+    "pakka nahi",
+    "nahi bata sakti",
+    "nahi bata sakta",
+    "bata nahi sakti",
+    "bata nahi sakta",
     # Noting the question for the owner (FR-16, SC-252).
     "noted",
     "note down",
@@ -1227,6 +1286,14 @@ for _phrase in (
     "నోట్",
     "నోట్ చేసుకున్నాను",
     "నోట్ చేశాను",
+    "note చేశాను",
+    "note చేసాను",
+    "note చేసుకున్నాను",
+    "note చేసి",
+    "note कर",
+    "note किया",
+    "note लिख",
+    "नोट लिख",
 ):
     _DEFERRAL_INDEX.add(_phrase, True)
 _DEFERRAL_INDEX.finish()
@@ -1320,6 +1387,22 @@ _PROBLEM_WORDS = frozenset(
         "samasya",
         "pareshani",
         "chinta",
+        "restriction",
+        "restrictions",
+        "बात",
+        "मना",
+        "मनाही",
+        "रोक",
+        "पाबंदी",
+        "baat",
+        "mana",
+        "manahi",
+        "rok",
+        "paabandi",
+        "pabandi",
+        "అడ్డు",
+        "నిషేధం",
+        "ఆంక్ష",
         "సమస్య",
         "సమస్యలు",
         "ఇబ్బంది",
@@ -1329,6 +1412,12 @@ _PROBLEM_WORDS = frozenset(
         "ibbandi",
         "samasyalu",
     )
+)
+
+# Telugu "it is fine" words end in the negative suffix but say the opposite.
+_FINE_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("పర్వాలేదు", "ఫర్వాలేదు", "parvaledu", "paravaledu", "paravaaledu", "farvaledu")
 )
 
 _AFFIRMATION_WORDS = frozenset(
@@ -1386,11 +1475,15 @@ def _negates_a_problem_word(tokens: Sequence[Token], k: int) -> bool:
 def _is_real_negation(tokens: Sequence[Token], k: int) -> bool:
     """A negation word that denies the topic rather than a problem word (SC-245)."""
     norm = tokens[k].norm
-    if not (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)):
+    if norm in _FINE_WORDS or not (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)):
         return False
     # "Road No 36" and "No. 5" use "no" as "number".
-    if norm == "no" and k + 1 < len(tokens) and (tokens[k + 1].kind == 1 or tokens[k + 1].text == "."):
-        return False
+    if norm == "no" and k + 1 < len(tokens):
+        following = tokens[k + 1]
+        if following.kind == 1:
+            return False
+        if following.text == "." and k + 2 < len(tokens) and tokens[k + 2].kind == 1:
+            return False
     return not _negates_a_problem_word(tokens, k)
 
 
@@ -1573,6 +1666,560 @@ def answer_stance(tokens: Sequence[Token]) -> AnswerStance:
     return AnswerStance.NONE
 
 
+class AnswerForm(StrEnum):
+    """What a clause that does not name the topic positively amounts to (SC-280)."""
+
+    NEGATIVE = "negative"  # A recognised denial, made only of denial words.
+    DEFERRAL = "deferral"  # A recognised deferral or escalation.
+    COURTESY = "courtesy"  # Only courtesy words: it says nothing either way.
+    OTHER = "other"  # Not positively recognised as any of these.
+
+
+# Words that carry no answer: "सर,", "Sorry sir,", "క్షమించండి సార్,", "Thank you for calling."
+_COURTESY_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "sir",
+        "sirji",
+        "madam",
+        "maam",
+        "ma'am",
+        "mam",
+        "ji",
+        "jee",
+        "andi",
+        "andee",
+        "garu",
+        "gaaru",
+        "sahab",
+        "saab",
+        "saheb",
+        "please",
+        "kindly",
+        "sorry",
+        "apologies",
+        "unfortunately",
+        "thanks",
+        "thank",
+        "you",
+        "for",
+        "calling",
+        "namaste",
+        "namaskar",
+        "namaskaram",
+        "namaskaaram",
+        "hello",
+        "hi",
+        "maaf",
+        "kijiye",
+        "kijiyega",
+        "kshama",
+        "dhanyavaad",
+        "dhanyavad",
+        "dhanyavadalu",
+        "shukriya",
+        "kshaminchandi",
+        "सर",
+        "मैडम",
+        "जी",
+        "साहब",
+        "श्रीमान",
+        "कृपया",
+        "सॉरी",
+        "माफ़",
+        "माफ",
+        "क्षमा",
+        "कीजिए",
+        "कीजिएगा",
+        "करें",
+        "धन्यवाद",
+        "शुक्रिया",
+        "नमस्ते",
+        "नमस्कार",
+        "हैलो",
+        "సార్",
+        "మేడమ్",
+        "మేడం",
+        "అండి",
+        "అండీ",
+        "గారు",
+        "దయచేసి",
+        "సారీ",
+        "క్షమించండి",
+        "క్షమించాలి",
+        "ధన్యవాదాలు",
+        "నమస్తే",
+        "నమస్కారం",
+        "హలో",
+    )
+)
+
+# The closed vocabulary of a denial that does not name its topic. A clause counts as
+# a recognised negative only when every word is a negation, a courtesy word or one
+# of these, so "No, it is available", "Not bad" and "Why not" do not qualify.
+_DENIAL_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        # English.
+        "it",
+        "it's",
+        "its",
+        "that",
+        "that's",
+        "this",
+        "those",
+        "these",
+        "they",
+        "we",
+        "we're",
+        "i",
+        "i'm",
+        "us",
+        "our",
+        "here",
+        "there",
+        "there's",
+        "is",
+        "are",
+        "am",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "do",
+        "does",
+        "did",
+        "has",
+        "have",
+        "had",
+        "will",
+        "would",
+        "shall",
+        "can",
+        "could",
+        "should",
+        "a",
+        "an",
+        "the",
+        "any",
+        "such",
+        "one",
+        "at",
+        "in",
+        "on",
+        "with",
+        "by",
+        "of",
+        "to",
+        "clinic",
+        "hospital",
+        "facility",
+        "facilities",
+        "service",
+        "services",
+        "option",
+        "options",
+        "available",
+        "availability",
+        "provide",
+        "provided",
+        "provides",
+        "allow",
+        "allowed",
+        "allows",
+        "accept",
+        "accepted",
+        "accepts",
+        "possible",
+        "currently",
+        "right",
+        "now",
+        "presently",
+        "all",
+        # Hindi, native.
+        "यह",
+        "ये",
+        "वह",
+        "वो",
+        "इसकी",
+        "इसका",
+        "इसके",
+        "उसकी",
+        "उसका",
+        "उसके",
+        "हम",
+        "हमारे",
+        "हमारा",
+        "हमारी",
+        "यहाँ",
+        "यहां",
+        "वहाँ",
+        "वहां",
+        "मेरे",
+        "मैं",
+        "है",
+        "हैं",
+        "था",
+        "थी",
+        "थे",
+        "हो",
+        "होगा",
+        "होगी",
+        "होंगे",
+        "होता",
+        "होती",
+        "होते",
+        "कर",
+        "सकता",
+        "सकती",
+        "सकते",
+        "में",
+        "पर",
+        "की",
+        "का",
+        "के",
+        "को",
+        "से",
+        "क्लिनिक",
+        "क्लीनिक",
+        "अस्पताल",
+        "सुविधा",
+        "सेवा",
+        "विकल्प",
+        "ऑप्शन",
+        "उपलब्ध",
+        "अवेलेबल",
+        "मिलता",
+        "मिलती",
+        "मिलेगा",
+        "मिलेगी",
+        "मिल",
+        "कोई",
+        "ऐसी",
+        "ऐसा",
+        "अभी",
+        "फिलहाल",
+        # Hindi, Roman.
+        "yeh",
+        "ye",
+        "woh",
+        "wo",
+        "iski",
+        "iska",
+        "iske",
+        "uski",
+        "uska",
+        "uske",
+        "hum",
+        "humare",
+        "hamare",
+        "hamara",
+        "hamari",
+        "yahan",
+        "yaha",
+        "vahan",
+        "wahan",
+        "mere",
+        "main",
+        "mai",
+        "hai",
+        "hain",
+        "tha",
+        "thi",
+        "the",
+        "ho",
+        "hoga",
+        "hogi",
+        "honge",
+        "hota",
+        "hoti",
+        "hote",
+        "kar",
+        "sakta",
+        "sakti",
+        "sakte",
+        "mein",
+        "par",
+        "ki",
+        "ka",
+        "ke",
+        "ko",
+        "se",
+        "suvidha",
+        "seva",
+        "vikalp",
+        "upalabdh",
+        "milta",
+        "milti",
+        "milega",
+        "milegi",
+        "mil",
+        "koi",
+        "aisi",
+        "aisa",
+        "abhi",
+        "filhaal",
+        # Telugu, native. The positive existentials ఉంది and ఉన్నాయి stay out.
+        "ఇది",
+        "అది",
+        "ఇవి",
+        "అవి",
+        "అలాంటి",
+        "అలాంటిది",
+        "మాకు",
+        "మా",
+        "మేము",
+        "మేం",
+        "నేను",
+        "నాకు",
+        "ఇక్కడ",
+        "అక్కడ",
+        "దగ్గర",
+        "వద్ద",
+        "లో",
+        "క్లినిక్",
+        "క్లినిక్లో",
+        "ఆసుపత్రి",
+        "సౌకర్యం",
+        "సదుపాయం",
+        "సేవ",
+        "సర్వీస్",
+        "ఆప్షన్",
+        "అందుబాటులో",
+        "ఏమీ",
+        "ప్రస్తుతం",
+        "ఇప్పుడు",
+        # Telugu, Roman.
+        "idi",
+        "adi",
+        "ivi",
+        "avi",
+        "alanti",
+        "maaku",
+        "maku",
+        "maa",
+        "memu",
+        "nenu",
+        "naku",
+        "ikkada",
+        "akkada",
+        "daggara",
+        "vadda",
+        "lo",
+        "soukaryam",
+        "sadupayam",
+        "andubatulo",
+        "prastutam",
+        "ippudu",
+    )
+)
+
+# Naming the owner says nothing by itself: "the owner has it". The verb must defer.
+_WEAK_DEFERRAL_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("owner", "ओनर", "मालिक", "maalik", "malik", "యజమాని", "ఓనర్", "ఓనరు", "yajamani")
+)
+# An explicit "yes" keeps a clause from being a deferral (SC-254). "Sure, let me check"
+# is not on this list: "sure" there only acknowledges the request.
+_EXPLICIT_YES_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("yes", "yeah", "yep", "avunu", "avunandi", "అవును", "అవునండి", "అవునండీ", "haan", "हाँ", "हां")
+)
+
+
+# ---------------------------------------------------------------------------
+# Additive words on an item name (SC-279)
+# ---------------------------------------------------------------------------
+
+_ADDITIVE_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "too",
+        "also",
+        "likewise",
+        "similarly",
+        "bhi",
+        "भी",
+        "kuda",
+        "kooda",
+        "koodaa",
+        "koodu",
+        "కూడా",
+        "కూడ",
+    )
+)
+# "root canal ka bhi", "రూట్ కెనాల్ కి కూడా": a postposition may sit between the name and the word.
+_ITEM_POSTPOSITIONS = frozenset(
+    normalize_word(word)
+    for word in (
+        "for",
+        "is",
+        "are",
+        "ka",
+        "ki",
+        "ke",
+        "ko",
+        "ku",
+        "kosam",
+        "liye",
+        "का",
+        "की",
+        "के",
+        "को",
+        "लिए",
+        "కి",
+        "కు",
+        "కోసం",
+    )
+)
+# A split clause can tie its item to the last price with one of these anywhere in it.
+_SAME_AMOUNT_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "same",
+        "equal",
+        "equally",
+        "sem",
+        "सेम",
+        "సేమ్",
+        "utna",
+        "utne",
+        "utni",
+        "उतना",
+        "उतनी",
+        "उतने",
+        "vahi",
+        "wahi",
+        "वही",
+        "ante",
+        "anthe",
+        "అంతే",
+    )
+)
+
+
+def item_has_additive_word(
+    tokens: Sequence[Token], segments: Sequence[int], token_start: int, token_end: int
+) -> bool:
+    """Is this item name marked as "too", or tied to the amount already said (SC-279)?"""
+    n = len(tokens)
+    j = token_end
+    while j < n and (
+        (tokens[j].kind == 0 and tokens[j].norm in _ITEM_POSTPOSITIONS) or tokens[j].text == ","
+    ):
+        j += 1
+    if j < n and tokens[j].kind == 0:
+        if tokens[j].norm in _ADDITIVE_WORDS:
+            return True
+        if j + 1 < n and tokens[j].norm == "as" and tokens[j + 1].norm == "well":
+            return True
+    if (
+        token_start > 0
+        and tokens[token_start - 1].kind == 0
+        and tokens[token_start - 1].norm in _ADDITIVE_WORDS
+    ):
+        return True
+    return any(tokens[k].kind == 0 and tokens[k].norm in _SAME_AMOUNT_WORDS for k in range(n))
+
+
+def asserts_availability(tokens: Sequence[Token]) -> bool:
+    """Does the clause carry a word stating that something is available?"""
+    return any(token.kind == 0 and token.norm in _AVAILABILITY_WORDS for token in tokens)
+
+
+# Words that may follow the negated verb at the end of a Hindi or Telugu clause.
+_DENIAL_TRAILERS = frozenset(
+    normalize_word(word) for word in ("है", "हैं", "hai", "hain", "था", "थी", "होगा", "होगी", "hoga", "hogi")
+)
+_WHY_WORDS = frozenset(normalize_word(word) for word in ("why", "kyun", "kyon", "क्यों", "enduku", "ఎందుకు"))
+
+
+def _has_bare_assertion(tokens: Sequence[Token], segments: Sequence[int]) -> bool:
+    """Is one part of the clause only pronouns and verbs with no negation ("It is there, ...")?"""
+    by_segment: dict[int, list[int]] = {}
+    for k, token in enumerate(tokens):
+        if token.kind == 0 and token.norm not in _COURTESY_WORDS:
+            by_segment.setdefault(segments[k], []).append(k)
+    return any(
+        all(tokens[k].norm in _DENIAL_WORDS for k in indices)
+        and not any(_is_real_negation(tokens, k) for k in indices)
+        for indices in by_segment.values()
+    )
+
+
+def _has_real_negation(tokens: Sequence[Token]) -> bool:
+    return any(tokens[k].kind == 0 and _is_real_negation(tokens, k) for k in range(len(tokens)))
+
+
+def _segment_is_a_denial(
+    tokens: Sequence[Token], indices: Sequence[int], extra_words: frozenset[str]
+) -> bool:
+    """A denial: only denial words with a negation, or a clause whose main verb is negated.
+
+    Hindi and Telugu put the verb last, so a final negation ("... सुविधा उपलब्ध नहीं है")
+    denies the whole clause whatever the subject words are.
+    """
+    negations = sum(1 for k in indices if _is_real_negation(tokens, k))
+    if negations > 1:
+        return False  # "It is not unavailable" is a double negative.
+    if negations == 1 and all(
+        tokens[k].norm in _DENIAL_WORDS or tokens[k].norm in extra_words or _is_real_negation(tokens, k)
+        for k in indices
+    ):
+        return True
+    for k in reversed(indices):
+        if tokens[k].norm not in _DENIAL_TRAILERS:
+            return _is_real_negation(tokens, k)
+    return False
+
+
+def _is_recognised_negative(
+    tokens: Sequence[Token], segments: Sequence[int], extra_words: frozenset[str]
+) -> bool:
+    """Is every part of the clause a denial (SC-280)? A question or "why not" is not one."""
+    if tokens[-1].text == "?":
+        return False
+    by_segment: dict[int, list[int]] = {}
+    for k, token in enumerate(tokens):
+        if token.kind != 0 or token.norm in _COURTESY_WORDS:
+            continue
+        if token.norm in _WHY_WORDS:
+            return False
+        by_segment.setdefault(segments[k], []).append(k)
+    return bool(by_segment) and all(
+        _segment_is_a_denial(tokens, indices, extra_words) for indices in by_segment.values()
+    )
+
+
+def answer_form(
+    tokens: Sequence[Token],
+    segments: Sequence[int],
+    extra_words: frozenset[str] = frozenset(),
+) -> AnswerForm:
+    """Classify a clause by what can be positively recognised in it (SC-280).
+
+    ``extra_words`` are the words of the topic itself, for a policy key outside the
+    restricted lists ("wheelchair access is not available"). Anything not positively
+    recognised is ``OTHER``, and the caller of this function treats that as a failure.
+    """
+    words = [k for k in range(len(tokens)) if tokens[k].kind == 0]
+    if all(tokens[k].norm in _COURTESY_WORDS for k in words):
+        return AnswerForm.COURTESY
+    if any(
+        _DEFERRAL_INDEX.match_at(tokens, k) is not None and tokens[k].norm not in _WEAK_DEFERRAL_WORDS
+        for k in words
+    ):
+        explicit_yes = any(tokens[k].norm in _EXPLICIT_YES_WORDS for k in words)
+        asserted = (asserts_availability(tokens) and not _has_real_negation(tokens)) or _has_bare_assertion(
+            tokens, segments
+        )
+        return AnswerForm.OTHER if explicit_yes or asserted else AnswerForm.DEFERRAL
+    if _is_recognised_negative(tokens, segments, extra_words):
+        return AnswerForm.NEGATIVE
+    return AnswerForm.OTHER
+
+
 # ---------------------------------------------------------------------------
 # Hours statements
 # ---------------------------------------------------------------------------
@@ -1643,6 +2290,7 @@ _CLOSED_PHRASES = (
     "बंद रहती",
     "बंद होता",
     "बंद होती",
+    "बंद होते",
     "क्लोज",
     "band hai",
     "band hain",
@@ -1653,6 +2301,7 @@ _CLOSED_PHRASES = (
     "band rehti",
     "band hota",
     "band hoti",
+    "band hote",
     # A holiday is a closed day: checked against the map like any closed statement (SC-249).
     "holiday",
     "holidays",
@@ -1892,9 +2541,247 @@ def find_hours_statements(
             state = "CLOSED" if state == "OPEN" else "OPEN"
         start_char, end_char = tokens[i].start, tokens[end - 1].end
         now = _now_cue_near(tokens, segments, i, end) or not states_a_time
-        statements.append(HoursStatement(state, i, end, start_char, end_char, text[start_char:end_char], now))
+        denies_closing = payload == "CLOSED" and polarity is Polarity.NEGATIVE
+        statements.append(
+            HoursStatement(
+                state, i, end, start_char, end_char, text[start_char:end_char], now, denies_closing
+            )
+        )
         i = end
     return statements
+
+
+# ---------------------------------------------------------------------------
+# Full-day claims with no digits (SC-281)
+# ---------------------------------------------------------------------------
+
+_FULL_DAY_PHRASES = (
+    # English.
+    "all day",
+    "whole day",
+    "full day",
+    "entire day",
+    "throughout the day",
+    "non stop",
+    "nonstop",
+    "no break",
+    "no breaks",
+    "no lunch break",
+    "no afternoon break",
+    "no gap",
+    "without break",
+    "without a break",
+    "without any break",
+    "without breaks",
+    "continuously",
+    "straight through",
+    # Hindi.
+    "पूरा दिन",
+    "पूरे दिन",
+    "सारा दिन",
+    "सारे दिन",
+    "दिन भर",
+    "दिनभर",
+    "लगातार",
+    "बिना ब्रेक",
+    "बिना रुके",
+    "नॉन स्टॉप",
+    "नॉनस्टॉप",
+    "poora din",
+    "pura din",
+    "poore din",
+    "pure din",
+    "saara din",
+    "sara din",
+    "din bhar",
+    "dinbhar",
+    "lagatar",
+    "bina break",
+    "bina ruke",
+    # Telugu.
+    "రోజంతా",
+    "రోజంతటా",
+    "రోజు మొత్తం",
+    "పొద్దంతా",
+    "విరామం లేకుండా",
+    "బ్రేక్ లేకుండా",
+    "ఆగకుండా",
+    "నిరంతరం",
+    "నాన్ స్టాప్",
+    "rojantha",
+    "rojanta",
+    "roju mottam",
+    "roju motham",
+    "poddantha",
+    "break lekunda",
+    "viramam lekunda",
+    "aagakunda",
+    "nirantaram",
+)
+# Claims of every hour of the day, which only a 24-hour window can make true.
+_ROUND_THE_CLOCK_PHRASES = (
+    "round the clock",
+    "around the clock",
+    "day and night",
+    "always open",
+    "open always",
+    "never close",
+    "never closes",
+    "never closed",
+    "hamesha khula",
+    "hamesha khule",
+    "hamesha open",
+    "हमेशा खुला",
+    "हमेशा खुले",
+    "ఎప్పుడూ తెరిచి",
+    "eppudu terichi",
+    "दिन रात",
+    "दिन-रात",
+    "din raat",
+    "రాత్రింబవళ్ళు",
+    "పగలు రాత్రి",
+    "pagalu ratri",
+)
+_FULL_DAY_INDEX = PhraseIndex()
+for _phrase in _FULL_DAY_PHRASES:
+    _FULL_DAY_INDEX.add(_phrase, False)
+for _phrase in _ROUND_THE_CLOCK_PHRASES:
+    _FULL_DAY_INDEX.add(_phrase, True)
+_FULL_DAY_INDEX.finish()
+
+_MORNING_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "morning",
+        "subah",
+        "sawere",
+        "udayam",
+        "poddunna",
+        "सुबह",
+        "सवेरे",
+        "ఉదయం",
+        "ఉదయము",
+        "పొద్దున",
+        "పొద్దున్నే",
+    )
+)
+_EVENING_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "evening",
+        "night",
+        "shaam",
+        "sham",
+        "raat",
+        "saayantram",
+        "sayantram",
+        "sayankalam",
+        "raatri",
+        "ratri",
+        "rathri",
+        "शाम",
+        "रात",
+        "సాయంత్రం",
+        "సాయంకాలం",
+        "రాత్రి",
+    )
+)
+_DAY_PART_JOINERS = frozenset(
+    normalize_word(word)
+    for word in (
+        "to",
+        "till",
+        "until",
+        "upto",
+        "through",
+        "se",
+        "से",
+        "nundi",
+        "nunchi",
+        "నుండి",
+        "నుంచి",
+        "నుంచీ",
+    )
+)
+# Words that make a denied closing a statement about the whole day: "we don't close for lunch".
+_BREAK_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "break",
+        "breaks",
+        "lunch",
+        "gap",
+        "between",
+        "ब्रेक",
+        "बीच",
+        "beech",
+        "lunch",
+        "బ్రేక్",
+        "మధ్యలో",
+        "madhyalo",
+        "విరామం",
+    )
+)
+
+
+_CLOSED_STEMS = frozenset(normalize_word(word) for word in ("band", "बंद"))
+
+
+@dataclass(frozen=True, slots=True)
+class FullDayClaim:
+    """A claim that the business is open for a whole day, with no digits in it (SC-281)."""
+
+    start: int
+    end: int
+    text: str
+    round_the_clock: bool
+
+
+def find_full_day_claim(
+    tokens: Sequence[Token], text: str, statements: Sequence[HoursStatement]
+) -> FullDayClaim | None:
+    """Find a whole-day claim: a listed phrase, "subah se raat tak", or a denied closing.
+
+    Phrases and part-of-day spans are found with or without an hours statement, and
+    the caller decides whether the clause is about opening hours at all.
+    """
+    n = len(tokens)
+    for i in range(n):
+        if tokens[i].kind != 0:
+            continue
+        hit = _FULL_DAY_INDEX.match_at(tokens, i)
+        if hit is not None:
+            end, round_the_clock = hit
+            return FullDayClaim(
+                tokens[i].start,
+                tokens[end - 1].end,
+                text[tokens[i].start : tokens[end - 1].end],
+                bool(round_the_clock),
+            )
+        if (
+            tokens[i].norm in _MORNING_WORDS
+            and i + 2 < n
+            and tokens[i + 1].norm in _DAY_PART_JOINERS
+            and tokens[i + 2].norm in _EVENING_WORDS
+        ):
+            return FullDayClaim(
+                tokens[i].start, tokens[i + 2].end, text[tokens[i].start : tokens[i + 2].end], False
+            )
+    if not any(
+        token.kind == 0 and (is_time_of_day_word(token.norm) or token.norm in _BREAK_WORDS)
+        for token in tokens
+    ):
+        return None
+    for statement in statements:
+        if statement.denies_closing:
+            return FullDayClaim(statement.start, statement.end, statement.text, False)
+    # Hindi splits the phrase around the negation: "बंद नहीं होता", "band nahi hota".
+    for i in range(n - 1):
+        if tokens[i].norm in _CLOSED_STEMS and tokens[i + 1].kind == 0 and _is_real_negation(tokens, i + 1):
+            return FullDayClaim(
+                tokens[i].start, tokens[i + 1].end, text[tokens[i].start : tokens[i + 1].end], False
+            )
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1909,6 +2796,10 @@ CALLBACK_CUE_PHRASES = (
     "get back to you",
     "ring you back",
     "will call you",
+    "will ring you",
+    "will contact you",
+    "will get in touch",
+    "will reach you",
     # Telugu.
     "కాల్ బ్యాక్",
     "మళ్ళీ కాల్",
@@ -1928,6 +2819,8 @@ CALLBACK_CUE_PHRASES = (
     "phone chestam",
     "phone chestamu",
     "malli call",
+    "ఫోన్ చేస్తా",
+    "ఫోన్ చేస్తాను",
     # Hindi.
     "कॉल बैक",
     "वापस कॉल",
@@ -1940,6 +2833,16 @@ CALLBACK_CUE_PHRASES = (
     "call karungi",
     "call karunga",
     "phone karenge",
+    "call kar denge",
+    "phone kar denge",
+    "कॉल कर देंगे",
+    "फोन कर देंगे",
+    "कॉल करके",
+    "फोन करके",
+    "call karke",
+    "phone karke",
+    "contact karenge",
+    "संपर्क करेंगे",
 )
 
 _CALLBACK_INDEX = PhraseIndex()
@@ -2113,6 +3016,20 @@ _IMMEDIATE_TIMING_PHRASES = (
     "immediately",
     "instantly",
     "at once",
+    "right now",
+    "just now",
+    "this minute",
+    "this moment",
+    "this very moment",
+    "in a moment",
+    "in just a moment",
+    "any moment",
+    "any minute",
+    "in a jiffy",
+    "अभी के अभी",
+    "abhi ke abhi",
+    "ఈ క్షణం",
+    "ee kshanam",
     "तुरंत",
     "turant",
     "फ़ौरन",
@@ -2143,6 +3060,23 @@ def immediate_timing_span(tokens: Sequence[Token]) -> tuple[int, int] | None:
         hit = _IMMEDIATE_INDEX.match_at(tokens, i)
         if hit is not None:
             return tokens[i].start, tokens[hit[0] - 1].end
+    return None
+
+
+_DAY_PART_ONLY_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("tonight", "टुनाइट", "इवनिंग", "मॉर्निंग", "नाइट", "టునైట్", "ఈవెనింగ్", "మార్నింగ్", "నైట్")
+)
+
+
+def time_of_day_span(tokens: Sequence[Token]) -> tuple[int, int] | None:
+    """The character span of a time-of-day word, or None. "Good morning" is a greeting (SC-283)."""
+    for i, token in enumerate(tokens):
+        if token.kind != 0 or not (is_time_of_day_word(token.norm) or token.norm in _DAY_PART_ONLY_WORDS):
+            continue
+        if i > 0 and tokens[i - 1].norm == "good":
+            continue
+        return token.start, token.end
     return None
 
 
