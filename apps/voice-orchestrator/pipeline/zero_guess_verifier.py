@@ -2949,11 +2949,11 @@ class _ClauseChecker:
 
     def check_full_day_claims(self) -> VerifyResult | None:
         """SC-281: "all day" or "subah se raat tak" is a span over the whole day, checked against the map."""
-        claim = find_full_day_claim(self.tokens, self.clause, self.statements)
-        if claim is None:
-            return None
         names_a_day = any(e.kind is NumberKind.DATE for e in self.numbers)
         if not (self.statements or names_a_day or asserts_availability(self.tokens)):
+            return None
+        claim = find_full_day_claim(self.tokens, self.clause, self.statements)
+        if claim is None:
             return None
         span = (claim.start, claim.end)
         if not self.header.hours_claims:
