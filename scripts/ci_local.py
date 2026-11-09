@@ -11,6 +11,9 @@ Usage:
 
 This script uses only the standard library, so it runs on any recent Python without an
 environment of its own. Each step runs its tools through uv or corepack.
+
+The test-database step needs the local Docker `data` partial stack. When the stack is not
+up the step is reported as NOT RUN, in plain words, and never as passed.
 """
 
 from __future__ import annotations
@@ -18,10 +21,11 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,14 +39,13 @@ TURBO = ("corepack", "pnpm", "exec", "turbo", "run")
 MEMORY_FLOOR_MB = 1024
 MEMORY_RECHECK_WAIT_SECONDS = 30
 
-# scripts/production_mock_gate.py exits with this code while no gate exists yet (P0-B4).
-GATE_NOT_ENFORCED_EXIT_CODE = 3
-
 
 @dataclass(frozen=True)
 class Command:
     args: tuple[str, ...]
     cwd: str = "."
+    # Extra environment for this command, as pairs so the dataclass stays hashable.
+    env: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,9 @@ class Step:
     description: str
     commands: tuple[Command, ...]
     heavy: bool = False
+    # Returns a reason the step cannot run, or None when it can. A step that cannot run is
+    # reported as NOT RUN, never as passed.
+    precondition: Callable[[], str | None] | None = None
 
 
 PYTHON_PROJECTS = (
@@ -59,11 +65,19 @@ PYTHON_PROJECTS = (
     "packages/shared-schemas/tools",
     "packages/shared-schemas/python",
 )
+# The billing package's tests import helper modules from its tests directory, so mypy needs it on the path.
+DATABASE_PROJECT = "packages/database"
 PYTEST_PROJECTS = (
     "apps/api-gateway",
     "apps/voice-orchestrator",
     "packages/shared-schemas/tools",
+    # Only the tests that need no database run here; the rest are in the test-database step.
+    DATABASE_PROJECT,
 )
+# Timing on a shared machine is not a gate: the verifier's latency measurement runs on request only.
+PYTEST_EXTRA_ARGS = {"apps/voice-orchestrator": ("-m", "not performance")}
+DATA_STACK_PORTS = ((5432, "PostgreSQL"), (7001, "Redis Cluster"))
+STACK_CONNECT_TIMEOUT_SECONDS = 1.0
 
 
 def _mypy_commands() -> tuple[Command, ...]:
@@ -72,15 +86,42 @@ def _mypy_commands() -> tuple[Command, ...]:
         for project in PYTHON_PROJECTS
     ]
     commands.append(
+        Command(
+            (*UV_RUN, "mypy", "--config-file", str(REPO_ROOT / "pyproject.toml"), "."),
+            DATABASE_PROJECT,
+            env=(("MYPYPATH", "tests"),),
+        )
+    )
+    commands.append(
         Command((*UV_RUN, "mypy", "--config-file", str(REPO_ROOT / "pyproject.toml"), "scripts", "tests"))
     )
     return tuple(commands)
 
 
 def _pytest_commands() -> tuple[Command, ...]:
-    commands = [Command((*UV_RUN, "pytest", "-q"), project) for project in PYTEST_PROJECTS]
+    commands = [
+        Command((*UV_RUN, "pytest", "-q", *PYTEST_EXTRA_ARGS.get(project, ())), project)
+        for project in PYTEST_PROJECTS
+    ]
     commands.append(Command((*UV_RUN, "pytest", "-q", "tests")))
     return tuple(commands)
+
+
+def _data_stack_unavailable() -> str | None:
+    """Why the database tests cannot run here, or None when the data partial stack is up."""
+    missing = []
+    for port, name in DATA_STACK_PORTS:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=STACK_CONNECT_TIMEOUT_SECONDS):
+                pass
+        except OSError:
+            missing.append(f"{name} on 127.0.0.1:{port}")
+    if missing:
+        return (
+            f"needs the local Docker data partial stack (corepack pnpm stack:up data); "
+            f"not reachable: {', '.join(missing)}"
+        )
+    return None
 
 
 STEPS: tuple[Step, ...] = (
@@ -120,6 +161,16 @@ STEPS: tuple[Step, ...] = (
         "test-js", "vitest in every JavaScript package", (Command((*TURBO, "test", "--force")),), heavy=True
     ),
     Step(
+        "test-database",
+        "Database and billing tests on the real data partial stack (needs Docker)",
+        (
+            Command((*UV_RUN, "pytest", "-m", "stack", "-q"), DATABASE_PROJECT),
+            Command((*UV_RUN, "pytest", "-m", "stack", "-q"), "apps/api-gateway"),
+        ),
+        heavy=True,
+        precondition=_data_stack_unavailable,
+    ),
+    Step(
         "contract-lock",
         "Contract files match packages/shared-schemas/tools/schemas.lock.json",
         (Command((*UV_RUN, "python", "packages/shared-schemas/tools/lock.py", "--check")),),
@@ -132,7 +183,7 @@ STEPS: tuple[Step, ...] = (
     Step(
         "production-mock-gate",
         "Production builds refuse mock providers",
-        (Command((sys.executable, "scripts/production_mock_gate.py")),),
+        (Command((*UV_RUN, "python", "scripts/production_mock_gate.py")),),
     ),
 )
 STEP_NAMES = tuple(step.name for step in STEPS)
@@ -202,19 +253,25 @@ def resolve_executable(name: str) -> str:
 def run_command(command: Command) -> int:
     executable = resolve_executable(command.args[0])
     cwd = REPO_ROOT / command.cwd
-    print(f"$ ({command.cwd}) {' '.join(command.args)}", flush=True)
-    return subprocess.run([executable, *command.args[1:]], cwd=cwd, check=False).returncode
+    env_note = " ".join(f"{name}={value}" for name, value in command.env)
+    prefix = f"{env_note} " if env_note else ""
+    print(f"$ ({command.cwd}) {prefix}{' '.join(command.args)}", flush=True)
+    environment = {**os.environ, **dict(command.env)}
+    return subprocess.run([executable, *command.args[1:]], cwd=cwd, env=environment, check=False).returncode
 
 
 def run_step(step: Step) -> str:
-    """Run one step. Returns one of PASS, NOT ENFORCED, FAILED or STOPPED."""
+    """Run one step. Returns one of PASS, NOT RUN, FAILED or STOPPED."""
     print(f"\n=== {step.name}: {step.description}", flush=True)
+    if step.precondition is not None:
+        reason = step.precondition()
+        if reason is not None:
+            print(f"[{step.name}] NOT RUN: {reason}", flush=True)
+            return "NOT RUN"
     if step.heavy and not enforce_memory_floor(step):
         return "STOPPED"
     for command in step.commands:
         code = run_command(command)
-        if step.name == "production-mock-gate" and code == GATE_NOT_ENFORCED_EXIT_CODE:
-            return "NOT ENFORCED"
         if code != 0:
             print(f"[{step.name}] failed with exit code {code}", flush=True)
             return "FAILED"

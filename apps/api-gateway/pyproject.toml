@@ -13,6 +13,12 @@ dependencies = [
   "uvicorn==0.54.0",
 ]
 
+[dependency-groups]
+dev = [
+  "jsonschema==4.26.0",
+  "referencing==0.37.0",
+]
+
 [tool.uv]
 # The app runs from its own directory (`uvicorn main:create_app --factory`). It is not
 # installed as a package because its top-level names (`routes`, `mocks`, ...) follow the
@@ -27,4 +33,7 @@ pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = ["--import-mode=importlib", "--strict-markers", "-ra"]
+markers = [
+  "stack: needs the real PostgreSQL from the local data partial stack (corepack pnpm stack:up data)",
+]
+addopts = ["--import-mode=importlib", "--strict-markers", "-ra", "-m", "not stack"]

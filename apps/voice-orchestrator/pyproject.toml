@@ -11,6 +11,12 @@ dependencies = [
   "pydantic-settings==2.16.2",
 ]
 
+[dependency-groups]
+dev = [
+  "hypothesis==6.170.15",
+  "jsonschema==4.26.0",
+]
+
 [tool.uv]
 # The worker runs from its own directory (`python worker.py`). It is not installed as a
 # package because its top-level names (`pipeline`, `mocks`, ...) follow the Doc 12 layout.

@@ -8,6 +8,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -22,6 +23,7 @@ EXPECTED_ORDER = (
     "types-ts",
     "test-python",
     "test-js",
+    "test-database",
     "contract-lock",
     "contract-drift",
     "production-mock-gate",
@@ -77,7 +79,42 @@ def test_memory_floor_has_no_off_switch() -> None:
         assert "SKIP_MEMORY" not in script.read_text(encoding="utf-8"), f"{script.name} can skip FR-14"
 
 
-def test_gate_not_enforced_is_never_reported_as_passed() -> None:
+def test_gate_step_runs_the_gate_script_through_the_project_environment() -> None:
     module = load_ci_local()
     step = next(item for item in module.STEPS if item.name == "production-mock-gate")
-    assert module.run_step(step) == "NOT ENFORCED"
+    commands = [command.args for command in step.commands]
+    assert any(
+        args[-1] == "scripts/production_mock_gate.py" and args[:3] == module.UV_RUN for args in commands
+    )
+
+
+def test_voice_tests_exclude_performance_timing_as_a_gate() -> None:
+    module = load_ci_local()
+    step = next(item for item in module.STEPS if item.name == "test-python")
+    voice = [command for command in step.commands if command.cwd == "apps/voice-orchestrator"]
+    assert voice, "the voice-orchestrator tests must be part of test-python"
+    assert all("not performance" in command.args for command in voice)
+
+
+def test_database_project_is_type_checked_with_its_test_path() -> None:
+    module = load_ci_local()
+    step = next(item for item in module.STEPS if item.name == "types-python")
+    database = [command for command in step.commands if command.cwd == "packages/database"]
+    assert database, "packages/database must be part of types-python"
+    assert all(("MYPYPATH", "tests") in command.env for command in database)
+
+
+def test_database_step_reports_not_run_when_the_stack_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = load_ci_local()
+    step = next(item for item in module.STEPS if item.name == "test-database")
+    monkeypatch.setattr(
+        module,
+        "run_command",
+        lambda _command: pytest.fail("the step must not run its commands without the stack"),
+    )
+    monkeypatch.setattr(module.socket, "create_connection", _refuse_connection)
+    assert module.run_step(step) == "NOT RUN"
+
+
+def _refuse_connection(*_args: object, **_kwargs: object) -> None:
+    raise OSError("connection refused")
