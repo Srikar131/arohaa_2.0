@@ -1,51 +1,51 @@
 # Status
 
-**Phase:** 0 (authorized by the founder). Sprints 1 to 4 are not authorized.
-**Last updated:** 2026-11-09, 19:30 IST
+**Phase:** 0, not signed off. The Red-Team's verdict on Part 1 is BLOCK. Wave 1 starts only when the Red-Team passes Phase 0 (FR-27). Waves 2 and 3 are not authorized.
+**Last updated:** 2026-11-09
 
-**Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations.
+**Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations. The cap covers Phase 0 only.
 
 ## Done
-- Founder rulings and the spec audit (`engineering/spec-corrections.md`).
+- Founder rulings, FR-01 to FR-27, and the spec audit (`engineering/spec-corrections.md`).
 - All 6 vendor checks (`engineering/vendor-check/`).
-- Architecture, service designs, decision records, sprint plan, cost model (`engineering/cost-model.md`).
-- P0-B1 monorepo: CI, web builds and contract lock pass. The `data` and `media` partial stacks are proven. The full stack has never started, because the machine rarely has the memory.
-- P0-B2 database migration and P0-B3 pulse engine, merged.
-- P0-B4 mock adapters and production gate, merged. `packages/database` is in CI.
-- P0-B5 Part 1, merged: masked WhatsApp summary, ADR-007 (proposed), compliance design.
-- P0-S1 verifier, merged, with the negation fix, language review sheet and lint cleanup. Measured results in `engineering/measurements.md`.
-- P0-S2 Gemini benchmark, merged. 1,200 requests, ₹506.32 spent.
-- P0-S4 phone routing, merged: router, read-only Plivo lookups, local LiveKit SIP experiments. Real carriers are not tested.
+- Architecture, service designs, decision records, sprint plan, cost model.
+- P0-B1 monorepo: CI, web builds and contract lock pass. The `data` and `media` partial stacks are proven. The full stack has never started; it is in Wave 1's scope (SC-264).
+- P0-B2 database migration and P0-B3 pulse engine, merged. The two grant fixes (P0-B2-F1) are merged.
+- P0-B4 mock adapters and production gate, merged.
+- P0-B5 Part 1, merged.
+- P0-S1 verifier, merged, with the type cleanup.
+- P0-S2 Gemini benchmark, merged.
+- P0-S3 latency runs and write-up (`engineering/measurements.md`). `saaras:v4` was dropped by FR-19.
+- P0-S4 phone routing, merged. Real carriers are not tested.
 - `recipient_preferences` table (SC-237), merged.
-- P0-S3 harness corrections and raw measurement runs, merged. Not finished: see below.
+- Red-Team Part 1 report: branch `worktree-agent-a71b5073c78102e88`, `engineering/red-team/P0-part1-report.md`. Not on `main`, because its failing tests would break CI until the fixes land. It is merged into `r02-verifier-fixes`.
+- Rulings on every Red-Team finding: SC-244 to SC-264.
+- Founder review package, with the verdict and rulings so far.
 
 ## In progress
-| Piece | State | Where |
+| Piece | Owner | Where |
 | :--- | :--- | :--- |
-| P0-R1 Red-Team review, Part 1 (no Docker) | Running | Worktree `agent-a71b5073c78102e88`, brief `engineering/briefs/P0-R1-red-team-review.md` |
-| Verifier type cleanup | 3,328 tests and lint pass. Strict mypy not run yet: below the 1 GB memory floor. Merge after it passes. | Branch `worktree-agent-a83fdfa9a0a057381`, commit `70b27d3` |
-| P0-B5 Part 2: tenant isolation test, consent ledger, erasure proof | Written, uncommitted, not yet proven on the real database. | Worktree `agent-a850daad9a74c89aa` |
+| P0-S1-F1: fix every Red-Team finding on the verifier (158 failing attack tests) | Role 02 | Worktree `r02-verifier-fixes`, brief `engineering/briefs/P0-S1-F1-verifier-red-team-fixes.md` |
+| P0-B5-F1: 31 of 31 isolation tests, erasure coverage of every table | Role 09 | Worktree `agent-a850daad9a74c89aa`, brief `engineering/briefs/P0-B5-F1-finish-part-2.md`. Uses the `data` stack, and the heavy-step lock is held for it |
 
-## Not started or not finished
-- **P0-S3:** the `saaras:v4` run stopped at 86 of 104 turns and needs repeating (run D2). The 8 kHz against 16 kHz Smart Turn check is unfinished. `measurements.md` still says S3 is unmeasured. The model is not pinned in ADR-002.
-- **P0-S5:** experiments E-03, E-04, E-05, E-08 and E-09 have never run. The harness is merged.
-- **Full stack:** must start once.
-- **Red-Team Part 2:** wallet race on real Redis, tenant isolation, erasure proof, full stack, final sign-off.
-- **Founder review package:** draft at `engineering/founder-review-package.md`. It needs final numbers and the Red-Team verdict.
-
-## Blockers
-- This computer is short of memory. Docker work needs 580 MB (`data`), 772 MB (`media`) or 1 GB (full stack) free, mypy and full test runs need 1 GB, and an S3 measurement needs at least 1 GB on a quiet machine. Free memory at 19:30 was about 700 MB, with Docker off. ChatGPT, Chrome and the Antigravity IDE were using about 2.7 GB between them.
+## Dropped or moved
+- P0-S5 barge-in experiments and the repeat `saaras:v4` run: dropped from Phase 0 by FR-19. Barge-in is verified in Wave 1.
 
 ## Waiting on the founder
-- Close the memory-heavy apps when the Docker steps are due.
-- Plivo KYC status. SC-170 records it as still to be confirmed, while the draft founder package says accepted. India data region and a Hyderabad company registration are confirmed (SC-170, SC-181).
+- Whether Wave 1 may spend on real vendor tests. ₹1,639.09 of the Phase 0 cap is unspent, and the exception covers Phase 0 only.
+- Plivo KYC status (SC-170).
+- The 65% margin flag in Doc 09:107 (SC-144).
 - The language review sheet goes to the founder's Telugu and Hindi reviewer when it is final.
-- PROPOSED entries in `engineering/spec-corrections.md`. These go in the founder review package.
+- The remaining PROPOSED entries, listed in section 11 of the founder package.
 
 ## Next step
-1. Red-Team Part 1, then assign the fixes it requires.
-2. With memory free, one at a time: mypy and merge the verifier cleanup; P0-B5 Part 2 on the `data` stack; P0-S5 on the `media` stack; P0-S3 run D2 and the write-up, then pin the model in ADR-002; the full stack once.
-3. Red-Team Part 2 and final sign-off, then finish the founder review package. Then stop and wait for the founder's written approval.
+1. Check and merge P0-B5-F1, then bring the `data` stack down if nothing else needs it.
+2. Check and merge P0-S1-F1, with the Red-Team's tests and report.
+3. A fresh Red-Team pass: re-run Part 1 and add the wallet race, tenant isolation and erasure proof on the real stack.
+4. If it passes, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
+
+## Blockers
+- Memory. Docker takes about 1.7 GB on this 8 GB machine.
 
 ## Resuming after an interruption
 Work in progress is saved in `.claude/worktrees/`. The heavy-step lock is `.claude/heavy.lock`. If its holder has ended, and Docker is idle, remove it. Spike harnesses write to the shared ledger at `engineering/spikes/spend-ledger.csv` on `main`, so commit it after each paid run.
