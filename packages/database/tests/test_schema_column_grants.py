@@ -592,7 +592,6 @@ CALL_INSERT_ALLOWED = {
     "duration_seconds",
     "reserved_pulses",
     "last_billing_sync_at",
-    "pulse_cost_paise",
     "detected_languages",
     "p50_turn_latency_ms",
     "p95_turn_latency_ms",
@@ -615,9 +614,10 @@ CALL_INSERT_ALLOWED = {
     "scheduled_at",
     "ended_at",
 }
-# Settlement money, written only by the settler (SC-270), the database's own clock (SC-266),
-# and the erased state, which only the erasure workflow writes.
+# Settlement money, written only by the settler (SC-270), the price a call settles at (SC-285),
+# the database's own clock (SC-266), and the erased state, which only the erasure workflow writes.
 CALL_INSERT_FORBIDDEN: dict[str, object] = {
+    "pulse_cost_paise": 300,
     "billed_pulses": 2,
     "charged_amount_paise": 600,
     "settled_at": ERASED_AT,
@@ -710,7 +710,6 @@ async def test_the_runtime_role_can_still_write_a_complete_call_row(
         duration_seconds=0,
         reserved_pulses=0,
         last_billing_sync_at=ERASED_AT,
-        pulse_cost_paise=300,
         detected_languages=["te-IN"],
         p50_turn_latency_ms=120,
         p95_turn_latency_ms=240,
@@ -744,6 +743,27 @@ async def test_the_runtime_role_can_still_write_a_complete_call_row(
     assert stored["pii_erased_at"] is None
     since_start = await superuser.fetchval("SELECT NOW() - $1::timestamptz", stored["started_at"])
     assert dt.timedelta(0) <= since_start < dt.timedelta(minutes=1)
+
+
+async def test_app_cannot_change_a_calls_pulse_cost(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    """SC-285: the runtime role cannot choose what a call costs, on a live row either."""
+    world, _ = worlds
+    assert "pulse_cost_paise" not in await columns_writable_by(superuser, "arohha_app", CALLS)
+    call_id = world.pk(CALLS)
+    before = await read_row(superuser, CALLS, "call_id", call_id)
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused:
+        async with tenant_transaction(app_connection, world.tenant_id):
+            await app_connection.execute(
+                "UPDATE call_sessions SET pulse_cost_paise = 1 WHERE call_id = $1", call_id
+            )
+
+    assert_refused_by_the_grant(refused.value, CALLS)
+    assert await read_row(superuser, CALLS, "call_id", call_id) == before
 
 
 async def test_app_insert_rights_on_erasure_requests_are_exactly_the_request(

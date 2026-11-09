@@ -13,7 +13,13 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from arohha_contracts.generated.billing_v1 import CallSettlement
-from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS, billed_pulses, charge_paise
+from billing.money import (
+    PREPAID_PULSE_COST_PAISE,
+    PULSE_SECONDS,
+    RENEWAL_LEAD_SECONDS,
+    billed_pulses,
+    charge_paise,
+)
 from billing.runtime import DbConnection
 from billing.wallet import BillingMode
 
@@ -45,6 +51,9 @@ class SettlementResult:
 
 def _validate(settlement: CallSettlement) -> None:
     """Checks the invariants of ADR-005 before any money moves."""
+    prepaid = settlement.billing_mode == "PREPAID_WALLET"
+    if prepaid and settlement.pulse_cost_paise != PREPAID_PULSE_COST_PAISE:
+        raise SettlementRejectedError(f"a prepaid pulse is not 300 paise for call {settlement.call_id}")
     if settlement.billed_pulses > settlement.reserved_pulses:
         raise SettlementRejectedError(f"billed exceeds reserved for call {settlement.call_id}")
     if settlement.charged_paise != charge_paise(settlement.billed_pulses, settlement.pulse_cost_paise):

@@ -415,6 +415,9 @@ CREATE TABLE call_sessions (
     -- reservation (SC-266).
     reserved_pulses INTEGER NOT NULL DEFAULT 0 CHECK (reserved_pulses >= 0),
     last_billing_sync_at TIMESTAMPTZ,
+    -- The per-pulse price this call settles at. NULL until settlement writes it; the account's
+    -- price applies until then. Only the settler writes it (SC-285): arohha_app has no grant on
+    -- it, and trg_call_pulse_cost_guard holds a prepaid call to exactly 300 paise.
     pulse_cost_paise BIGINT CHECK (pulse_cost_paise > 0),
     billed_pulses INTEGER NOT NULL DEFAULT 0 CHECK (billed_pulses >= 0),
     charged_amount_paise BIGINT NOT NULL DEFAULT 0 CHECK (charged_amount_paise >= 0),
@@ -482,6 +485,31 @@ CREATE INDEX idx_calls_tenant_status ON call_sessions(tenant_id, call_status, st
 -- true-up and the reconciler use the ones that could still be billed, which this index also serves.
 CREATE INDEX idx_calls_unsettled ON call_sessions(tenant_id, started_at)
     WHERE settled_at IS NULL;
+
+-- SC-285, RT3-11, FR-01. A prepaid call's per-pulse price is exactly 300 paise. SC-267 binds the
+-- account; this binds the copy on the call row that the rebuild and the reconciler read. Postpaid
+-- custom rates stay. billing_accounts is created further down this file and is schema-qualified so
+-- that a search_path cannot point this check at another table.
+CREATE FUNCTION arohha_guard_call_pulse_cost() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.pulse_cost_paise IS NOT NULL AND NEW.pulse_cost_paise <> 300 AND EXISTS (
+        SELECT 1
+        FROM public.billing_accounts AS b
+        WHERE b.tenant_id = NEW.tenant_id AND b.billing_mode = 'PREPAID_WALLET'
+    )
+    THEN
+        RAISE EXCEPTION 'call_sessions: a prepaid call''s pulse_cost_paise is exactly 300 (SC-285)'
+            USING ERRCODE = 'AH005';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION arohha_guard_call_pulse_cost() FROM PUBLIC;
+CREATE TRIGGER trg_call_pulse_cost_guard
+    BEFORE INSERT OR UPDATE OF pulse_cost_paise ON call_sessions
+    FOR EACH ROW EXECUTE FUNCTION arohha_guard_call_pulse_cost();
+ALTER TABLE call_sessions ENABLE ALWAYS TRIGGER trg_call_pulse_cost_guard;
 
 CREATE TABLE campaign_leads (
     lead_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1468,10 +1496,11 @@ GRANT UPDATE (status, attempts, call_id, phone_e164, customer_name, dynamic_sess
 -- settled_at, settled_by, billing_flag, carrier_answered_seconds) on INSERT or UPDATE; only the
 -- settler can (SC-270). started_at is written only by the column default, so a worker's clock never
 -- reaches it (SC-266). pii_erased_at comes only from the erasure workflow, never a new row.
+-- pulse_cost_paise is the settler's: the runtime role cannot choose a call's price (SC-285).
 GRANT SELECT ON call_sessions TO arohha_app;
 GRANT INSERT (call_id, tenant_id, fact_graph_id, voice_model_id, campaign_id, direction, caller_e164,
               did_or_trunk_e164, sip_diversion_e164, trai_series_route, a2p_declaration_ref, call_status,
-              duration_seconds, reserved_pulses, last_billing_sync_at, pulse_cost_paise, detected_languages,
+              duration_seconds, reserved_pulses, last_billing_sync_at, detected_languages,
               p50_turn_latency_ms, p95_turn_latency_ms, barge_in_count, zero_guess_intercepts,
               live_mos_estimate, structured_extraction, transcript_redacted, recording_s3_uri,
               whatsapp_summary_sent, dynamic_session_facts, dynamic_fact_types, call_objective,
@@ -1479,7 +1508,7 @@ GRANT INSERT (call_id, tenant_id, fact_graph_id, voice_model_id, campaign_id, di
               language_preference, regional_hint, scheduled_at, ended_at)
     ON call_sessions TO arohha_app;
 GRANT UPDATE (caller_e164, sip_diversion_e164, call_status, duration_seconds, reserved_pulses,
-              last_billing_sync_at, pulse_cost_paise, detected_languages, p50_turn_latency_ms,
+              last_billing_sync_at, detected_languages, p50_turn_latency_ms,
               p95_turn_latency_ms, barge_in_count, zero_guess_intercepts, live_mos_estimate,
               structured_extraction, transcript_redacted, recording_s3_uri, whatsapp_summary_sent,
               dynamic_session_facts, dynamic_fact_types, ended_at, pii_erased_at)

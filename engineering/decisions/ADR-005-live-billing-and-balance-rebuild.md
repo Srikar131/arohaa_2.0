@@ -15,6 +15,7 @@ During a call, Redis holds the live spendable balance so a pulse can be reserved
 - `spendable = ledger balance - open reservations`.
 - Billing is per started 30-second pulse with no proration: `billed_pulses = ceil(answered_seconds / 30)`, minimum 1 for an answered call. An unused pulse is one that was reserved and never started.
 - All amounts are whole paise. Lua converts only integers, and prepaid balances stay well below 2^53.
+- A prepaid pulse is exactly 300 paise (FR-01, SC-267, SC-285). A schema constraint binds the prepaid account to 600 paise per minute. The copy on `call_sessions.pulse_cost_paise`, which the rebuild and the reconciler read, is bound by a trigger, and `arohha_app` has no INSERT or UPDATE right on it. Postpaid contracts keep custom rates. `reserve_pulse.lua` still takes its price from the caller, so a wrong prepaid price stops at settlement: `post_call_settlement` refuses it before money moves.
 
 ### Keys (all in the same hash slot per tenant)
 
