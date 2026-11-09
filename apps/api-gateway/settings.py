@@ -74,7 +74,9 @@ class Settings(BaseSettings):
             return self
         logins = _database_logins(self.database_url.get_secret_value())
         if not logins or any(login != RUNTIME_DATABASE_ROLE for login in logins):
-            raise ValueError(f"DATABASE_URL must log in as {RUNTIME_DATABASE_ROLE} when APP_ENV is production")
+            raise ValueError(
+                f"DATABASE_URL must log in as {RUNTIME_DATABASE_ROLE} when APP_ENV is production"
+            )
         return self
 
 

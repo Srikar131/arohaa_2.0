@@ -628,7 +628,13 @@ CALL_INSERT_FORBIDDEN: dict[str, object] = {
     "pii_erased_at": ERASED_AT,
 }
 
-ERASURE_INSERT_ALLOWED = {"request_id", "tenant_id", "data_principal_key_id", "request_source", "requested_at"}
+ERASURE_INSERT_ALLOWED = {
+    "request_id",
+    "tenant_id",
+    "data_principal_key_id",
+    "request_source",
+    "requested_at",
+}
 ERASURE_INSERT_FORBIDDEN: dict[str, object] = {
     "status": "VERIFIED",
     "restricted_at": ERASED_AT,
@@ -660,7 +666,9 @@ async def test_app_insert_rights_on_call_sessions_are_exactly_the_decided_column
     superuser: asyncpg.Connection,
 ) -> None:
     insertable = await columns_insertable_by(superuser, "arohha_app", CALLS)
-    print(f"\narohha_app may insert on {CALLS}: {len(insertable)} columns; refused: {sorted(CALL_INSERT_FORBIDDEN)}")
+    print(
+        f"\narohha_app may insert on {CALLS}: {len(insertable)} columns; refused: {sorted(CALL_INSERT_FORBIDDEN)}"
+    )
     assert insertable == CALL_INSERT_ALLOWED
     # A new column fails here until someone decides which group it belongs to.
     assert await table_columns(superuser, CALLS) == CALL_INSERT_ALLOWED | set(CALL_INSERT_FORBIDDEN)
@@ -683,7 +691,9 @@ async def test_app_cannot_insert_a_call_row_with_a_forbidden_column(
             await insert_row(app_connection, CALLS, row)
 
     assert_refused_by_the_grant(refused.value, CALLS)
-    assert await superuser.fetchval("SELECT count(*) FROM call_sessions WHERE call_id = $1", row["call_id"]) == 0
+    assert (
+        await superuser.fetchval("SELECT count(*) FROM call_sessions WHERE call_id = $1", row["call_id"]) == 0
+    )
 
 
 async def test_the_runtime_role_can_still_write_a_complete_call_row(

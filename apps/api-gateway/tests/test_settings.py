@@ -134,7 +134,15 @@ def test_production_accepts_the_runtime_role(monkeypatch: pytest.MonkeyPatch, da
         "postgresql://db.internal:5432/arohha?user=arohha_platform",  # the driver would log in as this
         "postgresql://arohha_app:synthetic@db.internal:5432/arohha?user=arohha_platform",
     ],
-    ids=["platform", "owner", "postgres", "case-mismatch", "no-login", "query-other-role", "conflicting-query"],
+    ids=[
+        "platform",
+        "owner",
+        "postgres",
+        "case-mismatch",
+        "no-login",
+        "query-other-role",
+        "conflicting-query",
+    ],
 )
 def test_production_refuses_any_other_database_login(
     monkeypatch: pytest.MonkeyPatch, database_url: str

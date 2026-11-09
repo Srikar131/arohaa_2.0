@@ -214,10 +214,16 @@ async def test_prepaid_rate_other_than_600_is_refused_on_insert(superuser: async
         other.tenant_id,
     )
     assert stored is not None
-    assert dict(stored) == {"billing_mode": "PREPAID_WALLET", "rate_per_minute_paise": 600, "pulse_cost_paise": 300}
+    assert dict(stored) == {
+        "billing_mode": "PREPAID_WALLET",
+        "rate_per_minute_paise": 600,
+        "pulse_cost_paise": 300,
+    }
 
 
-async def test_postpaid_keeps_custom_rates_but_cannot_go_prepaid_at_one(superuser: asyncpg.Connection) -> None:
+async def test_postpaid_keeps_custom_rates_but_cannot_go_prepaid_at_one(
+    superuser: asyncpg.Connection,
+) -> None:
     world = await build_world(superuser)
     await superuser.execute(
         "UPDATE billing_accounts SET billing_mode = 'POSTPAID_ENTERPRISE', rate_per_minute_paise = 800 WHERE tenant_id = $1",
@@ -231,7 +237,8 @@ async def test_postpaid_keeps_custom_rates_but_cannot_go_prepaid_at_one(superuse
     # Moving back to prepaid while still on the custom rate is refused; together with 600 it is fine.
     with pytest.raises(asyncpg.CheckViolationError) as refused:
         await superuser.execute(
-            "UPDATE billing_accounts SET billing_mode = 'PREPAID_WALLET' WHERE tenant_id = $1", world.tenant_id
+            "UPDATE billing_accounts SET billing_mode = 'PREPAID_WALLET' WHERE tenant_id = $1",
+            world.tenant_id,
         )
     assert refused.value.constraint_name == "ck_billing_prepaid_rate_is_600"
     await superuser.execute(

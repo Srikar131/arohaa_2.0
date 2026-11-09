@@ -56,11 +56,12 @@ ALLOWED_DEFINER_FUNCTIONS = {"arohha_resolve_api_key"}
 # Single-column foreign keys from a tenant-owned table to another tenant-owned table. Each can hold
 # another tenant's row id, so a write can name a row it cannot read; it never exposes that row's
 # content (the parent stays invisible through RLS). Reported to the Chief Architect as low severity.
+# dpdp_erasure_requests.handled_by left this list with the SC-270 column-level INSERT grant: the
+# runtime role can no longer write that column, so the attack is refused and this set must shrink.
 KNOWN_UNBOUND_REFERENCES = {
     ("api_keys", "created_by"),
     ("audit_logs", "actor_user_id"),
     ("campaigns", "created_by"),
-    ("dpdp_erasure_requests", "handled_by"),
     ("loopback_verifications", "assigned_number_id"),
     ("tenant_fact_graphs", "created_by"),
     ("uploads", "created_by"),
