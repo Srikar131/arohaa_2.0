@@ -95,5 +95,6 @@ markers = [
   "stack: needs the local Docker stack running (corepack pnpm stack:up)",
   "stack_data: also runs against the partial data stack (corepack pnpm stack:up data)",
   "stack_media: also runs against the partial media stack (corepack pnpm stack:up media)",
+  "production_images: inspects built production images (docker build --target production, heavy step)",
 ]
-addopts = ["--import-mode=importlib", "--strict-markers", "-ra", "-m", "not stack"]
+addopts = ["--import-mode=importlib", "--strict-markers", "-ra", "-m", "not stack and not production_images"]
