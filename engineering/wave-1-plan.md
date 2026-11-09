@@ -27,7 +27,7 @@ Before feature work, the Chief Architect extends and freezes:
 | Contract | Change |
 | :--- | :--- |
 | `openapi/arohha-v1.yaml` | Adds `/numbers`, `/escalations`, `/billing` beyond today's wallet routes, `/admin/*`, and the Plivo SIP and webhook routes. Today it has calls, fact-graphs, tools, webhook endpoints and wallet |
-| Verifier per-turn input | `recent_item_ids` from the turn loop (SC-256) |
+| Verifier per-turn input | From the turn loop: `recent_item_ids` (SC-256), and whether the turn has already answered, whether an earlier clause stated a price, and any open time span (SC-287) |
 | Payments | `amount_paise` is net of GST, with gross and GST recorded separately (SC-273) |
 | Control header | Stays at v2. The compact format was measured to save only 19 to 40 ms, and any change would need the founder's decision and a new verifier pass |
 

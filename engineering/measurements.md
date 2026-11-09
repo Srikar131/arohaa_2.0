@@ -83,6 +83,8 @@ Across all S3 runs, on the 619 turns where the model answered, the verifier bloc
 
 The same 619 turns replayed through the fixed verifier: 46 blocked, down from 54, and 451 passed, up from 447. 20 turns stopped being blocked. 12 turns that used to pass now block as `BARE_PRICE_NO_ITEM`, wrongly, because the item's spelling is not in the test fixture's lexicon (SC-275). Of the other 34 blocks, 13 are the model's own errors, and 21 are true speech under a header the prompt should correct (SC-277). Script and results: `engineering/spikes/s1-verifier-replay/`.
 
+After the second round of fixes (fail closed), the first-clause replay is unchanged at 46 blocked. Every clause of the same answers, split by the real chunker, gives 1,338 clauses. Blocks across all clauses went from 147 to 168: 39 new, and 18 correct denials that now pass. 46 of the blocked clauses, in 37 of the 127 policy turns, are ordinary follow-ups after a correct answer. They need per-turn state from the Wave 1 turn loop (SC-287).
+
 ### Options, estimated from the measured turns, not measured
 
 On the 61 turns of the Sarvam run where Smart Turn ended the turn (P50 / P95 ms):
@@ -152,6 +154,8 @@ n = 120, spread through the run, on the faster connection.
 P50 meets the target in every run. P95 meets it only at full processor speed. The production verdict needs the production machine type (SC-230).
 
 After the Red-Team fixes (P0-S1-F1), 100,000 runs with a Docker stack and another agent running: P50 187 to 257 µs, P95 440 to 612 µs. The fixes added 47 to 70 µs at P50 and 63 to 102 µs at P95. The final code was never measured at full speed.
+
+After the second round of fixes, 100,000 runs: P50 175 µs, P95 340 µs, P99 483 µs. In a direct comparison that round added about 11 µs at P50 and 43 µs at P95.
 
 ## Pulse reservation (P0-B3)
 
