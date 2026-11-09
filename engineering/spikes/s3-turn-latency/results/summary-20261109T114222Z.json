@@ -1,0 +1,724 @@
+{
+  "run_id": "20261109T114222Z",
+  "finished_utc": "2026-11-09T11:56:12.172+00:00",
+  "percentile_method": "nearest-rank, over turns that completed, excluding warm-up turns",
+  "latency_basis": "Measured from this computer on one monotonic clock, one turn at a time, in real time. T_normalize is an unmeasured budget. Telephone legs are assumed figures from Doc 02. LLM models within a run alternated turn by turn over the same time window.",
+  "connect_time": {
+    "asia-south1-aiplatform.googleapis.com": {
+      "n_attempted": 102,
+      "n_failed": 0,
+      "tcp_plus_tls": {
+        "n": 102,
+        "p50_ms": 66.1,
+        "p95_ms": 327.5,
+        "min_ms": 50.6,
+        "max_ms": 741.7
+      },
+      "tcp_connect_one_round_trip": {
+        "n": 102,
+        "p50_ms": 17.4,
+        "p95_ms": 32.8,
+        "min_ms": 13.4,
+        "max_ms": 46.7
+      },
+      "tls_handshake": {
+        "n": 102,
+        "p50_ms": 45.4,
+        "p95_ms": 312.0,
+        "min_ms": 35.2,
+        "max_ms": 724.6
+      },
+      "dns": {
+        "n": 102,
+        "p50_ms": 0.7,
+        "p95_ms": 4.5,
+        "min_ms": 0.5,
+        "max_ms": 18.7
+      },
+      "remote_ips_seen": [
+        "172.217.112.4"
+      ],
+      "tls_versions_seen": [
+        "TLSv1.3"
+      ]
+    },
+    "api.sarvam.ai": {
+      "n_attempted": 102,
+      "n_failed": 0,
+      "tcp_plus_tls": {
+        "n": 102,
+        "p50_ms": 47.5,
+        "p95_ms": 128.0,
+        "min_ms": 41.2,
+        "max_ms": 358.0
+      },
+      "tcp_connect_one_round_trip": {
+        "n": 102,
+        "p50_ms": 21.4,
+        "p95_ms": 35.4,
+        "min_ms": 18.8,
+        "max_ms": 42.7
+      },
+      "tls_handshake": {
+        "n": 102,
+        "p50_ms": 25.3,
+        "p95_ms": 103.8,
+        "min_ms": 22.1,
+        "max_ms": 336.6
+      },
+      "dns": {
+        "n": 102,
+        "p50_ms": 0.5,
+        "p95_ms": 0.7,
+        "min_ms": 0.4,
+        "max_ms": 3.2
+      },
+      "remote_ips_seen": [
+        "3.111.84.61"
+      ],
+      "tls_versions_seen": [
+        "TLSv1.3"
+      ]
+    },
+    "api.cartesia.ai": {
+      "n_attempted": 102,
+      "n_failed": 0,
+      "tcp_plus_tls": {
+        "n": 102,
+        "p50_ms": 245.4,
+        "p95_ms": 283.8,
+        "min_ms": 13.2,
+        "max_ms": 1252.0
+      },
+      "tcp_connect_one_round_trip": {
+        "n": 102,
+        "p50_ms": 120.2,
+        "p95_ms": 130.9,
+        "min_ms": 4.1,
+        "max_ms": 1131.3
+      },
+      "tls_handshake": {
+        "n": 102,
+        "p50_ms": 124.9,
+        "p95_ms": 153.1,
+        "min_ms": 9.0,
+        "max_ms": 352.7
+      },
+      "dns": {
+        "n": 102,
+        "p50_ms": 0.5,
+        "p95_ms": 0.8,
+        "min_ms": 0.4,
+        "max_ms": 27.4
+      },
+      "remote_ips_seen": [
+        "13.32.251.34",
+        "216.137.52.107"
+      ],
+      "tls_versions_seen": [
+        "TLSv1.3"
+      ]
+    }
+  },
+  "round_trips_ms": {
+    "asia-south1-aiplatform.googleapis.com": 17.4,
+    "api.sarvam.ai": 21.4,
+    "api.cartesia.ai": 120.2
+  },
+  "machine_snapshots": [
+    {
+      "cpu_percent": 3.9,
+      "available_memory_mb": 1340.1
+    },
+    {
+      "cpu_percent": 10.4,
+      "available_memory_mb": 1353.5
+    },
+    {
+      "cpu_percent": 53.1,
+      "available_memory_mb": 1306.8
+    },
+    {
+      "cpu_percent": 12.5,
+      "available_memory_mb": 1232.6
+    },
+    {
+      "cpu_percent": 0.0,
+      "available_memory_mb": 1201.0
+    },
+    {
+      "cpu_percent": 3.9,
+      "available_memory_mb": 1253.5
+    },
+    {
+      "cpu_percent": 42.9,
+      "available_memory_mb": 1182.1
+    },
+    {
+      "cpu_percent": 7.1,
+      "available_memory_mb": 1246.5
+    },
+    {
+      "cpu_percent": 0.0,
+      "available_memory_mb": 1263.4
+    },
+    {
+      "cpu_percent": 15.5,
+      "available_memory_mb": 1236.2
+    },
+    {
+      "cpu_percent": 1.9,
+      "available_memory_mb": 1244.3
+    },
+    {
+      "cpu_percent": 2.0,
+      "available_memory_mb": 1248.9
+    },
+    {
+      "cpu_percent": 19.1,
+      "available_memory_mb": 1065.5
+    },
+    {
+      "cpu_percent": 5.4,
+      "available_memory_mb": 1138.6
+    },
+    {
+      "cpu_percent": 9.8,
+      "available_memory_mb": 1096.7
+    },
+    {
+      "cpu_percent": 0.0,
+      "available_memory_mb": 1088.0
+    },
+    {
+      "cpu_percent": 9.4,
+      "available_memory_mb": 1141.2
+    },
+    {
+      "cpu_percent": 7.7,
+      "available_memory_mb": 1131.7
+    },
+    {
+      "cpu_percent": 7.7,
+      "available_memory_mb": 1123.0
+    },
+    {
+      "cpu_percent": 0.0,
+      "available_memory_mb": 1164.8
+    },
+    {
+      "cpu_percent": 8.2,
+      "available_memory_mb": 1143.4
+    },
+    {
+      "cpu_percent": 8.2,
+      "available_memory_mb": 1153.9
+    },
+    {
+      "cpu_percent": 6.4,
+      "available_memory_mb": 1177.7
+    },
+    {
+      "cpu_percent": 0.0,
+      "available_memory_mb": 1174.5
+    },
+    {
+      "cpu_percent": 5.7,
+      "available_memory_mb": 1205.5
+    },
+    {
+      "cpu_percent": 6.0,
+      "available_memory_mb": 1255.7
+    },
+    {
+      "cpu_percent": 13.7,
+      "available_memory_mb": 1266.5
+    },
+    {
+      "cpu_percent": 14.6,
+      "available_memory_mb": 1176.4
+    },
+    {
+      "cpu_percent": 4.4,
+      "available_memory_mb": 1217.6
+    },
+    {
+      "cpu_percent": 4.2,
+      "available_memory_mb": 1218.5
+    },
+    {
+      "cpu_percent": 48.2,
+      "available_memory_mb": 1200.5
+    },
+    {
+      "cpu_percent": 1.9,
+      "available_memory_mb": 1217.8
+    },
+    {
+      "cpu_percent": 0.0,
+      "available_memory_mb": 1195.5
+    },
+    {
+      "cpu_percent": 14.3,
+      "available_memory_mb": 1179.4
+    },
+    {
+      "cpu_percent": 52.0,
+      "available_memory_mb": 1206.5
+    },
+    {
+      "cpu_percent": 25.0,
+      "available_memory_mb": 918.7
+    },
+    {
+      "cpu_percent": 16.0,
+      "available_memory_mb": 926.8
+    },
+    {
+      "cpu_percent": 8.3,
+      "available_memory_mb": 874.9
+    },
+    {
+      "cpu_percent": 31.6,
+      "available_memory_mb": 822.9
+    },
+    {
+      "cpu_percent": 35.4,
+      "available_memory_mb": 784.4
+    },
+    {
+      "cpu_percent": 16.1,
+      "available_memory_mb": 847.4
+    },
+    {
+      "cpu_percent": 30.0,
+      "available_memory_mb": 819.0
+    },
+    {
+      "cpu_percent": 16.3,
+      "available_memory_mb": 808.4
+    },
+    {
+      "cpu_percent": 24.6,
+      "available_memory_mb": 781.0
+    },
+    {
+      "cpu_percent": 13.0,
+      "available_memory_mb": 816.5
+    },
+    {
+      "cpu_percent": 18.4,
+      "available_memory_mb": 852.5
+    },
+    {
+      "cpu_percent": 41.8,
+      "available_memory_mb": 819.3
+    },
+    {
+      "cpu_percent": 28.0,
+      "available_memory_mb": 885.3
+    },
+    {
+      "cpu_percent": 29.1,
+      "available_memory_mb": 856.5
+    },
+    {
+      "cpu_percent": 30.0,
+      "available_memory_mb": 836.5
+    },
+    {
+      "cpu_percent": 15.4,
+      "available_memory_mb": 842.4
+    },
+    {
+      "cpu_percent": 6.4,
+      "available_memory_mb": 796.3
+    },
+    {
+      "cpu_percent": 6.2,
+      "available_memory_mb": 809.3
+    },
+    {
+      "cpu_percent": 16.7,
+      "available_memory_mb": 848.0
+    },
+    {
+      "cpu_percent": 48.0,
+      "available_memory_mb": 774.1
+    },
+    {
+      "cpu_percent": 15.4,
+      "available_memory_mb": 902.1
+    },
+    {
+      "cpu_percent": 26.8,
+      "available_memory_mb": 860.3
+    },
+    {
+      "cpu_percent": 7.7,
+      "available_memory_mb": 893.8
+    },
+    {
+      "cpu_percent": 17.0,
+      "available_memory_mb": 880.3
+    },
+    {
+      "cpu_percent": 13.2,
+      "available_memory_mb": 902.7
+    },
+    {
+      "cpu_percent": 12.2,
+      "available_memory_mb": 947.1
+    },
+    {
+      "cpu_percent": 22.2,
+      "available_memory_mb": 1002.3
+    },
+    {
+      "cpu_percent": 20.4,
+      "available_memory_mb": 1047.0
+    },
+    {
+      "cpu_percent": 5.8,
+      "available_memory_mb": 1140.4
+    },
+    {
+      "cpu_percent": 6.1,
+      "available_memory_mb": 1116.4
+    },
+    {
+      "cpu_percent": 21.8,
+      "available_memory_mb": 1127.6
+    },
+    {
+      "cpu_percent": 56.2,
+      "available_memory_mb": 1113.6
+    },
+    {
+      "cpu_percent": 22.9,
+      "available_memory_mb": 1111.1
+    },
+    {
+      "cpu_percent": 4.0,
+      "available_memory_mb": 992.8
+    },
+    {
+      "cpu_percent": 33.3,
+      "available_memory_mb": 990.5
+    },
+    {
+      "cpu_percent": 8.5,
+      "available_memory_mb": 1034.3
+    },
+    {
+      "cpu_percent": 17.0,
+      "available_memory_mb": 944.2
+    },
+    {
+      "cpu_percent": 15.8,
+      "available_memory_mb": 948.9
+    },
+    {
+      "cpu_percent": 21.6,
+      "available_memory_mb": 1034.3
+    },
+    {
+      "cpu_percent": 33.9,
+      "available_memory_mb": 988.5
+    },
+    {
+      "cpu_percent": 40.0,
+      "available_memory_mb": 852.4
+    },
+    {
+      "cpu_percent": 27.6,
+      "available_memory_mb": 897.1
+    },
+    {
+      "cpu_percent": 17.6,
+      "available_memory_mb": 874.8
+    },
+    {
+      "cpu_percent": 96.4,
+      "available_memory_mb": 349.2
+    },
+    {
+      "cpu_percent": 15.4,
+      "available_memory_mb": 3477.0
+    },
+    {
+      "cpu_percent": 9.1,
+      "available_memory_mb": 2920.6
+    },
+    {
+      "cpu_percent": 37.3,
+      "available_memory_mb": 2809.5
+    },
+    {
+      "cpu_percent": 26.5,
+      "available_memory_mb": 2771.0
+    },
+    {
+      "cpu_percent": 6.1,
+      "available_memory_mb": 2681.8
+    },
+    {
+      "cpu_percent": 11.1,
+      "available_memory_mb": 2621.9
+    },
+    {
+      "cpu_percent": 34.0,
+      "available_memory_mb": 2608.5
+    },
+    {
+      "cpu_percent": 10.0,
+      "available_memory_mb": 2524.0
+    },
+    {
+      "cpu_percent": 6.1,
+      "available_memory_mb": 2494.8
+    },
+    {
+      "cpu_percent": 6.7,
+      "available_memory_mb": 2480.3
+    },
+    {
+      "cpu_percent": 2.1,
+      "available_memory_mb": 2421.4
+    },
+    {
+      "cpu_percent": 8.3,
+      "available_memory_mb": 2408.7
+    },
+    {
+      "cpu_percent": 4.0,
+      "available_memory_mb": 2409.2
+    },
+    {
+      "cpu_percent": 6.2,
+      "available_memory_mb": 2368.6
+    },
+    {
+      "cpu_percent": 21.6,
+      "available_memory_mb": 2231.5
+    },
+    {
+      "cpu_percent": 2.1,
+      "available_memory_mb": 2173.9
+    },
+    {
+      "cpu_percent": 10.2,
+      "available_memory_mb": 2172.7
+    },
+    {
+      "cpu_percent": 4.2,
+      "available_memory_mb": 2181.3
+    },
+    {
+      "cpu_percent": 20.7,
+      "available_memory_mb": 2156.5
+    },
+    {
+      "cpu_percent": 5.8,
+      "available_memory_mb": 2192.9
+    },
+    {
+      "cpu_percent": 19.2,
+      "available_memory_mb": 2200.4
+    },
+    {
+      "cpu_percent": 20.8,
+      "available_memory_mb": 2125.1
+    },
+    {
+      "cpu_percent": 24.0,
+      "available_memory_mb": 2201.8
+    }
+  ],
+  "spend": {
+    "phase_total_inr": "860.911731",
+    "spike_total_inr": "354.595511",
+    "open_reservations": 0
+  },
+  "configurations": [
+    {
+      "config": {
+        "config_id": "stop200ms-saaras_v3-realtime-cartesia-gemini-3.5-flash-implicit-header_full-chunk20ms-realtime-silero_smart_turn_v3",
+        "detector": "silero_smart_turn_v3",
+        "vad_stop_secs": 0.2,
+        "asr_endpoint": "realtime",
+        "asr_model": "saaras:v3-realtime",
+        "asr_chunk_ms": 20,
+        "llm_model": "gemini-3.5-flash",
+        "cache_mode": "implicit",
+        "tts_vendor": "cartesia",
+        "header_style": "full"
+      },
+      "detector": {
+        "name": "silero_smart_turn_v3",
+        "stop_secs": 0.2,
+        "start_secs": 0.2,
+        "smart_turn_fallback_secs": 3.0,
+        "measures_turn_detection": true,
+        "krisp_share": "not measured, mocked (FR-10)"
+      },
+      "n_attempted": 102,
+      "n_measured": 101,
+      "n_warmup_excluded": 1,
+      "failures_by_stage": {},
+      "stopped_reason": null,
+      "stages_measured_from_this_computer": {
+        "t_vad_ms": {
+          "n": 101,
+          "p50_ms": 358.1,
+          "p95_ms": 3266.3,
+          "min_ms": -1690.0,
+          "max_ms": 3296.0
+        },
+        "t_asr_final_ms": {
+          "n": 101,
+          "p50_ms": 140.4,
+          "p95_ms": 264.3,
+          "min_ms": 0.0,
+          "max_ms": 1570.6
+        },
+        "t_llm_ttft_ms": {
+          "n": 101,
+          "p50_ms": 589.9,
+          "p95_ms": 964.8,
+          "min_ms": 492.7,
+          "max_ms": 1339.7
+        },
+        "t_header_ms": {
+          "n": 101,
+          "p50_ms": 755.2,
+          "p95_ms": 1074.8,
+          "min_ms": 552.1,
+          "max_ms": 1662.0
+        },
+        "t_first_clause_ms": {
+          "n": 101,
+          "p50_ms": 812.7,
+          "p95_ms": 1217.0,
+          "min_ms": 552.1,
+          "max_ms": 1751.1
+        },
+        "t_verify_ms": {
+          "n": 101,
+          "p50_ms": 0.3,
+          "p95_ms": 4.6,
+          "min_ms": 0.1,
+          "max_ms": 9.5
+        },
+        "t_tts_ttfb_ms": {
+          "n": 101,
+          "p50_ms": 80.6,
+          "p95_ms": 135.1,
+          "min_ms": 58.6,
+          "max_ms": 149.7
+        },
+        "t_total_ms": {
+          "n": 101,
+          "p50_ms": 1648.6,
+          "p95_ms": 4374.9,
+          "min_ms": -621.7,
+          "max_ms": 4540.8
+        }
+      },
+      "stages_mumbai_estimate": {
+        "t_vad_ms": {
+          "n": 101,
+          "p50_ms": 358.1,
+          "p95_ms": 3266.3,
+          "min_ms": -1690.0,
+          "max_ms": 3296.0
+        },
+        "t_asr_final_ms": {
+          "n": 101,
+          "p50_ms": 119.0,
+          "p95_ms": 242.9,
+          "min_ms": 0.0,
+          "max_ms": 1549.2
+        },
+        "t_llm_ttft_ms": {
+          "n": 101,
+          "p50_ms": 572.5,
+          "p95_ms": 947.4,
+          "min_ms": 475.3,
+          "max_ms": 1322.3
+        },
+        "t_header_ms": {
+          "n": 101,
+          "p50_ms": 737.8,
+          "p95_ms": 1057.4,
+          "min_ms": 534.7,
+          "max_ms": 1644.6
+        },
+        "t_first_clause_ms": {
+          "n": 101,
+          "p50_ms": 795.3,
+          "p95_ms": 1199.6,
+          "min_ms": 534.7,
+          "max_ms": 1733.7
+        },
+        "t_verify_ms": {
+          "n": 101,
+          "p50_ms": 0.3,
+          "p95_ms": 4.6,
+          "min_ms": 0.1,
+          "max_ms": 9.5
+        },
+        "t_tts_ttfb_ms": {
+          "n": 101,
+          "p50_ms": 0.0,
+          "p95_ms": 14.9,
+          "min_ms": 0.0,
+          "max_ms": 29.5
+        },
+        "t_total_ms": {
+          "n": 101,
+          "p50_ms": 1489.6,
+          "p95_ms": 4215.9,
+          "min_ms": 0.0,
+          "max_ms": 4381.8
+        }
+      },
+      "mumbai_estimate_note": "ESTIMATE, not a measurement: each network stage has one measured TCP round trip to its vendor host subtracted (FR-11). No Mumbai host was used.",
+      "round_trips_ms": {
+        "asr": 21.4,
+        "llm": 17.4,
+        "tts": 120.2
+      },
+      "t_total_with_assumed_legs_ms": {
+        "p50_ms": 1720.4,
+        "p95_ms": 4481.7
+      },
+      "assumed_legs_note": "ASSUMED, NOT MEASURED: telephone legs T_telco_in and T_telco_out are Doc 02 budget figures, and T_normalize is Doc 11's 1.8 ms budget (Track A is not built).",
+      "target": {
+        "p50_ms": 655.0,
+        "p95_ms": 920.0
+      },
+      "holds_with_assumed_legs": {
+        "p50": false,
+        "p95": false
+      },
+      "verifier_outcomes": {
+        "PASSED": 74,
+        "BLOCKED_PRICE": 1,
+        "BLOCKED_ORPHAN_NUMBER": 3,
+        "BLOCKED_HOURS": 2,
+        "ESCALATED": 18,
+        "BLOCKED_POLICY": 2,
+        "BLOCKED_HEADER_INVALID": 1
+      },
+      "measured_turns_by_language": {
+        "hi-IN": 21,
+        "en-IN": 20,
+        "tenglish": 20,
+        "hinglish": 20,
+        "te-IN": 20
+      },
+      "header_compliance_rate": 0.9901
+    }
+  ]
+}

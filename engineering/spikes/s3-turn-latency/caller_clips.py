@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -41,10 +42,34 @@ from s3_pricing import UNIT_CHARACTERS, VENDOR_SARVAM
 
 _LEADING_SILENCE: Final = bytes(int(SAMPLE_RATE * LEADING_SILENCE_MS / 1000) * 2)
 _HTTP_TIMEOUT_S: Final = 30.0
+_RATE_LIMIT_ATTEMPTS: Final = 8
+_RATE_LIMIT_WAIT_S: Final = 10.0
 
 
 class CallerAudioError(RuntimeError):
     """A synthetic clip could not be generated."""
+
+
+class CallerAudioRateLimited(CallerAudioError):
+    """Sarvam's REST TTS asked us to slow down (HTTP 429). Not billed, and worth waiting out."""
+
+
+def retry_rate_limited[T](
+    generate: Callable[[], T],
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    attempts: int = _RATE_LIMIT_ATTEMPTS,
+    wait_s: float = _RATE_LIMIT_WAIT_S,
+) -> T:
+    """Run `generate`, waiting and retrying on a rate limit. Clips are made before any timing starts."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return generate()
+        except CallerAudioRateLimited:
+            if attempt == attempts:
+                raise
+            sleep(wait_s * attempt)
+    raise CallerAudioError("no attempt was made")  # Unreachable while attempts is at least one.
 
 
 @dataclass(frozen=True)
@@ -110,7 +135,8 @@ def _generate_wav(
         )
         if response.status_code != 200:
             call.not_billed(f"HTTP {response.status_code}")
-            raise CallerAudioError(f"caller TTS HTTP {response.status_code}: {response.text[:500]}")
+            error = CallerAudioRateLimited if response.status_code == 429 else CallerAudioError
+            raise error(f"caller TTS HTTP {response.status_code}: {response.text[:500]}")
         call.actual({UNIT_CHARACTERS: characters})
         payload: Mapping[str, Any] = response.json()
     audios = payload.get("audios")
@@ -127,11 +153,12 @@ def prepare_clip(
     api_key: str | None,
     guard: spend_guard.SpendGuard | None,
     audio_dir: Path = AUDIO_DIR,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> CallerClip:
     """Return the clip for this text, generating and caching it on first use.
 
     Only a cache miss costs money. With `client` and `guard` left as None a missing clip is an error, so a run
-    can be limited to already-generated audio.
+    can be limited to already-generated audio. A rate-limited generation waits and tries again.
     """
     voice = language.caller_voice
     clip_id = clip_id_for(text, voice, language.language_code)
@@ -141,7 +168,9 @@ def prepare_clip(
     else:
         if client is None or guard is None or api_key is None:
             raise CallerAudioError(f"clip {clip_id} is not cached and generation was not enabled")
-        wav_bytes = _generate_wav(client, api_key, text, voice, language.language_code, guard)
+        wav_bytes = retry_rate_limited(
+            lambda: _generate_wav(client, api_key, text, voice, language.language_code, guard), sleep=sleep
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(wav_bytes)
     return clip_from_wav(clip_id, text, voice, language.language_code, wav_bytes)

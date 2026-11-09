@@ -47,7 +47,7 @@ from caller_clips import prepare_clip
 from fact_graph import DEFAULT_CATALOG_ITEMS
 from harness_wiring import build_asr_opener, fetch_cartesia_voices, load_vendor_keys, load_vertex
 from header_check import HeaderValidator
-from llm_stream import MODE_EXPLICIT, MODE_IMPLICIT, GeminiStreamer, PromptSource
+from llm_stream import MODE_EXPLICIT, MODE_IMPLICIT, GeminiStreamer, PromptSource, new_warm_http_client
 from prompt_variants import HEADER_STYLE_FULL, HEADER_STYLES, compile_s3_prefix
 from realtime_clock import FramePacer, windows_timer_resolution
 from s3_config import (
@@ -79,17 +79,17 @@ from synthetic_call import (
     plan_turns,
 )
 from tts_clients import CartesiaTts, SarvamTts, TtsClient
-from turn_detection import OracleDetector, SileroSmartTurnDetector
+from turn_detection import OracleDetector, SileroSmartTurnDetector, SileroVadOnlyDetector
 from turn_runner import InterleavedRun, RunConfig, RunServices, TurnRunner, run_interleaved
 from vertex_client import (
     Redactor,
     create_cached_content,
     delete_cached_content,
-    new_http_client,
 )
 from ws_transport import AiohttpConnector
 
 DETECTOR_SILERO: Final = "silero_smart_turn_v3"
+DETECTOR_VAD_ONLY: Final = "silero_vad_only"
 DETECTOR_ORACLE: Final = "oracle_fixed_silence"
 
 _PROJECTED_AUDIO_SECONDS_PER_TURN: Final = 6.0
@@ -181,6 +181,8 @@ def _schedule(
 def _make_detector(name: str, stop_secs: float) -> Any:
     if name == DETECTOR_SILERO:
         return SileroSmartTurnDetector(stop_secs)
+    if name == DETECTOR_VAD_ONLY:
+        return SileroVadOnlyDetector(stop_secs)
     if name == DETECTOR_ORACLE:
         return OracleDetector(stop_secs)
     raise ValueError(f"unknown detector {name!r}")
@@ -212,7 +214,7 @@ async def run_all(
     runs: list[InterleavedRun] = []
     models_per_group = len(groups[0])
 
-    with new_http_client() as http_client, httpx.Client(timeout=30.0) as rest_client:
+    with new_warm_http_client() as http_client, httpx.Client(timeout=30.0) as rest_client:
         voices = (
             fetch_cartesia_voices(rest_client, keys.cartesia)
             if any(config.tts_vendor == VENDOR_CARTESIA for group in groups for config in group)
@@ -238,6 +240,7 @@ async def run_all(
                     endpoint=shape.asr_endpoint,
                     model=shape.asr_model,
                     chunk_ms=shape.asr_chunk_ms,
+                    min_open_interval_s=args.asr_min_open_interval_s,
                 )
                 runners: list[TurnRunner] = []
                 explicit_caches: list[str] = []
@@ -435,6 +438,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--asr-endpoint", choices=["realtime", "ga"], default="realtime")
     parser.add_argument("--asr-chunk-ms", type=int, default=20)
     parser.add_argument(
+        "--asr-min-open-interval-s",
+        type=float,
+        default=0.0,
+        help="space out ASR session opens and retry rate-limited ones, before any audio flows",
+    )
+    parser.add_argument(
         "--tts-vendors", nargs="+", default=[VENDOR_SARVAM], choices=[VENDOR_SARVAM, VENDOR_CARTESIA]
     )
     parser.add_argument(
@@ -450,7 +459,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--cache-mode", default=MODE_IMPLICIT, choices=["no_cache", MODE_IMPLICIT, MODE_EXPLICIT]
     )
-    parser.add_argument("--detector", default=DETECTOR_SILERO, choices=[DETECTOR_SILERO, DETECTOR_ORACLE])
+    parser.add_argument(
+        "--detector", default=DETECTOR_SILERO, choices=[DETECTOR_SILERO, DETECTOR_VAD_ONLY, DETECTOR_ORACLE]
+    )
     parser.add_argument("--catalog-items", type=int, default=DEFAULT_CATALOG_ITEMS)
     parser.add_argument("--gap-seconds", type=float, default=1.0)
     parser.add_argument("--connect-every", type=int, default=4, help="take connect samples every N turns")
