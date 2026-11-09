@@ -481,10 +481,26 @@ CREATE TABLE call_sessions (
 COMMENT ON TABLE call_sessions IS 'Doc 10 section 2.4, Doc 07 section 1.1, ADR-005, SC-086. One row per call attempt. caller_e164 is NULL for a withheld caller and after erasure.';
 CREATE INDEX idx_calls_tenant_started ON call_sessions(tenant_id, started_at DESC);
 CREATE INDEX idx_calls_tenant_status ON call_sessions(tenant_id, call_status, started_at DESC);
--- Calls whose money is not final (ADR-005, SC-284). The rebuild holds back every one of them. The
--- true-up and the reconciler use the ones that could still be billed, which this index also serves.
+-- Calls whose money is not final (ADR-005). The rebuild, the true-up and the reconciler all read
+-- the unsettled calls that could have reserved a pulse, which this index serves.
 CREATE INDEX idx_calls_unsettled ON call_sessions(tenant_id, started_at)
     WHERE settled_at IS NULL;
+
+-- SC-284, RT3-10. The only definition of which unsettled calls can have money in flight. A
+-- never-answered status with no persisted pulses cannot have reserved one (the worker reserves its
+-- first pulse only once the call is answered), so it holds back nothing however long it stays
+-- unsettled. Every other unsettled call counts, whatever its persisted count.
+CREATE FUNCTION arohha_call_could_have_reserved(p_status VARCHAR, p_reserved_pulses INTEGER)
+RETURNS BOOLEAN
+LANGUAGE sql IMMUTABLE
+AS $$
+    SELECT p_reserved_pulses > 0 OR p_status NOT IN (
+        'QUEUED_COMPLIANCE_VERIFIED', 'BLOCKED_BY_COMPLIANCE', 'NO_ANSWER',
+        'MISSED_1601_WA_SENT', 'REJECTED_INSUFFICIENT_FUNDS'
+    );
+$$;
+REVOKE ALL ON FUNCTION arohha_call_could_have_reserved(VARCHAR, INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION arohha_call_could_have_reserved(VARCHAR, INTEGER) TO arohha_platform;
 
 -- SC-285, RT3-11, FR-01. A prepaid call's per-pulse price is exactly 300 paise. SC-267 binds the
 -- account; this binds the copy on the call row that the rebuild and the reconciler read. Postpaid

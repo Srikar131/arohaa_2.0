@@ -11,6 +11,7 @@ against real PostgreSQL 16 and the real Redis Cluster.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid
 
 import asyncpg
@@ -157,10 +158,27 @@ async def test_a_call_with_no_recorded_cost_uses_the_account_cost_and_a_recorded
     assert total == 2 * PULSE_COST + 2 * 450
 
 
-async def test_every_unsettled_call_is_held_back_whatever_its_status_or_persisted_count(
+NEVER_ANSWERED_STATUSES = [
+    "QUEUED_COMPLIANCE_VERIFIED",
+    "BLOCKED_BY_COMPLIANCE",
+    "NO_ANSWER",
+    "MISSED_1601_WA_SENT",
+    "REJECTED_INSUFFICIENT_FUNDS",
+]
+ANSWERED_OR_LIVE_STATUSES = [
+    "RINGING",
+    "IN_PROGRESS",
+    "COMPLETED_RESOLVED",
+    "ESCALATED_NEEDS_YOU",
+    "BYPASSED_TO_HUMAN",
+    "FAILED",
+]
+
+
+async def test_the_hold_back_covers_every_call_that_could_have_reserved_a_pulse(
     superuser: asyncpg.Connection,
 ) -> None:
-    """SC-284: only ``settled_at`` decides. Over-subtraction only errs low."""
+    """SC-284 as amended: a never-answered status with no persisted pulses holds back nothing."""
     tenant = await create_billing_tenant(superuser)
     async with superuser.transaction():
         await open_call_row(superuser, tenant)  # live: 1 scheduled + 1
@@ -172,11 +190,58 @@ async def test_every_unsettled_call_is_held_back_whatever_its_status_or_persiste
         await open_call_row(superuser, tenant, status="COMPLETED_RESOLVED", reserved_pulses=0)
         # Finished and unsettled with pulses persisted: 2 persisted + 1.
         await open_call_row(superuser, tenant, status="COMPLETED_RESOLVED", reserved_pulses=2)
-        # Statuses that never reserve are held back too, by the same rule: 1 scheduled + 1 each.
+        # Never answered and nothing persisted: holds back nothing.
         await open_call_row(superuser, tenant, status="NO_ANSWER", reserved_pulses=0)
         await open_call_row(superuser, tenant, status="QUEUED_COMPLIANCE_VERIFIED", reserved_pulses=0)
+        # A persisted pulse says one really was reserved, whatever the status: 1 persisted + 1.
+        await open_call_row(superuser, tenant, status="NO_ANSWER", reserved_pulses=1)
         total = await open_call_reservations_paise(superuser, tenant.tenant_id, PULSE_COST)
-    assert total == (2 + 2 + 3 + 2 + 2) * PULSE_COST
+    assert total == (2 + 2 + 3 + 2) * PULSE_COST
+
+
+@pytest.mark.parametrize("status", NEVER_ANSWERED_STATUSES + ANSWERED_OR_LIVE_STATUSES)
+async def test_the_one_definition_of_could_have_reserved_covers_every_status(
+    superuser: asyncpg.Connection, status: str
+) -> None:
+    """The set the rebuild, the true-up and the lost-settlement pass all use (SC-284)."""
+    never_persisted = await superuser.fetchval("SELECT arohha_call_could_have_reserved($1, 0)", status)
+    persisted_one = await superuser.fetchval("SELECT arohha_call_could_have_reserved($1, 1)", status)
+    assert never_persisted is (status in ANSWERED_OR_LIVE_STATUSES)
+    assert persisted_one is True
+
+
+async def test_every_call_status_in_the_schema_is_decided_for_the_hold_back(
+    superuser: asyncpg.Connection,
+) -> None:
+    """A new status fails here until someone decides whether it can have reserved a pulse."""
+    definition: str = await superuser.fetchval(
+        """
+        SELECT pg_get_constraintdef(c.oid)
+        FROM pg_constraint AS c
+        WHERE c.conrelid = 'public.call_sessions'::regclass
+          AND c.contype = 'c'
+          AND pg_get_constraintdef(c.oid) LIKE '%call_status%'
+          AND pg_get_constraintdef(c.oid) LIKE '%QUEUED_COMPLIANCE_VERIFIED%'
+        """
+    )
+    in_the_schema = set(re.findall(r"'([A-Z0-9_]+)'::", definition))
+    assert in_the_schema == set(NEVER_ANSWERED_STATUSES) | set(ANSWERED_OR_LIVE_STATUSES)
+
+
+async def test_only_the_settlement_role_can_run_the_definition(superuser: asyncpg.Connection) -> None:
+    rows = await superuser.fetch(
+        """
+        SELECT r.rolname,
+               has_function_privilege(r.oid, 'arohha_call_could_have_reserved(varchar, integer)', 'EXECUTE')
+                   AS may_execute
+        FROM pg_roles AS r
+        WHERE r.rolname IN ('arohha_app', 'arohha_platform')
+        """
+    )
+    assert {row["rolname"]: row["may_execute"] for row in rows} == {
+        "arohha_app": False,
+        "arohha_platform": True,
+    }
 
 
 async def test_elapsed_time_is_measured_with_exact_numeric_arithmetic(superuser: asyncpg.Connection) -> None:
@@ -403,33 +468,28 @@ async def test_the_true_up_ends_at_the_exact_ledger_for_a_finished_unsettled_cal
     assert balance == ledger, "the true-up must end at the exact ledger balance"
 
 
-@pytest.mark.parametrize(
-    "status",
-    [
-        "QUEUED_COMPLIANCE_VERIFIED",
-        "BLOCKED_BY_COMPLIANCE",
-        "NO_ANSWER",
-        "MISSED_1601_WA_SENT",
-        "REJECTED_INSUFFICIENT_FUNDS",
-    ],
-)
-async def test_a_status_that_can_never_be_billed_is_held_back_but_never_blocks_the_true_up(
+@pytest.mark.parametrize("status", NEVER_ANSWERED_STATUSES)
+async def test_an_old_never_answered_row_holds_back_nothing_and_cannot_empty_a_wallet(
     cluster: RedisCluster,
     billing_scripts: BillingScripts,
     superuser: asyncpg.Connection,
     platform_pool: asyncpg.Pool,
     status: str,
 ) -> None:
-    """Such a row can stay unsettled for ever, so waiting for it would never end."""
+    """Forty days unsettled: by the schedule alone that would hold back far more than the wallet."""
     tenant, event = await load_funded_wallet(cluster, billing_scripts, superuser, platform_pool, 1000)
     call = await open_call_row(superuser, tenant, status=status, reserved_pulses=0)
+    await backdate_call_start(superuser, call, "40 days")
 
     await lose_redis(cluster, tenant, event, call)
     async with platform_pool.acquire() as conn:
         rebuild = await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
-    assert rebuild.open_reservations_paise == 2 * PULSE_COST, "held back like any unsettled call"
-    assert await wallet_int(cluster, tenant) == 400
+    print(f"\n{status}, 40 days old: {rebuild}")
+    assert rebuild.status == "LOADED"
+    assert rebuild.open_reservations_paise == 0
+    assert await wallet_int(cluster, tenant) == 1000, "an old row must not empty the wallet"
 
+    # The reconciler leaves the row alone and it does not hold the true-up back.
     reconciler = Reconciler(cluster, billing_scripts, platform_pool, orphan_silence_seconds=0)
     assert await reconciler.reconcile_orphan_calls(tenant.tenant_id) == ([], [])
     row = await superuser.fetchrow(
@@ -444,6 +504,11 @@ async def test_a_status_that_can_never_be_billed_is_held_back_but_never_blocks_t
     assert true_up.status == "TRUED_UP"
     assert await wallet_int(cluster, tenant) == 1000
 
+    # A new call can still spend the balance the old row left alone.
+    new_call = await open_call_row(superuser, tenant, reserved_pulses=0)
+    await reserve_pulses(billing_scripts, tenant, new_call, (1,))
+    assert await wallet_int(cluster, tenant) == 700
+
 
 async def test_a_never_billable_status_with_persisted_pulses_still_waits_and_is_reconciled(
     cluster: RedisCluster,
@@ -456,7 +521,8 @@ async def test_a_never_billable_status_with_persisted_pulses_still_waits_and_is_
     call = await open_call_row(superuser, tenant, status="NO_ANSWER", reserved_pulses=1)
     await lose_redis(cluster, tenant, event, call)
     async with platform_pool.acquire() as conn:
-        await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
+        rebuild = await rebuild_wallet(cluster, billing_scripts, conn, tenant.tenant_id)
+    assert rebuild.open_reservations_paise == 2 * PULSE_COST, "the persisted pulse, plus one"
 
     reconciler = Reconciler(cluster, billing_scripts, platform_pool, orphan_silence_seconds=0)
     assert (await reconciler.true_up(tenant.tenant)).status == "OPEN_CALLS_IN_POSTGRES"
