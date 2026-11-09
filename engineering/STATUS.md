@@ -25,9 +25,9 @@
 ## In progress
 | Piece | Owner | Where |
 | :--- | :--- | :--- |
-| P0-S1-F1: fix every Red-Team finding on the verifier (158 failing attack tests) | Role 02 | Worktree `r02-verifier-fixes`, brief `engineering/briefs/P0-S1-F1-verifier-red-team-fixes.md` |
-| P0-B3-F1: billing and grant fixes from Red-Team Part 2 (RT2-01, 02, 07 to 10) | Role 04 | Worktree `r04-part2-fixes`, brief `engineering/briefs/P0-B3-F1-red-team-part-2-fixes.md`. Uses the `data` stack, and the heavy-step lock is held for it |
-| P0-B5-F2: compliance fixes from Red-Team Part 2 (RT2-03 to 06, SG-1 in the ADR) | Role 09 | Starts after P0-B3-F1, so at most 2 agents run at once |
+| P0-B5-F2: compliance fixes from Red-Team Part 2 (RT2-03 to 06, SG-1 in the ADR) | Role 09 | Worktree `p0-integration`, brief `engineering/briefs/P0-B5-F2-red-team-part-2-fixes.md`. Uses the `data` stack, and the heavy-step lock is held for it |
+
+Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 verifier fixes (attack tests down from 158 failures to 17, all 17 characterisation cases the rulings changed; replay blocks 54 to 46) and P0-B3-F1 billing and grant fixes. Branch `p0-integration` keeps `main` green until the final Red-Team pass.
 
 ## Dropped or moved
 - P0-S5 barge-in experiments and the repeat `saaras:v4` run: dropped from Phase 0 by FR-19. Barge-in is verified in Wave 1.
@@ -39,9 +39,9 @@
 - The remaining PROPOSED entries, listed in section 11 of the founder package.
 
 ## Next step
-1. Check and merge P0-S1-F1, P0-B3-F1 and P0-B5-F2, with the Red-Team's tests and reports (branches `worktree-agent-a71b5073c78102e88` and `r10-part2`).
-2. A fresh Red-Team pass re-runs Parts 1 and 2 on the fixed code and updates the characterisation tests.
-3. If it passes, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
+1. Finish P0-B5-F2 on `p0-integration`.
+2. A fresh Red-Team pass on `p0-integration` re-runs Parts 1 and 2, updates the 17 characterisation cases, and decides the three billing tests whose fixture or pinned number the rebuild fix affects.
+3. If it passes, merge `p0-integration` to `main`, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
 
 ## Carried into Wave 1
 - SC-265: the free-text fields that survive erasure, and the outbox relay honouring `pii_erased_at`.
@@ -49,7 +49,10 @@
 - Erased-state columns have no one-way trigger on most tables, so the erasure role could write them back. Consider a guard.
 - First full stack start, and the production images, so the image check in the mock gate runs.
 - SC-271 to SC-274: columns that must hold no personal data, stranded reservations, net or gross on payments, a ledger row even when the caller hangs up during disclosure.
-- The worker writes the call row before its first reservation (SC-266).
+- The worker writes the call row before its first reservation, and renews on the schedule, which `reserve_pulse.lua` does not enforce (SC-266, ADR-005).
+- The turn loop supplies `recent_item_ids` (SC-256). S1-14 generates spellings and short forms (SC-275). The prompt fixes in SC-277.
+- SRV_010 in the S3 fixture lexicon needs the short form `रूट कैनाल`, for `test_the_verifier_passes_a_full_range_kept_in_one_clause`.
+- `arohha_platform` has table-level update on `prosody_finetune_dataset`.
 - `billing_support.wipe_cluster` in the database tests uses `FLUSHALL`. Limit it to its own keys.
 - For Wave 3 and Terraform: production Redis `maxmemory-policy` must be `noeviction`, and the database `REVOKE ... FROM PUBLIC` must be applied on RDS.
 
