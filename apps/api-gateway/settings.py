@@ -9,12 +9,23 @@ from __future__ import annotations
 
 import sys
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnvironment = Literal["development", "test", "staging", "production"]
+
+# The role row-level security is written for (ADR-006). Every other role sees across tenants.
+RUNTIME_DATABASE_ROLE = "arohha_app"
+
+
+def _database_logins(url: str) -> list[str]:
+    """Every database login a connection string names: its user part and any ``user`` parameter."""
+    parts = urlsplit(url)
+    logins = [unquote(parts.username)] if parts.username else []
+    logins.extend(parse_qs(parts.query).get("user", []))
+    return logins
 
 
 class Settings(BaseSettings):
@@ -52,6 +63,18 @@ class Settings(BaseSettings):
         # SC-117: APP_ENV is the production signal, whatever ALLOW_MOCK_PROVIDERS says.
         if self.app_env == "production" and self.allow_mock_providers:
             raise ValueError("ALLOW_MOCK_PROVIDERS must be false when APP_ENV is production")
+        return self
+
+    @model_validator(mode="after")
+    def _production_connects_as_the_runtime_role(self) -> Settings:
+        # SC-270, SC-014, ADR-006: tenant isolation rests on the gateway logging in as arohha_app.
+        # arohha_platform and arohha_owner are not limited to one tenant, so a wrong production
+        # secret would silently remove isolation. The message never repeats the URL.
+        if self.app_env != "production":
+            return self
+        logins = _database_logins(self.database_url.get_secret_value())
+        if not logins or any(login != RUNTIME_DATABASE_ROLE for login in logins):
+            raise ValueError(f"DATABASE_URL must log in as {RUNTIME_DATABASE_ROLE} when APP_ENV is production")
         return self
 
 
