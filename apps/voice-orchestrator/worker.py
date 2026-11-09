@@ -15,6 +15,12 @@ from health_server import WorkerStatus, build_health_app
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from settings import Settings, load_settings
 
+from arohha_contracts.provider_gate import (
+    VOICE_ORCHESTRATOR_APP,
+    ResolvedProviders,
+    resolve_app_providers_or_exit,
+)
+
 logger = logging.getLogger("voice-orchestrator")
 
 
@@ -46,7 +52,9 @@ def install_signal_handlers(stop: asyncio.Event) -> None:
             logger.debug("signal handlers are not supported on this platform")
 
 
-async def run_worker(settings: Settings, checker: LiveKitChecker) -> None:
+async def run_worker(
+    settings: Settings, checker: LiveKitChecker, providers: ResolvedProviders | None = None
+) -> None:
     max_age = settings.livekit_probe_interval_seconds * 3 + settings.livekit_probe_timeout_seconds
     status = WorkerStatus(max_age_seconds=max_age)
     stop = asyncio.Event()
@@ -74,10 +82,15 @@ async def run_worker(settings: Settings, checker: LiveKitChecker) -> None:
         await asyncio.gather(loop_task, return_exceptions=True)
         await checker.aclose()
         await runner.cleanup()
+        if providers is not None:
+            await providers.aclose()
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
+    # and every port this worker owns is resolved now rather than on the first call.
+    providers = resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP)
     settings = load_settings()
     checker = LiveKitProbe(
         url=settings.livekit_url,
@@ -85,7 +98,7 @@ def main() -> None:
         api_secret=settings.livekit_api_secret.get_secret_value(),
         timeout_seconds=settings.livekit_probe_timeout_seconds,
     )
-    asyncio.run(run_worker(settings, checker))
+    asyncio.run(run_worker(settings, checker, providers))
 
 
 if __name__ == "__main__":
