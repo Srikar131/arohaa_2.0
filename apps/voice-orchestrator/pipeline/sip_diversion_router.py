@@ -632,10 +632,15 @@ def forwarding_headers_from_livekit(
     """Build the router's input from what LiveKit exposes (SC-155).
 
     ``lk.sip.GetRemoteHeaders`` is read first and the ``sip.h.*`` attributes are the fallback.
-    Per the P0-V3 source reading those two keep the last line of a repeated header while the
-    trunk's explicit ``headers_to_attributes`` map keeps the first line, so the two views are
-    combined: the explicit-map value is the top line and the other value the bottom line, and
-    both parsers read a line list in top-to-bottom order. Experiment E-01 tests that reading.
+    Experiment E-01 (local LiveKit SIP v1.23.0, 2026-11-09) showed that for a header repeated on
+    several lines both of those return only the last line, while the trunk's explicit
+    ``headers_to_attributes`` map returns only the first line, and that non-``X-`` names are
+    accepted in that map despite the documentation. The two views are combined: the explicit-map
+    value is the top line and the other value the bottom line, and both parsers read a line list
+    in top-to-bottom order. That keeps the earliest party in both headers (the bottom ``Diversion``
+    line, the first ``History-Info`` line). Middle lines of a header sent on three or more lines
+    cannot be seen through LiveKit. Inbound trunks must set ``include_headers: SIP_ALL_HEADERS``
+    and map ``Diversion`` and ``History-Info`` to the two attribute names defined in this module.
     """
     rpc = {name.lower(): value for name, value in (rpc_headers or {}).items()}
     attrs = {name.lower(): value for name, value in attributes.items()}
