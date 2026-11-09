@@ -4,7 +4,7 @@ Replaces Doc 05's ₹1.60 per minute. Sources are marked: **M** measured in Phas
 
 Exchange rate: ₹94.1402 per USD (RBI, FBIL rate as at 1:00 pm on 6 November 2026). The spend ledger uses this plus 5% as a safety margin. The figures below use the plain rate.
 
-All per-minute figures are before GST, which is an open founder decision (SC-075).
+All per-minute figures are net of GST. Wallet top-ups are exclusive of 18% GST (FR-24), so ₹600 of credit costs the customer ₹708.
 
 ## 1. Variable cost per billed minute
 
@@ -14,7 +14,7 @@ All per-minute figures are before GST, which is an open founder decision (SC-075
 | ASR | Sarvam Realtime, billed on all streamed audio, silence included | 0.49 | P; billing of silence seen in the smoke test (n=5), unconfirmed against an invoice |
 | TTS | Sarvam Bulbul v4 Flash at ₹2.00 per 1,000 characters, 640 characters per minute (Doc 05) | 1.28 | P price, A characters |
 | WhatsApp | ₹0.115 per utility message, spread over a 2.5-minute call | 0.046 | P, mock today |
-| Payment gateway | 2% plus 18% GST on the fee, on ₹6.00 | 0.142 | P |
+| Payment gateway | 2% of the ₹7.08 the customer pays, with the GST on the fee recovered as input credit (FR-24) | 0.142 | P |
 | Voice workers | One `c7i.2xlarge` at 22 calls and 30% average use | 0.08 | P price, A use |
 | **Subtotal before the LLM** | | **2.41** | |
 
@@ -31,7 +31,7 @@ Per-turn cost is measured from 1,200 requests with an 8,000-token business prefi
 | `gemini-3.5-flash-lite`, implicit | 0.152 | 0.61 |
 | `gemini-3.5-flash-lite`, explicit | 0.043 | 0.17 |
 
-Explicit caching also costs about ₹0.77 per hour of storage per tenant (about ₹555 per month if always warm), plus ₹0.25 to ₹1.27 per creation, so it suits only busy tenants.
+Explicit caching also costs about ₹0.77 per hour of storage per tenant (about ₹555 per month if always warm), plus ₹0.25 to ₹1.27 per creation, so it suits only busy tenants. On Flash-Lite it saves about ₹0.44 per minute, so an always-warm cache pays for itself at about 1,300 billed minutes per month.
 
 ### Total and margin at ₹6.00 per minute
 
@@ -44,7 +44,7 @@ Explicit caching also costs about ₹0.77 per hour of storage per tenant (about 
 
 Doc 05's figures (₹1.60, 73.33%) do not hold. Doc 09:107's 65% margin flag would trip on every tenant.
 
-If ₹6.00 includes 18% GST, revenue is ₹5.08 per minute and each margin above falls by ₹0.92.
+₹6.00 is exclusive of GST (FR-24), so net revenue stays ₹6.00 per minute and the customer pays ₹7.08.
 
 A call transferred to a human also pays an outbound leg, from ₹0.20 per minute (P).
 
@@ -95,5 +95,5 @@ Shared numbers would remove the ₹200, but they depend on carrier headers that 
 - Real turns per minute and characters per minute, from pilots.
 - Whether Sarvam bills silence, and how Telugu characters are counted, from a real invoice.
 - Whether Zentrunk has its own rate at Plivo.
-- Whether ₹6.00 includes GST (SC-075).
-- Model choice (ADR-002) and Single Zone Provisioned Throughput (SC-132).
+- The 65% margin flag in Doc 09:107, which the founder has not reset (SC-144).
+- Single Zone Provisioned Throughput (SC-132). Model tiers are set by FR-22 and ADR-002.
