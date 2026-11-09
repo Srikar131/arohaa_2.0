@@ -735,6 +735,7 @@ class ItemNameIndex:
     def __init__(self) -> None:
         self._phrases = PhraseIndex(english_plurals=True)
         self._fused: dict[str, object] = {}
+        self._fused_first_chars: frozenset[str] = frozenset()
 
     def add(self, phrase: str, payload: object) -> None:
         self._phrases.add(phrase, payload)
@@ -744,6 +745,7 @@ class ItemNameIndex:
 
     def finish(self) -> None:
         self._phrases.finish()
+        self._fused_first_chars = frozenset(joined[0] for joined in self._fused)
 
     def match_at(self, tokens: Sequence[Token], i: int) -> tuple[int, object] | None:
         """The longest catalog name starting at token i, or None."""
@@ -768,7 +770,7 @@ class ItemNameIndex:
         return None
 
     def _fused_at(self, tokens: Sequence[Token], i: int) -> tuple[int, object] | None:
-        if tokens[i].kind != 0:
+        if tokens[i].kind != 0 or tokens[i].norm[0] not in self._fused_first_chars:
             return None
         n = len(tokens)
         # Dotted abbreviations: R.C.T. or R C T.
@@ -2351,7 +2353,8 @@ def find_location_claims(tokens: Sequence[Token], text: str, segments: Sequence[
     seen_segments: set[int] = set()
     claim_open = False
     for i in range(n):
-        if tokens[i].kind != 0:
+        norm = tokens[i].norm
+        if tokens[i].kind != 0 or not (norm in _LOCATION_FIRST_WORDS or norm in _LOCATION_SUBJECTS):
             continue
         hit = _LOCATION_CUE_INDEX.match_at(tokens, i)
         end_of_segment = _segment_end(segments, i)
@@ -2404,6 +2407,11 @@ def find_location_claims(tokens: Sequence[Token], text: str, segments: Sequence[
                     claim_open = True
                     break
     return claims
+
+
+_LOCATION_FIRST_WORDS = frozenset(_LOCATION_CUE_INDEX.first_tokens()) | frozenset(
+    normalize_word(cue[0]) for cue in _LOCATION_CONTINUATION_CUES
+)
 
 
 def _is_continuation_cue_at(tokens: Sequence[Token], i: int) -> bool:

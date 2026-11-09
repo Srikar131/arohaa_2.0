@@ -3295,6 +3295,7 @@ def find_numbers(
     if idioms:
         skip.update(_mask_idioms(toks, language))
     results: list[NumberExpression] = []
+    beside_currency = _indices_beside_currency(toks)
     i = 0
 
     while i < n:
@@ -3336,7 +3337,7 @@ def find_numbers(
 
         if token.kind == TOKEN_WORD:
             # Weekday sets (SC-249): "Mon to Sat", "सोमवार से शनिवार", "every day", "weekends".
-            day_set = _weekday_set_at(toks, i)
+            day_set = _weekday_set_at(toks, i) if token.norm in _DAY_SET_STARTERS else None
             if day_set is not None:
                 set_value, set_end = day_set
                 results.append(_make(toks, text, set_value, NumberKind.DATE, i, set_end))
@@ -3351,7 +3352,7 @@ def find_numbers(
                 continue
 
             # Ordinal words are dates in a date frame (SC-249, RT-15).
-            ordinal = _ordinal_date_at(toks, i)
+            ordinal = _ordinal_date_at(toks, i) if token.norm in _ORDINAL_STARTERS else None
             if ordinal is not None:
                 ordinal_value, ordinal_start, ordinal_end = ordinal
                 results.append(_make(toks, text, ordinal_value, NumberKind.DATE, ordinal_start, ordinal_end))
@@ -3359,7 +3360,7 @@ def find_numbers(
                 continue
 
             # "a couple of hours", "kuch din", "konni rojulu" (SC-260).
-            vague = _vague_duration_end(toks, i)
+            vague = _vague_duration_end(toks, i) if token.norm in _VAGUE_QUANTITY_WORDS else None
             if vague is not None:
                 results.append(_make(toks, text, None, NumberKind.UNKNOWN, i, vague, detail="VAGUE_DURATION"))
                 i = vague
@@ -3445,7 +3446,7 @@ def find_numbers(
         if not started and token.norm not in ("half", "quarter"):
             if token.kind == TOKEN_WORD and is_near_miss(token.norm):
                 results.append(_make(toks, text, None, NumberKind.UNKNOWN, i, i + 1, detail="NEAR_MISS"))
-            elif token.kind == TOKEN_WORD and _numeric_stem_beside_currency(toks, i):
+            elif token.kind == TOKEN_WORD and i in beside_currency and _has_number_stem(token.norm):
                 # "hazaaron rupaye", "paanchso rupaye": a number word that cannot be read (RT-10).
                 results.append(
                     _make(toks, text, None, NumberKind.UNKNOWN, i, i + 1, detail="NUMERIC_WORD_BESIDE_NUMBER")
@@ -3548,6 +3549,8 @@ def _ordinal_date_at(tokens: list[Token], i: int) -> tuple[str, int, int] | None
 _VAGUE_QUANTITY_WORDS = _norm_set(
     ("few", "couple", "several", "some", "kuch", "कुछ", "konni", "కొన్ని", "thode", "थोड़े", "thoda", "थोड़ा")
 )
+_DAY_SET_STARTERS = frozenset(_WEEKDAYS) | frozenset(_WEEKDAY_ABBREVIATIONS) | _DAY_SET_FIRST_WORDS
+_ORDINAL_STARTERS = frozenset(_ORDINAL_WORDS) | {"twenty", "thirty"}
 
 
 def _vague_duration_end(tokens: list[Token], i: int) -> int | None:
@@ -3820,14 +3823,13 @@ def _has_number_stem(norm: str) -> bool:
     return False
 
 
-def _numeric_stem_beside_currency(tokens: list[Token], i: int) -> bool:
-    """A word built on a number stem directly before or after a currency word."""
-    following = _next_token(tokens, i + 1)
-    previous = _previous_token(tokens, i)
-    beside_currency = (following is not None and _canonical_unit(following.norm) in _CURRENCY_WORDS) or (
-        previous is not None and previous.norm in _CURRENCY_WORDS
-    )
-    return beside_currency and _has_number_stem(tokens[i].norm)
+def _indices_beside_currency(tokens: list[Token]) -> set[int]:
+    """Token indices directly before or after a currency word or the rupee sign."""
+    around: set[int] = set()
+    for index, token in enumerate(tokens):
+        if token.text == "₹" or _canonical_unit(token.norm) in _CURRENCY_WORDS:
+            around.update((index - 1, index + 1))
+    return around
 
 
 _TE_CLOCK_HOURS: dict[str, int] = {
