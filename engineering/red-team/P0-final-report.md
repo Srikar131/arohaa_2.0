@@ -2,7 +2,7 @@
 
 **Reviewer:** Role 10 (Red-Team Reviewer), fresh review. Specs and code only; no author reasoning.
 **Scope:** brief `engineering/briefs/P0-R3-red-team-final.md`, against Docs 03, 05, 06, 10, 13, `engineering/spec-corrections.md` (FR-19 to FR-33, section I) and FR-37 as recorded on `main`.
-**Date:** 2026-11-10. **Worktree:** `.claude/worktrees/r10-final`, branch `r10-final`, from `p0-integration` at `ed64a59`.
+**Date:** 2026-11-10. **Worktree and branch:** `r10-final`, from `p0-integration` at `ed64a59`.
 **Engines:** PostgreSQL 16 and the 6-node Redis 7.2 cluster from the running `data` stack. No vendor was called and nothing was spent. The stack was not stopped, restarted or rebuilt, and no container was started.
 
 ## Verdict: BLOCK
@@ -201,7 +201,7 @@ Checked against `D:\arohaa 2.0 ai\engineering\founder-review-package.md` and `en
 | 42-case erasure proof | Collected | Matches |
 | 1,620 race rounds, 0 overdrafts | Run above | Matches for reservation races. See RT3-10 for the rebuild path |
 | 11 stand-ins | `EXPECTED_MOCKS` | Matches |
-| 54 of 619 (8.7%), 22 with HTTP 429 | Earlier runs and the replay's stored outcomes | Matches |
+| 54 of 619 (8.7%), 22 with HTTP 429 | 54 re-counted from `replay-before.json` (54 of 619). The 429 count was recomputed in Part 1 and not repeated here | Matches |
 | ₹176 and ₹175 a month for a starter tenant | 100 × (6.00 − 4.24); ₹199 fee less ₹200 rental | Matches |
 | "Recovery after a Redis loss now stays correct at any save lag" | RT3-10 | **Not true yet** |
 | "prepaid is locked to ₹6.00 a minute" | RT3-11 | **True of the account, not of the call row** |
