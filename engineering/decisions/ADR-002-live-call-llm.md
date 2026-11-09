@@ -1,22 +1,20 @@
 # ADR-002: Live-call LLM model and caching
 
-**Status:** Decided by the founder on 2026-11-09 (FR-22). It replaces the Chief Architect's earlier proposal of `gemini-3.5-flash` alone.
+**Status:** Decided by the founder on 2026-11-09 (FR-28, which replaces FR-22).
 
-**Decision.**
-- Two tiers are supported through tenant configuration, both in `asia-south1`: `gemini-3.5-flash-lite` and `gemini-3.5-flash` with explicit context caching.
-- Routine Surface A SMB calls default to `gemini-3.5-flash-lite` with explicit caching where supported.
-- "Where supported" means the prefix meets the 4,096-token minimum and the tenant's volume covers the cache. Otherwise the tenant uses implicit caching.
-- The model is a configuration value behind the `llm_streaming` port.
+**Decision.** All tiers run in `asia-south1`. The model and cache mode are tenant configuration behind the `llm_streaming` port.
 
-**Cost per minute, measured and published** (`engineering/cost-model.md`):
+| Tenant | Model and cache | ₹ per minute | Margin at ₹6.00 |
+| :--- | :--- | ---: | ---: |
+| Surface A SMB, below 1,300 billed minutes a month (the default) | `gemini-3.5-flash`, implicit | 4.24 | 29% |
+| At or above 1,300 billed minutes a month | `gemini-3.5-flash`, explicit | 3.16 | 47% |
+| Selectable per tenant, for cost-sensitive work where P95 latency is relaxed | `gemini-3.5-flash-lite`, implicit | 3.02 | 50% |
 
-| Tier | ₹ per minute | Margin at ₹6.00 |
-| :--- | ---: | ---: |
-| `gemini-3.5-flash-lite`, implicit | 3.02 | 50% |
-| `gemini-3.5-flash-lite`, explicit | 2.58 | 57% |
-| `gemini-3.5-flash`, explicit | 3.16 | 47% |
+A tenant also needs a prefix of at least 4,096 tokens to use explicit caching.
 
-**Rejected.** `gemini-2.5-flash`, which returned 404 from `asia-south1` and is past its retirement date (SC-130).
+**Why.** In S2, `gemini-3.5-flash` with implicit caching reached the first clause at 1,240 ms P95, inside FR-20's 1,850 ms. Explicit caching took 2.6 s at P95 and costs about ₹555 per month per tenant if kept warm.
+
+**Rejected.** `gemini-2.5-flash`, which returned 404 from `asia-south1` and is past its retirement date (SC-130). `gemini-3.5-flash-lite` as the default, because of the tail below.
 
 **Known risks, from Phase 0 measurements** (`engineering/measurements.md`):
 
@@ -27,9 +25,10 @@
 | Verifier blocked, same run | 13.6% | 5.8% |
 | First clause P95, explicit cache, S2 | 2,603 ms | 2,607 ms |
 
-- Neither ruled tier met FR-20's 1,850 ms P95 in S2. Flash with implicit caching did (1,240 ms) but costs ₹4.24 per minute and is outside the ruling. If Wave 1 misses the P95 on the real pipeline, this choice comes back to the founder with those numbers.
-- An always-warm explicit cache costs about ₹555 per month per tenant and saves about ₹0.44 per minute on Flash-Lite. It pays for itself at about 1,300 billed minutes per month. A ₹600 starter tenant would lose money on it.
+- The default tier costs 424 paise per minute. At 100 minutes on the ₹600 starter pack with a ₹200 dedicated number, a tenant on it loses ₹24 a month (`engineering/cost-model.md` section 4).
+- The high-volume tier may miss FR-20's P95, going by S2. Wave 1 measures this on the real pipeline.
+- The 1,300-minute line came from Flash-Lite's saving of about ₹0.44 per minute. On Flash the saving is about ₹1.08, so a warm cache pays back at about 510 minutes. Lowering the line is a later option once the explicit tier's latency is measured.
 - On-demand has a shared quota. One test run had 22 of 104 turns fail with HTTP 429.
 - SC-132 stays open. Google has made no written India-processing commitment for on-demand requests, so production use stays blocked until that is settled. Single Zone Provisioned Throughput, the documented route, costs about ₹2,79,600 per month.
 
-**Rollback.** Change the tenant's model configuration, then repeat the latency and verifier checks for that tier.
+**Rollback.** Change the tenant's configuration, then repeat the latency and verifier checks for that tier.
