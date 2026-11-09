@@ -40,13 +40,17 @@ from .number_normalizer import (
     tokenize,
 )
 from .restricted_lexicon import (
+    AnswerForm,
     AnswerStance,
     HoursStatement,
     ItemNameIndex,
+    LocationClaim,
     Polarity,
     RestrictedCategory,
     RestrictedMention,
+    answer_form,
     answer_stance,
+    asserts_availability,
     find_hours_statements,
     find_location_claims,
     find_restricted_mentions,
@@ -984,6 +988,10 @@ class CompiledMaps:
         """The Latin-script words of an item's names, for matching a policy key's subject."""
         return self._item_words.get(item_id, frozenset())
 
+    def topic_words_of(self, key: str) -> frozenset[str]:
+        """The words of a boolean policy key, as a caller or a denial would say them."""
+        return frozenset(key.split("_"))
+
     def entity_of(self, item_id: str) -> _EntityPrice | None:
         """The catalog entry for an item, or for an add-on's parent item."""
         return self.entity_prices.get(self.addon_parents.get(item_id, item_id))
@@ -1485,6 +1493,22 @@ _RANGE_JOINERS = frozenset(
     )
 )
 _FREE_KEY_PART = "free"
+# Number kinds that state their own subject, so one in a clause is a claim of its own (SC-280).
+_SELF_TYPED_CLAIMS = frozenset(
+    (
+        NumberKind.CLOCK_TIME,
+        NumberKind.DURATION,
+        NumberKind.DATE,
+        NumberKind.PHONE,
+        NumberKind.ADDRESS,
+        NumberKind.PERCENT,
+    )
+)
+# Words that may join two restricted terms sharing one predicate: "credit or udhaar is not allowed".
+_TERM_JOINERS = frozenset(
+    normalize_word(word)
+    for word in ("or", "ya", "या", "leda", "లేదా", "and", "aur", "और", "mariyu", "మరియు", "/")
+)
 # Words that tie a later item name to an earlier price (SC-247).
 _SAME_PRICE_WORDS = frozenset(
     normalize_word(word)
@@ -1564,6 +1588,7 @@ class _ClauseChecker:
         self.quoted_bounds_spoken: dict[str, set[int]] = {}
         self.price_targets = self._bind_price_targets()
         self._accepted_address: frozenset[int] | None = None
+        self._location_claims_found: list[LocationClaim] | None = None
 
     # -- numbers ------------------------------------------------------------
 
@@ -2229,22 +2254,39 @@ class _ClauseChecker:
 
     # -- policy -------------------------------------------------------------
 
-    def check_policy(self) -> VerifyResult | None:
+    def _joined_to_next_term(self, index: int) -> bool:
+        """Do this restricted term and the next share one predicate ("credit or udhaar")?"""
+        between = self.tokens[self.restricted[index].token_end : self.restricted[index + 1].token_start]
+        return bool(between) and all(token.norm in _TERM_JOINERS for token in between)
+
+    def _term_polarities(self) -> list[Polarity]:
+        """Each term's polarity. Terms joined by "or" or "and" share a denial, in either order."""
         spans = [(m.token_start, m.token_end) for m in self.restricted]
-        policy_map = self.maps.policy_map
-        declared_claims = dict(self.header.policy_claims)
-        for mention in self.restricted:
-            others = [span for span in spans if span != (mention.token_start, mention.token_end)]
-            polarity = polarity_of(
+        polarities = [
+            polarity_of(
                 self.tokens,
                 mention.token_start,
                 mention.token_end,
                 self.segments,
-                others,
+                [span for span in spans if span != (mention.token_start, mention.token_end)],
                 denies_topic=mention.denies_topic,
                 category=mention.category,
                 free_claim_in_segment=self._free_mention_in_segment(mention),
             )
+            for mention in self.restricted
+        ]
+        for index in range(len(polarities) - 2, -1, -1):
+            if self._joined_to_next_term(index) and Polarity.NEGATIVE in polarities[index : index + 2]:
+                polarities[index] = polarities[index + 1] = Polarity.NEGATIVE
+        for index in range(len(polarities) - 1):
+            if self._joined_to_next_term(index) and polarities[index] is Polarity.NEGATIVE:
+                polarities[index + 1] = Polarity.NEGATIVE
+        return polarities
+
+    def check_policy(self) -> VerifyResult | None:
+        policy_map = self.maps.policy_map
+        declared_claims = dict(self.header.policy_claims)
+        for mention, polarity in zip(self.restricted, self._term_polarities(), strict=True):
             keys = self.maps.policy_keys_by_category[mention.category]
             cited = [key for key in keys if key in declared_claims]
             result = self._policy_mention_verdict(mention, polarity, keys, cited, policy_map)
@@ -2330,6 +2372,10 @@ class _ClauseChecker:
                 cited = []
 
         if not cited and not discount_declared:
+            # "It is not free, it is ₹500": a denial backed by the cited price or a
+            # cited false availability key needs no free key of its own (SC-280).
+            if is_free and polarity is Polarity.NEGATIVE and self._free_denial_is_backed(mention):
+                return None
             if status == "ESCALATE":
                 # A declared claim is not required on the escalation path, but
                 # the clause must not assert something the map does not hold.
@@ -2362,6 +2408,22 @@ class _ClauseChecker:
             if not self._polarity_allowed(value, polarity):
                 return _block(BlockReason.BLOCKED_POLICY, span, "CLAUSE_CONTRADICTS_POLICY", mention.text)
         return None
+
+    def _free_denial_is_backed(self, mention: RestrictedMention) -> bool:
+        """Does the header cite what makes "not free" true (SC-280, SC-221)?"""
+        declared = {key for key, _value in self.header.policy_claims}
+        subject = self._free_subject(mention)
+        if subject is None:
+            return False
+        kind, value = subject
+        if kind == "item":
+            prices = self.claims.cited_price_items.get(value, ())
+            return bool(prices) and all(price != 0 for price in prices)
+        return any(
+            key in declared and self.maps.policy_map[key] is False
+            for key in self.maps.policy_keys_by_category[value]
+            if not _key_is_free(key) and key != "max_discount_pct"
+        )
 
     def _free_price_zero(self, mention: RestrictedMention) -> bool:
         """Is a zero price cited for the item this "free" is spoken about?
@@ -2433,101 +2495,140 @@ class _ClauseChecker:
             return _POLICY_UNSPECIFIED
         return not any(value is False for value in values)
 
-    def _anaphoric_verdict(
+    def _carries_its_own_claim(self) -> bool:
+        """SC-280: does the clause state something verified on another topic?
+
+        A price, time, date, duration, phone number, percentage or address, an
+        hours statement, or a restricted topic judged by its own key. Naming an item
+        is not a claim, and a word saying something is available ties the clause to
+        the question ("It is available till 9 PM").
+        """
+        if asserts_availability(self.tokens):
+            return False
+        if self.restricted or self.statements or self._location_claims():
+            return True
+        for index, expression in enumerate(self.numbers):
+            if expression.kind in _SELF_TYPED_CLAIMS:
+                return True
+            if expression.kind in (NumberKind.CURRENCY, NumberKind.COUNT) and (
+                self.price_targets.get(index) or self.caller_items
+            ):
+                return True
+        return False
+
+    def _answer_verdict(
         self,
         topic: str,
         value: Any,
         cited: bool,
-        stance: AnswerStance,
-        span: tuple[int, int],
+        words: frozenset[str],
     ) -> VerifyResult | None:
-        """An answer with no noun, checked against the map and the cited keys (FR-31)."""
-        if stance is AnswerStance.NONE:
+        """SC-280: a clause not naming the topic passes only by what is positively recognised."""
+        span = (0, len(self.clause))
+        form = answer_form(self.tokens, self.segments, words)
+        if form in (AnswerForm.COURTESY, AnswerForm.DEFERRAL):
             return None
-        escalating = self.header.status == "ESCALATE" or self.header.escalation
+        stance = answer_stance(self.tokens)
         if value == _POLICY_UNSPECIFIED:
-            detail = "UNSPECIFIED_ASSERTED" if stance is AnswerStance.YES else "ANSWER_NEEDS_POLICY_KEY"
+            # Only the escalation form is spoken on an unspecified key.
+            if self.callback_cue and stance is not AnswerStance.YES:
+                return None
+            detail = "ANSWER_NEEDS_POLICY_KEY" if stance is AnswerStance.NO else "UNSPECIFIED_ASSERTED"
+            return _block(BlockReason.BLOCKED_POLICY, span, detail, topic)
+        own_claim = stance is not AnswerStance.YES and self._carries_its_own_claim()
+        if value is False:
+            if form is AnswerForm.NEGATIVE or own_claim:
+                return None
+            detail = "ANSWER_CONTRADICTS_POLICY" if stance is AnswerStance.YES else "ANSWER_NOT_RECOGNISED"
             return _block(BlockReason.BLOCKED_POLICY, span, detail, topic)
         if value is True:
-            if stance is AnswerStance.NO:
+            # A restricted term in the clause has been judged by its own key already.
+            if stance is AnswerStance.NO and not self.restricted:
                 return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_CONTRADICTS_POLICY", topic)
-            return (
-                None if cited else _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", topic)
-            )
-        if value is False:
-            if stance is AnswerStance.YES:
-                return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_CONTRADICTS_POLICY", topic)
-            if cited or escalating:
+            if cited or self.restricted:
                 return None
-            return _block(BlockReason.BLOCKED_POLICY, span, "CALLER_POLICY_NOT_CITED", topic)
+            if stance is AnswerStance.YES or asserts_availability(self.tokens):
+                return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", topic)
+            return None
+        # The map holds nothing on this topic, so only another verified claim stands.
+        if own_claim:
+            return None
         return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", topic)
 
-    def _clause_is_anaphoric(self) -> bool:
-        """Does the clause answer without repeating any item or topic ("Yes, it is")?"""
-        return not self.restricted and not self.item_mentions
+    def _resolve_free_question(self, declared: set[str]) -> tuple[Any, bool]:
+        """SC-280: a "free?" question with no key of its own rests on what the header cites.
+
+        A cited availability key that is false means it cannot be free. A true one
+        says nothing either way (SC-038). Otherwise the cited price of the item asked
+        about answers it: zero is free, anything else is not.
+        """
+        for topic in self.caller_terms - {RestrictedCategory.FREE}:
+            values = [
+                self.maps.discount_offered if key == "max_discount_pct" else self.maps.policy_map[key]
+                for key in self._intent_keys(topic)
+                if key in declared
+            ]
+            if values:
+                if _POLICY_UNSPECIFIED in values:
+                    return _POLICY_UNSPECIFIED, True
+                return (False, True) if False in values else (None, True)
+        prices = [
+            value
+            for item_id in (self.caller_items or self.recent_items)
+            for value in self.claims.cited_price_items.get(item_id, ())
+        ]
+        if prices and all(value == 0 for value in prices):
+            return True, True
+        if prices and all(value != 0 for value in prices):
+            return False, True
+        return None, False
 
     def check_caller_policy(self) -> VerifyResult | None:
-        """Bind the answer to the caller's policy question (SC-244, FR-31).
+        """Bind the answer to the caller's policy question (SC-244, SC-280, FR-31).
 
         A clause that names the topic is checked by its own words in ``check_policy``.
-        A clause that answers without naming it ("Yes, it is") is checked here, against
-        the caller's question, the map and the keys the header cites.
+        Any other clause is checked here, and on a false or unspecified topic it must
+        be positively recognised as a denial, a deferral or a claim of its own.
         """
         if not self.caller_terms and not self.caller_boolean_keys:
             return None
         declared = {key for key, _value in self.header.policy_claims}
         mentioned = {mention.category for mention in self.restricted}
-        anaphoric = self._clause_is_anaphoric()
-        stance = answer_stance(self.tokens) if anaphoric else AnswerStance.NONE
-        span = (0, len(self.clause))
         escalating = self.header.status == "ESCALATE" or self.header.escalation
         for category in sorted(self.caller_terms, key=str):
             if category in mentioned:
                 continue
             keys = self._intent_keys(category)
-            value = self._intent_value(category, keys)
-            cited = any(key in declared for key in keys)
+            # The answer rests on the key the header cites, when it cites one of the topic's keys.
+            cited_keys = [key for key in keys if key in declared]
+            value = self._intent_value(category, cited_keys or keys)
+            cited = bool(cited_keys)
             if category is RestrictedCategory.DISCOUNT and self.header.discount_claims:
                 cited = True
-            if value == _POLICY_UNSPECIFIED or value is False:
-                if not cited:
-                    if not escalating:
-                        return _block(
-                            BlockReason.BLOCKED_POLICY, span, "CALLER_POLICY_NOT_CITED", category.value
-                        )
-                    if stance is AnswerStance.YES:
-                        return _block(
-                            BlockReason.BLOCKED_POLICY, span, "ASSERTION_ON_ESCALATION", category.value
-                        )
-                    continue
-                if stance is AnswerStance.YES:
-                    detail = (
-                        "UNSPECIFIED_ASSERTED"
-                        if value == _POLICY_UNSPECIFIED
-                        else "ANSWER_CONTRADICTS_POLICY"
-                    )
-                    return _block(BlockReason.BLOCKED_POLICY, span, detail, category.value)
-                continue
-            if value is True:
-                if stance is AnswerStance.NO:
-                    return _block(
-                        BlockReason.BLOCKED_POLICY, span, "ANSWER_CONTRADICTS_POLICY", category.value
-                    )
-                if stance is AnswerStance.YES and not cited:
-                    return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", category.value)
-                continue
-            # The map holds nothing on this topic: a yes or a no has nothing behind it.
-            if stance in (AnswerStance.YES, AnswerStance.NO):
-                return _block(BlockReason.BLOCKED_POLICY, span, "ANSWER_NEEDS_POLICY_KEY", category.value)
-        # A boolean policy outside the six restricted topics (FR-31): the caller's words
-        # name it through the policy key, and a bare answer rests on the key too.
-        if anaphoric:
-            for key in self.caller_boolean_keys:
-                verdict = self._anaphoric_verdict(
-                    key, self.maps.policy_map[key], key in declared, stance, span
+            if category is RestrictedCategory.FREE and value is None:
+                value, cited = self._resolve_free_question(declared)
+            if (value == _POLICY_UNSPECIFIED or value is False) and not cited and not escalating:
+                return _block(
+                    BlockReason.BLOCKED_POLICY,
+                    (0, len(self.clause)),
+                    "CALLER_POLICY_NOT_CITED",
+                    category.value,
                 )
-                if verdict is not None:
-                    return verdict
+            verdict = self._answer_verdict(category.value, value, cited, frozenset())
+            if verdict is not None:
+                return verdict
+        # A boolean policy outside the six restricted topics (FR-31): the caller's words
+        # name it through the policy key, and the answer rests on the key too.
+        for key in self.caller_boolean_keys:
+            value = self.maps.policy_map[key]
+            cited = key in declared
+            if (value == _POLICY_UNSPECIFIED or value is False) and not cited and not escalating:
+                return _block(
+                    BlockReason.BLOCKED_POLICY, (0, len(self.clause)), "CALLER_POLICY_NOT_CITED", key
+                )
+            verdict = self._answer_verdict(key, value, cited, self.maps.topic_words_of(key))
+            if verdict is not None:
+                return verdict
         return None
 
     # -- hours --------------------------------------------------------------
@@ -2728,9 +2829,14 @@ class _ClauseChecker:
 
     # -- location claims (SC-259) ----------------------------------------------
 
+    def _location_claims(self) -> list[LocationClaim]:
+        if self._location_claims_found is None:
+            self._location_claims_found = find_location_claims(self.tokens, self.clause, self.segments)
+        return self._location_claims_found
+
     def check_location_claims(self) -> VerifyResult | None:
         """A location claim must cite the address, and the places it names must be in it."""
-        claims = find_location_claims(self.tokens, self.clause, self.segments)
+        claims = self._location_claims()
         if not claims:
             return None
         address = self.maps.facts.get("FACT.address") if "FACT.address" in self.header.fact_claims else None

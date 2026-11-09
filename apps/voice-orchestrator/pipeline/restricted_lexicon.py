@@ -36,6 +36,7 @@ __all__ = [
     "CALLBACK_CUE_PHRASES",
     "RANGE_FROM_CUES",
     "RANGE_UP_TO_CUES",
+    "AnswerForm",
     "AnswerStance",
     "HoursStatement",
     "ItemNameIndex",
@@ -44,7 +45,9 @@ __all__ = [
     "Polarity",
     "RestrictedCategory",
     "RestrictedMention",
+    "answer_form",
     "answer_stance",
+    "asserts_availability",
     "find_hours_statements",
     "find_location_claims",
     "find_restricted_mentions",
@@ -1044,6 +1047,10 @@ _NEGATION_WORDS = frozenset(
         "కాదు",
         "కాదండి",
         "కాదండీ",
+        "లేదండి",
+        "లేదండీ",
+        "లేవండి",
+        "లేవండీ",
         "వద్దు",
         "ఉండదు",
         "ఉండవు",
@@ -1070,6 +1077,8 @@ _NEGATION_WORDS = frozenset(
         "kadu",
         "kaadandi",
         "kadandi",
+        "ledandi",
+        "ledhandi",
         "vaddu",
         "undadu",
         "undavu",
@@ -1160,6 +1169,10 @@ for _phrase in (
     "not certain",
     "ask the doctor",
     "ask the owner",
+    "can't say",
+    "cannot say",
+    "can't confirm",
+    "cannot confirm",
     # Telugu, native.
     "తెలియదు",
     "తెలీదు",
@@ -1176,6 +1189,8 @@ for _phrase in (
     "చెబుతాను",
     "తెలుసుకొని",
     "కనుక్కుంటాను",
+    "చెప్పలేను",
+    "చెప్పలేము",
     # Telugu, Roman.
     "teliyadu",
     "teleedu",
@@ -1186,6 +1201,8 @@ for _phrase in (
     "yajamani",
     "cheptanu",
     "chebutanu",
+    "cheppalenu",
+    "cheppalemu",
     # Hindi, native.
     "पता नहीं",
     "मालूम नहीं",
@@ -1201,6 +1218,12 @@ for _phrase in (
     "बताऊंगा",
     "बताएंगे",
     "बताएँगे",
+    "पक्का नहीं",
+    "नहीं बता सकती",
+    "नहीं बता सकता",
+    "नहीं बता सकते",
+    "बता नहीं सकती",
+    "बता नहीं सकता",
     # Hindi, Roman.
     "pata nahi",
     "maloom nahi",
@@ -1213,6 +1236,11 @@ for _phrase in (
     "bataungi",
     "bataunga",
     "batayenge",
+    "pakka nahi",
+    "nahi bata sakti",
+    "nahi bata sakta",
+    "bata nahi sakti",
+    "bata nahi sakta",
     # Noting the question for the owner (FR-16, SC-252).
     "noted",
     "note down",
@@ -1389,8 +1417,12 @@ def _is_real_negation(tokens: Sequence[Token], k: int) -> bool:
     if not (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)):
         return False
     # "Road No 36" and "No. 5" use "no" as "number".
-    if norm == "no" and k + 1 < len(tokens) and (tokens[k + 1].kind == 1 or tokens[k + 1].text == "."):
-        return False
+    if norm == "no" and k + 1 < len(tokens):
+        following = tokens[k + 1]
+        if following.kind == 1:
+            return False
+        if following.text == "." and k + 2 < len(tokens) and tokens[k + 2].kind == 1:
+            return False
     return not _negates_a_problem_word(tokens, k)
 
 
@@ -1571,6 +1603,440 @@ def answer_stance(tokens: Sequence[Token]) -> AnswerStance:
     ):
         return AnswerStance.YES
     return AnswerStance.NONE
+
+
+class AnswerForm(StrEnum):
+    """What a clause that does not name the topic positively amounts to (SC-280)."""
+
+    NEGATIVE = "negative"  # A recognised denial, made only of denial words.
+    DEFERRAL = "deferral"  # A recognised deferral or escalation.
+    COURTESY = "courtesy"  # Only courtesy words: it says nothing either way.
+    OTHER = "other"  # Not positively recognised as any of these.
+
+
+# Words that carry no answer: "सर,", "Sorry sir,", "క్షమించండి సార్,", "Thank you for calling."
+_COURTESY_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "sir",
+        "sirji",
+        "madam",
+        "maam",
+        "ma'am",
+        "mam",
+        "ji",
+        "jee",
+        "andi",
+        "andee",
+        "garu",
+        "gaaru",
+        "sahab",
+        "saab",
+        "saheb",
+        "please",
+        "kindly",
+        "sorry",
+        "apologies",
+        "unfortunately",
+        "thanks",
+        "thank",
+        "you",
+        "for",
+        "calling",
+        "namaste",
+        "namaskar",
+        "namaskaram",
+        "namaskaaram",
+        "hello",
+        "hi",
+        "maaf",
+        "kijiye",
+        "kijiyega",
+        "kshama",
+        "dhanyavaad",
+        "dhanyavad",
+        "dhanyavadalu",
+        "shukriya",
+        "kshaminchandi",
+        "सर",
+        "मैडम",
+        "जी",
+        "साहब",
+        "श्रीमान",
+        "कृपया",
+        "सॉरी",
+        "माफ़",
+        "माफ",
+        "क्षमा",
+        "कीजिए",
+        "कीजिएगा",
+        "करें",
+        "धन्यवाद",
+        "शुक्रिया",
+        "नमस्ते",
+        "नमस्कार",
+        "हैलो",
+        "సార్",
+        "మేడమ్",
+        "మేడం",
+        "అండి",
+        "అండీ",
+        "గారు",
+        "దయచేసి",
+        "సారీ",
+        "క్షమించండి",
+        "క్షమించాలి",
+        "ధన్యవాదాలు",
+        "నమస్తే",
+        "నమస్కారం",
+        "హలో",
+    )
+)
+
+# The closed vocabulary of a denial that does not name its topic. A clause counts as
+# a recognised negative only when every word is a negation, a courtesy word or one
+# of these, so "No, it is available", "Not bad" and "Why not" do not qualify.
+_DENIAL_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        # English.
+        "it",
+        "it's",
+        "its",
+        "that",
+        "that's",
+        "this",
+        "those",
+        "these",
+        "they",
+        "we",
+        "we're",
+        "i",
+        "i'm",
+        "us",
+        "our",
+        "here",
+        "there",
+        "there's",
+        "is",
+        "are",
+        "am",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "do",
+        "does",
+        "did",
+        "has",
+        "have",
+        "had",
+        "will",
+        "would",
+        "shall",
+        "can",
+        "could",
+        "should",
+        "a",
+        "an",
+        "the",
+        "any",
+        "such",
+        "one",
+        "at",
+        "in",
+        "on",
+        "with",
+        "by",
+        "of",
+        "to",
+        "clinic",
+        "hospital",
+        "facility",
+        "facilities",
+        "service",
+        "services",
+        "option",
+        "options",
+        "available",
+        "availability",
+        "provide",
+        "provided",
+        "provides",
+        "allow",
+        "allowed",
+        "allows",
+        "accept",
+        "accepted",
+        "accepts",
+        "possible",
+        "currently",
+        "right",
+        "now",
+        "presently",
+        "all",
+        # Hindi, native.
+        "यह",
+        "ये",
+        "वह",
+        "वो",
+        "इसकी",
+        "इसका",
+        "इसके",
+        "उसकी",
+        "उसका",
+        "उसके",
+        "हम",
+        "हमारे",
+        "हमारा",
+        "हमारी",
+        "यहाँ",
+        "यहां",
+        "वहाँ",
+        "वहां",
+        "मेरे",
+        "मैं",
+        "है",
+        "हैं",
+        "था",
+        "थी",
+        "थे",
+        "हो",
+        "होगा",
+        "होगी",
+        "होंगे",
+        "होता",
+        "होती",
+        "होते",
+        "कर",
+        "सकता",
+        "सकती",
+        "सकते",
+        "में",
+        "पर",
+        "की",
+        "का",
+        "के",
+        "को",
+        "से",
+        "क्लिनिक",
+        "क्लीनिक",
+        "अस्पताल",
+        "सुविधा",
+        "सेवा",
+        "विकल्प",
+        "ऑप्शन",
+        "उपलब्ध",
+        "अवेलेबल",
+        "मिलता",
+        "मिलती",
+        "मिलेगा",
+        "मिलेगी",
+        "मिल",
+        "कोई",
+        "ऐसी",
+        "ऐसा",
+        "अभी",
+        "फिलहाल",
+        # Hindi, Roman.
+        "yeh",
+        "ye",
+        "woh",
+        "wo",
+        "iski",
+        "iska",
+        "iske",
+        "uski",
+        "uska",
+        "uske",
+        "hum",
+        "humare",
+        "hamare",
+        "hamara",
+        "hamari",
+        "yahan",
+        "yaha",
+        "vahan",
+        "wahan",
+        "mere",
+        "main",
+        "mai",
+        "hai",
+        "hain",
+        "tha",
+        "thi",
+        "the",
+        "ho",
+        "hoga",
+        "hogi",
+        "honge",
+        "hota",
+        "hoti",
+        "hote",
+        "kar",
+        "sakta",
+        "sakti",
+        "sakte",
+        "mein",
+        "par",
+        "ki",
+        "ka",
+        "ke",
+        "ko",
+        "se",
+        "suvidha",
+        "seva",
+        "vikalp",
+        "upalabdh",
+        "milta",
+        "milti",
+        "milega",
+        "milegi",
+        "mil",
+        "koi",
+        "aisi",
+        "aisa",
+        "abhi",
+        "filhaal",
+        # Telugu, native. The positive existentials ఉంది and ఉన్నాయి stay out.
+        "ఇది",
+        "అది",
+        "ఇవి",
+        "అవి",
+        "అలాంటి",
+        "అలాంటిది",
+        "మాకు",
+        "మా",
+        "మేము",
+        "మేం",
+        "నేను",
+        "నాకు",
+        "ఇక్కడ",
+        "అక్కడ",
+        "దగ్గర",
+        "వద్ద",
+        "లో",
+        "క్లినిక్",
+        "క్లినిక్లో",
+        "ఆసుపత్రి",
+        "సౌకర్యం",
+        "సదుపాయం",
+        "సేవ",
+        "సర్వీస్",
+        "ఆప్షన్",
+        "అందుబాటులో",
+        "ఏమీ",
+        "ప్రస్తుతం",
+        "ఇప్పుడు",
+        # Telugu, Roman.
+        "idi",
+        "adi",
+        "ivi",
+        "avi",
+        "alanti",
+        "maaku",
+        "maku",
+        "maa",
+        "memu",
+        "nenu",
+        "naku",
+        "ikkada",
+        "akkada",
+        "daggara",
+        "vadda",
+        "lo",
+        "soukaryam",
+        "sadupayam",
+        "andubatulo",
+        "prastutam",
+        "ippudu",
+    )
+)
+
+# An explicit "yes" keeps a clause from being a deferral (SC-254). "Sure, let me check"
+# is not on this list: "sure" there only acknowledges the request.
+_EXPLICIT_YES_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("yes", "yeah", "yep", "avunu", "avunandi", "అవును", "అవునండి", "అవునండీ", "haan", "हाँ", "हां")
+)
+
+
+def asserts_availability(tokens: Sequence[Token]) -> bool:
+    """Does the clause carry a word stating that something is available?"""
+    return any(token.kind == 0 and token.norm in _AVAILABILITY_WORDS for token in tokens)
+
+
+# Words that may follow the negated verb at the end of a Hindi or Telugu clause.
+_DENIAL_TRAILERS = frozenset(
+    normalize_word(word) for word in ("है", "हैं", "hai", "hain", "था", "थी", "होगा", "होगी", "hoga", "hogi")
+)
+_WHY_WORDS = frozenset(normalize_word(word) for word in ("why", "kyun", "kyon", "क्यों", "enduku", "ఎందుకు"))
+
+
+def _has_real_negation(tokens: Sequence[Token]) -> bool:
+    return any(tokens[k].kind == 0 and _is_real_negation(tokens, k) for k in range(len(tokens)))
+
+
+def _segment_is_a_denial(
+    tokens: Sequence[Token], indices: Sequence[int], extra_words: frozenset[str]
+) -> bool:
+    """A denial: only denial words with a negation, or a clause whose main verb is negated.
+
+    Hindi and Telugu put the verb last, so a final negation ("... सुविधा उपलब्ध नहीं है")
+    denies the whole clause whatever the subject words are.
+    """
+    negated = any(_is_real_negation(tokens, k) for k in indices)
+    if negated and all(
+        tokens[k].norm in _DENIAL_WORDS or tokens[k].norm in extra_words or _is_real_negation(tokens, k)
+        for k in indices
+    ):
+        return True
+    for k in reversed(indices):
+        if tokens[k].norm not in _DENIAL_TRAILERS:
+            return _is_real_negation(tokens, k)
+    return False
+
+
+def _is_recognised_negative(
+    tokens: Sequence[Token], segments: Sequence[int], extra_words: frozenset[str]
+) -> bool:
+    """Is every part of the clause a denial (SC-280)? A question or "why not" is not one."""
+    if tokens[-1].text == "?":
+        return False
+    by_segment: dict[int, list[int]] = {}
+    for k, token in enumerate(tokens):
+        if token.kind != 0 or token.norm in _COURTESY_WORDS:
+            continue
+        if token.norm in _WHY_WORDS:
+            return False
+        by_segment.setdefault(segments[k], []).append(k)
+    return bool(by_segment) and all(
+        _segment_is_a_denial(tokens, indices, extra_words) for indices in by_segment.values()
+    )
+
+
+def answer_form(
+    tokens: Sequence[Token],
+    segments: Sequence[int],
+    extra_words: frozenset[str] = frozenset(),
+) -> AnswerForm:
+    """Classify a clause by what can be positively recognised in it (SC-280).
+
+    ``extra_words`` are the words of the topic itself, for a policy key outside the
+    restricted lists ("wheelchair access is not available"). Anything not positively
+    recognised is ``OTHER``, and the caller of this function treats that as a failure.
+    """
+    words = [k for k in range(len(tokens)) if tokens[k].kind == 0]
+    if all(tokens[k].norm in _COURTESY_WORDS for k in words):
+        return AnswerForm.COURTESY
+    if any(_DEFERRAL_INDEX.match_at(tokens, k) is not None for k in words):
+        explicit_yes = any(tokens[k].norm in _EXPLICIT_YES_WORDS for k in words)
+        asserted = asserts_availability(tokens) and not _has_real_negation(tokens)
+        return AnswerForm.OTHER if explicit_yes or asserted else AnswerForm.DEFERRAL
+    if _is_recognised_negative(tokens, segments, extra_words):
+        return AnswerForm.NEGATIVE
+    return AnswerForm.OTHER
 
 
 # ---------------------------------------------------------------------------
