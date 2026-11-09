@@ -26,6 +26,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -53,22 +54,27 @@ from compliance.consent_ledger import (
     tenant_lookup_key,
     verify_chain,
 )
+from compliance.number_words import digit_yield
+from compliance.summary_vocabulary import canon_word
 
 __all__ = [
+    "COMPLIANCE_READ_ROLE",
     "ERASURE_EXCLUDED_TABLES",
     "ERASURE_FLOOR",
     "ERASURE_WIPED_TABLES",
+    "ComplianceRoleRequiredError",
     "ConsentStore",
     "ErasureCallInProgressError",
     "ErasureNotDueError",
-    "ErasureVerification",
-    "ErasureVerificationError",
     "ErasureOnLegalHoldError",
     "ErasureReceipt",
     "ErasureRequestError",
     "ErasureRetryError",
+    "ErasureVerification",
+    "ErasureVerificationError",
     "Principal",
     "PrincipalRestrictedError",
+    "RestrictedReadReasonError",
     "UnreachableRecordingError",
     "tenant_scope",
 ]
@@ -114,6 +120,23 @@ _CONSENT_COLUMNS = (
     "chain_key_version, consent_artifact_signature, retention_expires_at, created_at"
 )
 _S3_URI_PREFIX = "s3://"
+_CONSENT_KEY_QUERY = """
+    SELECT ledger.data_principal_key_id, ledger.data_principal_phone_encrypted,
+           keys.wrapped_key, keys.status
+    FROM dpdp_consent_audit_ledger AS ledger
+    LEFT JOIN data_principal_keys AS keys
+      ON keys.tenant_id = ledger.tenant_id
+     AND keys.data_principal_key_id = ledger.data_principal_key_id
+    WHERE ledger.tenant_id = $1 AND ledger.consent_id = $2
+"""
+# The compliance path: the only database role allowed to read a number an erasure request has
+# locked (SC-269). The erasure worker already logs in as it, and no separate compliance login exists.
+COMPLIANCE_READ_ROLE = "arohha_platform"
+_REASON_MAX_CHARS = 300
+# A full phone number has at least ten digits, so a reason holding ten or more, in numerals of any
+# script or as number words, is refused rather than written to audit_logs (SC-271).
+_REASON_MAX_DIGITS = 9
+_REASON_TOKEN_SPLIT_RE = re.compile(r"[\s,.;:/\\()\[\]{}|+=_'\"]+|-")
 # A call is in progress while it has not ended and is ringing or answered: the statuses ADR-005
 # calls live, the same ones the billing rebuild and the reconciler use. A stuck row leaves them
 # when the reconciler closes it.
@@ -134,6 +157,14 @@ class ErasureOnLegalHoldError(RuntimeError):
 
 class PrincipalRestrictedError(RuntimeError):
     """An erasure request has locked this principal. Only the compliance path may read it."""
+
+
+class ComplianceRoleRequiredError(PrincipalRestrictedError):
+    """Only the compliance role may read a restricted person (SC-269). The attempt is on the record."""
+
+
+class RestrictedReadReasonError(ValueError):
+    """A restricted read needs a written reason that holds no phone number. Nothing was read."""
 
 
 class UnreachableRecordingError(RuntimeError):
@@ -445,31 +476,27 @@ class ConsentStore:
         *,
         allow_restricted: bool = False,
     ) -> str | None:
-        """Decrypt a consent row's phone number. Returns None for a withheld caller's row.
+        """Decrypt a consent row's phone number for ordinary use. Returns None for a withheld caller's row.
 
-        Raises ``PrincipalKeyDestroyedError`` once the key is gone, and
-        ``PrincipalRestrictedError`` while an erasure request has the principal locked, unless the
-        caller is the compliance path (``allow_restricted``).
+        Raises ``PrincipalKeyDestroyedError`` once the key is gone and ``PrincipalRestrictedError``
+        while an erasure request has the principal locked. A restricted person is readable only
+        through ``read_restricted_phone``, with a reason and an audit row (SC-269, RT2-06).
+        ``allow_restricted`` opens nothing for anyone any more. It stays accepted so that an
+        out-of-date caller is refused on the record rather than crashing: such a call writes a
+        refusal to ``audit_logs`` and returns None, never the number.
         """
         async with tenant_scope(connection, tenant_id):
-            row = await connection.fetchrow(
-                """
-                SELECT ledger.data_principal_key_id, ledger.data_principal_phone_encrypted,
-                       keys.wrapped_key, keys.status
-                FROM dpdp_consent_audit_ledger AS ledger
-                LEFT JOIN data_principal_keys AS keys
-                  ON keys.tenant_id = ledger.tenant_id
-                 AND keys.data_principal_key_id = ledger.data_principal_key_id
-                WHERE ledger.tenant_id = $1 AND ledger.consent_id = $2
-                """,
-                tenant_id,
-                consent_id,
-            )
+            row = await connection.fetchrow(_CONSENT_KEY_QUERY, tenant_id, consent_id)
         if row is None or row["data_principal_key_id"] is None:
             return None
         if row["wrapped_key"] is None:
             raise PrincipalKeyDestroyedError("this principal's key has been destroyed")
-        if row["status"] == "RESTRICTED" and not allow_restricted:
+        if row["status"] == "RESTRICTED":
+            if allow_restricted:
+                await self._record_refused_restricted_read(
+                    connection, tenant_id, consent_id, via="read_phone allow_restricted"
+                )
+                return None
             raise PrincipalRestrictedError("an erasure request has locked this principal")
         principal = await self._load(tenant_id, row["data_principal_key_id"], row["wrapped_key"])
         return decrypt_phone(
@@ -478,6 +505,88 @@ class ConsentStore:
             tenant_id=tenant_id,
             consent_id=consent_id,
         )
+
+    async def read_restricted_phone(
+        self,
+        connection: asyncpg.Connection,
+        tenant_id: uuid.UUID,
+        consent_id: uuid.UUID,
+        *,
+        reason: str,
+        actor_user_id: uuid.UUID | None = None,
+    ) -> str | None:
+        """The compliance path: read a number an erasure request has locked (ADR-007 section 6, step 2).
+
+        Only the compliance role may use it (SC-269). ``reason`` is required and is written to
+        ``audit_logs`` together with who read and which row; it must hold no phone number (SC-271).
+        The audit row is committed before the number is decrypted, so a number is never read without
+        its record, and a failure to write the row means the number is never read. Returns None for a
+        withheld caller's row or an unknown row, with no audit row, because no person's number exists
+        to read. Raises ``ComplianceRoleRequiredError`` for any other role, and
+        ``PrincipalKeyDestroyedError`` once the key is gone.
+        """
+        role: str = await connection.fetchval("SELECT current_user")
+        if role != COMPLIANCE_READ_ROLE:
+            await self._record_refused_restricted_read(
+                connection, tenant_id, consent_id, via="read_restricted_phone"
+            )
+            raise ComplianceRoleRequiredError("only the compliance role may read a restricted person")
+        written_reason = _checked_restricted_read_reason(reason)
+        async with tenant_scope(connection, tenant_id):
+            row = await connection.fetchrow(_CONSENT_KEY_QUERY, tenant_id, consent_id)
+            if row is None or row["data_principal_key_id"] is None:
+                return None
+            if row["wrapped_key"] is None:
+                raise PrincipalKeyDestroyedError("this principal's key has been destroyed")
+            await connection.execute(
+                """
+                INSERT INTO audit_logs
+                    (tenant_id, actor_user_id, actor_kind, action, target_kind, target_id, reason, metadata)
+                VALUES ($1, $2, $3, 'DPDP_RESTRICTED_READ', 'dpdp_consent_row', $4, $5, $6::jsonb)
+                """,
+                tenant_id,
+                actor_user_id,
+                "USER" if actor_user_id is not None else "SERVICE",
+                str(consent_id),
+                written_reason,
+                json.dumps(
+                    {
+                        "data_principal_key_id": str(row["data_principal_key_id"]),
+                        "key_status": row["status"],
+                    },
+                    sort_keys=True,
+                ),
+            )
+        # The row is committed, so only now is the number read. It is never logged or stored.
+        principal = await self._load(tenant_id, row["data_principal_key_id"], row["wrapped_key"])
+        return decrypt_phone(
+            principal.keys,
+            row["data_principal_phone_encrypted"],
+            tenant_id=tenant_id,
+            consent_id=consent_id,
+        )
+
+    async def _record_refused_restricted_read(
+        self,
+        connection: asyncpg.Connection,
+        tenant_id: uuid.UUID,
+        consent_id: uuid.UUID,
+        *,
+        via: str,
+    ) -> None:
+        """Put a refused attempt to read a restricted person on the record. References only."""
+        role: str = await connection.fetchval("SELECT current_user")
+        async with tenant_scope(connection, tenant_id):
+            await connection.execute(
+                """
+                INSERT INTO audit_logs (tenant_id, actor_kind, action, target_kind, target_id, metadata)
+                VALUES ($1, 'SERVICE', 'DPDP_RESTRICTED_READ_REFUSED', 'dpdp_consent_row', $2, $3::jsonb)
+                """,
+                tenant_id,
+                str(consent_id),
+                json.dumps({"via": via, "role": role}, sort_keys=True),
+            )
+        logger.warning("refused a restricted read of consent row %s (%s, role %s)", consent_id, via, role)
 
     async def fetch_chain(self, connection: asyncpg.Connection, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with tenant_scope(connection, tenant_id):
@@ -1230,6 +1339,31 @@ class ConsentStore:
             else:
                 failures.append("the sample ledger row still decrypts")
         return sample_consent_id, failures
+
+
+def _checked_restricted_read_reason(reason: object) -> str:
+    """The reason for a restricted read, cleaned and checked. Raises ``RestrictedReadReasonError``.
+
+    Required, and it must hold no phone number, because ``audit_logs.reason`` is defined as holding
+    no personal data (SC-271). A full phone number has at least ten digits, counted across numerals
+    of any script and number words together, so a reason that would hold one is refused. It cannot
+    stop a name typed in plain words; the compliance operator's training and SC-271's on-write
+    validation (Wave 1) carry that.
+    """
+    if not isinstance(reason, str):
+        raise RestrictedReadReasonError("a restricted read needs a written reason")
+    cleaned = " ".join(reason.split())
+    if not cleaned:
+        raise RestrictedReadReasonError("a restricted read needs a written reason")
+    if len(cleaned) > _REASON_MAX_CHARS:
+        raise RestrictedReadReasonError("the reason for a restricted read is too long")
+    digits = sum(1 for character in cleaned if character.isdigit())
+    digits += sum(
+        digit_yield(canon_word(word)) or 0 for word in _REASON_TOKEN_SPLIT_RE.split(cleaned) if word
+    )
+    if digits > _REASON_MAX_DIGITS:
+        raise RestrictedReadReasonError("the reason for a restricted read must not hold a phone number")
+    return cleaned
 
 
 def _split_s3_uri(uri: str) -> tuple[str, str]:

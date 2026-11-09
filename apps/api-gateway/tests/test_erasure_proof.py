@@ -47,6 +47,7 @@ from compliance.consent_store import (
     ERASURE_EXCLUDED_TABLES,
     ERASURE_FLOOR,
     ERASURE_WIPED_TABLES,
+    ComplianceRoleRequiredError,
     ConsentStore,
     ErasureCallInProgressError,
     ErasureNotDueError,
@@ -57,6 +58,7 @@ from compliance.consent_store import (
     ErasureVerificationError,
     Principal,
     PrincipalRestrictedError,
+    RestrictedReadReasonError,
     tenant_scope,
 )
 from compliance.masked_summary import mask_caller_number
@@ -493,10 +495,24 @@ async def test_erasing_one_principal_destroys_their_key_and_the_chain_still_veri
     with pytest.raises(PrincipalRestrictedError):
         await store.read_phone(proof.app, world_a.tenant_id, p1_consent_ids[0])
     assert (
-        await store.read_phone(proof.platform, world_a.tenant_id, p1_consent_ids[0], allow_restricted=True)
+        await store.read_restricted_phone(
+            proof.platform,
+            world_a.tenant_id,
+            p1_consent_ids[0],
+            reason="Synthetic proof of the compliance path",
+        )
         == SHARED_NUMBER
     )
-    print("while restricted: ordinary read refused, compliance read still possible")
+    audited = await _one_row(
+        proof.superuser,
+        "SELECT reason, actor_kind FROM audit_logs "
+        "WHERE tenant_id = $1 AND action = 'DPDP_RESTRICTED_READ' AND target_id = $2",
+        world_a.tenant_id,
+        str(p1_consent_ids[0]),
+    )
+    assert audited["reason"] == "Synthetic proof of the compliance path"
+    assert audited["actor_kind"] == "SERVICE"
+    print("while restricted: ordinary read refused, compliance read possible and audited")
 
     with pytest.raises(ErasureNotDueError):
         await store.destroy_principal(
@@ -1026,11 +1042,11 @@ async def test_a_legal_hold_stops_destruction(proof: Proof) -> None:
             delete_object=proof.objects.delete_object,
         )
     assert (
-        await store.read_phone(
+        await store.read_restricted_phone(
             proof.platform,
             world.tenant_id,
             (await store.fetch_chain(proof.platform, world.tenant_id))[0]["consent_id"],
-            allow_restricted=True,
+            reason="Synthetic review while a legal hold is recorded",
         )
         == SHARED_NUMBER
     )
@@ -1795,3 +1811,198 @@ async def test_a_principal_with_no_ledger_row_is_verified_on_the_key_alone(proof
     rows = await _audit_rows(proof, world.tenant_id, "DPDP_ERASURE_VERIFIED", request_id)
     assert len(rows) == 1
     assert '"sample_consent_id": null' in rows[0]["metadata"]
+
+
+# --------------------------------------------------------------------------------------------
+# SC-269, RT2-06: a restricted person is readable only through the compliance path
+# --------------------------------------------------------------------------------------------
+
+
+async def _restricted_person(
+    proof: Proof, world: seed.World, now: dt.datetime
+) -> tuple[Principal, uuid.UUID]:
+    """A person with one consent row and an erasure request scheduled. Returns (principal, consent_id)."""
+    principal = await proof.store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    row = await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    await _requested_and_scheduled(proof, world, principal, now)
+    return principal, row["consent_id"]
+
+
+async def _read_audit_rows(
+    proof: Proof, tenant_id: uuid.UUID, action: str, consent_id: uuid.UUID
+) -> list[asyncpg.Record]:
+    return await proof.superuser.fetch(
+        """
+        SELECT actor_kind, actor_user_id, reason, target_id, metadata::text AS metadata
+        FROM audit_logs
+        WHERE tenant_id = $1 AND action = $2 AND target_id = $3
+        ORDER BY created_at
+        """,
+        tenant_id,
+        action,
+        str(consent_id),
+    )
+
+
+async def test_a_restricted_read_needs_the_compliance_role_and_leaves_an_audit_row(proof: Proof) -> None:
+    """ADR-007 section 6, step 2: decryption only through the compliance role, with a reason, audited."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal, consent_id = await _restricted_person(proof, world, now)
+    staff_member: uuid.UUID = world.pk("users_rbac")
+
+    with pytest.raises(PrincipalRestrictedError):
+        await store.read_phone(proof.app, world.tenant_id, consent_id)
+
+    number = await store.read_restricted_phone(
+        proof.platform,
+        world.tenant_id,
+        consent_id,
+        reason="Synthetic reason: data principal asked for a copy of the record, ticket 4521",
+        actor_user_id=staff_member,
+    )
+    assert number == SHARED_NUMBER
+    rows = await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", consent_id)
+    assert len(rows) == 1
+    assert rows[0]["actor_kind"] == "USER"
+    assert rows[0]["actor_user_id"] == staff_member
+    assert rows[0]["reason"] == "Synthetic reason: data principal asked for a copy of the record, ticket 4521"
+    assert SHARED_NUMBER not in rows[0]["metadata"]
+    assert str(principal.data_principal_key_id) in rows[0]["metadata"]
+    assert '"key_status": "RESTRICTED"' in rows[0]["metadata"]
+    print(f"\nrestricted read: number returned, one audit row: {rows[0]['metadata']}")
+
+
+async def test_the_runtime_role_cannot_use_the_compliance_path(proof: Proof) -> None:
+    """SC-269: the role is checked against the real connection, so a flag or a reason cannot help."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, consent_id = await _restricted_person(proof, world, now)
+    with pytest.raises(ComplianceRoleRequiredError):
+        await store.read_restricted_phone(proof.app, world.tenant_id, consent_id, reason="Synthetic reason")
+    assert await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", consent_id) == []
+    refused = await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ_REFUSED", consent_id)
+    assert len(refused) == 1, "the attempt is on the record"
+    assert '"role": "arohha_app"' in refused[0]["metadata"]
+
+
+@pytest.mark.parametrize("role", ["arohha_app", "arohha_platform"])
+async def test_the_old_flag_no_longer_opens_anything_for_any_role(proof: Proof, role: str) -> None:
+    """SC-269, RT2-06: ``allow_restricted`` returns no number and leaves the attempt on the record."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, consent_id = await _restricted_person(proof, world, now)
+    connection = proof.app if role == "arohha_app" else proof.platform
+
+    result = await store.read_phone(connection, world.tenant_id, consent_id, allow_restricted=True)
+    assert result is None, "the flag returns no number"
+    refused = await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ_REFUSED", consent_id)
+    assert len(refused) == 1
+    assert f'"role": "{role}"' in refused[0]["metadata"]
+    assert "allow_restricted" in refused[0]["metadata"]
+
+    # Without the flag the refusal is the exception it has always been.
+    with pytest.raises(PrincipalRestrictedError):
+        await store.read_phone(connection, world.tenant_id, consent_id)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "",
+        "   \n\t ",
+        None,
+        "x" * 301,
+        "+91 98765 43210",
+        "919876543210",
+        "called from 98765-43210 about this",
+        "ticket for ९८७६५४३२१०",
+        "nine eight seven six five four three two one zero",
+    ],
+    ids=[
+        "empty",
+        "blank",
+        "none",
+        "too-long",
+        "e164-spaced",
+        "digits",
+        "digits-hyphen",
+        "devanagari-digits",
+        "spelled-out",
+    ],
+)
+async def test_a_restricted_read_is_refused_without_a_usable_reason(proof: Proof, reason: Any) -> None:
+    """SC-269, SC-271: a reason is required and cannot carry a phone number into the audit log."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, consent_id = await _restricted_person(proof, world, now)
+    with pytest.raises(RestrictedReadReasonError):
+        await store.read_restricted_phone(proof.platform, world.tenant_id, consent_id, reason=reason)
+    assert await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", consent_id) == []
+
+
+async def test_no_audit_row_means_no_restricted_read(proof: Proof) -> None:
+    """The audit row comes first: when it cannot be written the number is never read."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    _, consent_id = await _restricted_person(proof, world, now)
+    await proof.superuser.execute("REVOKE INSERT ON audit_logs FROM arohha_platform")
+    with pytest.raises(asyncpg.PostgresError) as caught:
+        await store.read_restricted_phone(
+            proof.platform, world.tenant_id, consent_id, reason="Synthetic reason"
+        )
+    assert caught.value.sqlstate == INSUFFICIENT_PRIVILEGE
+    assert await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", consent_id) == []
+
+
+async def test_a_restricted_read_after_destruction_finds_no_key(proof: Proof) -> None:
+    """Destruction is final: the compliance path cannot read what is gone (and writes no read row)."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal, request_id, _destroy_at = await _destroyed_person(proof, world, SHARED_NUMBER, now)
+    consent_id = await proof.superuser.fetchval(
+        "SELECT consent_id FROM dpdp_consent_audit_ledger WHERE data_principal_key_id = $1 LIMIT 1",
+        principal.data_principal_key_id,
+    )
+    assert await _request_status(proof, request_id) == "DESTROYED"
+    with pytest.raises(PrincipalKeyDestroyedError):
+        await store.read_restricted_phone(
+            proof.platform, world.tenant_id, consent_id, reason="Synthetic reason"
+        )
+    assert await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", consent_id) == []
+
+
+async def test_the_compliance_path_also_reads_an_active_principal_and_records_it(proof: Proof) -> None:
+    """Reading an active number this way is stricter than the ordinary path, so it stays allowed."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    principal = await store.principal_for_number(proof.app, world.tenant_id, SHARED_NUMBER)
+    row = await _append(proof, world, principal, SHARED_NUMBER, at=now)
+    number = await store.read_restricted_phone(
+        proof.platform, world.tenant_id, row["consent_id"], reason="Synthetic reason: active principal"
+    )
+    assert number == SHARED_NUMBER
+    rows = await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", row["consent_id"])
+    assert len(rows) == 1
+    assert '"key_status": "ACTIVE"' in rows[0]["metadata"]
+    assert rows[0]["actor_kind"] == "SERVICE"
+
+
+async def test_a_withheld_callers_row_returns_nothing_and_writes_no_audit_row(proof: Proof) -> None:
+    """There is no person's number on a withheld row, so there is nothing to read or record."""
+    store = proof.store
+    world = proof.tenant_a
+    now = _now().replace(microsecond=0)
+    row = await _append(proof, world, None, None, at=now)
+    result = await store.read_restricted_phone(
+        proof.platform, world.tenant_id, row["consent_id"], reason="Synthetic reason"
+    )
+    assert result is None
+    assert await _read_audit_rows(proof, world.tenant_id, "DPDP_RESTRICTED_READ", row["consent_id"]) == []
