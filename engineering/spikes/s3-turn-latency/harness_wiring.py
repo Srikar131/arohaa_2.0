@@ -5,14 +5,16 @@ Keys come only from the env file named on the command line. Nothing in this modu
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Final
 
 import httpx
 from s3_config import CARTESIA_VERSION, CARTESIA_VOICES_URL, LanguageMode
-from sarvam_asr import AsrSession, SarvamGaAsr, SarvamRealtimeAsr
+from sarvam_asr import AsrError, AsrSession, SarvamGaAsr, SarvamRealtimeAsr
 from vertex_client import (
     ConfigError,
     Redactor,
@@ -25,6 +27,12 @@ from ws_transport import WsConnector
 
 _CARTESIA_LANGUAGES: Final = ("te", "hi", "en")
 _VOICE_LIST_TIMEOUT_S: Final = 20.0
+#: How a rate-limited session open is recognized, in the error text from the Realtime socket.
+_RATE_LIMIT_MARKER: Final = "rate_limit_exceeded"
+#: Only with pacing on: retries of a rate-limited open, waiting longer each time. All of this happens before
+#: any audio flows, so it is outside every timed stage. The per-turn record keeps the retry count.
+_RATE_LIMIT_RETRIES: Final = 3
+_RATE_LIMIT_WAIT_S: Final = 20.0
 
 
 @dataclass(frozen=True)
@@ -79,13 +87,24 @@ def build_asr_opener(
     model: str,
     chunk_ms: int,
     stream_type: str = "fast",
+    min_open_interval_s: float = 0.0,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    clock: Callable[[], float] = perf_counter,
 ) -> Callable[[LanguageMode], Awaitable[AsrSession]]:
-    """A function that opens one ASR session for a turn, on the Realtime or GA socket."""
+    """A function that opens one ASR session for a turn, on the Realtime or GA socket.
 
-    async def open_asr(language: LanguageMode) -> AsrSession:
-        session: SarvamRealtimeAsr | SarvamGaAsr
+    `min_open_interval_s` spaces out session opens and retries a rate-limited open, for a model with a low
+    open-rate limit (`saaras:v4` refused 59 of 86 opens in the first attempt at Run C). The harness opens
+    one socket per turn, which a real call would not do, so pacing the opens does not change what is measured.
+    """
+    if endpoint not in ("realtime", "ga"):
+        raise ValueError(f"unknown ASR endpoint {endpoint!r}")
+    retries_allowed = _RATE_LIMIT_RETRIES if min_open_interval_s > 0 else 0
+    last_open_at: float | None = None
+
+    def new_session(language: LanguageMode) -> SarvamRealtimeAsr | SarvamGaAsr:
         if endpoint == "realtime":
-            session = SarvamRealtimeAsr(
+            return SarvamRealtimeAsr(
                 connector,
                 api_key,
                 model=model,
@@ -94,18 +113,34 @@ def build_asr_opener(
                 chunk_ms=chunk_ms,
                 stream_type=stream_type,
             )
-        elif endpoint == "ga":
-            session = SarvamGaAsr(
-                connector,
-                api_key,
-                model=model,
-                language_code=language.language_code,
-                asr_mode=language.asr_mode,
-                chunk_ms=chunk_ms,
-            )
-        else:
-            raise ValueError(f"unknown ASR endpoint {endpoint!r}")
-        await session.open()
-        return session
+        return SarvamGaAsr(
+            connector,
+            api_key,
+            model=model,
+            language_code=language.language_code,
+            asr_mode=language.asr_mode,
+            chunk_ms=chunk_ms,
+        )
+
+    async def open_asr(language: LanguageMode) -> AsrSession:
+        nonlocal last_open_at
+        retries = 0
+        while True:
+            if min_open_interval_s > 0 and last_open_at is not None:
+                wait = last_open_at + min_open_interval_s - clock()
+                if wait > 0:
+                    await sleep(wait)
+            last_open_at = clock()
+            session = new_session(language)
+            try:
+                await session.open()
+            except AsrError as exc:
+                if retries < retries_allowed and _RATE_LIMIT_MARKER in str(exc):
+                    retries += 1
+                    await sleep(_RATE_LIMIT_WAIT_S * retries)
+                    continue
+                raise
+            session.rate_limit_retries = retries
+            return session
 
     return open_asr

@@ -193,6 +193,33 @@ def test_close_code_4000_during_open_means_not_enabled() -> None:
         run(scenario())
 
 
+def test_a_failed_open_closes_the_socket() -> None:
+    websocket = FakeWebSocket()
+
+    async def scenario() -> None:
+        websocket.server_json(
+            {
+                "event": "error",
+                "code": "rate_limit_exceeded",
+                "message": "Rate limit exceeded.",
+                "is_fatal": True,
+            }
+        )
+        asr = SarvamRealtimeAsr(
+            FakeConnector(websocket),
+            "k",
+            model="saaras:v4",
+            language_code="te-IN",
+            asr_mode="transcribe",
+            chunk_ms=20,
+        )
+        await asr.open()
+
+    with pytest.raises(AsrError, match="rate_limit_exceeded"):
+        run(scenario())
+    assert websocket.closed
+
+
 @pytest.mark.parametrize(
     ("status", "expected"),
     [(401, AsrNotEnabled), (403, AsrNotEnabled), (404, AsrNotEnabled), (500, AsrError), (None, AsrError)],
