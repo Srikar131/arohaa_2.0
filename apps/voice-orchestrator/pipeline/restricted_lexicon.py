@@ -45,9 +45,11 @@ __all__ = [
     "Polarity",
     "RestrictedCategory",
     "RestrictedMention",
+    "FullDayClaim",
     "answer_form",
     "answer_stance",
     "asserts_availability",
+    "find_full_day_claim",
     "find_hours_statements",
     "find_location_claims",
     "find_restricted_mentions",
@@ -104,6 +106,7 @@ class HoursStatement:
     end: int
     text: str
     now: bool = False  # True when the clause says open or closed right now
+    denies_closing: bool = False  # True for "we don't close": a closed phrase that is negated
 
 
 # ---------------------------------------------------------------------------
@@ -2205,6 +2208,7 @@ _CLOSED_PHRASES = (
     "बंद रहती",
     "बंद होता",
     "बंद होती",
+    "बंद होते",
     "क्लोज",
     "band hai",
     "band hain",
@@ -2215,6 +2219,7 @@ _CLOSED_PHRASES = (
     "band rehti",
     "band hota",
     "band hoti",
+    "band hote",
     # A holiday is a closed day: checked against the map like any closed statement (SC-249).
     "holiday",
     "holidays",
@@ -2454,9 +2459,231 @@ def find_hours_statements(
             state = "CLOSED" if state == "OPEN" else "OPEN"
         start_char, end_char = tokens[i].start, tokens[end - 1].end
         now = _now_cue_near(tokens, segments, i, end) or not states_a_time
-        statements.append(HoursStatement(state, i, end, start_char, end_char, text[start_char:end_char], now))
+        denies_closing = payload == "CLOSED" and polarity is Polarity.NEGATIVE
+        statements.append(
+            HoursStatement(
+                state, i, end, start_char, end_char, text[start_char:end_char], now, denies_closing
+            )
+        )
         i = end
     return statements
+
+
+# ---------------------------------------------------------------------------
+# Full-day claims with no digits (SC-281)
+# ---------------------------------------------------------------------------
+
+_FULL_DAY_PHRASES = (
+    # English.
+    "all day",
+    "whole day",
+    "full day",
+    "entire day",
+    "throughout the day",
+    "non stop",
+    "nonstop",
+    "no break",
+    "no breaks",
+    "no lunch break",
+    "no afternoon break",
+    "no gap",
+    "without break",
+    "without a break",
+    "without any break",
+    "without breaks",
+    "continuously",
+    "straight through",
+    # Hindi.
+    "पूरा दिन",
+    "पूरे दिन",
+    "सारा दिन",
+    "सारे दिन",
+    "दिन भर",
+    "दिनभर",
+    "लगातार",
+    "बिना ब्रेक",
+    "बिना रुके",
+    "नॉन स्टॉप",
+    "नॉनस्टॉप",
+    "poora din",
+    "pura din",
+    "poore din",
+    "pure din",
+    "saara din",
+    "sara din",
+    "din bhar",
+    "dinbhar",
+    "lagatar",
+    "bina break",
+    "bina ruke",
+    # Telugu.
+    "రోజంతా",
+    "రోజంతటా",
+    "రోజు మొత్తం",
+    "పొద్దంతా",
+    "విరామం లేకుండా",
+    "బ్రేక్ లేకుండా",
+    "ఆగకుండా",
+    "నిరంతరం",
+    "నాన్ స్టాప్",
+    "rojantha",
+    "rojanta",
+    "roju mottam",
+    "roju motham",
+    "poddantha",
+    "break lekunda",
+    "viramam lekunda",
+    "aagakunda",
+    "nirantaram",
+)
+# Claims of every hour of the day, which only a 24-hour window can make true.
+_ROUND_THE_CLOCK_PHRASES = (
+    "round the clock",
+    "around the clock",
+    "day and night",
+    "दिन रात",
+    "दिन-रात",
+    "din raat",
+    "రాత్రింబవళ్ళు",
+    "పగలు రాత్రి",
+    "pagalu ratri",
+)
+_FULL_DAY_INDEX = PhraseIndex()
+for _phrase in _FULL_DAY_PHRASES:
+    _FULL_DAY_INDEX.add(_phrase, False)
+for _phrase in _ROUND_THE_CLOCK_PHRASES:
+    _FULL_DAY_INDEX.add(_phrase, True)
+_FULL_DAY_INDEX.finish()
+
+_MORNING_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "morning",
+        "subah",
+        "sawere",
+        "udayam",
+        "poddunna",
+        "सुबह",
+        "सवेरे",
+        "ఉదయం",
+        "ఉదయము",
+        "పొద్దున",
+        "పొద్దున్నే",
+    )
+)
+_EVENING_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "evening",
+        "night",
+        "shaam",
+        "sham",
+        "raat",
+        "saayantram",
+        "sayantram",
+        "sayankalam",
+        "raatri",
+        "ratri",
+        "rathri",
+        "शाम",
+        "रात",
+        "సాయంత్రం",
+        "సాయంకాలం",
+        "రాత్రి",
+    )
+)
+_DAY_PART_JOINERS = frozenset(
+    normalize_word(word)
+    for word in (
+        "to",
+        "till",
+        "until",
+        "upto",
+        "through",
+        "se",
+        "से",
+        "nundi",
+        "nunchi",
+        "నుండి",
+        "నుంచి",
+        "నుంచీ",
+    )
+)
+# Words that make a denied closing a statement about the whole day: "we don't close for lunch".
+_BREAK_WORDS = frozenset(
+    normalize_word(word)
+    for word in (
+        "break",
+        "breaks",
+        "lunch",
+        "gap",
+        "between",
+        "ब्रेक",
+        "बीच",
+        "beech",
+        "lunch",
+        "బ్రేక్",
+        "మధ్యలో",
+        "madhyalo",
+        "విరామం",
+    )
+)
+
+
+_CLOSED_STEMS = frozenset(normalize_word(word) for word in ("band", "बंद"))
+
+
+@dataclass(frozen=True, slots=True)
+class FullDayClaim:
+    """A claim that the business is open for a whole day, with no digits in it (SC-281)."""
+
+    start: int
+    end: int
+    text: str
+    round_the_clock: bool
+
+
+def find_full_day_claim(
+    tokens: Sequence[Token], text: str, statements: Sequence[HoursStatement]
+) -> FullDayClaim | None:
+    """Find a whole-day claim: a listed phrase, "subah se raat tak", or a denied closing.
+
+    Phrases and part-of-day spans are found with or without an hours statement, and
+    the caller decides whether the clause is about opening hours at all.
+    """
+    n = len(tokens)
+    for i in range(n):
+        if tokens[i].kind != 0:
+            continue
+        hit = _FULL_DAY_INDEX.match_at(tokens, i)
+        if hit is not None:
+            end, round_the_clock = hit
+            return FullDayClaim(
+                tokens[i].start,
+                tokens[end - 1].end,
+                text[tokens[i].start : tokens[end - 1].end],
+                bool(round_the_clock),
+            )
+        if tokens[i].norm in _MORNING_WORDS and i + 2 < n:
+            if tokens[i + 1].norm in _DAY_PART_JOINERS and tokens[i + 2].norm in _EVENING_WORDS:
+                return FullDayClaim(
+                    tokens[i].start, tokens[i + 2].end, text[tokens[i].start : tokens[i + 2].end], False
+                )
+    if not any(
+        token.kind == 0 and (is_time_of_day_word(token.norm) or token.norm in _BREAK_WORDS)
+        for token in tokens
+    ):
+        return None
+    for statement in statements:
+        if statement.denies_closing:
+            return FullDayClaim(statement.start, statement.end, statement.text, False)
+    # Hindi splits the phrase around the negation: "बंद नहीं होता", "band nahi hota".
+    for i in range(n - 1):
+        if tokens[i].norm in _CLOSED_STEMS and tokens[i + 1].kind == 0 and _is_real_negation(tokens, i + 1):
+            return FullDayClaim(
+                tokens[i].start, tokens[i + 1].end, text[tokens[i].start : tokens[i + 1].end], False
+            )
+    return None
 
 
 # ---------------------------------------------------------------------------

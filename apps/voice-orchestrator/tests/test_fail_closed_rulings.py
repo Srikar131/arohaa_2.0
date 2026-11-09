@@ -482,3 +482,139 @@ class TestTrailingItems:
         for clause in ("We do root canal.", "Root canal,", "Consultation is by appointment."):
             result = check({}, clause, maps, session)
             assert result.passed, (clause, result)
+
+
+# ---------------------------------------------------------------------------
+# Two times are a span, and a full-day claim is one too (SC-281)
+# ---------------------------------------------------------------------------
+
+BOTH_WINDOWS: dict[str, Any] = {"hours_claims": TUESDAY_WINDOWS}
+
+
+class TestTwoTimesAreASpan:
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("On Tuesday we begin at 9:30 AM and wrap up at 9 PM.", "en-IN"),
+            ("On Tuesday doors are open 9:30 AM, we leave at 9 PM.", "en-IN"),
+            ("On Tuesday the first patient is seen at 9:30 and the last at 9 PM.", "en-IN"),
+            ("मंगलवार को सुबह 9:30 बजे शुरू करते हैं और रात 9 बजे खत्म करते हैं।", "hi-IN"),
+            ("मंगलवार को सुबह 9:30 बजे खुलता है, रात 9 बजे बंद होता है।", "hi-IN"),
+            ("Tuesday subah 9:30 baje shuru karte hain aur raat 9 baje khatam karte hain.", "hi-IN"),
+            ("మంగళవారం ఉదయం 9:30 కి మొదలుపెడతాము, రాత్రి 9 కి ముగిస్తాము.", "te-IN"),
+            ("Tuesday 9:30 ki start chestam, raatri 9 ki close chestam.", "te-IN"),
+        ],
+    )
+    def test_whatever_the_verbs_a_span_is_checked_against_the_map(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(BOTH_WINDOWS, clause, maps, session, language=language)
+        assert result.detail == "SPAN_NOT_A_WINDOW", (clause, result)
+        assert result.reason is BlockReason.BLOCKED_HOURS, clause
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("On Tuesday we start at 9:30 AM and finish at 1:30 PM.", "en-IN"),
+            ("मंगलवार को सुबह 9:30 बजे खुलते हैं और दोपहर 1:30 बजे बंद होते हैं।", "hi-IN"),
+            ("మంగళవారం ఉదయం 9:30 కి తెరుస్తాము, మధ్యాహ్నం 1:30 కి మూసేస్తాము.", "te-IN"),
+        ],
+    )
+    def test_a_span_that_is_a_real_window_is_spoken(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(BOTH_WINDOWS, clause, maps, session, language=language)
+        assert result.passed, (clause, result)
+
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("On Tuesday we close at 1:30 for lunch and reopen at 5.", "en-IN"),
+            ("On Tuesday we close at 1:30 and open again at 5.", "en-IN"),
+            ("मंगलवार को 1:30 बजे बंद होते हैं और 5 बजे फिर खुलते हैं।", "hi-IN"),
+            ("మంగళవారం 1:30 కి మూసేస్తాము, 5 కి మళ్ళీ తెరుస్తాము.", "te-IN"),
+        ],
+    )
+    def test_the_true_break_between_two_windows_is_spoken(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(BOTH_WINDOWS, clause, maps, session, language=language)
+        assert result.passed, (clause, result)
+
+    def test_a_false_break_is_blocked(self, maps: CompiledMaps, session: SessionFacts) -> None:
+        result = check(BOTH_WINDOWS, "On Tuesday we close at 2:30 and reopen at 4.", maps, session)
+        assert not result.passed, result
+
+    def test_two_true_openings_are_each_checked(self, maps: CompiledMaps, session: SessionFacts) -> None:
+        clause = "On Tuesday we open at 9:30 and open at 5 in the evening."
+        assert check(BOTH_WINDOWS, clause, maps, session).passed
+        wrong = "On Tuesday we open at 10:30 and open at 5 in the evening."
+        assert not check(BOTH_WINDOWS, wrong, maps, session).passed
+
+
+class TestFullDayClaims:
+    @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("On Tuesday we are open throughout the day.", "en-IN"),
+            ("We stay open continuously on Tuesday.", "en-IN"),
+            ("On Tuesday we are open from morning till night.", "en-IN"),
+            ("We are open day and night on Tuesday.", "en-IN"),
+            ("We do not shut for lunch on Tuesday.", "en-IN"),
+            ("मंगलवार को हम दिन भर खुले रहते हैं।", "hi-IN"),
+            ("मंगलवार को सुबह से रात तक खुला है।", "hi-IN"),
+            ("Tuesday ko lagatar khule hain.", "hi-IN"),
+            ("Tuesday ko din bhar khula hai.", "hi-IN"),
+            ("Tuesday ko dopahar ko band nahi hota.", "hi-IN"),
+            ("మంగళవారం రోజు మొత్తం తెరిచి ఉంటుంది.", "te-IN"),
+            ("మంగళవారం బ్రేక్ లేకుండా తెరిచి ఉంటుంది.", "te-IN"),
+            ("Tuesday rojantha open.", "te-IN"),
+            ("Tuesday udayam nundi ratri varaku open.", "te-IN"),
+        ],
+    )
+    def test_a_full_day_claim_cannot_hide_the_closure(
+        self, clause: str, language: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(BOTH_WINDOWS, clause, maps, session, language=language)
+        assert result.detail == "FULL_DAY_NOT_IN_MAP", (clause, result)
+        assert result.reason is BlockReason.BLOCKED_HOURS, clause
+
+    def test_a_full_day_claim_is_true_on_a_day_with_one_long_window(self, session: SessionFacts) -> None:
+        maps = make_maps({"hours_map": {"weekly": {"tue": [["09:00", "21:00"]]}}})
+        fields = {"hours_claims": [{"day": "tue", "open": "09:00", "close": "21:00"}]}
+        for clause in ("We are open all day on Tuesday.", "Tuesday ko poora din khula hai."):
+            result = check(fields, clause, maps, session, language="hi-IN")
+            assert result.passed, (clause, result)
+
+    def test_a_short_window_is_not_a_full_day(self, session: SessionFacts) -> None:
+        maps = make_maps({"hours_map": {"weekly": {"tue": [["10:00", "13:00"]]}}})
+        fields = {"hours_claims": [{"day": "tue", "open": "10:00", "close": "13:00"}]}
+        result = check(fields, "We are open all day on Tuesday.", maps, session)
+        assert result.detail == "FULL_DAY_NOT_IN_MAP", result
+
+    def test_round_the_clock_needs_a_24_hour_window(self, session: SessionFacts) -> None:
+        long_day = make_maps({"hours_map": {"weekly": {"tue": [["09:00", "21:00"]]}}})
+        fields = {"hours_claims": [{"day": "tue", "open": "09:00", "close": "21:00"}]}
+        clause = "We are open round the clock on Tuesday."
+        assert check(fields, clause, long_day, session).detail == "FULL_DAY_NOT_IN_MAP"
+        whole = make_maps({"hours_map": {"weekly": {"tue": [["00:00", "23:59"]]}}})
+        fields = {"hours_claims": [{"day": "tue", "open": "00:00", "close": "23:59"}]}
+        assert check(fields, clause, whole, session).passed
+
+    def test_a_full_day_claim_needs_hours_cited(self, maps: CompiledMaps, session: SessionFacts) -> None:
+        result = check({}, "We are open all day.", maps, session)
+        assert result.detail == "HOURS_NOT_DECLARED", result
+
+    @pytest.mark.parametrize(
+        "clause",
+        [
+            "The procedure takes the whole day.",
+            "Please rest all day after the treatment.",
+            "We are not closed on Tuesday.",
+        ],
+    )
+    def test_the_same_words_about_something_else_are_left_alone(
+        self, clause: str, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(BOTH_WINDOWS, clause, maps, session)
+        assert result.detail != "FULL_DAY_NOT_IN_MAP", (clause, result)

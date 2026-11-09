@@ -51,6 +51,7 @@ from .restricted_lexicon import (
     answer_form,
     answer_stance,
     asserts_availability,
+    find_full_day_claim,
     find_hours_statements,
     find_location_claims,
     find_restricted_mentions,
@@ -1244,6 +1245,7 @@ def verify(
         checker.check_caller_policy,
         checker.check_hours_statements,
         checker.check_hours_spans,
+        checker.check_full_day_claims,
         checker.check_callback_timing,
         checker.check_location_claims,
     ):
@@ -2752,6 +2754,14 @@ class _ClauseChecker:
             _same_clock(time.value, time.known, window[0 if role == "OPEN" else 1]) for window in day_windows
         )
 
+    def _is_a_break(self, closing: _SpokenTime, reopening: _SpokenTime, day_windows: Sequence[Any]) -> bool:
+        """Is this the close of one window and the opening of the next?"""
+        return any(
+            _same_clock(closing.value, closing.known, first[1])
+            and _same_clock(reopening.value, reopening.known, second[0])
+            for first, second in itertools.pairwise(day_windows)
+        )
+
     def _span_is_a_window(
         self, opening: _SpokenTime, closing: _SpokenTime, day_windows: Sequence[Any]
     ) -> bool:
@@ -2780,8 +2790,48 @@ class _ClauseChecker:
             return "OPEN"
         return None
 
+    def _role_of(self, time: _SpokenTime, next_time: _SpokenTime | None) -> str | None:
+        """A time's role, from the words beside it or the open or close verb governing it.
+
+        Hindi and Telugu put the verb after the time ("9:30 बजे खुलते हैं"), so the
+        verb between this time and the next one governs it.
+        """
+        role = self._time_role(time)
+        if role is not None:
+            return role
+        expression = self.numbers[time.index]
+        limit = self.numbers[next_time.index].token_start if next_time is not None else len(self.tokens)
+        for statement in self.statements:
+            if statement.state is not None and statement.token_end == expression.token_start:
+                return "OPEN" if statement.state == "OPEN" else "CLOSE"
+        for statement in self.statements:
+            if statement.state is not None and expression.token_end <= statement.token_start < limit:
+                return "OPEN" if statement.state == "OPEN" else "CLOSE"
+        return None
+
+    def _pair_holds(
+        self,
+        first: _SpokenTime,
+        second: _SpokenTime,
+        first_role: str | None,
+        second_role: str | None,
+        day_windows: Sequence[Any],
+    ) -> bool:
+        """Two times in an hours clause (SC-281), checked by what the words make of them.
+
+        Close then open is the break between two windows, and two openings or two
+        closings are each checked alone. Anything else is one open-close span.
+        """
+        if first_role == "CLOSE" and second_role == "OPEN":
+            return self._is_a_break(first, second, day_windows)
+        if first_role is not None and first_role == second_role:
+            return self._time_matches_window(first, day_windows, first_role) and self._time_matches_window(
+                second, day_windows, first_role
+            )
+        return self._span_is_a_window(first, second, day_windows)
+
     def check_hours_spans(self) -> VerifyResult | None:
-        """SC-249, FR-31: spoken hours are checked as open-close spans against the map."""
+        """SC-249, SC-281, FR-31: spoken hours are checked as open-close spans against the map."""
         if not self.header.hours_claims:
             return None
         times = self._spoken_times()
@@ -2791,40 +2841,59 @@ class _ClauseChecker:
         if not days:
             return None
         day_holds = all if every_day_must_hold else any
-        spans: list[tuple[_SpokenTime, _SpokenTime]] = []
-        singles: list[_SpokenTime] = []
         index = 0
+        singles: list[tuple[_SpokenTime, str | None]] = []
         while index < len(times):
-            if index + 1 < len(times) and self._span_joined(times[index], times[index + 1]):
-                spans.append((times[index], times[index + 1]))
-                index += 2
-            else:
-                singles.append(times[index])
+            current = times[index]
+            following = times[index + 1] if index + 1 < len(times) else None
+            if following is None:
+                singles.append((current, self._role_of(current, None)))
+                break
+            after_following = times[index + 2] if index + 2 < len(times) else None
+            joined = self._span_joined(current, following)
+            if not joined and after_following is not None and self._span_joined(following, after_following):
+                # This time stands alone: the next two are a span of their own.
+                singles.append((current, self._role_of(current, following)))
                 index += 1
-        # "opens at 9:30 and closes at 9 PM" is a span too.
-        roles = {time.index: self._time_role(time) for time in singles}
-        paired_singles: set[int] = set()
-        for first, second in itertools.pairwise(singles):
-            if roles[first.index] == "OPEN" and roles[second.index] == "CLOSE":
-                spans.append((first, second))
-                paired_singles.update((first.index, second.index))
-        for opening, closing in spans:
-            if not day_holds(self._span_is_a_window(opening, closing, windows) for windows in days):
-                expression = self.numbers[opening.index]
+                continue
+            # Two times in an hours clause always form a span, whatever connects them.
+            first_role = None if joined else self._role_of(current, following)
+            second_role = None if joined else self._role_of(following, after_following)
+            if not day_holds(
+                self._pair_holds(current, following, first_role, second_role, windows) for windows in days
+            ):
+                expression = self.numbers[current.index]
                 return _block(
                     BlockReason.BLOCKED_HOURS,
                     self._span(expression),
                     "SPAN_NOT_A_WINDOW",
                     expression.text,
                 )
-        for time in singles:
-            role = roles.get(time.index)
-            if role is None or time.index in paired_singles:
+            index += 2
+        for time, role in singles:
+            if role is None:
                 continue
             if not day_holds(self._time_matches_window(time, windows, role) for windows in days):
                 expression = self.numbers[time.index]
                 detail = "TIME_IS_NOT_A_CLOSING" if role == "CLOSE" else "TIME_IS_NOT_AN_OPENING"
                 return _block(BlockReason.BLOCKED_HOURS, self._span(expression), detail, expression.text)
+        return None
+
+    def check_full_day_claims(self) -> VerifyResult | None:
+        """SC-281: "all day" or "subah se raat tak" is a span over the whole day, checked against the map."""
+        claim = find_full_day_claim(self.tokens, self.clause, self.statements)
+        if claim is None:
+            return None
+        names_a_day = any(e.kind is NumberKind.DATE for e in self.numbers)
+        if not (self.statements or names_a_day or asserts_availability(self.tokens)):
+            return None
+        span = (claim.start, claim.end)
+        if not self.header.hours_claims:
+            return _block(BlockReason.BLOCKED_HOURS, span, "HOURS_NOT_DECLARED", claim.text)
+        days, _every_day_must_hold = self._hours_scope()
+        holds = _window_is_round_the_clock if claim.round_the_clock else _window_is_a_full_day
+        if not days or not all(holds(windows) for windows in days):
+            return _block(BlockReason.BLOCKED_HOURS, span, "FULL_DAY_NOT_IN_MAP", claim.text)
         return None
 
     # -- callback timing (SC-250) ---------------------------------------------
@@ -2934,6 +3003,12 @@ _CLOSE_TIME_CUES_BEFORE = frozenset(
         "open till",
         "open until",
         "open upto",
+        "finish at",
+        "finishes at",
+        "finishing at",
+        "end at",
+        "ends at",
+        "ending at",
     )
 )
 _CLOSE_TIME_CUES_AFTER = frozenset(
@@ -2950,8 +3025,23 @@ _OPEN_TIME_CUES_BEFORE = frozenset(
         "starts at",
         "start at",
         "starting at",
+        "begin at",
+        "begins at",
+        "reopen at",
+        "reopens at",
+        "reopening at",
+        "again at",
     )
 )
+
+
+def _window_is_a_full_day(windows: Sequence[Any]) -> bool:
+    """One unbroken window that runs from before noon to the evening."""
+    return len(windows) == 1 and windows[0][0] < "12:00" and windows[0][1] >= "17:00"
+
+
+def _window_is_round_the_clock(windows: Sequence[Any]) -> bool:
+    return len(windows) == 1 and windows[0][0] == "00:00" and windows[0][1] in ("23:59", "24:00")
 
 
 def _is_time_of_day(norm: str) -> bool:
