@@ -89,7 +89,7 @@ aarondala aarondalu aidondala aidondalu ayidondala ayidondalu edondala edondalu 
 enimidondalu lakshanara lakshannara moodondala moodondalu mundondala mundondalu naalugondala
 naalugondalu nalugondala nalugondalu nooru noota nootaa nuru nuta rendondala rendondalu tommidondala
 tommidondalu veyyinnara అయిదొందల అయిదొందలు ఆరొందల ఆరొందలు ఎనిమిదొందల ఎనిమిదొందలు ఏడొందల ఏడొందలు
-ఏడ్నూరు ఐదొందల ఐదొందలు తొమ్మన్నూరు తొమ్మిదొందల తొమ్మిదొందలు నాలుగొందల నాలుగొందలు నూట నూరు మున్నూరు
+ఏడ్నూరు ఐదొందల ఐదొందలు తొమ్మన్నూరు తొమ్మిదొందల తొమ్మిదొందలు నాలుగొందల నాలుగొందలు నూట నూటా నూరు మున్నూరు
 మూడొందల మూడొందలు రెండొందల రెండొందలు లక్షన్నర వెయ్యిన్నర
 """
 
@@ -103,13 +103,13 @@ moodunnara moudunnara mudunnara muppaavu muppavu naalugunnara nalugunnara okadin
 okatinnara okkannara okkatinnara paav paavu padakondunnara padakundunnara padhakondunnara padhinnara
 padinnara pannendunnara pao paun pauna paune pav pone quarter rendunnara saade saadhe saarhe sade
 sadhe sagam sagamu sarhe sau sava savaa sawa sawaa thommidinnara thousand thousands tihaai tihai
-tommidinnara vanda vandaa vandala vandalu vandha vandhala vandhalu vela velu veyi veyyi yedunnara
+tommidinnara vanda vandaa vandala vandalu vandha vandhala vandhalu vela velaa velu veyi veyyi yedunnara
 yenimidinnara अढ़ाई अरब आधा आधी आधे करोड करोड़ खरब चौथाई डेढ डेढ़ ढाई तिहाई पाव पोने पौन पौना पौने
 मिलियन लाख शत सवा सहस सहस्त्र सहस्र साढ़े साढे सौ हज़ार हजार అయిదున్నర అర అర్థ అర్ధ అర్ధము ఆరున్నర
 ఎనిమిదిన్నర ఏకాదశమున్నర ఏడున్నర ఐదున్నర ఒకటిన్నర ఒకన్నర ఒకేన్నర ఒక్కటిన్నర ఒక్కన్నర కోటి కోటీ కోట్ల
 కోట్లు తొమ్మిదిన్నర ద్వాదశమున్నర నాలుగున్నర పండ్రెండున్నర పదకుండున్నర పదకొండున్నర పదిన్నర
 పదునొకండున్నర పన్నెండున్నర పావు మిలియన్ ముప్పావు మూడున్నర రెండున్నర లక్ష లక్షల లక్షలు లక్షా వంద వందల
-వందలు వందా వెయ్యి వేయి వేల వేలు శతము సగం సగము సప్తమున్నర సహస్రము
+వందలు వందా వెయ్యి వేయి వేల వేలా వేలు శతము సగం సగము సప్తమున్నర సహస్రము
 """
 
 
