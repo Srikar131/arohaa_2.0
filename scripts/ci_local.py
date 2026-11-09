@@ -71,6 +71,8 @@ PYTEST_PROJECTS = (
     "apps/api-gateway",
     "apps/voice-orchestrator",
     "packages/shared-schemas/tools",
+    # Only the tests that need no database run here; the rest are in the test-database step.
+    DATABASE_PROJECT,
 )
 # Timing on a shared machine is not a gate: the verifier's latency measurement runs on request only.
 PYTEST_EXTRA_ARGS = {"apps/voice-orchestrator": ("-m", "not performance")}
