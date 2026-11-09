@@ -141,6 +141,39 @@ def test_production_settings_are_baked_in(image: str) -> None:
     assert result.stdout.split() == ["production", "false"]
 
 
+def test_overriding_app_env_cannot_load_a_mock_because_the_files_are_gone(image: str) -> None:
+    """Even with development settings forced in, the image holds nothing to import."""
+    result = subprocess.run(
+        [
+            docker(),
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--memory",
+            "256m",
+            "--memory-swap",
+            "256m",
+            "-e",
+            "APP_ENV=development",
+            "-e",
+            "ALLOW_MOCK_PROVIDERS=true",
+            "-e",
+            "DATABASE_URL=postgresql://arohha_app:synthetic@127.0.0.1:1/arohha_local",
+            "-e",
+            "REDIS_CLUSTER_URL=redis://127.0.0.1:1",
+            image,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "cannot be imported" in result.stderr, result.stderr
+    assert "ModuleNotFoundError" in result.stderr, result.stderr
+
+
 def test_the_entry_point_refuses_to_start_because_every_port_is_a_mock(image: str) -> None:
     if "voice" in image:
         result = subprocess.run(
