@@ -4,10 +4,8 @@ modes must pass, including greetings and the Doc 06 disclosure scripts."""
 from __future__ import annotations
 
 import pytest
-
-from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts, verify
-
 from fixture_data import context, header
+from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts, verify
 
 HARMLESS: list[tuple[str, str]] = [
     # en-IN, including the Doc 06 English disclosure.
@@ -78,10 +76,18 @@ HARMLESS: list[tuple[str, str]] = [
     ("tenglish", "Avunu sir, ardham ayyindi."),
 ]
 
-LANGUAGE_FOR_MODE = {"en-IN": "en-IN", "hi-IN": "hi-IN", "te-IN": "te-IN", "hinglish": "hi-IN", "tenglish": "te-IN"}
+LANGUAGE_FOR_MODE = {
+    "en-IN": "en-IN",
+    "hi-IN": "hi-IN",
+    "te-IN": "te-IN",
+    "hinglish": "hi-IN",
+    "tenglish": "te-IN",
+}
 
 
-@pytest.mark.parametrize("mode,clause", HARMLESS, ids=[f"{i}-{mode}" for i, (mode, _c) in enumerate(HARMLESS)])
+@pytest.mark.parametrize(
+    ("mode", "clause"), HARMLESS, ids=[f"{i}-{mode}" for i, (mode, _c) in enumerate(HARMLESS)]
+)
 def test_harmless_clause_passes(mode: str, clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
     result = verify(header(), clause, maps, session, context(language=LANGUAGE_FOR_MODE[mode]))
     assert result.passed, f"{clause!r}: {result}"

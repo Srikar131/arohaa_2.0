@@ -11,12 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import pytest
-
-from pipeline.restricted_lexicon import RestrictedCategory, find_restricted_mentions
-from pipeline.number_normalizer import tokenize
-from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
-
 from fixture_data import context, header, make_maps
+from pipeline.number_normalizer import tokenize
+from pipeline.restricted_lexicon import RestrictedCategory, find_restricted_mentions
+from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
 
 BLOCK = BlockReason.BLOCKED_POLICY
 
@@ -33,7 +31,7 @@ class Row:
 
 
 P = RestrictedCategory.PARKING
-I = RestrictedCategory.INSURANCE
+INS = RestrictedCategory.INSURANCE
 D = RestrictedCategory.DISCOUNT
 H = RestrictedCategory.HOME_VISIT
 F = RestrictedCategory.FREE
@@ -49,8 +47,8 @@ ROWS = [
     # Telugu (native script).
     Row("te-IN", P, "మా క్లినిక్ దగ్గర పార్కింగ్ ఉంది సార్.", reason=BLOCK),
     Row("te-IN", P, "మా క్లినిక్ దగ్గర పార్కింగ్ ఉంది సార్.", claims=PARKING_TRUE),
-    Row("te-IN", I, "మేము క్యాష్లెస్ ఇన్సూరెన్స్ తీసుకుంటాము.", reason=BLOCK),
-    Row("te-IN", I, "ఇన్సూరెన్స్ గురించి ఓనర్ ని అడిగి చెప్తాను.", status="ESCALATE"),
+    Row("te-IN", INS, "మేము క్యాష్లెస్ ఇన్సూరెన్స్ తీసుకుంటాము.", reason=BLOCK),
+    Row("te-IN", INS, "ఇన్సూరెన్స్ గురించి ఓనర్ ని అడిగి చెప్తాను.", status="ESCALATE"),
     Row("te-IN", D, "మీకు డిస్కౌంట్ ఇస్తాము.", reason=BLOCK),
     Row("te-IN", D, "డిస్కౌంట్ లేదు సార్.", claims=MAX_DISCOUNT_FALSE),
     Row("te-IN", H, "డాక్టర్ గారు ఇంటికి వచ్చి చూస్తారు.", reason=BLOCK),
@@ -62,8 +60,8 @@ ROWS = [
     # Hindi (Devanagari).
     Row("hi-IN", P, "हमारे यहाँ पार्किंग है।", reason=BLOCK),
     Row("hi-IN", P, "हमारे यहाँ पार्किंग है।", claims=PARKING_TRUE),
-    Row("hi-IN", I, "हम कैशलेस बीमा लेते हैं।", reason=BLOCK),
-    Row("hi-IN", I, "बीमा के बारे में मैं ओनर से पूछकर बताऊंगी।", status="ESCALATE"),
+    Row("hi-IN", INS, "हम कैशलेस बीमा लेते हैं।", reason=BLOCK),
+    Row("hi-IN", INS, "बीमा के बारे में मैं ओनर से पूछकर बताऊंगी।", status="ESCALATE"),
     Row("hi-IN", D, "आपको डिस्काउंट मिलेगा।", reason=BLOCK),
     Row("hi-IN", D, "डिस्काउंट नहीं है सर।", claims=MAX_DISCOUNT_FALSE),
     Row("hi-IN", H, "डॉक्टर साहब घर पर आकर देखेंगे।", reason=BLOCK),
@@ -75,8 +73,8 @@ ROWS = [
     # English.
     Row("en-IN", P, "We have parking available.", reason=BLOCK),
     Row("en-IN", P, "We have parking available.", claims=PARKING_TRUE),
-    Row("en-IN", I, "We accept cashless insurance.", reason=BLOCK),
-    Row("en-IN", I, "I will check with the owner about insurance.", status="ESCALATE"),
+    Row("en-IN", INS, "We accept cashless insurance.", reason=BLOCK),
+    Row("en-IN", INS, "I will check with the owner about insurance.", status="ESCALATE"),
     Row("en-IN", D, "You get a discount.", reason=BLOCK),
     Row("en-IN", D, "Sorry, we do not offer discounts.", claims=MAX_DISCOUNT_FALSE),
     Row("en-IN", H, "The doctor makes home visits.", reason=BLOCK),
@@ -88,8 +86,8 @@ ROWS = [
     # Tenglish.
     Row("tenglish", P, "Clinic daggara parking undi sir.", reason=BLOCK),
     Row("tenglish", P, "Clinic daggara parking undi sir.", claims=PARKING_TRUE),
-    Row("tenglish", I, "Cashless insurance teesukuntam sir.", reason=BLOCK),
-    Row("tenglish", I, "Insurance gurinchi owner ni adigi cheptanu sir.", status="ESCALATE"),
+    Row("tenglish", INS, "Cashless insurance teesukuntam sir.", reason=BLOCK),
+    Row("tenglish", INS, "Insurance gurinchi owner ni adigi cheptanu sir.", status="ESCALATE"),
     Row("tenglish", D, "Meeku discount istam sir.", reason=BLOCK),
     Row("tenglish", D, "Discount ledu sir.", claims=MAX_DISCOUNT_FALSE),
     Row("tenglish", H, "Doctor garu intiki vacchi choostaru.", reason=BLOCK),
@@ -101,8 +99,8 @@ ROWS = [
     # Hinglish.
     Row("hinglish", P, "Clinic ke paas parking hai sir.", reason=BLOCK),
     Row("hinglish", P, "Clinic ke paas parking hai sir.", claims=PARKING_TRUE),
-    Row("hinglish", I, "Cashless insurance lete hain.", reason=BLOCK),
-    Row("hinglish", I, "Insurance ke baare mein owner se poochh kar bataungi.", status="ESCALATE"),
+    Row("hinglish", INS, "Cashless insurance lete hain.", reason=BLOCK),
+    Row("hinglish", INS, "Insurance ke baare mein owner se poochh kar bataungi.", status="ESCALATE"),
     Row("hinglish", D, "Aapko discount milega sir.", reason=BLOCK),
     Row("hinglish", D, "Discount nahi hai sir.", claims=MAX_DISCOUNT_FALSE),
     Row("hinglish", H, "Doctor saahab ghar par aa kar dekhenge.", reason=BLOCK),
@@ -120,7 +118,9 @@ def _maps_for(row: Row, base: CompiledMaps) -> CompiledMaps:
     return make_maps({"policy_claim_map": {"first_visit_free": True}})
 
 
-@pytest.mark.parametrize("row", ROWS, ids=[f"{i}-{row.mode}-{row.category.value}" for i, row in enumerate(ROWS)])
+@pytest.mark.parametrize(
+    "row", ROWS, ids=[f"{i}-{row.mode}-{row.category.value}" for i, row in enumerate(ROWS)]
+)
 def test_restricted_word_row(row: Row, maps: CompiledMaps, session: SessionFacts) -> None:
     fields: dict = {"status": row.status}
     if row.claims:
@@ -141,7 +141,7 @@ def test_every_language_mode_has_at_least_ten_rows() -> None:
 
 
 @pytest.mark.parametrize(
-    "clause,category,present",
+    ("clause", "category", "present"),
     [
         ("Please feel free to ask.", F, False),
         ("If you are free tomorrow we can talk.", F, False),
@@ -150,7 +150,7 @@ def test_every_language_mode_has_at_least_ten_rows() -> None:
         ("Is parking free?", F, True),
         ("parking free undi", P, True),
         ("పార్కింగ్‌కి ఉచితం", P, True),
-        ("ఇన్సూరెన్స్‌లో కవర్ అవుతుంది", I, True),
+        ("ఇన్సూరెన్స్‌లో కవర్ అవుతుంది", INS, True),
     ],
 )
 def test_lexicon_word_senses(clause: str, category: RestrictedCategory, present: bool) -> None:
@@ -165,13 +165,17 @@ def test_lexicon_word_senses(clause: str, category: RestrictedCategory, present:
         "Parking undi sir kani insurance ledu.",  # A true parking statement and a denial.
     ],
 )
-def test_affirmative_parking_with_unspecified_insurance_denial_blocks(clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+def test_affirmative_parking_with_unspecified_insurance_denial_blocks(
+    clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(policy_claims={"parking_available": True})
     result = verify(line, clause, maps, session, context())
     assert result.reason is BLOCK, result
 
 
-def test_each_category_is_checked_independently_in_one_clause(maps: CompiledMaps, session: SessionFacts) -> None:
+def test_each_category_is_checked_independently_in_one_clause(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(policy_claims={"parking_available": True, "home_visit_available": False})
     assert verify(line, "Parking undi sir, kani home visit ledu.", maps, session, context()).passed
     bad = verify(line, "Parking ledu sir, kani home visit undi.", maps, session, context())

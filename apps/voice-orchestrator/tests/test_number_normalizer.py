@@ -6,12 +6,11 @@ from __future__ import annotations
 from fractions import Fraction
 
 import pytest
-from hypothesis import given, settings, strategies as st
-
-from pipeline.number_normalizer import NumberKind, find_numbers, is_near_miss, tokenize
-
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from number_cases import EN, FAIL_CLOSED_CASES, HI, HINGLISH, NUMBER_CASES, TE, TENGLISH
 from number_renderers import en_words, hi_native_words, hi_roman_words, te_native_words, te_roman_words
+from pipeline.number_normalizer import NumberKind, find_numbers, is_near_miss, tokenize
 
 
 def _single(text: str):
@@ -21,7 +20,7 @@ def _single(text: str):
 
 
 @pytest.mark.parametrize(
-    "mode,text,value,kind",
+    ("mode", "text", "value", "kind"),
     NUMBER_CASES,
     ids=[f"{i}-{mode}" for i, (mode, *_rest) in enumerate(NUMBER_CASES)],
 )
@@ -41,7 +40,22 @@ def test_table_size_and_modes() -> None:
     assert min(per_mode.values()) >= 60, per_mode
 
 
-@pytest.mark.parametrize("example", ["five hundred", "twenty-four hundred", "paanch sau", "pandrah sau", "dedh hazaar", "dhai hazaar", "saadhe teen sau", "sava do sau", "paune teen sau", "aidu vandalu", "rendu vela naluguvandala"])
+@pytest.mark.parametrize(
+    "example",
+    [
+        "five hundred",
+        "twenty-four hundred",
+        "paanch sau",
+        "pandrah sau",
+        "dedh hazaar",
+        "dhai hazaar",
+        "saadhe teen sau",
+        "sava do sau",
+        "paune teen sau",
+        "aidu vandalu",
+        "rendu vela naluguvandala",
+    ],
+)
 def test_brief_rule_2_examples_are_in_the_table(example: str) -> None:
     assert example in {text for _mode, text, _value, _kind in NUMBER_CASES}, example
 
@@ -109,7 +123,28 @@ def test_property_te_roman_words_recovered(n: int) -> None:
 
 def test_renderers_cover_boundaries() -> None:
     """Exact boundary values, in case hypothesis misses them."""
-    for n in (0, 1, 19, 20, 21, 99, 100, 101, 110, 199, 200, 999, 1000, 1001, 99999, 100000, 100001, 999999, 1000000, 9999999):
+    for n in (
+        0,
+        1,
+        19,
+        20,
+        21,
+        99,
+        100,
+        101,
+        110,
+        199,
+        200,
+        999,
+        1000,
+        1001,
+        99999,
+        100000,
+        100001,
+        999999,
+        1000000,
+        9999999,
+    ):
         for render, unit in (
             (en_words, "rupees"),
             (hi_native_words, "रुपये"),
@@ -119,7 +154,8 @@ def test_renderers_cover_boundaries() -> None:
         ):
             text = f"{render(n)} {unit}"
             expressions = find_numbers(text)
-            assert len(expressions) == 1 and expressions[0].value == n, (text, expressions)
+            assert len(expressions) == 1, (text, expressions)
+            assert expressions[0].value == n, (text, expressions)
 
 
 def test_digit_forms_in_every_script() -> None:
@@ -138,7 +174,9 @@ def test_digit_forms_in_every_script() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode,text", FAIL_CLOSED_CASES, ids=[f"{i}-{m}" for i, (m, _t) in enumerate(FAIL_CLOSED_CASES)])
+@pytest.mark.parametrize(
+    ("mode", "text"), FAIL_CLOSED_CASES, ids=[f"{i}-{m}" for i, (m, _t) in enumerate(FAIL_CLOSED_CASES)]
+)
 def test_fail_closed_cases_produce_unknown(mode: str, text: str) -> None:
     expressions = find_numbers(text)
     assert any(e.kind is NumberKind.UNKNOWN for e in expressions), f"{text!r} -> {expressions}"
@@ -156,7 +194,22 @@ def test_near_miss_detection(word: str) -> None:
 
 @pytest.mark.parametrize(
     "word",
-    ["there", "weight", "right", "night", "your", "hour", "fifth", "sixth", "mumbai", "clinic", "doctor", "kotha", "meeku", "undi"],
+    [
+        "there",
+        "weight",
+        "right",
+        "night",
+        "your",
+        "hour",
+        "fifth",
+        "sixth",
+        "mumbai",
+        "clinic",
+        "doctor",
+        "kotha",
+        "meeku",
+        "undi",
+    ],
 )
 def test_common_words_are_not_near_misses(word: str) -> None:
     from pipeline.number_normalizer import normalize_word
@@ -170,7 +223,7 @@ def test_common_words_are_not_near_misses(word: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text,language",
+    ("text", "language"),
     [
         ("ek minute please", "hi-IN"),
         ("okka nimisham sir", "te-IN"),
@@ -189,7 +242,8 @@ def test_idioms_are_allowed(text: str, language: str) -> None:
 def test_idioms_are_per_language() -> None:
     # "ek minute" is a Hindi idiom; in a Telugu call it is not excused.
     expressions = find_numbers("ek minute", language="te-IN")
-    assert expressions and expressions[0].kind is NumberKind.DURATION
+    assert expressions
+    assert expressions[0].kind is NumberKind.DURATION
 
 
 @pytest.mark.parametrize(
@@ -246,7 +300,8 @@ def test_spans_point_into_the_original_text() -> None:
 def test_span_with_zero_width_joiner() -> None:
     text = "ధర ఐదు‌వందలు రూపాయలు"
     expressions = find_numbers(text)
-    assert expressions and text[expressions[0].start : expressions[0].end].endswith("రూపాయలు")
+    assert expressions
+    assert text[expressions[0].start : expressions[0].end].endswith("రూపాయలు")
 
 
 def test_zero_width_space_inside_digits_fails_closed() -> None:
@@ -257,7 +312,7 @@ def test_zero_width_space_inside_digits_fails_closed() -> None:
 
 def test_digit_lookalike_letters_fail_closed() -> None:
     assert _single("₹5OO").kind is NumberKind.UNKNOWN
-    assert _single("₹5ОО").kind is NumberKind.UNKNOWN  # Cyrillic O
+    assert _single("₹5\u041e\u041e").kind is NumberKind.UNKNOWN  # Cyrillic O
 
 
 def test_spaced_digits_fail_closed() -> None:

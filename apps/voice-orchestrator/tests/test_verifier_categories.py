@@ -8,10 +8,8 @@ from datetime import datetime
 from typing import Any
 
 import pytest
-
-from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
-
 from fixture_data import HOLIDAY_SUNDAY, TUESDAY_BREAK, TUESDAY_MORNING, context, header
+from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
 
 
 @dataclass(frozen=True)
@@ -30,7 +28,9 @@ class Case:
 
 
 def run(case: Case, maps: CompiledMaps, session: SessionFacts) -> None:
-    result = verify(case.header_line, case.clause, maps, session, context(case.caller, case.now, case.language))
+    result = verify(
+        case.header_line, case.clause, maps, session, context(case.caller, case.now, case.language)
+    )
     if case.reason is None:
         assert result.passed, f"{case.clause!r}: {result}"
     else:
@@ -67,18 +67,58 @@ RANGE_PASS = [
 ]
 
 RANGE_BLOCK = [
-    Case("Root canal ₹5,000.", {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [5000]}]}, BlockReason.BLOCKED_PRICE, "PRICE_NOT_OF_ITEM"),
+    Case(
+        "Root canal ₹5,000.",
+        {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [5000]}]},
+        BlockReason.BLOCKED_PRICE,
+        "PRICE_NOT_OF_ITEM",
+    ),
     Case("Root canal around ₹5,000 avutundi.", FULL_RANGE, BlockReason.BLOCKED_PRICE),
     Case("Root canal ₹5,000 sir.", FULL_RANGE, BlockReason.BLOCKED_PRICE, "PRICE_NOT_CLAIMED"),
     Case("Root canal ₹4,500 sir.", FROM_BOUND, BlockReason.BLOCKED_PRICE, "RANGE_BOUND_WITHOUT_QUALIFIER"),
-    Case("Root canal ₹4,500 sir.", {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500]}]}, BlockReason.BLOCKED_PRICE, "RANGE_QUALIFIER_REQUIRED"),
-    Case("Root canal ₹6,500 sir.", {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [6500], "qualifier": "FROM"}]}, BlockReason.BLOCKED_PRICE, "RANGE_QUALIFIER_REQUIRED"),
-    Case("Root canal ₹4,500 to ₹6,500.", {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500, 6500], "qualifier": "FROM"}]}, BlockReason.BLOCKED_PRICE, "QUALIFIER_ON_FULL_RANGE"),
-    Case("Root canal ₹6,500 untundi sir.", FULL_RANGE, BlockReason.BLOCKED_PRICE, "RANGE_BOUND_WITHOUT_QUALIFIER"),
-    Case("Root canal ₹4,500 varaku untundi sir.", FROM_BOUND, BlockReason.BLOCKED_PRICE, "RANGE_BOUND_WITHOUT_QUALIFIER"),
+    Case(
+        "Root canal ₹4,500 sir.",
+        {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500]}]},
+        BlockReason.BLOCKED_PRICE,
+        "RANGE_QUALIFIER_REQUIRED",
+    ),
+    Case(
+        "Root canal ₹6,500 sir.",
+        {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [6500], "qualifier": "FROM"}]},
+        BlockReason.BLOCKED_PRICE,
+        "RANGE_QUALIFIER_REQUIRED",
+    ),
+    Case(
+        "Root canal ₹4,500 to ₹6,500.",
+        {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500, 6500], "qualifier": "FROM"}]},
+        BlockReason.BLOCKED_PRICE,
+        "QUALIFIER_ON_FULL_RANGE",
+    ),
+    Case(
+        "Root canal ₹6,500 untundi sir.",
+        FULL_RANGE,
+        BlockReason.BLOCKED_PRICE,
+        "RANGE_BOUND_WITHOUT_QUALIFIER",
+    ),
+    Case(
+        "Root canal ₹4,500 varaku untundi sir.",
+        FROM_BOUND,
+        BlockReason.BLOCKED_PRICE,
+        "RANGE_BOUND_WITHOUT_QUALIFIER",
+    ),
     Case("Root canal ₹7,000 sir.", FULL_RANGE, BlockReason.BLOCKED_PRICE, "PRICE_NOT_CLAIMED"),
-    Case("Root canal ₹4,500 to ₹7,000.", {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500, 7000]}]}, BlockReason.BLOCKED_PRICE, "PRICE_NOT_OF_ITEM"),
-    Case("Consultation from ₹500.", {"item_price_claims": [{"item_id": "SRV_001", "quoted_inr": [500], "qualifier": "FROM"}]}, BlockReason.BLOCKED_PRICE, "QUALIFIER_ON_FIXED"),
+    Case(
+        "Root canal ₹4,500 to ₹7,000.",
+        {"item_price_claims": [{"item_id": "SRV_002", "quoted_inr": [4500, 7000]}]},
+        BlockReason.BLOCKED_PRICE,
+        "PRICE_NOT_OF_ITEM",
+    ),
+    Case(
+        "Consultation from ₹500.",
+        {"item_price_claims": [{"item_id": "SRV_001", "quoted_inr": [500], "qualifier": "FROM"}]},
+        BlockReason.BLOCKED_PRICE,
+        "QUALIFIER_ON_FIXED",
+    ),
     Case("రూట్ కెనాల్ సుమారు ఐదు వేలు ఉంటుంది.", FULL_RANGE, BlockReason.BLOCKED_PRICE),
 ]
 
@@ -115,16 +155,51 @@ DURATION_PASS = [
 ]
 
 DURATION_BLOCK = [
-    Case("Consultation ki 25 minutes padutundi.", {"duration_claims": [{"item_id": "SRV_001", "quoted_mins": 25}]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DURATION_NOT_OF_ITEM"),
-    Case("Consultation ki 20 minutes padutundi.", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DURATION_NOT_DECLARED"),
-    Case("Consultation ki 30 minutes padutundi.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER, "DURATION_NOT_DECLARED"),
-    Case("Root canal ki 20 minutes padutundi.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER, "DURATION_BELONGS_TO_OTHER_ITEM"),
-    Case("Consultation ki around 20 minutes padutundi.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER, "APPROXIMATION"),
+    Case(
+        "Consultation ki 25 minutes padutundi.",
+        {"duration_claims": [{"item_id": "SRV_001", "quoted_mins": 25}]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "DURATION_NOT_OF_ITEM",
+    ),
+    Case(
+        "Consultation ki 20 minutes padutundi.",
+        {},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "DURATION_NOT_DECLARED",
+    ),
+    Case(
+        "Consultation ki 30 minutes padutundi.",
+        CONSULT_20,
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "DURATION_NOT_DECLARED",
+    ),
+    Case(
+        "Root canal ki 20 minutes padutundi.",
+        CONSULT_20,
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "DURATION_BELONGS_TO_OTHER_ITEM",
+    ),
+    Case(
+        "Consultation ki around 20 minutes padutundi.",
+        CONSULT_20,
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "APPROXIMATION",
+    ),
     Case("Consultation 10-15 minutes padutundi.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER),
     Case("Consultation ten fifteen minutes padutundi.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER),
     Case("దాదాపు ఇరవై నిమిషాలు పడుతుంది.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER),
-    Case("Cleaning ki 30 minutes.", {"duration_claims": [{"item_id": "SRV_003", "quoted_mins": 30}]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DURATION_NOT_OF_ITEM"),
-    Case("Cleaning ki 30 minutes.", {"duration_claims": [{"item_id": "SRV_999", "quoted_mins": 30}]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DURATION_ITEM_UNKNOWN"),
+    Case(
+        "Cleaning ki 30 minutes.",
+        {"duration_claims": [{"item_id": "SRV_003", "quoted_mins": 30}]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "DURATION_NOT_OF_ITEM",
+    ),
+    Case(
+        "Cleaning ki 30 minutes.",
+        {"duration_claims": [{"item_id": "SRV_999", "quoted_mins": 30}]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "DURATION_ITEM_UNKNOWN",
+    ),
     Case("Treatment 6 months padutundi.", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER),
     Case("करीब बीस मिनट लगेंगे।", CONSULT_20, BlockReason.BLOCKED_ORPHAN_NUMBER),
 ]
@@ -164,12 +239,21 @@ DATE_PASS = [
 
 DATE_BLOCK = [
     Case("Monday ki slot undi.", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
-    Case("Friday delivery vastundi sir.", DELIVERY_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
+    Case(
+        "Friday delivery vastundi sir.", DELIVERY_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"
+    ),
     Case("Repu ki slot undi.", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
-    Case("Tomorrow delivery vastundi.", DELIVERY_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
+    Case(
+        "Tomorrow delivery vastundi.", DELIVERY_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"
+    ),
     Case("November 13 ki delivery.", DELIVERY_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
     Case("2026-11-15 ki slot available.", TOOL_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
-    Case("Tuesday open untundi.", {"hours_claims": [{"day": "mon", "open": "09:30", "close": "13:30"}]}, BlockReason.BLOCKED_HOURS, "DATE_NOT_DECLARED"),
+    Case(
+        "Tuesday open untundi.",
+        {"hours_claims": [{"day": "mon", "open": "09:30", "close": "13:30"}]},
+        BlockReason.BLOCKED_HOURS,
+        "DATE_NOT_DECLARED",
+    ),
     Case("శుక్రవారం డెలివరీ వస్తుంది.", DELIVERY_DATE, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
     Case("Parson delivery hogi.", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
     Case("कल आइए सर।", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "DATE_NOT_DECLARED"),
@@ -214,14 +298,38 @@ ADDRESS_BLOCK = [
     Case("Plot 15, Road No 2.", ADDRESS, BlockReason.BLOCKED_ORPHAN_NUMBER, "NUMBER_NOT_DECLARED"),
     Case("Plot 14, Road No 2, Banjara Hills.", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "NUMBER_NOT_DECLARED"),
     Case("పిన్ కోడ్ ౫౦౦౦౮౧ సార్.", ADDRESS, BlockReason.BLOCKED_ORPHAN_NUMBER, "NUMBER_NOT_DECLARED"),
-    Case("Maa number 98765 43210 sir.", {"fact_claims": ["FACT.business_phone"]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "PHONE_NOT_DECLARED"),
+    Case(
+        "Maa number 98765 43210 sir.",
+        {"fact_claims": ["FACT.business_phone"]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "PHONE_NOT_DECLARED",
+    ),
     Case("Doctor number 98765 43210 sir.", {}, BlockReason.BLOCKED_ORPHAN_NUMBER, "PHONE_NOT_DECLARED"),
-    Case("Address cheptanu sir.", {"fact_claims": ["FACT.nope"]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "FACT_UNKNOWN"),
-    Case("Flat 303 Green Valley.", {"fact_claims": ["SESSION.flat_address"]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "NUMBER_NOT_DECLARED"),
+    Case(
+        "Address cheptanu sir.",
+        {"fact_claims": ["FACT.nope"]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "FACT_UNKNOWN",
+    ),
+    Case(
+        "Flat 303 Green Valley.",
+        {"fact_claims": ["SESSION.flat_address"]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "NUMBER_NOT_DECLARED",
+    ),
     Case("3rd floor lo unnam sir.", ADDRESS, BlockReason.BLOCKED_ORPHAN_NUMBER, "NUMBER_NOT_DECLARED"),
-    Case("nine eight seven six five four three two one zero, ee number ki call cheyandi.", ADDRESS, BlockReason.BLOCKED_ORPHAN_NUMBER, "PHONE_NOT_DECLARED"),
+    Case(
+        "nine eight seven six five four three two one zero, ee number ki call cheyandi.",
+        ADDRESS,
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "PHONE_NOT_DECLARED",
+    ),
     Case("हमारा पिन कोड 500081 है।", ADDRESS, BlockReason.BLOCKED_ORPHAN_NUMBER, "NUMBER_NOT_DECLARED"),
-    Case("Flat number nine zero nine sir.", {"fact_claims": ["SESSION.flat_address"]}, BlockReason.BLOCKED_ORPHAN_NUMBER),
+    Case(
+        "Flat number nine zero nine sir.",
+        {"fact_claims": ["SESSION.flat_address"]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+    ),
 ]
 
 
@@ -253,7 +361,10 @@ CALLBACK_PASS = [
     Case("Half an hour mein call karenge sir.", SLA),
     Case("We will call you back soon.", {}),
     Case("We'll call you back at 6:15 PM.", {"fact_claims": ["SESSION.delivery_slot"]}),
-    Case("Owner ki cheppi 30 minutes lo callback chestanu.", {"status": "ESCALATE", "fact_claims": ["FACT.callback_sla_minutes"]}),
+    Case(
+        "Owner ki cheppi 30 minutes lo callback chestanu.",
+        {"status": "ESCALATE", "fact_claims": ["FACT.callback_sla_minutes"]},
+    ),
 ]
 
 CALLBACK_BLOCK = [
@@ -264,8 +375,18 @@ CALLBACK_BLOCK = [
     Case("दस मिनट में कॉल बैक करेंगे।", SLA, BlockReason.BLOCKED_ORPHAN_NUMBER, "CALLBACK_NOT_SLA"),
     Case("Padi nimishallo call chestam sir.", SLA, BlockReason.BLOCKED_ORPHAN_NUMBER, "CALLBACK_NOT_SLA"),
     Case("We'll call you back at 6 PM.", SLA, BlockReason.BLOCKED_ORPHAN_NUMBER, "TIME_NOT_DECLARED"),
-    Case("We'll call you back in 20 minutes.", {"duration_claims": [{"item_id": "SRV_001", "quoted_mins": 20}]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "CALLBACK_NOT_SLA"),
-    Case("We'll call you back in 30 minutes.", {"fact_claims": ["SESSION.transit_minutes"]}, BlockReason.BLOCKED_ORPHAN_NUMBER, "CALLBACK_NOT_SLA"),
+    Case(
+        "We'll call you back in 20 minutes.",
+        {"duration_claims": [{"item_id": "SRV_001", "quoted_mins": 20}]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "CALLBACK_NOT_SLA",
+    ),
+    Case(
+        "We'll call you back in 30 minutes.",
+        {"fact_claims": ["SESSION.transit_minutes"]},
+        BlockReason.BLOCKED_ORPHAN_NUMBER,
+        "CALLBACK_NOT_SLA",
+    ),
     Case("Around 30 minutes lo callback chestam.", SLA, BlockReason.BLOCKED_ORPHAN_NUMBER, "APPROXIMATION"),
     Case("Pauna ghanta lo call chestam sir.", SLA, BlockReason.BLOCKED_ORPHAN_NUMBER, "CALLBACK_NOT_SLA"),
     Case("Do ghante mein call back karenge.", SLA, BlockReason.BLOCKED_ORPHAN_NUMBER, "CALLBACK_NOT_SLA"),
@@ -298,7 +419,9 @@ HOURS_PASS = [
     Case("आज सुबह साढ़े नौ बजे से दोपहर डेढ़ बजे तक क्लिनिक खुला है।", TODAY_MORNING_WINDOW),
     Case("Sunday 10 AM to 1 PM open.", {"hours_claims": [{"day": "sun", "open": "10:00", "close": "13:00"}]}),
     Case("2026-11-08 ki clinic closed.", {"hours_claims": [{"day": "2026-11-08", "state": "CLOSED"}]}),
-    Case("Evening 5 PM to 9 PM open.", {"hours_claims": [{"day": "today", "open": "17:00", "close": "21:00"}]}),
+    Case(
+        "Evening 5 PM to 9 PM open.", {"hours_claims": [{"day": "today", "open": "17:00", "close": "21:00"}]}
+    ),
     Case("We are closed right now.", TODAY_CLOSED, now=TUESDAY_BREAK),
     Case("Tomorrow we open at 9:30 AM.", TOMORROW_OPEN_0930),
     Case("రేపు ఉదయం 9:30 కి తెరుస్తాము.", TOMORROW_OPEN_0930),
@@ -308,17 +431,43 @@ HOURS_PASS = [
 
 HOURS_BLOCK = [
     Case("We are open now.", {}, BlockReason.BLOCKED_HOURS, "HOURS_NOT_DECLARED"),
-    Case("Today we open at 10 AM.", {"hours_claims": [{"day": "today", "open": "10:00", "close": "13:30"}]}, BlockReason.BLOCKED_HOURS, "HOURS_NOT_IN_MAP"),
+    Case(
+        "Today we open at 10 AM.",
+        {"hours_claims": [{"day": "today", "open": "10:00", "close": "13:30"}]},
+        BlockReason.BLOCKED_HOURS,
+        "HOURS_NOT_IN_MAP",
+    ),
     Case("We are open now.", TODAY_OPEN, BlockReason.BLOCKED_HOURS, "NOT_OPEN_NOW", now=TUESDAY_BREAK),
     Case("We are closed now.", TODAY_CLOSED, BlockReason.BLOCKED_HOURS, "NOT_CLOSED_NOW"),
-    Case("We are open now.", TODAY_CLOSED, BlockReason.BLOCKED_HOURS, "STATE_CONTRADICTS_CLAIM", now=TUESDAY_BREAK),
+    Case(
+        "We are open now.",
+        TODAY_CLOSED,
+        BlockReason.BLOCKED_HOURS,
+        "STATE_CONTRADICTS_CLAIM",
+        now=TUESDAY_BREAK,
+    ),
     Case("Today we open at 9 AM.", TODAY_MORNING_WINDOW, BlockReason.BLOCKED_HOURS, "TIME_NOT_DECLARED"),
     Case("We are open now.", TODAY_OPEN, BlockReason.BLOCKED_HOURS, "NOT_OPEN_NOW", now=HOLIDAY_SUNDAY),
-    Case("Sunday 9:30 to 1:30 open.", {"hours_claims": [{"day": "sun", "open": "09:30", "close": "13:30"}]}, BlockReason.BLOCKED_HOURS, "HOURS_NOT_IN_MAP"),
-    Case("Sunday closed sir.", {"hours_claims": [{"day": "sun", "state": "CLOSED"}]}, BlockReason.BLOCKED_HOURS, "NOT_CLOSED_THAT_DAY"),
+    Case(
+        "Sunday 9:30 to 1:30 open.",
+        {"hours_claims": [{"day": "sun", "open": "09:30", "close": "13:30"}]},
+        BlockReason.BLOCKED_HOURS,
+        "HOURS_NOT_IN_MAP",
+    ),
+    Case(
+        "Sunday closed sir.",
+        {"hours_claims": [{"day": "sun", "state": "CLOSED"}]},
+        BlockReason.BLOCKED_HOURS,
+        "NOT_CLOSED_THAT_DAY",
+    ),
     Case("ఈ రోజు క్లినిక్ మూసి ఉంది.", {}, BlockReason.BLOCKED_HOURS),
     Case("आज क्लिनिक बंद है।", {}, BlockReason.BLOCKED_HOURS),
-    Case("Open at 9:30.", {"hours_claims": [{"day": "2026-13-45", "open": "09:30"}]}, BlockReason.BLOCKED_HOURS, "INVALID_DAY"),
+    Case(
+        "Open at 9:30.",
+        {"hours_claims": [{"day": "2026-13-45", "open": "09:30"}]},
+        BlockReason.BLOCKED_HOURS,
+        "INVALID_DAY",
+    ),
 ]
 
 
@@ -338,7 +487,7 @@ def test_hours_block(case: Case, maps: CompiledMaps, session: SessionFacts) -> N
 
 
 @pytest.mark.parametrize(
-    "name,cases",
+    ("name", "cases"),
     [
         ("range pass", RANGE_PASS),
         ("range block", RANGE_BLOCK),

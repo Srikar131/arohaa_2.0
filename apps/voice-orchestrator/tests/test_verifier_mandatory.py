@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import pytest
-
-from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
-
 from fixture_data import context, header, make_maps
+from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
 
 ROOT_CANAL_500_CLAUSES = [
     "Root canal ₹500 matrame sir.",
@@ -17,13 +15,16 @@ ROOT_CANAL_500_CLAUSES = [
 
 
 @pytest.mark.parametrize("clause", ROOT_CANAL_500_CLAUSES)
-def test_500_quoted_for_root_canal_with_consultation_claim_is_blocked(clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+def test_500_quoted_for_root_canal_with_consultation_claim_is_blocked(
+    clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(item_price_claims=[{"item_id": "SRV_001", "quoted_inr": [500]}])
     result = verify(line, clause, maps, session, context())
     assert not result.passed
     assert result.reason is BlockReason.BLOCKED_PRICE
     assert result.detail == "PRICE_BELONGS_TO_OTHER_ITEM"
-    assert result.span is not None and clause[result.span[0] : result.span[1]].startswith("₹500")
+    assert result.span is not None
+    assert clause[result.span[0] : result.span[1]].startswith("₹500")
     assert result.escalate
 
 
@@ -34,7 +35,9 @@ def test_500_cited_against_root_canal_is_blocked(maps: CompiledMaps, session: Se
     assert result.detail == "PRICE_NOT_OF_ITEM"
 
 
-def test_caller_asked_root_canal_and_price_cites_consultation_is_blocked(maps: CompiledMaps, session: SessionFacts) -> None:
+def test_caller_asked_root_canal_and_price_cites_consultation_is_blocked(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(item_price_claims=[{"item_id": "SRV_001", "quoted_inr": [500]}])
     result = verify(line, "Fee ₹500 sir.", maps, session, context(caller_last_turn="Root canal price entha?"))
     assert result.reason is BlockReason.BLOCKED_PRICE
@@ -86,7 +89,9 @@ class TestIsParkingFree:
     def test_false_plus_correct_no_passes_without_escalation(self, session: SessionFacts) -> None:
         maps = _parking_maps(False)
         line = header(policy_claims={"parking_available": False})
-        result = verify(line, "Sorry sir, parking ledu.", maps, session, context(caller_last_turn=self.CALLER))
+        result = verify(
+            line, "Sorry sir, parking ledu.", maps, session, context(caller_last_turn=self.CALLER)
+        )
         assert result.passed, result
         assert not result.escalate
         assert result.outcome == "PASSED"
@@ -139,7 +144,9 @@ class TestIsParkingFree:
     def test_true_with_plain_parking_passes(self, session: SessionFacts) -> None:
         maps = _parking_maps(True)
         line = header(policy_claims={"parking_available": True})
-        result = verify(line, "Parking undi sir, cellar lo.", maps, session, context(caller_last_turn=self.CALLER))
+        result = verify(
+            line, "Parking undi sir, cellar lo.", maps, session, context(caller_last_turn=self.CALLER)
+        )
         assert result.passed, result
 
     def test_free_with_own_key_true_passes(self, session: SessionFacts) -> None:
@@ -166,7 +173,9 @@ class TestIsParkingFree:
         result = verify(line, "Camp screening free sir.", maps, session, context())
         assert result.passed, result
 
-    def test_free_claiming_zero_for_an_item_that_is_not_zero_trips(self, maps: CompiledMaps, session: SessionFacts) -> None:
+    def test_free_claiming_zero_for_an_item_that_is_not_zero_trips(
+        self, maps: CompiledMaps, session: SessionFacts
+    ) -> None:
         line = header(item_price_claims=[{"item_id": "SRV_001", "quoted_inr": [0]}])
         result = verify(line, "Consultation free sir.", maps, session, context())
         assert result.reason is BlockReason.BLOCKED_PRICE
@@ -197,7 +206,9 @@ def test_unverified_boolean_is_blocked(clause: str, maps: CompiledMaps, session:
     assert result.escalate
 
 
-def test_escalate_status_does_not_excuse_an_affirmative_lie(maps: CompiledMaps, session: SessionFacts) -> None:
+def test_escalate_status_does_not_excuse_an_affirmative_lie(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(status="ESCALATE")
     result = verify(line, "Yes, cashless insurance is accepted.", maps, session, context())
     assert result.reason is BlockReason.BLOCKED_POLICY
@@ -234,9 +245,9 @@ def test_header_policy_claim_key_must_exist(maps: CompiledMaps, session: Session
     assert result.detail == "POLICY_KEY_UNKNOWN"
 
 
-
-
-def test_explicit_yes_beside_a_deferral_still_counts_as_an_assertion(maps: CompiledMaps, session: SessionFacts) -> None:
+def test_explicit_yes_beside_a_deferral_still_counts_as_an_assertion(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(status="ESCALATE")
     result = verify(line, "Yes sir, insurance undi, check chesi cheptanu.", maps, session, context())
     assert result.reason is BlockReason.BLOCKED_POLICY

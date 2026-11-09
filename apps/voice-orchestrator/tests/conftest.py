@@ -23,9 +23,8 @@ _VOICE_ORCHESTRATOR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_VOICE_ORCHESTRATOR))
 sys.path.insert(0, str(_VOICE_ORCHESTRATOR / "tests"))
 
-from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts  # noqa: E402
-
 import fixture_data  # noqa: E402
+from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts  # noqa: E402
 
 
 def pytest_configure(config: pytest.Config) -> None:

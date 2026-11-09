@@ -17,19 +17,19 @@ monitored by QA rather than guaranteed.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from functools import lru_cache
-from typing import Iterable, Sequence
 
 from .number_normalizer import TOKEN_SYMBOL, Token, normalize_word, tokenize
 
 __all__ = [
     "CALLBACK_CUE_PHRASES",
-    "PhraseIndex",
     "RANGE_FROM_CUES",
     "RANGE_UP_TO_CUES",
     "HoursStatement",
+    "PhraseIndex",
     "Polarity",
     "RestrictedCategory",
     "RestrictedMention",
@@ -42,7 +42,7 @@ __all__ = [
 ]
 
 
-class RestrictedCategory(str, Enum):
+class RestrictedCategory(StrEnum):
     """The restricted policy topics of Doc 03 section 4."""
 
     PARKING = "parking"
@@ -53,7 +53,7 @@ class RestrictedCategory(str, Enum):
     CREDIT_UDHAAR = "credit_udhaar"
 
 
-class Polarity(str, Enum):
+class Polarity(StrEnum):
     """How a clause speaks about a restricted topic."""
 
     AFFIRMATIVE = "affirmative"
@@ -150,7 +150,16 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "क्लेम",
         ),
         "en-IN": ("insurance", "insurer", "cashless", "cash less", "mediclaim", "medi claim", "tpa"),
-        "tenglish": ("insurance", "insurence", "bheema", "bima", "beema", "cashless", "cash less", "mediclaim"),
+        "tenglish": (
+            "insurance",
+            "insurence",
+            "bheema",
+            "bima",
+            "beema",
+            "cashless",
+            "cash less",
+            "mediclaim",
+        ),
         "hinglish": ("insurance", "bima", "beema", "cashless", "cash less", "mediclaim"),
     },
     RestrictedCategory.DISCOUNT: {
@@ -238,7 +247,16 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "ఇంటికి వచ్చి చూస్తారు",
             "గృహ సందర్శన",
         ),
-        "hi-IN": ("होम विजिट", "घर पर आ", "घर पर आकर", "घर आकर", "घर पर विजिट", "घर आएंगे", "घर पर आएंगे", "घर पर सेवा"),
+        "hi-IN": (
+            "होम विजिट",
+            "घर पर आ",
+            "घर पर आकर",
+            "घर आकर",
+            "घर पर विजिट",
+            "घर आएंगे",
+            "घर पर आएंगे",
+            "घर पर सेवा",
+        ),
         "en-IN": (
             "home visit",
             "home visits",
@@ -323,7 +341,16 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "fees ledu",
             "dabbulu levu",
         ),
-        "hinglish": ("free", "muft", "nishulk", "koi charge nahi", "koi fees nahi", "charge nahi", "fees nahi", "bina charge"),
+        "hinglish": (
+            "free",
+            "muft",
+            "nishulk",
+            "koi charge nahi",
+            "koi fees nahi",
+            "charge nahi",
+            "fees nahi",
+            "bina charge",
+        ),
     },
     RestrictedCategory.CREDIT_UDHAAR: {
         "te-IN": ("అప్పు", "అరువు", "బాకీ", "క్రెడిట్", "తర్వాత ఇవ్వండి", "తర్వాత కట్టండి", "ఉద్దెర", "అరువుగా"),
@@ -352,7 +379,16 @@ _RESTRICTED_TERMS: dict[RestrictedCategory, dict[str, tuple[str, ...]]] = {
             "taruvatha kattandi",
             "uddera",
         ),
-        "hinglish": ("udhaar", "udhar", "credit", "baad mein dena", "baad mein de dena", "kist", "kisht", "karz"),
+        "hinglish": (
+            "udhaar",
+            "udhar",
+            "credit",
+            "baad mein dena",
+            "baad mein de dena",
+            "kist",
+            "kisht",
+            "karz",
+        ),
     },
 }
 
@@ -372,7 +408,15 @@ _EXCLUSION_PHRASES: dict[RestrictedCategory, tuple[str, ...]] = {
         "free ho",
         "free hain",
     ),
-    RestrictedCategory.CREDIT_UDHAAR: ("credit card", "credit cards", "క్రెడిట్ కార్డ్", "క్రెడిట్ కార్డు", "क्रेडिट कार्ड", "credit card lo", "debit credit"),
+    RestrictedCategory.CREDIT_UDHAAR: (
+        "credit card",
+        "credit cards",
+        "క్రెడిట్ కార్డ్",
+        "క్రెడిట్ కార్డు",
+        "क्रेडिट कार्ड",
+        "credit card lo",
+        "debit credit",
+    ),
     RestrictedCategory.DISCOUNT: (),
     RestrictedCategory.PARKING: (),
     RestrictedCategory.INSURANCE: (),
@@ -382,8 +426,26 @@ _EXCLUSION_PHRASES: dict[RestrictedCategory, tuple[str, ...]] = {
 # Telugu case suffixes that can be fused to a restricted word, and the Roman forms.
 _JOINED_SUFFIXES = frozenset(
     (
-        "కి", "కు", "కే", "లో", "ని", "ను", "తో", "గా", "వి", "నే", "లోనే",
-        "ki", "ku", "ke", "lo", "ni", "nu", "tho", "ga", "ne",
+        "కి",
+        "కు",
+        "కే",
+        "లో",
+        "ని",
+        "ను",
+        "తో",
+        "గా",
+        "వి",
+        "నే",
+        "లోనే",
+        "ki",
+        "ku",
+        "ke",
+        "lo",
+        "ni",
+        "nu",
+        "tho",
+        "ga",
+        "ne",
     )
 )
 
@@ -403,7 +465,9 @@ class PhraseIndex:
         if not parts:
             return
         bucket = self._index.setdefault(parts[0], [])
-        if not any(existing == parts and existing_payload == payload for existing, existing_payload in bucket):
+        if not any(
+            existing == parts and existing_payload == payload for existing, existing_payload in bucket
+        ):
             bucket.append((parts, payload))
 
     def finish(self) -> None:
@@ -451,7 +515,7 @@ def _match_parts(tokens: Sequence[Token], i: int, parts: tuple[str, ...]) -> int
     n = len(tokens)
     for k, part in enumerate(parts):
         if k > 0:
-            while j < n and tokens[j].text in ("-", "–"):
+            while j < n and tokens[j].text in ("-", "\u2013"):
                 j += 1
         if j >= n:
             return None
@@ -500,7 +564,9 @@ def find_restricted_mentions(tokens: Sequence[Token], text: str) -> list[Restric
         assert isinstance(category, RestrictedCategory)
         start_char = tokens[i].start
         end_char = tokens[end - 1].end
-        mentions.append(RestrictedMention(category, i, end, start_char, end_char, text[start_char:end_char], denies_topic))
+        mentions.append(
+            RestrictedMention(category, i, end, start_char, end_char, text[start_char:end_char], denies_topic)
+        )
         i = end
     return mentions
 
@@ -513,21 +579,96 @@ _NEGATION_WORDS = frozenset(
     normalize_word(word)
     for word in (
         # English.
-        "no", "not", "never", "don't", "dont", "doesn't", "doesnt", "isn't", "isnt", "aren't", "arent",
-        "can't", "cant", "cannot", "won't", "wont", "wouldn't", "wouldnt", "didn't", "didnt", "hasn't", "hasnt",
-        "haven't", "havent", "without", "neither", "nor", "none", "unavailable",
+        "no",
+        "not",
+        "never",
+        "don't",
+        "dont",
+        "doesn't",
+        "doesnt",
+        "isn't",
+        "isnt",
+        "aren't",
+        "arent",
+        "can't",
+        "cant",
+        "cannot",
+        "won't",
+        "wont",
+        "wouldn't",
+        "wouldnt",
+        "didn't",
+        "didnt",
+        "hasn't",
+        "hasnt",
+        "haven't",
+        "havent",
+        "without",
+        "neither",
+        "nor",
+        "none",
+        "unavailable",
         # Telugu, native.
-        "లేదు", "లేవు", "లేను", "లేము", "కాదు", "కాదండి", "కాదండీ", "వద్దు", "ఉండదు", "ఉండవు", "ఉండదండి",
-        "లేకుండా", "కుదరదు", "రాదు", "అవ్వదు", "చేయము", "చేయం", "ఇవ్వము", "ఇవ్వం", "తీసుకోము", "తీసుకోం",
-        "అంగీకరించము", "ఇవ్వడం",
+        "లేదు",
+        "లేవు",
+        "లేను",
+        "లేము",
+        "కాదు",
+        "కాదండి",
+        "కాదండీ",
+        "వద్దు",
+        "ఉండదు",
+        "ఉండవు",
+        "ఉండదండి",
+        "లేకుండా",
+        "కుదరదు",
+        "రాదు",
+        "అవ్వదు",
+        "చేయము",
+        "చేయం",
+        "ఇవ్వము",
+        "ఇవ్వం",
+        "తీసుకోము",
+        "తీసుకోం",
+        "అంగీకరించము",
+        "ఇవ్వడం",
         # Telugu, Roman.
-        "ledu", "ledhu", "levu", "lenu", "lemu", "kaadu", "kadu", "kaadandi", "kadandi", "vaddu", "undadu",
-        "undavu", "lekunda", "kudaradu", "raadu", "avvadu", "cheyamu", "cheyam", "ivvamu", "ivvam",
-        "teesukomu", "teesukom", "angeekarinchamu", "levandi",
+        "ledu",
+        "ledhu",
+        "levu",
+        "lenu",
+        "lemu",
+        "kaadu",
+        "kadu",
+        "kaadandi",
+        "kadandi",
+        "vaddu",
+        "undadu",
+        "undavu",
+        "lekunda",
+        "kudaradu",
+        "raadu",
+        "avvadu",
+        "cheyamu",
+        "cheyam",
+        "ivvamu",
+        "ivvam",
+        "teesukomu",
+        "teesukom",
+        "angeekarinchamu",
+        "levandi",
         # Hindi, native.
-        "नहीं", "नही", "मत", "बिना",
+        "नहीं",
+        "नही",
+        "मत",
+        "बिना",
         # Hindi, Roman.
-        "nahi", "nahin", "nai", "nahee", "mat", "bina",
+        "nahi",
+        "nahin",
+        "nai",
+        "nahee",
+        "mat",
+        "bina",
     )
 )
 
@@ -566,20 +707,82 @@ _RESTRICTED_INDEX.finish()
 _DEFERRAL_INDEX = PhraseIndex()
 for _phrase in (
     # English.
-    "check", "checking", "will check", "let me check", "confirm", "confirming", "verify", "verifying",
-    "let you know", "get back", "call you back", "callback", "call back", "find out", "owner", "not sure",
-    "don't know", "dont know", "no idea", "unsure", "not certain", "ask the doctor", "ask the owner",
+    "check",
+    "checking",
+    "will check",
+    "let me check",
+    "confirm",
+    "confirming",
+    "verify",
+    "verifying",
+    "let you know",
+    "get back",
+    "call you back",
+    "callback",
+    "call back",
+    "find out",
+    "owner",
+    "not sure",
+    "don't know",
+    "dont know",
+    "no idea",
+    "unsure",
+    "not certain",
+    "ask the doctor",
+    "ask the owner",
     # Telugu, native.
-    "తెలియదు", "తెలీదు", "తెలియదండీ", "కనుక్కుని", "కనుక్కొని", "అడిగి", "చెక్", "కన్ఫర్మ్", "యజమాని", "ఓనర్",
-    "ఓనరు", "చెప్తాను", "చెబుతాను", "తెలుసుకొని", "కనుక్కుంటాను",
+    "తెలియదు",
+    "తెలీదు",
+    "తెలియదండీ",
+    "కనుక్కుని",
+    "కనుక్కొని",
+    "అడిగి",
+    "చెక్",
+    "కన్ఫర్మ్",
+    "యజమాని",
+    "ఓనర్",
+    "ఓనరు",
+    "చెప్తాను",
+    "చెబుతాను",
+    "తెలుసుకొని",
+    "కనుక్కుంటాను",
     # Telugu, Roman.
-    "teliyadu", "teleedu", "teliyadandi", "kanukkuni", "kanukkoni", "adigi", "yajamani", "cheptanu", "chebutanu",
+    "teliyadu",
+    "teleedu",
+    "teliyadandi",
+    "kanukkuni",
+    "kanukkoni",
+    "adigi",
+    "yajamani",
+    "cheptanu",
+    "chebutanu",
     # Hindi, native.
-    "पता नहीं", "मालूम नहीं", "पूछकर", "पूछ कर", "जांच", "जाँच", "चेक", "कन्फर्म", "ओनर", "मालिक",
-    "बताऊंगी", "बताऊंगा", "बताएंगे", "बताएँगे",
+    "पता नहीं",
+    "मालूम नहीं",
+    "पूछकर",
+    "पूछ कर",
+    "जांच",
+    "जाँच",
+    "चेक",
+    "कन्फर्म",
+    "ओनर",
+    "मालिक",
+    "बताऊंगी",
+    "बताऊंगा",
+    "बताएंगे",
+    "बताएँगे",
     # Hindi, Roman.
-    "pata nahi", "maloom nahi", "maalum nahi", "poochh kar", "puchh kar", "poochkar", "maalik", "malik",
-    "bataungi", "bataunga", "batayenge",
+    "pata nahi",
+    "maloom nahi",
+    "maalum nahi",
+    "poochh kar",
+    "puchh kar",
+    "poochkar",
+    "maalik",
+    "malik",
+    "bataungi",
+    "bataunga",
+    "batayenge",
 ):
     _DEFERRAL_INDEX.add(_phrase, True)
 _DEFERRAL_INDEX.finish()
@@ -587,15 +790,27 @@ _DEFERRAL_INDEX.finish()
 _AFFIRMATION_WORDS = frozenset(
     normalize_word(word)
     for word in (
-        "yes", "yeah", "yep", "sure", "certainly", "definitely", "absolutely",
-        "avunu", "avunandi", "అవును", "అవునండి",
-        "haan", "ha", "ji haan", "हाँ", "हां",
+        "yes",
+        "yeah",
+        "yep",
+        "sure",
+        "certainly",
+        "definitely",
+        "absolutely",
+        "avunu",
+        "avunandi",
+        "అవును",
+        "అవునండి",
+        "haan",
+        "ha",
+        "ji haan",
+        "हाँ",
+        "हां",
     )
 )
 
 _SEGMENT_BREAK_WORDS = frozenset(
-    normalize_word(word)
-    for word in ("but", "kani", "kaani", "lekin", "parantu", "కానీ", "కాని", "लेकिन", "परंतु")
+    normalize_word(word) for word in ("but", "kani", "kaani", "lekin", "parantu", "కానీ", "కాని", "लेकिन", "परंतु")
 )
 _SEGMENT_BREAK_SYMBOLS = frozenset((",", ".", ";", "!", "?", "।", "॥", ":", "—"))
 
@@ -642,15 +857,19 @@ def polarity_of(
 
     # An explicit "yes" means the clause asserts, even beside "let me check".
     explicit_yes = any(
-        tokens[k].kind == 0 and not (token_start <= k < token_end) and tokens[k].norm in _AFFIRMATION_WORDS for k in window
+        tokens[k].kind == 0 and not (token_start <= k < token_end) and tokens[k].norm in _AFFIRMATION_WORDS
+        for k in window
     )
     # A deferral anywhere in the window wins otherwise: "I will check", "తెలియదు".
     if not explicit_yes:
         k = left + 1
         while k < right:
-            if not (token_start <= k < token_end) and tokens[k].kind == 0:
-                if _DEFERRAL_INDEX.match_at(tokens, k) is not None:
-                    return Polarity.DEFERRED
+            if (
+                not (token_start <= k < token_end)
+                and tokens[k].kind == 0
+                and _DEFERRAL_INDEX.match_at(tokens, k) is not None
+            ):
+                return Polarity.DEFERRED
             k += 1
     if denies_topic:
         return Polarity.NEGATIVE
@@ -673,23 +892,80 @@ def _inside_any(index: int, spans: Iterable[tuple[int, int]]) -> bool:
 
 _OPEN_PHRASES = (
     # English.
-    "open", "opens", "opened", "opening",
+    "open",
+    "opens",
+    "opened",
+    "opening",
     # Telugu.
-    "తెరిచి", "తెరిచే", "తెరుస్తాం", "తెరుస్తాము", "తెరుస్తారు", "ఓపెన్",
-    "terichi", "terustam", "terustamu", "terustaru",
+    "తెరిచి",
+    "తెరిచే",
+    "తెరుస్తాం",
+    "తెరుస్తాము",
+    "తెరుస్తారు",
+    "ఓపెన్",
+    "terichi",
+    "terustam",
+    "terustamu",
+    "terustaru",
     # Hindi.
-    "खुला", "खुली", "खुले", "खुलता", "खुलती", "खुलते", "खुलेगा", "खुलेगी", "ओपन",
-    "khula", "khuli", "khule", "khulta", "khulti", "khulte", "khulega", "khulegi",
+    "खुला",
+    "खुली",
+    "खुले",
+    "खुलता",
+    "खुलती",
+    "खुलते",
+    "खुलेगा",
+    "खुलेगी",
+    "ओपन",
+    "khula",
+    "khuli",
+    "khule",
+    "khulta",
+    "khulti",
+    "khulte",
+    "khulega",
+    "khulegi",
 )
 _CLOSED_PHRASES = (
     # English.
-    "closed", "closes", "closing", "close", "shut", "shuts",
+    "closed",
+    "closes",
+    "closing",
+    "close",
+    "shut",
+    "shuts",
     # Telugu.
-    "మూసి", "మూసివేసి", "మూసేస్తాం", "మూసేస్తాము", "క్లోజ్", "బంద్",
-    "moosi", "musi", "moosestham", "moosesthamu", "bandh",
+    "మూసి",
+    "మూసివేసి",
+    "మూసేస్తాం",
+    "మూసేస్తాము",
+    "క్లోజ్",
+    "బంద్",
+    "moosi",
+    "musi",
+    "moosestham",
+    "moosesthamu",
+    "bandh",
     # Hindi.
-    "बंद है", "बंद हैं", "बंद रहेगा", "बंद रहेगी", "बंद रहेंगे", "बंद रहता", "बंद रहती", "बंद होता", "बंद होती", "क्लोज",
-    "band hai", "band hain", "band rahega", "band rahegi", "band rahenge", "band rehta", "band rehti", "band hota", "band hoti",
+    "बंद है",
+    "बंद हैं",
+    "बंद रहेगा",
+    "बंद रहेगी",
+    "बंद रहेंगे",
+    "बंद रहता",
+    "बंद रहती",
+    "बंद होता",
+    "बंद होती",
+    "क्लोज",
+    "band hai",
+    "band hain",
+    "band rahega",
+    "band rahegi",
+    "band rahenge",
+    "band rehta",
+    "band rehti",
+    "band hota",
+    "band hoti",
 )
 
 _OPEN_INDEX = PhraseIndex()
@@ -703,9 +979,28 @@ _CLOSED_INDEX.finish()
 
 # Cues that a statement is about this moment, not the day (SC-224).
 _NOW_PHRASES = (
-    "now", "right now", "currently", "presently", "at the moment", "at this moment",
-    "abhi", "अभी", "is samay", "is waqt", "इस समय", "इस वक्त", "इस वक़्त",
-    "ippudu", "ippude", "ఇప్పుడు", "ఇప్పుడే", "prastutam", "ప్రస్తుతం", "ee samayam", "ఈ సమయంలో", "ఈ సమయం",
+    "now",
+    "right now",
+    "currently",
+    "presently",
+    "at the moment",
+    "at this moment",
+    "abhi",
+    "अभी",
+    "is samay",
+    "is waqt",
+    "इस समय",
+    "इस वक्त",
+    "इस वक़्त",
+    "ippudu",
+    "ippude",
+    "ఇప్పుడు",
+    "ఇప్పుడే",
+    "prastutam",
+    "ప్రస్తుతం",
+    "ee samayam",
+    "ఈ సమయంలో",
+    "ఈ సమయం",
 )
 _NOW_INDEX = PhraseIndex()
 for _phrase in _NOW_PHRASES:
@@ -721,12 +1016,18 @@ def _now_cue_near(tokens: Sequence[Token], segments: Sequence[int], token_start:
     first = max(token_start - 6, 0)
     last = min(token_end + 6, len(tokens))
     for index in range(first, last):
-        if segments[index] == segment and tokens[index].kind == 0 and _NOW_INDEX.match_at(tokens, index) is not None:
+        if (
+            segments[index] == segment
+            and tokens[index].kind == 0
+            and _NOW_INDEX.match_at(tokens, index) is not None
+        ):
             return True
     return False
 
 
-def find_hours_statements(tokens: Sequence[Token], text: str, segments: Sequence[int]) -> list[HoursStatement]:
+def find_hours_statements(
+    tokens: Sequence[Token], text: str, segments: Sequence[int]
+) -> list[HoursStatement]:
     """Find phrases that say the business is open or closed.
 
     A negation flips the stated state ("not open" reads as closed); a deferral
@@ -746,7 +1047,12 @@ def find_hours_statements(tokens: Sequence[Token], text: str, segments: Sequence
         end, payload = hit
         state = payload
         assert isinstance(state, str)
-        if state == "CLOSED" and tokens[i].norm == "close" and end < n and tokens[end].norm in _CLOSE_NOT_HOURS_NEXT:
+        if (
+            state == "CLOSED"
+            and tokens[i].norm == "close"
+            and end < n
+            and tokens[end].norm in _CLOSE_NOT_HOURS_NEXT
+        ):
             i = end
             continue
         polarity = polarity_of(tokens, i, end, segments, ())
@@ -768,14 +1074,43 @@ def find_hours_statements(tokens: Sequence[Token], text: str, segments: Sequence
 
 CALLBACK_CUE_PHRASES = (
     # English.
-    "call back", "callback", "call you back", "get back to you", "ring you back", "will call you",
+    "call back",
+    "callback",
+    "call you back",
+    "get back to you",
+    "ring you back",
+    "will call you",
     # Telugu.
-    "కాల్ బ్యాక్", "మళ్ళీ కాల్", "ఫోన్ చేస్తాం", "ఫోన్ చేస్తాము", "ఫోన్ చేస్తారు", "కాల్ చేస్తాం", "కాల్ చేస్తాము", "కాల్ చేస్తారు",
-    "కాల్ చేస్తా", "కాల్ చేస్తాను",
-    "call chestam", "call chestamu", "call chestaru", "call chesta", "call chestanu", "phone chestam", "phone chestamu", "malli call",
+    "కాల్ బ్యాక్",
+    "మళ్ళీ కాల్",
+    "ఫోన్ చేస్తాం",
+    "ఫోన్ చేస్తాము",
+    "ఫోన్ చేస్తారు",
+    "కాల్ చేస్తాం",
+    "కాల్ చేస్తాము",
+    "కాల్ చేస్తారు",
+    "కాల్ చేస్తా",
+    "కాల్ చేస్తాను",
+    "call chestam",
+    "call chestamu",
+    "call chestaru",
+    "call chesta",
+    "call chestanu",
+    "phone chestam",
+    "phone chestamu",
+    "malli call",
     # Hindi.
-    "कॉल बैक", "वापस कॉल", "कॉल करेंगे", "कॉल करूंगी", "कॉल करूंगा", "फोन करेंगे",
-    "wapas call", "call karenge", "call karungi", "call karunga", "phone karenge",
+    "कॉल बैक",
+    "वापस कॉल",
+    "कॉल करेंगे",
+    "कॉल करूंगी",
+    "कॉल करूंगा",
+    "फोन करेंगे",
+    "wapas call",
+    "call karenge",
+    "call karungi",
+    "call karunga",
+    "phone karenge",
 )
 
 _CALLBACK_INDEX = PhraseIndex()
@@ -787,7 +1122,9 @@ _CALLBACK_INDEX.finish()
 def has_callback_cue(tokens: Sequence[Token]) -> bool:
     """True if the clause contains a callback promise."""
     return any(
-        tokens[i].kind == 0 and _may_start_phrase(tokens[i].norm) and _CALLBACK_INDEX.match_at(tokens, i) is not None
+        tokens[i].kind == 0
+        and _may_start_phrase(tokens[i].norm)
+        and _CALLBACK_INDEX.match_at(tokens, i) is not None
         for i in range(len(tokens))
     )
 
@@ -798,22 +1135,64 @@ def has_callback_cue(tokens: Sequence[Token]) -> bool:
 
 RANGE_FROM_CUES = (
     # English.
-    "from", "starting", "starts at", "starting from", "starting at", "minimum", "at least", "onwards", "above",
+    "from",
+    "starting",
+    "starts at",
+    "starting from",
+    "starting at",
+    "minimum",
+    "at least",
+    "onwards",
+    "above",
     # Telugu.
-    "నుండి", "నుంచి", "మొదలు", "మొదలుకొని", "కనీసం", "నుండే", "నుంచే",
-    "nundi", "nunchi", "modalu", "kaneesam", "nundi", "nunde", "nunche",
+    "నుండి",
+    "నుంచి",
+    "మొదలు",
+    "మొదలుకొని",
+    "కనీసం",
+    "నుండే",
+    "నుంచే",
+    "nundi",
+    "nunchi",
+    "modalu",
+    "kaneesam",
+    "nundi",
+    "nunde",
+    "nunche",
     # Hindi.
-    "से", "से शुरू", "शुरू", "कम से कम",
-    "se", "se shuru", "shuru", "kam se kam",
+    "से",
+    "से शुरू",
+    "शुरू",
+    "कम से कम",
+    "se",
+    "se shuru",
+    "shuru",
+    "kam se kam",
 )
 RANGE_UP_TO_CUES = (
     # English.
-    "up to", "upto", "maximum", "max", "at most", "not more than", "below",
+    "up to",
+    "upto",
+    "maximum",
+    "max",
+    "at most",
+    "not more than",
+    "below",
     # Telugu.
-    "వరకు", "వరకూ", "దాకా", "గరిష్టంగా",
-    "varaku", "varuku", "daaka", "daka", "garishtamga",
+    "వరకు",
+    "వరకూ",
+    "దాకా",
+    "గరిష్టంగా",
+    "varaku",
+    "varuku",
+    "daaka",
+    "daka",
+    "garishtamga",
     # Hindi.
-    "तक", "अधिकतम", "tak", "adhiktam",
+    "तक",
+    "अधिकतम",
+    "tak",
+    "adhiktam",
 )
 
 _FROM_INDEX = PhraseIndex()

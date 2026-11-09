@@ -7,20 +7,29 @@ not affect a bare word.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from fractions import Fraction
-from typing import Iterator
 
+import number_sources as src
 import pytest
-
 from pipeline import number_normalizer as normalizer
 from pipeline.number_normalizer import NumberKind, find_numbers, is_near_miss, normalize_word
 
-import number_sources as src
-
 _IAST_TO_ASCII = str.maketrans(
     {
-        "ā": "a", "ī": "i", "ū": "u", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṅ": "n", "ñ": "n",
-        "ṛ": "r", "ḥ": "h", "ṣ": "sh", "ś": "sh", "'": "",
+        "ā": "a",
+        "ī": "i",
+        "ū": "u",
+        "ṭ": "t",
+        "ḍ": "d",
+        "ṇ": "n",
+        "ṅ": "n",
+        "ñ": "n",
+        "ṛ": "r",
+        "ḥ": "h",
+        "ṣ": "sh",
+        "ś": "sh",
+        "'": "",
     }
 )
 
@@ -92,7 +101,9 @@ def _single_word_cases() -> Iterator[tuple[str, str, int]]:
 SINGLE_WORDS = list(_single_word_cases())
 
 
-@pytest.mark.parametrize("source,word,value", SINGLE_WORDS, ids=[f"{i}-{case[0]}" for i, case in enumerate(SINGLE_WORDS)])
+@pytest.mark.parametrize(
+    ("source", "word", "value"), SINGLE_WORDS, ids=[f"{i}-{case[0]}" for i, case in enumerate(SINGLE_WORDS)]
+)
 def test_every_source_word_parses_to_its_value(source: str, word: str, value: int) -> None:
     _assert_parses(word, value)
 
@@ -117,7 +128,9 @@ def _compound_cases() -> Iterator[tuple[str, str, int]]:
 COMPOUNDS = list(_compound_cases())
 
 
-@pytest.mark.parametrize("source,words,value", COMPOUNDS, ids=[f"{i}-{case[0]}" for i, case in enumerate(COMPOUNDS)])
+@pytest.mark.parametrize(
+    ("source", "words", "value"), COMPOUNDS, ids=[f"{i}-{case[0]}" for i, case in enumerate(COMPOUNDS)]
+)
 def test_every_source_compound_parses_to_its_value(source: str, words: str, value: int) -> None:
     _assert_parses(words, value)
 
@@ -133,12 +146,16 @@ def test_multibhashi_telugu_21_to_99_compose() -> None:
     assert checked == 144
 
 
-@pytest.mark.parametrize("source,words,value", src.HINDI_FRACTION_CASES, ids=[f"{i}-{c[0]}" for i, c in enumerate(src.HINDI_FRACTION_CASES)])
+@pytest.mark.parametrize(
+    ("source", "words", "value"),
+    src.HINDI_FRACTION_CASES,
+    ids=[f"{i}-{c[0]}" for i, c in enumerate(src.HINDI_FRACTION_CASES)],
+)
 def test_hindi_fraction_words_match_the_references(source: str, words: str, value: object) -> None:
     _assert_parses(words, value)
 
 
-@pytest.mark.parametrize("words,minutes,kind", src.HINDI_FRACTION_UNIT_CASES)
+@pytest.mark.parametrize(("words", "minutes", "kind"), src.HINDI_FRACTION_UNIT_CASES)
 def test_hindi_fraction_words_with_time_units(words: str, minutes: int, kind: str) -> None:
     expressions = find_numbers(words)
     assert len(expressions) == 1, expressions
@@ -146,12 +163,12 @@ def test_hindi_fraction_words_with_time_units(words: str, minutes: int, kind: st
     assert expressions[0].value == minutes
 
 
-@pytest.mark.parametrize("word,value", src.TELUGU_FRACTIONS)
+@pytest.mark.parametrize(("word", "value"), src.TELUGU_FRACTIONS)
 def test_telugu_fraction_words_match_the_references(word: str, value: Fraction) -> None:
     _assert_parses(word, value)
 
 
-@pytest.mark.parametrize("text,clock", src.PREPLY_TELUGU_CLOCK)
+@pytest.mark.parametrize(("text", "clock"), src.PREPLY_TELUGU_CLOCK)
 def test_telugu_clock_phrases_from_the_reference(text: str, clock: str) -> None:
     expressions = find_numbers(text)
     assert len(expressions) == 1, expressions
@@ -159,7 +176,7 @@ def test_telugu_clock_phrases_from_the_reference(text: str, clock: str) -> None:
     assert expressions[0].value == clock
 
 
-@pytest.mark.parametrize("text,minutes,clock", src.PREPLY_TELUGU_HOURS_MINUTES)
+@pytest.mark.parametrize(("text", "minutes", "clock"), src.PREPLY_TELUGU_HOURS_MINUTES)
 def test_telugu_hours_and_minutes_carry_both_readings(text: str, minutes: int, clock: str) -> None:
     expressions = find_numbers(text)
     assert len(expressions) == 1, expressions
@@ -169,7 +186,7 @@ def test_telugu_hours_and_minutes_carry_both_readings(text: str, minutes: int, c
 
 
 @pytest.mark.parametrize(
-    "text,minutes",
+    ("text", "minutes"),
     [("2 hours 30 minutes", 150), ("do ghante tees minute", 150), ("दो घंटे दस मिनट", 130)],
 )
 def test_hours_and_minutes_in_other_languages_are_one_duration(text: str, minutes: int) -> None:
@@ -181,7 +198,7 @@ def test_hours_and_minutes_in_other_languages_are_one_duration(text: str, minute
 
 
 @pytest.mark.parametrize(
-    "text,clock",
+    ("text", "clock"),
     [("पांच बजकर दस मिनट", "05:10"), ("शाम पांच बजकर दस मिनट", "17:10"), ("paanch bajkar das minute", "05:10")],
 )
 def test_hindi_bajkar_with_minutes_is_a_clock_time(text: str, clock: str) -> None:
@@ -192,7 +209,7 @@ def test_hindi_bajkar_with_minutes_is_a_clock_time(text: str, clock: str) -> Non
 
 
 @pytest.mark.parametrize(
-    "text,clock",
+    ("text", "clock"),
     [
         ("పదింటికి వస్తాను", "10:00"),
         ("ఐదింటికి వస్తాను", "05:00"),
@@ -210,61 +227,634 @@ def test_telugu_at_n_oclock_words_are_clock_times(text: str, clock: str) -> None
     assert expressions[0].value == clock
 
 
-COMMON_ROMAN_WORDS = """
-hello namaskaram namaste namaskar thanks thank please sorry welcome regards sir madam garu ji bhai anna akka amma appa
-kaise kaisa kaisi hain hoon rahi raha rahe kya kyun kab kahan kaun kitna kitne kitni iska uska unka aapka aapki aapke mera meri mere hamara hamari
-madad sahayata jankari jaankari samay samaya baje din raat subah shaam dopahar aaj abhi jaldi turant thoda thodi kuch sab sabhi bahut zyada kam
-clinic hospital doctor nurse patient appointment booking consultation dental teeth root canal treatment checkup xray scan report medicine prescription
-fees charges price cost rate amount total payment card cash upi receipt bill invoice gst
-address location landmark pincode road street area city hyderabad secunderabad bangalore mumbai delhi chennai kondapur madhapur gachibowli banjara jubilee hitech
-timing timings hours minutes seconds week month year today tomorrow yesterday morning evening afternoon night
-confirm confirmed cancel cancelled reschedule available unavailable sure okay right correct wrong yes maybe definitely certainly exactly
-telugu hindi english language speak understand repeat again once more
-meeku naaku maaku manaku mee naa maa memu nenu meeru vaaru avaru emi enti enduku ela eppudu ekkada evaru entha enta ayindi avutundi untundi undi ledu kaadu avunu sare
-cheppandi chestanu chestamu vastanu vastamu vellandi randi ivvandi cheyandi teesukondi aagandi pettandi choodandi maatladandi adugutanu telusukuntanu
-abbayi ammayi pillalu peddalu kotha paatha manchi chedda ekkuva takkuva konchem chala anni emiti
-paisalu dabbulu kharchu dhara ghantalu nimishalu rojulu nela samvatsaram
-vijayawada visakhapatnam tirupati warangal guntur nellore kurnool karimnagar nizamabad khammam
-ramesh suresh mahesh ganesh lakshmi saraswathi parvathi krishna rama sita gita meena meera latha sudha radha rani devi sai
-srinivas venkat venkatesh ravi kumar reddy rao naidu sharma verma gupta singh yadav chowdary
-slot khali full booked waiting queue token number phone mobile whatsapp message callback
-wait hold moment second minute check checking verify verifying confirming
-insurance policy claim reimbursement tpa cashless approval documents aadhaar
-chicken mutton biryani hotel restaurant menu order delivery pickup takeaway
-service repair installation warranty guarantee replacement spare parts
-aapko batana hai sakti sakta sakte karna karenge karungi karunga dijiye kijiye batayein bataiye suniye dekhiye
-namaskaramandi dhanyavadalu dhanyavaad shukriya meherbani kripya
-khula khuli band bandh chalu shuru khatam poora poori adhura
-ledandi kadandi avunandi sarendi sareandi
-""".split()
+COMMON_ROMAN_WORDS = [
+    "hello",
+    "namaskaram",
+    "namaste",
+    "namaskar",
+    "thanks",
+    "thank",
+    "please",
+    "sorry",
+    "welcome",
+    "regards",
+    "sir",
+    "madam",
+    "garu",
+    "ji",
+    "bhai",
+    "anna",
+    "akka",
+    "amma",
+    "appa",
+    "kaise",
+    "kaisa",
+    "kaisi",
+    "hain",
+    "hoon",
+    "rahi",
+    "raha",
+    "rahe",
+    "kya",
+    "kyun",
+    "kab",
+    "kahan",
+    "kaun",
+    "kitna",
+    "kitne",
+    "kitni",
+    "iska",
+    "uska",
+    "unka",
+    "aapka",
+    "aapki",
+    "aapke",
+    "mera",
+    "meri",
+    "mere",
+    "hamara",
+    "hamari",
+    "madad",
+    "sahayata",
+    "jankari",
+    "jaankari",
+    "samay",
+    "samaya",
+    "baje",
+    "din",
+    "raat",
+    "subah",
+    "shaam",
+    "dopahar",
+    "aaj",
+    "abhi",
+    "jaldi",
+    "turant",
+    "thoda",
+    "thodi",
+    "kuch",
+    "sab",
+    "sabhi",
+    "bahut",
+    "zyada",
+    "kam",
+    "clinic",
+    "hospital",
+    "doctor",
+    "nurse",
+    "patient",
+    "appointment",
+    "booking",
+    "consultation",
+    "dental",
+    "teeth",
+    "root",
+    "canal",
+    "treatment",
+    "checkup",
+    "xray",
+    "scan",
+    "report",
+    "medicine",
+    "prescription",
+    "fees",
+    "charges",
+    "price",
+    "cost",
+    "rate",
+    "amount",
+    "total",
+    "payment",
+    "card",
+    "cash",
+    "upi",
+    "receipt",
+    "bill",
+    "invoice",
+    "gst",
+    "address",
+    "location",
+    "landmark",
+    "pincode",
+    "road",
+    "street",
+    "area",
+    "city",
+    "hyderabad",
+    "secunderabad",
+    "bangalore",
+    "mumbai",
+    "delhi",
+    "chennai",
+    "kondapur",
+    "madhapur",
+    "gachibowli",
+    "banjara",
+    "jubilee",
+    "hitech",
+    "timing",
+    "timings",
+    "hours",
+    "minutes",
+    "seconds",
+    "week",
+    "month",
+    "year",
+    "today",
+    "tomorrow",
+    "yesterday",
+    "morning",
+    "evening",
+    "afternoon",
+    "night",
+    "confirm",
+    "confirmed",
+    "cancel",
+    "cancelled",
+    "reschedule",
+    "available",
+    "unavailable",
+    "sure",
+    "okay",
+    "right",
+    "correct",
+    "wrong",
+    "yes",
+    "maybe",
+    "definitely",
+    "certainly",
+    "exactly",
+    "telugu",
+    "hindi",
+    "english",
+    "language",
+    "speak",
+    "understand",
+    "repeat",
+    "again",
+    "once",
+    "more",
+    "meeku",
+    "naaku",
+    "maaku",
+    "manaku",
+    "mee",
+    "naa",
+    "maa",
+    "memu",
+    "nenu",
+    "meeru",
+    "vaaru",
+    "avaru",
+    "emi",
+    "enti",
+    "enduku",
+    "ela",
+    "eppudu",
+    "ekkada",
+    "evaru",
+    "entha",
+    "enta",
+    "ayindi",
+    "avutundi",
+    "untundi",
+    "undi",
+    "ledu",
+    "kaadu",
+    "avunu",
+    "sare",
+    "cheppandi",
+    "chestanu",
+    "chestamu",
+    "vastanu",
+    "vastamu",
+    "vellandi",
+    "randi",
+    "ivvandi",
+    "cheyandi",
+    "teesukondi",
+    "aagandi",
+    "pettandi",
+    "choodandi",
+    "maatladandi",
+    "adugutanu",
+    "telusukuntanu",
+    "abbayi",
+    "ammayi",
+    "pillalu",
+    "peddalu",
+    "kotha",
+    "paatha",
+    "manchi",
+    "chedda",
+    "ekkuva",
+    "takkuva",
+    "konchem",
+    "chala",
+    "anni",
+    "emiti",
+    "paisalu",
+    "dabbulu",
+    "kharchu",
+    "dhara",
+    "ghantalu",
+    "nimishalu",
+    "rojulu",
+    "nela",
+    "samvatsaram",
+    "vijayawada",
+    "visakhapatnam",
+    "tirupati",
+    "warangal",
+    "guntur",
+    "nellore",
+    "kurnool",
+    "karimnagar",
+    "nizamabad",
+    "khammam",
+    "ramesh",
+    "suresh",
+    "mahesh",
+    "ganesh",
+    "lakshmi",
+    "saraswathi",
+    "parvathi",
+    "krishna",
+    "rama",
+    "sita",
+    "gita",
+    "meena",
+    "meera",
+    "latha",
+    "sudha",
+    "radha",
+    "rani",
+    "devi",
+    "sai",
+    "srinivas",
+    "venkat",
+    "venkatesh",
+    "ravi",
+    "kumar",
+    "reddy",
+    "rao",
+    "naidu",
+    "sharma",
+    "verma",
+    "gupta",
+    "singh",
+    "yadav",
+    "chowdary",
+    "slot",
+    "khali",
+    "full",
+    "booked",
+    "waiting",
+    "queue",
+    "token",
+    "number",
+    "phone",
+    "mobile",
+    "whatsapp",
+    "message",
+    "callback",
+    "wait",
+    "hold",
+    "moment",
+    "second",
+    "minute",
+    "check",
+    "checking",
+    "verify",
+    "verifying",
+    "confirming",
+    "insurance",
+    "policy",
+    "claim",
+    "reimbursement",
+    "tpa",
+    "cashless",
+    "approval",
+    "documents",
+    "aadhaar",
+    "chicken",
+    "mutton",
+    "biryani",
+    "hotel",
+    "restaurant",
+    "menu",
+    "order",
+    "delivery",
+    "pickup",
+    "takeaway",
+    "service",
+    "repair",
+    "installation",
+    "warranty",
+    "guarantee",
+    "replacement",
+    "spare",
+    "parts",
+    "aapko",
+    "batana",
+    "hai",
+    "sakti",
+    "sakta",
+    "sakte",
+    "karna",
+    "karenge",
+    "karungi",
+    "karunga",
+    "dijiye",
+    "kijiye",
+    "batayein",
+    "bataiye",
+    "suniye",
+    "dekhiye",
+    "namaskaramandi",
+    "dhanyavadalu",
+    "dhanyavaad",
+    "shukriya",
+    "meherbani",
+    "kripya",
+    "khula",
+    "khuli",
+    "band",
+    "bandh",
+    "chalu",
+    "shuru",
+    "khatam",
+    "poora",
+    "poori",
+    "adhura",
+    "ledandi",
+    "kadandi",
+    "avunandi",
+    "sarendi",
+    "sareandi",
+]
 
-COMMON_TELUGU_WORDS = """
-నమస్కారం నమస్తే ధన్యవాదాలు దయచేసి క్షమించండి సార్ మేడమ్ గారు అండీ అన్నయ్య అక్క అమ్మ నాన్న
-మీకు నాకు మాకు మనకు మీ నా మా మేము నేను మీరు వారు ఎవరు ఏమి ఎందుకు ఎలా ఎప్పుడు ఎక్కడ ఎంత అయింది అవుతుంది ఉంటుంది ఉంది లేదు కాదు అవును సరే
-చెప్పండి చేస్తాను చేస్తాము వస్తాను వస్తాము వెళ్ళండి రండి ఇవ్వండి చేయండి తీసుకోండి ఆగండి పెట్టండి చూడండి మాట్లాడండి అడుగుతాను
-క్లినిక్ ఆసుపత్రి డాక్టర్ నర్స్ రోగి అపాయింట్మెంట్ బుకింగ్ కన్సల్టేషన్ దంత పళ్ళు రూట్ కెనాల్ చికిత్స చెకప్ స్కాన్ రిపోర్ట్ మందులు
-ఫీజు చార్జీలు ధర ఖర్చు మొత్తం చెల్లింపు కార్డు నగదు రసీదు బిల్లు
-అడ్రస్ చిరునామా ల్యాండ్మార్క్ పిన్కోడ్ రోడ్డు వీధి ప్రాంతం హైదరాబాద్ సికింద్రాబాద్ మాధాపూర్ గచ్చిబౌలి బంజారా
-తెరిచి మూసి సమయం సమయాలు ఇప్పుడు ఉదయం సాయంత్రం మధ్యాహ్నం రాత్రి
-ధృవీకరించండి నిర్ధారించండి రద్దు మార్పు అందుబాటులో ఖచ్చితంగా సరియైన తప్పు
-తెలుగు హిందీ ఇంగ్లీష్ భాష మాట్లాడతాను అర్థం మళ్ళీ ఇంకోసారి
-నమస్కారములు శ్రీ సాయి మీరా అరోహ్హా అసిస్టెంట్ మాట్లాడుతోంది కృతజ్ఞతలు
-వేచి తనిఖీ కనుక్కుని చెప్తాను పార్కింగ్ డిస్కౌంట్ ఇంటికి ఉచితం అప్పు ఇన్సూరెన్స్
-""".split()
+COMMON_TELUGU_WORDS = [
+    "నమస్కారం",
+    "నమస్తే",
+    "ధన్యవాదాలు",
+    "దయచేసి",
+    "క్షమించండి",
+    "సార్",
+    "మేడమ్",
+    "గారు",
+    "అండీ",
+    "అన్నయ్య",
+    "అక్క",
+    "అమ్మ",
+    "నాన్న",
+    "మీకు",
+    "నాకు",
+    "మాకు",
+    "మనకు",
+    "మీ",
+    "నా",
+    "మా",
+    "మేము",
+    "నేను",
+    "మీరు",
+    "వారు",
+    "ఎవరు",
+    "ఏమి",
+    "ఎందుకు",
+    "ఎలా",
+    "ఎప్పుడు",
+    "ఎక్కడ",
+    "ఎంత",
+    "అయింది",
+    "అవుతుంది",
+    "ఉంటుంది",
+    "ఉంది",
+    "లేదు",
+    "కాదు",
+    "అవును",
+    "సరే",
+    "చెప్పండి",
+    "చేస్తాను",
+    "చేస్తాము",
+    "వస్తాను",
+    "వస్తాము",
+    "వెళ్ళండి",
+    "రండి",
+    "ఇవ్వండి",
+    "చేయండి",
+    "తీసుకోండి",
+    "ఆగండి",
+    "పెట్టండి",
+    "చూడండి",
+    "మాట్లాడండి",
+    "అడుగుతాను",
+    "క్లినిక్",
+    "ఆసుపత్రి",
+    "డాక్టర్",
+    "నర్స్",
+    "రోగి",
+    "అపాయింట్మెంట్",
+    "బుకింగ్",
+    "కన్సల్టేషన్",
+    "దంత",
+    "పళ్ళు",
+    "రూట్",
+    "కెనాల్",
+    "చికిత్స",
+    "చెకప్",
+    "స్కాన్",
+    "రిపోర్ట్",
+    "మందులు",
+    "ఫీజు",
+    "చార్జీలు",
+    "ధర",
+    "ఖర్చు",
+    "మొత్తం",
+    "చెల్లింపు",
+    "కార్డు",
+    "నగదు",
+    "రసీదు",
+    "బిల్లు",
+    "అడ్రస్",
+    "చిరునామా",
+    "ల్యాండ్మార్క్",
+    "పిన్కోడ్",
+    "రోడ్డు",
+    "వీధి",
+    "ప్రాంతం",
+    "హైదరాబాద్",
+    "సికింద్రాబాద్",
+    "మాధాపూర్",
+    "గచ్చిబౌలి",
+    "బంజారా",
+    "తెరిచి",
+    "మూసి",
+    "సమయం",
+    "సమయాలు",
+    "ఇప్పుడు",
+    "ఉదయం",
+    "సాయంత్రం",
+    "మధ్యాహ్నం",
+    "రాత్రి",
+    "ధృవీకరించండి",
+    "నిర్ధారించండి",
+    "రద్దు",
+    "మార్పు",
+    "అందుబాటులో",
+    "ఖచ్చితంగా",
+    "సరియైన",
+    "తప్పు",
+    "తెలుగు",
+    "హిందీ",
+    "ఇంగ్లీష్",
+    "భాష",
+    "మాట్లాడతాను",
+    "అర్థం",
+    "మళ్ళీ",
+    "ఇంకోసారి",
+    "నమస్కారములు",
+    "శ్రీ",
+    "సాయి",
+    "మీరా",
+    "అరోహ్హా",
+    "అసిస్టెంట్",
+    "మాట్లాడుతోంది",
+    "కృతజ్ఞతలు",
+    "వేచి",
+    "తనిఖీ",
+    "కనుక్కుని",
+    "చెప్తాను",
+    "పార్కింగ్",
+    "డిస్కౌంట్",
+    "ఇంటికి",
+    "ఉచితం",
+    "అప్పు",
+    "ఇన్సూరెన్స్",
+]
 
-COMMON_HINDI_WORDS = """
-नमस्ते नमस्कार धन्यवाद कृपया क्षमा माफ़ सर मैडम जी भाई बहन माता पिता
-आप मैं हम तुम वह वे कौन क्या क्यों कब कहाँ कैसे कितना मेरा मेरी आपका आपकी हमारा हमारी
-बताइए बताएंगे करेंगे करूंगी करूँगा दीजिए कीजिए सुनिए देखिए लीजिए रुकिए चलिए जाइए आइए
-क्लिनिक अस्पताल डॉक्टर मरीज अपॉइंटमेंट बुकिंग परामर्श दांत इलाज जांच रिपोर्ट दवाई
-फीस शुल्क कीमत दाम कुल भुगतान कार्ड नकद बिल रसीद
-पार्किंग बीमा छूट घर मुफ्त उधार
-पता स्थान शहर सड़क गली इलाका हैदराबाद मुंबई दिल्ली बेंगलुरु
-समय सुबह शाम दोपहर रात अभी जल्दी खुला बंद
-पुष्टि रद्द बदलना उपलब्ध बिल्कुल सही गलत हाँ नहीं
-हिंदी तेलुगू अंग्रेज़ी भाषा समझ दोबारा फिर
-असिस्टेंट मीरा साई श्री बात रही हूँ सकती सकते मदद जानकारी
-""".split()
+COMMON_HINDI_WORDS = [
+    "नमस्ते",
+    "नमस्कार",
+    "धन्यवाद",
+    "कृपया",
+    "क्षमा",
+    "माफ़",
+    "सर",
+    "मैडम",
+    "जी",
+    "भाई",
+    "बहन",
+    "माता",
+    "पिता",
+    "आप",
+    "मैं",
+    "हम",
+    "तुम",
+    "वह",
+    "वे",
+    "कौन",
+    "क्या",
+    "क्यों",
+    "कब",
+    "कहाँ",
+    "कैसे",
+    "कितना",
+    "मेरा",
+    "मेरी",
+    "आपका",
+    "आपकी",
+    "हमारा",
+    "हमारी",
+    "बताइए",
+    "बताएंगे",
+    "करेंगे",
+    "करूंगी",
+    "करूँगा",
+    "दीजिए",
+    "कीजिए",
+    "सुनिए",
+    "देखिए",
+    "लीजिए",
+    "रुकिए",
+    "चलिए",
+    "जाइए",
+    "आइए",
+    "क्लिनिक",
+    "अस्पताल",
+    "डॉक्टर",
+    "मरीज",
+    "अपॉइंटमेंट",
+    "बुकिंग",
+    "परामर्श",
+    "दांत",
+    "इलाज",
+    "जांच",
+    "रिपोर्ट",
+    "दवाई",
+    "फीस",
+    "शुल्क",
+    "कीमत",
+    "दाम",
+    "कुल",
+    "भुगतान",
+    "कार्ड",
+    "नकद",
+    "बिल",
+    "रसीद",
+    "पार्किंग",
+    "बीमा",
+    "छूट",
+    "घर",
+    "मुफ्त",
+    "उधार",
+    "पता",
+    "स्थान",
+    "शहर",
+    "सड़क",
+    "गली",
+    "इलाका",
+    "हैदराबाद",
+    "मुंबई",
+    "दिल्ली",
+    "बेंगलुरु",
+    "समय",
+    "सुबह",
+    "शाम",
+    "दोपहर",
+    "रात",
+    "अभी",
+    "जल्दी",
+    "खुला",
+    "बंद",
+    "पुष्टि",
+    "रद्द",
+    "बदलना",
+    "उपलब्ध",
+    "बिल्कुल",
+    "सही",
+    "गलत",
+    "हाँ",
+    "नहीं",
+    "हिंदी",
+    "तेलुगू",
+    "अंग्रेज़ी",
+    "भाषा",
+    "समझ",
+    "दोबारा",
+    "फिर",
+    "असिस्टेंट",
+    "मीरा",
+    "साई",
+    "श्री",
+    "बात",
+    "रही",
+    "हूँ",
+    "सकती",
+    "सकते",
+    "मदद",
+    "जानकारी",
+]
 
 
 @pytest.mark.parametrize("word", COMMON_ROMAN_WORDS + COMMON_TELUGU_WORDS + COMMON_HINDI_WORDS)

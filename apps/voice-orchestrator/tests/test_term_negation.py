@@ -9,7 +9,7 @@ says it is not free, which would let an unbacked promise through.
 from __future__ import annotations
 
 import pytest
-
+from fixture_data import context, header, make_maps
 from pipeline import restricted_lexicon as lexicon
 from pipeline.number_normalizer import tokenize
 from pipeline.restricted_lexicon import (
@@ -21,8 +21,6 @@ from pipeline.restricted_lexicon import (
     segment_ids,
 )
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
-
-from fixture_data import context, header, make_maps
 
 DENIAL_TERMS = {"offer ledu", "offer nahi"}
 
@@ -101,7 +99,14 @@ def _polarity(text: str) -> Polarity:
     mentions = find_restricted_mentions(tokens, text)
     first = mentions[0]
     others = [(m.token_start, m.token_end) for m in mentions[1:]]
-    return polarity_of(tokens, first.token_start, first.token_end, segment_ids(tokens), others, denies_topic=first.denies_topic)
+    return polarity_of(
+        tokens,
+        first.token_start,
+        first.token_end,
+        segment_ids(tokens),
+        others,
+        denies_topic=first.denies_topic,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -110,11 +115,16 @@ def _polarity(text: str) -> Polarity:
 
 
 def _all_terms() -> set[str]:
-    return {term for by_mode in lexicon._RESTRICTED_TERMS.values() for terms in by_mode.values() for term in terms}
+    return {
+        term for by_mode in lexicon._RESTRICTED_TERMS.values() for terms in by_mode.values() for term in terms
+    }
 
 
 def _has_a_negation_inside(term: str) -> bool:
-    return any(part in lexicon._NEGATION_WORDS or part.endswith(lexicon._NEGATION_SUFFIXES) for part in lexicon._phrase_parts(term))
+    return any(
+        part in lexicon._NEGATION_WORDS or part.endswith(lexicon._NEGATION_SUFFIXES)
+        for part in lexicon._phrase_parts(term)
+    )
 
 
 def test_every_term_with_a_built_in_negation_is_classified() -> None:
@@ -167,20 +177,24 @@ def test_the_rule_leaves_a_term_without_a_negation_alone(term: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode,clause", DENIALS, ids=_ids(DENIALS))
-def test_a_denial_passes_when_declared_false_under_zero_discount(mode: str, clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+@pytest.mark.parametrize(("mode", "clause"), DENIALS, ids=_ids(DENIALS))
+def test_a_denial_passes_when_declared_false_under_zero_discount(
+    mode: str, clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(**DECLARED_FALSE), clause, maps, session, context(language=mode))
     assert result.passed, (clause, result)
 
 
-@pytest.mark.parametrize("mode,clause", DENIALS, ids=_ids(DENIALS))
-def test_a_denial_still_needs_a_declared_claim(mode: str, clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+@pytest.mark.parametrize(("mode", "clause"), DENIALS, ids=_ids(DENIALS))
+def test_a_denial_still_needs_a_declared_claim(
+    mode: str, clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(), clause, maps, session, context(language=mode))
     assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
     assert result.detail == "RESTRICTED_WORD_NOT_DECLARED"
 
 
-@pytest.mark.parametrize("mode,clause", DENIALS, ids=_ids(DENIALS))
+@pytest.mark.parametrize(("mode", "clause"), DENIALS, ids=_ids(DENIALS))
 def test_a_denial_is_blocked_when_the_business_does_offer_a_discount(
     mode: str, clause: str, allow_maps: CompiledMaps, session: SessionFacts
 ) -> None:
@@ -190,19 +204,23 @@ def test_a_denial_is_blocked_when_the_business_does_offer_a_discount(
 
 
 @pytest.mark.parametrize("clause", ["Offer ledu sir.", "Offer nahi hai sir."])
-def test_a_denial_cannot_sit_beside_a_declared_percentage(clause: str, allow_maps: CompiledMaps, session: SessionFacts) -> None:
+def test_a_denial_cannot_sit_beside_a_declared_percentage(
+    clause: str, allow_maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(discount_claims=[{"quoted_pct": 10}]), clause, allow_maps, session, context())
     assert result.reason is BlockReason.BLOCKED_POLICY
     assert result.detail == "CLAUSE_CONTRADICTS_POLICY"
 
 
 @pytest.mark.parametrize("clause", ["Offer ledu sir.", "Offer nahi hai sir."])
-def test_a_denial_passes_on_the_escalation_path(clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+def test_a_denial_passes_on_the_escalation_path(
+    clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     assert verify(header(status="ESCALATE"), clause, maps, session, context()).passed
 
 
 @pytest.mark.parametrize(
-    "text,expected",
+    ("text", "expected"),
     [
         ("Offer ledu ani owner ni adigi cheptanu sir.", Polarity.DEFERRED),
         ("Offer ledu sir, owner ni adigi cheptanu.", Polarity.NEGATIVE),
@@ -218,21 +236,25 @@ def test_a_denial_term_follows_the_usual_order_of_cues(text: str, expected: Pola
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode,clause", AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
-def test_an_affirmative_contradicts_a_declared_false(mode: str, clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+@pytest.mark.parametrize(("mode", "clause"), AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
+def test_an_affirmative_contradicts_a_declared_false(
+    mode: str, clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(**DECLARED_FALSE), clause, maps, session, context(language=mode))
     assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
     assert result.detail == "CLAUSE_CONTRADICTS_POLICY"
 
 
-@pytest.mark.parametrize("mode,clause", AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
-def test_an_affirmative_without_a_claim_is_blocked(mode: str, clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+@pytest.mark.parametrize(("mode", "clause"), AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
+def test_an_affirmative_without_a_claim_is_blocked(
+    mode: str, clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(), clause, maps, session, context(language=mode))
     assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
     assert result.detail == "RESTRICTED_WORD_NOT_DECLARED"
 
 
-@pytest.mark.parametrize("mode,clause", AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
+@pytest.mark.parametrize(("mode", "clause"), AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
 def test_an_affirmative_cannot_declare_a_discount_that_does_not_exist(
     mode: str, clause: str, maps: CompiledMaps, session: SessionFacts
 ) -> None:
@@ -240,14 +262,16 @@ def test_an_affirmative_cannot_declare_a_discount_that_does_not_exist(
     assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
 
 
-@pytest.mark.parametrize("mode,clause", AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
-def test_an_affirmative_is_blocked_on_the_escalation_path(mode: str, clause: str, maps: CompiledMaps, session: SessionFacts) -> None:
+@pytest.mark.parametrize(("mode", "clause"), AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
+def test_an_affirmative_is_blocked_on_the_escalation_path(
+    mode: str, clause: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(status="ESCALATE"), clause, maps, session, context(language=mode))
     assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
     assert result.detail == "ASSERTION_ON_ESCALATION"
 
 
-@pytest.mark.parametrize("mode,clause", AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
+@pytest.mark.parametrize(("mode", "clause"), AFFIRMATIONS, ids=_ids(AFFIRMATIONS))
 def test_an_affirmative_passes_when_the_business_does_offer_a_discount(
     mode: str, clause: str, allow_maps: CompiledMaps, session: SessionFacts
 ) -> None:
@@ -280,19 +304,25 @@ def test_a_no_charge_term_is_blocked_when_the_business_says_not_free(
 
 
 @pytest.mark.parametrize("term", sorted(FREE_TERMS_WITH_A_NEGATION))
-def test_a_no_charge_term_passes_when_the_business_says_free(term: str, free_is_true_maps: CompiledMaps, session: SessionFacts) -> None:
+def test_a_no_charge_term_passes_when_the_business_says_free(
+    term: str, free_is_true_maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(policy_claims={"parking_free": True})
     assert verify(line, f"{term}.", free_is_true_maps, session, context()).passed, term
 
 
 @pytest.mark.parametrize("term", sorted(FREE_TERMS_WITH_A_NEGATION))
-def test_a_no_charge_term_without_a_free_key_is_blocked(term: str, maps: CompiledMaps, session: SessionFacts) -> None:
+def test_a_no_charge_term_without_a_free_key_is_blocked(
+    term: str, maps: CompiledMaps, session: SessionFacts
+) -> None:
     result = verify(header(), f"{term}.", maps, session, context())
     assert result.reason is BlockReason.BLOCKED_POLICY, (term, result)
     assert result.detail == "FREE_WITHOUT_OWN_KEY"
 
 
-def test_no_cost_emi_still_claims_that_instalments_are_offered(maps: CompiledMaps, session: SessionFacts) -> None:
+def test_no_cost_emi_still_claims_that_instalments_are_offered(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
     line = header(policy_claims={"credit_or_udhaar_allowed": False})
     result = verify(line, "No cost EMI available sir.", maps, session, context(language="en-IN"))
     assert result.reason is BlockReason.BLOCKED_POLICY

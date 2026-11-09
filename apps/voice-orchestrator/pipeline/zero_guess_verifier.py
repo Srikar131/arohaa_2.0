@@ -15,14 +15,23 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from enum import Enum
+from enum import StrEnum
 from fractions import Fraction
 from functools import lru_cache
-from typing import Any, Mapping, Sequence
+from typing import Any
 
-from .number_normalizer import NumberExpression, NumberKind, TOKEN_SYMBOL, Token, find_numbers, is_time_unit, tokenize
+from .number_normalizer import (
+    TOKEN_SYMBOL,
+    NumberExpression,
+    NumberKind,
+    Token,
+    find_numbers,
+    is_time_unit,
+    tokenize,
+)
 from .restricted_lexicon import (
     HoursStatement,
     PhraseIndex,
@@ -53,7 +62,7 @@ ITEM_PROXIMITY_TOKENS = 12
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
-class BlockReason(str, Enum):
+class BlockReason(StrEnum):
     """Machine-readable reasons a clause is blocked."""
 
     BLOCKED_PRICE = "BLOCKED_PRICE"
@@ -133,7 +142,17 @@ _RESERVED_FACT_TYPES = {
     "FACT.business_phone": "PHONE",
 }
 _FACT_TYPES = frozenset(
-    ("CURRENCY_INR", "DURATION_MINUTES", "CLOCK_TIME", "DATE", "ADDRESS", "PHONE", "IDENTIFIER", "COUNT", "TEXT")
+    (
+        "CURRENCY_INR",
+        "DURATION_MINUTES",
+        "CLOCK_TIME",
+        "DATE",
+        "ADDRESS",
+        "PHONE",
+        "IDENTIFIER",
+        "COUNT",
+        "TEXT",
+    )
 )
 _WEEKDAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -217,7 +236,9 @@ def _validate_header_object(obj: Any) -> None:
                 raise _HeaderError("BAD_ITEM_PRICE_CLAIMS")
             item_id = claim.get("item_id")
             quoted = claim.get("quoted_inr")
-            if not isinstance(item_id, str) or not (_ITEM_ID_RE.fullmatch(item_id) or _FACT_KEY_RE.fullmatch(item_id)):
+            if not isinstance(item_id, str) or not (
+                _ITEM_ID_RE.fullmatch(item_id) or _FACT_KEY_RE.fullmatch(item_id)
+            ):
                 raise _HeaderError("BAD_ITEM_ID")
             if not isinstance(quoted, list) or not 1 <= len(quoted) <= 4:
                 raise _HeaderError("BAD_QUOTED_INR")
@@ -303,13 +324,17 @@ def _header_from_object(obj: dict[str, Any]) -> _ControlHeader:
         _ItemPriceClaim(claim["item_id"], tuple(claim["quoted_inr"]), claim.get("qualifier"))
         for claim in obj.get("item_price_claims", ())
     )
-    duration_claims = tuple((claim["item_id"], claim["quoted_mins"]) for claim in obj.get("duration_claims", ()))
+    duration_claims = tuple(
+        (claim["item_id"], claim["quoted_mins"]) for claim in obj.get("duration_claims", ())
+    )
     policy_claims = tuple(obj.get("policy_claims", {}).items())
     hours_claims = tuple(
         _HoursClaim(claim["day"], claim.get("open"), claim.get("close"), claim.get("state"))
         for claim in obj.get("hours_claims", ())
     )
-    discount_claims = tuple((claim.get("item_id"), claim["quoted_pct"]) for claim in obj.get("discount_claims", ()))
+    discount_claims = tuple(
+        (claim.get("item_id"), claim["quoted_pct"]) for claim in obj.get("discount_claims", ())
+    )
     return _ControlHeader(
         obj["status"],
         price_claims,
@@ -514,28 +539,28 @@ class CompiledMaps:
     """In-memory snapshot of a tenant's compiled maps (compiled-maps.v2.json)."""
 
     __slots__ = (
-        "fact_graph_id",
-        "version_number",
-        "bargaining_policy",
-        "max_discount_pct",
-        "discount_offered",
-        "entity_prices",
-        "addon_parents",
-        "addon_prices",
-        "policy_map",
-        "policy_keys_by_category",
-        "weekly_hours",
-        "hours_overrides",
-        "facts",
         "_lexicon",
         "_named_cache",
+        "addon_parents",
+        "addon_prices",
+        "bargaining_policy",
+        "discount_offered",
+        "entity_prices",
+        "fact_graph_id",
+        "facts",
+        "hours_overrides",
+        "max_discount_pct",
+        "policy_keys_by_category",
+        "policy_map",
+        "version_number",
+        "weekly_hours",
     )
 
     def __init__(self) -> None:
         raise TypeError("use CompiledMaps.from_dict")
 
     @classmethod
-    def from_dict(cls, raw: Mapping[str, Any]) -> "CompiledMaps":
+    def from_dict(cls, raw: Mapping[str, Any]) -> CompiledMaps:
         """Validate a compiled-maps.v2 document and build the verification indexes."""
         if not isinstance(raw, Mapping):
             raise CompiledMapsError("maps must be an object")
@@ -744,9 +769,10 @@ def _parse_entity(
     maximum = _optional_whole_rupees(entry, "max", item_id)
     if price_type == "FIXED" and (exact is None or minimum is not None or maximum is not None):
         raise CompiledMapsError(f"{item_id}: FIXED needs exact only")
-    if price_type == "RANGE_REQUIRES_INSPECTION":
-        if exact is not None or minimum is None or maximum is None or minimum >= maximum:
-            raise CompiledMapsError(f"{item_id}: RANGE needs min below max and no exact")
+    if price_type == "RANGE_REQUIRES_INSPECTION" and (
+        exact is not None or minimum is None or maximum is None or minimum >= maximum
+    ):
+        raise CompiledMapsError(f"{item_id}: RANGE needs min below max and no exact")
     extra_raw = entry.get("extra", {})
     extra = dict(_require_mapping(extra_raw, f"{item_id}.extra"))
     for addon_id, price in extra.items():
@@ -770,7 +796,7 @@ def _parse_entity(
 class SessionFacts:
     """Per-call typed facts: ``SESSION.<name>`` and ``TOOL.<tool>.<field>`` (SC-003)."""
 
-    __slots__ = ("facts", "caller_national")
+    __slots__ = ("caller_national", "facts")
 
     def __init__(
         self,
@@ -855,7 +881,9 @@ def verify(
     # A restricted word inside a catalog item's own name ("Free Camp Screening")
     # is part of the name, not a policy claim.
     restricted = [
-        term for term in find_restricted_mentions(tokens, clause) if not masked.intersection(range(term.token_start, term.token_end))
+        term
+        for term in find_restricted_mentions(tokens, clause)
+        if not masked.intersection(range(term.token_start, term.token_end))
     ]
     for term in restricted:
         masked.update(range(term.token_start, term.token_end))
@@ -863,7 +891,19 @@ def verify(
     statements = find_hours_statements(tokens, clause, segments)
     caller_items = maps.items_named_in(context.caller_last_turn)
     checker = _ClauseChecker(
-        clause, tokens, segments, header, maps, session, state, item_mentions, numbers, restricted, statements, caller_items, now
+        clause,
+        tokens,
+        segments,
+        header,
+        maps,
+        session,
+        state,
+        item_mentions,
+        numbers,
+        restricted,
+        statements,
+        caller_items,
+        now,
     )
 
     for result in (
@@ -882,7 +922,9 @@ def verify(
 class _HeaderClaims:
     """Validate header claims against the maps and hold derived lookups."""
 
-    def __init__(self, header: _ControlHeader, maps: CompiledMaps, session: SessionFacts, now: datetime) -> None:
+    def __init__(
+        self, header: _ControlHeader, maps: CompiledMaps, session: SessionFacts, now: datetime
+    ) -> None:
         self.header = header
         self.maps = maps
         self.session = session
@@ -1035,13 +1077,12 @@ class _HeaderClaims:
             if day is None:
                 return _block(BlockReason.BLOCKED_HOURS, None, "INVALID_DAY", claim.day)
             windows = self.maps.windows_for(day)
-            if claim.open is not None or claim.close is not None:
-                if not any(
-                    (claim.open is None or window[0] == claim.open)
-                    and (claim.close is None or window[1] == claim.close)
-                    for window in windows
-                ):
-                    return _block(BlockReason.BLOCKED_HOURS, None, "HOURS_NOT_IN_MAP", claim.day)
+            if (claim.open is not None or claim.close is not None) and not any(
+                (claim.open is None or window[0] == claim.open)
+                and (claim.close is None or window[1] == claim.close)
+                for window in windows
+            ):
+                return _block(BlockReason.BLOCKED_HOURS, None, "HOURS_NOT_IN_MAP", claim.day)
             if claim.state is not None:
                 failure = self._check_state(claim, day, windows)
                 if failure is not None:
@@ -1165,13 +1206,20 @@ class _ClauseChecker:
         if expression.digits and self._digits_cited(expression.digits):
             return None
         reason = BlockReason.BLOCKED_ORPHAN_NUMBER
-        if self._near_currency(expression) or (self._nearest_mention(expression) is not None and not self._has_time_unit(expression)):
+        if self._near_currency(expression) or (
+            self._nearest_mention(expression) is not None and not self._has_time_unit(expression)
+        ):
             # An unparseable amount next to a price or a named item reads as a quote.
             reason = BlockReason.BLOCKED_PRICE
-        return _block(reason, self._span(expression), expression.detail or "UNPARSEABLE_NUMBER", expression.text)
+        return _block(
+            reason, self._span(expression), expression.detail or "UNPARSEABLE_NUMBER", expression.text
+        )
 
     def _has_time_unit(self, expression: NumberExpression) -> bool:
-        return any(is_time_unit(self.tokens[index].norm) for index in range(expression.token_start, expression.token_end))
+        return any(
+            is_time_unit(self.tokens[index].norm)
+            for index in range(expression.token_start, expression.token_end)
+        )
 
     def _digits_cited(self, digits: str) -> bool:
         stripped = digits.lstrip("0") or "0"
@@ -1187,7 +1235,11 @@ class _ClauseChecker:
         for index in range(expression.token_start - 1, expression.token_end + 1):
             if 0 <= index < len(self.tokens):
                 token = self.tokens[index]
-                if token.norm in _CURRENCY_CUE_WORDS or token.text == "₹" or _looks_like_currency_word(token.norm):
+                if (
+                    token.norm in _CURRENCY_CUE_WORDS
+                    or token.text == "₹"
+                    or _looks_like_currency_word(token.norm)
+                ):
                     return True
         return False
 
@@ -1235,10 +1287,14 @@ class _ClauseChecker:
         value = expression.value
         if isinstance(value, Fraction):
             if value.denominator != 1:
-                return _block(BlockReason.BLOCKED_PRICE, self._span(expression), "FRACTIONAL_PRICE", expression.text)
+                return _block(
+                    BlockReason.BLOCKED_PRICE, self._span(expression), "FRACTIONAL_PRICE", expression.text
+                )
             value = int(value)
         if not isinstance(value, int) or value not in self.claims.quoted_values:
-            return _block(BlockReason.BLOCKED_PRICE, self._span(expression), "PRICE_NOT_CLAIMED", expression.text)
+            return _block(
+                BlockReason.BLOCKED_PRICE, self._span(expression), "PRICE_NOT_CLAIMED", expression.text
+            )
         return self._check_price_binding(expression, value)
 
     def _check_price_binding(self, expression: NumberExpression, value: int) -> VerifyResult | None:
@@ -1247,10 +1303,18 @@ class _ClauseChecker:
         if mention is not None:
             owned = self.maps.prices_of(mention.item_id)
             if owned is None or value not in owned or not self._cited_with_value(mention.item_id, value):
-                return _block(BlockReason.BLOCKED_PRICE, self._span(expression), "PRICE_BELONGS_TO_OTHER_ITEM", expression.text)
-        if self.caller_items:
-            if not any(self._cited_with_value(item_id, value) for item_id in self.caller_items):
-                return _block(BlockReason.BLOCKED_PRICE, self._span(expression), "CALLER_ITEM_NOT_CITED", expression.text)
+                return _block(
+                    BlockReason.BLOCKED_PRICE,
+                    self._span(expression),
+                    "PRICE_BELONGS_TO_OTHER_ITEM",
+                    expression.text,
+                )
+        if self.caller_items and not any(
+            self._cited_with_value(item_id, value) for item_id in self.caller_items
+        ):
+            return _block(
+                BlockReason.BLOCKED_PRICE, self._span(expression), "CALLER_ITEM_NOT_CITED", expression.text
+            )
         self._note_range_bound(expression, value)
         return None
 
@@ -1271,7 +1335,11 @@ class _ClauseChecker:
             bound = next(iter(spoken))
             needed = "FROM" if bound == entry.minimum else "UP_TO"
             expression = self._find_expression_with_value(bound)
-            qualifier = qualifier_near(self.tokens, expression.token_start, expression.token_end) if expression else None
+            qualifier = (
+                qualifier_near(self.tokens, expression.token_start, expression.token_end)
+                if expression
+                else None
+            )
             if qualifier != needed:
                 span = self._span(expression) if expression else None
                 return _block(
@@ -1298,18 +1366,38 @@ class _ClauseChecker:
         if isinstance(value, Fraction) and value.denominator == 1:
             value = int(value)
         if not isinstance(value, int):
-            return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "FRACTIONAL_PERCENT", expression.text)
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER,
+                self._span(expression),
+                "FRACTIONAL_PERCENT",
+                expression.text,
+            )
         declared_for = self.claims.discount_percents.get(value)
         if declared_for is None:
-            return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "PERCENT_NOT_DECLARED", expression.text)
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER,
+                self._span(expression),
+                "PERCENT_NOT_DECLARED",
+                expression.text,
+            )
         mention = self._nearest_mention(expression)
         if mention is not None:
             entry = self.maps.entity_of(mention.item_id)
             if entry is None or not entry.negotiable:
-                return _block(BlockReason.BLOCKED_POLICY, self._span(expression), "DISCOUNT_ITEM_NOT_NEGOTIABLE", expression.text)
+                return _block(
+                    BlockReason.BLOCKED_POLICY,
+                    self._span(expression),
+                    "DISCOUNT_ITEM_NOT_NEGOTIABLE",
+                    expression.text,
+                )
             cited = [item_id for item_id in declared_for if item_id is not None]
             if cited and not any(self.maps.same_item_family(mention.item_id, item_id) for item_id in cited):
-                return _block(BlockReason.BLOCKED_POLICY, self._span(expression), "DISCOUNT_BELONGS_TO_OTHER_ITEM", expression.text)
+                return _block(
+                    BlockReason.BLOCKED_POLICY,
+                    self._span(expression),
+                    "DISCOUNT_BELONGS_TO_OTHER_ITEM",
+                    expression.text,
+                )
         return None
 
     def _clock_is_declared(self, value: str, meridiem_known: bool) -> bool:
@@ -1320,7 +1408,10 @@ class _ClauseChecker:
         if meridiem_known:
             return False
         hour, minute = value.split(":")
-        return any(candidate.endswith(":" + minute) and int(candidate[:2]) % 12 == int(hour) % 12 for candidate in declared)
+        return any(
+            candidate.endswith(":" + minute) and int(candidate[:2]) % 12 == int(hour) % 12
+            for candidate in declared
+        )
 
     def _check_clock(self, expression: NumberExpression) -> VerifyResult | None:
         if self._clock_is_declared(str(expression.value), expression.meridiem_known):
@@ -1335,23 +1426,39 @@ class _ClauseChecker:
         if self.callback_cue:
             if value in self.claims.callback_minutes:
                 return None
-            return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "CALLBACK_NOT_SLA", expression.text)
-        fact_covered = any(fact.fact_type == "DURATION_MINUTES" and value in fact.ints for fact in self.claims.fact_entries)
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "CALLBACK_NOT_SLA", expression.text
+            )
+        fact_covered = any(
+            fact.fact_type == "DURATION_MINUTES" and value in fact.ints for fact in self.claims.fact_entries
+        )
         claim_covered = value in self.claims.duration_values
         if not (fact_covered or claim_covered):
             if expression.alternate_clock is not None:
                 # "ఆరు గంటలు పది నిమిషాలు" can be a clock time as well as a duration.
                 if self._clock_is_declared(expression.alternate_clock, meridiem_known=False):
                     return None
-                reason = BlockReason.BLOCKED_HOURS if self.has_hours_phrase else BlockReason.BLOCKED_ORPHAN_NUMBER
+                reason = (
+                    BlockReason.BLOCKED_HOURS if self.has_hours_phrase else BlockReason.BLOCKED_ORPHAN_NUMBER
+                )
                 return _block(reason, self._span(expression), "DURATION_NOT_DECLARED", expression.text)
-            return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "DURATION_NOT_DECLARED", expression.text)
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER,
+                self._span(expression),
+                "DURATION_NOT_DECLARED",
+                expression.text,
+            )
         if claim_covered and not fact_covered:
             mention = self._nearest_mention(expression)
             if mention is not None:
                 entry = self.maps.entity_prices.get(mention.item_id)
                 if entry is None or entry.duration_mins != value:
-                    return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "DURATION_BELONGS_TO_OTHER_ITEM", expression.text)
+                    return _block(
+                        BlockReason.BLOCKED_ORPHAN_NUMBER,
+                        self._span(expression),
+                        "DURATION_BELONGS_TO_OTHER_ITEM",
+                        expression.text,
+                    )
         return None
 
     def _check_date(self, expression: NumberExpression) -> VerifyResult | None:
@@ -1403,16 +1510,28 @@ class _ClauseChecker:
                 return None
             if fact.fact_type in ("IDENTIFIER", "TEXT") and (digits.lstrip("0") or "0") in fact.digit_runs:
                 return None
-        return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "PHONE_NOT_DECLARED", expression.text)
+        return _block(
+            BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "PHONE_NOT_DECLARED", expression.text
+        )
 
     def _check_count(self, expression: NumberExpression) -> VerifyResult | None:
         value = expression.value
         if isinstance(value, Fraction):
             if value.denominator != 1:
-                return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "FRACTIONAL_COUNT", expression.text)
+                return _block(
+                    BlockReason.BLOCKED_ORPHAN_NUMBER,
+                    self._span(expression),
+                    "FRACTIONAL_COUNT",
+                    expression.text,
+                )
             value = int(value)
         if isinstance(value, str):
-            return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "COUNT_NOT_DECLARED", expression.text)
+            return _block(
+                BlockReason.BLOCKED_ORPHAN_NUMBER,
+                self._span(expression),
+                "COUNT_NOT_DECLARED",
+                expression.text,
+            )
         for fact in self.claims.fact_entries:
             if fact.fact_type == "COUNT" and value in fact.ints:
                 return None
@@ -1425,7 +1544,9 @@ class _ClauseChecker:
             for candidate in self.claims.declared_clocks:
                 if candidate.endswith(":00") and int(candidate[:2]) % 12 == value % 12:
                     return None
-        return _block(BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "NUMBER_NOT_DECLARED", expression.text)
+        return _block(
+            BlockReason.BLOCKED_ORPHAN_NUMBER, self._span(expression), "NUMBER_NOT_DECLARED", expression.text
+        )
 
     # -- policy -------------------------------------------------------------
 
@@ -1462,12 +1583,18 @@ class _ClauseChecker:
         status = self.header.status
 
         # A price of zero on the cited item is the other way "free" can be true (SC-221).
-        if mention.category is RestrictedCategory.FREE and polarity is Polarity.AFFIRMATIVE and self._free_price_zero(mention):
+        if (
+            mention.category is RestrictedCategory.FREE
+            and polarity is Polarity.AFFIRMATIVE
+            and self._free_price_zero(mention)
+        ):
             return None
 
         # A discount is declared with discount_claims (SC-222), or with a boolean
         # on max_discount_pct when no percentage is spoken.
-        discount_declared = mention.category is RestrictedCategory.DISCOUNT and bool(self.header.discount_claims)
+        discount_declared = mention.category is RestrictedCategory.DISCOUNT and bool(
+            self.header.discount_claims
+        )
 
         if not cited and not discount_declared:
             if status == "ESCALATE":
@@ -1481,7 +1608,11 @@ class _ClauseChecker:
                 return None
             # A "free" claim needs its own true key or a price of zero (SC-221);
             # other restricted words need a declared claim.
-            detail = "FREE_WITHOUT_OWN_KEY" if mention.category is RestrictedCategory.FREE else "RESTRICTED_WORD_NOT_DECLARED"
+            detail = (
+                "FREE_WITHOUT_OWN_KEY"
+                if mention.category is RestrictedCategory.FREE
+                else "RESTRICTED_WORD_NOT_DECLARED"
+            )
             return _block(BlockReason.BLOCKED_POLICY, span, detail, mention.text)
 
         # A declared discount percentage cannot sit beside "no discount".
@@ -1490,7 +1621,11 @@ class _ClauseChecker:
 
         # A key about "free" answers only the free question: a "parking_free" claim
         # says nothing about whether parking exists, and vice versa (SC-038).
-        relevant = [key for key in cited if (mention.category is RestrictedCategory.FREE) == ("free" in key.split("_"))]
+        relevant = [
+            key
+            for key in cited
+            if (mention.category is RestrictedCategory.FREE) == ("free" in key.split("_"))
+        ]
         for key in relevant:
             value = self.maps.discount_offered if key == "max_discount_pct" else policy_map[key]
             if value == _POLICY_UNSPECIFIED:
@@ -1517,7 +1652,9 @@ class _ClauseChecker:
                 return True
         return False
 
-    def _primary_value(self, category: RestrictedCategory, keys: tuple[str, ...], policy_map: Mapping[str, Any]) -> Any:
+    def _primary_value(
+        self, category: RestrictedCategory, keys: tuple[str, ...], policy_map: Mapping[str, Any]
+    ) -> Any:
         """What the maps say about a restricted topic, for undeclared escalation clauses."""
         if category is RestrictedCategory.DISCOUNT:
             return self.maps.discount_offered
@@ -1541,7 +1678,12 @@ class _ClauseChecker:
         claims = self.header.hours_claims
         if not claims:
             statement = self.statements[0]
-            return _block(BlockReason.BLOCKED_HOURS, (statement.start, statement.end), "HOURS_NOT_DECLARED", statement.text)
+            return _block(
+                BlockReason.BLOCKED_HOURS,
+                (statement.start, statement.end),
+                "HOURS_NOT_DECLARED",
+                statement.text,
+            )
         for statement in self.statements:
             if statement.state is None:
                 continue

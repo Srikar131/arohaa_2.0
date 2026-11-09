@@ -11,23 +11,21 @@ import json
 from typing import Any
 
 import pytest
+from fixture_data import CLINIC_MAPS, SCHEMA_DIR, context, header, make_maps
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
-from referencing import Registry, Resource
-
 from pipeline.zero_guess_verifier import (
+    _HEADER_KEYS,
     MAX_HEADER_BYTES,
     BlockReason,
     CompiledMaps,
     CompiledMapsError,
     SessionFacts,
-    _HEADER_KEYS,
     _parse_header,
     verify,
 )
-
-from fixture_data import CLINIC_MAPS, SCHEMA_DIR, context, header, make_maps
+from referencing import Registry, Resource
 
 
 def _load_schema(name: str) -> dict[str, Any]:
@@ -125,8 +123,10 @@ def test_oversized_header_is_blocked(maps: CompiledMaps, session: SessionFacts) 
     assert result.detail == "HEADER_TOO_LONG"
 
 
-def test_header_at_exactly_512_bytes_including_newline_is_accepted(maps: CompiledMaps, session: SessionFacts) -> None:
-    filler = 512 - len('{"status":"VERIFIED"}\n'.encode("utf-8"))
+def test_header_at_exactly_512_bytes_including_newline_is_accepted(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
+    filler = 512 - len(b'{"status":"VERIFIED"}\n')
     line = " " * filler + '{"status":"VERIFIED"}\n'
     assert len(line.encode("utf-8")) == 512
     assert verify(line, "Hello sir.", maps, session, context()).passed
@@ -140,7 +140,9 @@ def test_header_at_513_bytes_is_blocked(maps: CompiledMaps, session: SessionFact
     assert result.detail == "HEADER_TOO_LONG"
 
 
-def test_header_without_trailing_newline_counts_the_newline(maps: CompiledMaps, session: SessionFacts) -> None:
+def test_header_without_trailing_newline_counts_the_newline(
+    maps: CompiledMaps, session: SessionFacts
+) -> None:
     body = '{"status":"VERIFIED"}'
     line = " " * (MAX_HEADER_BYTES - len(body)) + body  # 512 bytes with no newline, 513 with one
     result = verify(line, "Hello sir.", maps, session, context())
@@ -150,7 +152,10 @@ def test_header_without_trailing_newline_counts_the_newline(maps: CompiledMaps, 
 
 def test_header_cache_is_not_confused_by_content(maps: CompiledMaps, session: SessionFacts) -> None:
     assert verify('{"status":"VERIFIED"}\n', "Hello sir.", maps, session, context()).passed
-    assert verify('{"status":"NOPE"}\n', "Hello sir.", maps, session, context()).reason is BlockReason.BLOCKED_HEADER_INVALID
+    assert (
+        verify('{"status":"NOPE"}\n', "Hello sir.", maps, session, context()).reason
+        is BlockReason.BLOCKED_HEADER_INVALID
+    )
     assert verify('{"status":"VERIFIED"}\n', "Hello sir.", maps, session, context()).passed
 
 
@@ -171,7 +176,9 @@ def test_empty_clause_passes_when_header_is_valid(maps: CompiledMaps, session: S
 _SAFE_TEXT = st.text(alphabet=st.characters(codec="ascii", exclude_characters='\n\r"\\'), max_size=12)
 
 _ITEM_ID = st.one_of(
-    st.sampled_from(["SRV_001", "SRV_002", "ABC", "ADDON_XRAY", "FACT.address", "SESSION.cod_amount_inr", "TOOL.a.b"]),
+    st.sampled_from(
+        ["SRV_001", "SRV_002", "ABC", "ADDON_XRAY", "FACT.address", "SESSION.cod_amount_inr", "TOOL.a.b"]
+    ),
     st.sampled_from(["srv_001", "S1", "", "SRV-001", "FACT.", "SESSION.Bad"]),
     _SAFE_TEXT,
 )
@@ -194,7 +201,9 @@ _DURATION_CLAIM = st.fixed_dictionaries(
     }
 )
 _POLICY_VALUE = st.one_of(st.booleans(), st.just("UNSPECIFIED_ESCALATE"), _SAFE_TEXT, st.integers(0, 5))
-_POLICY_KEY = st.one_of(st.sampled_from(["parking_available", "max_discount_pct", "ab", "Bad", "x" * 70]), _SAFE_TEXT)
+_POLICY_KEY = st.one_of(
+    st.sampled_from(["parking_available", "max_discount_pct", "ab", "Bad", "x" * 70]), _SAFE_TEXT
+)
 _POLICY_CLAIMS = st.dictionaries(_POLICY_KEY, _POLICY_VALUE, min_size=0, max_size=3)
 _CLOCK = st.one_of(st.sampled_from(["09:30", "23:59", "00:00", "9:30", "24:00", "12:60"]), _SAFE_TEXT)
 _DAY = st.one_of(
@@ -202,10 +211,18 @@ _DAY = st.one_of(
     _SAFE_TEXT,
 )
 _HOURS_CLAIM = st.fixed_dictionaries(
-    {"day": _DAY}, optional={"open": _CLOCK, "close": _CLOCK, "state": st.one_of(st.sampled_from(["OPEN", "CLOSED"]), _SAFE_TEXT)}
+    {"day": _DAY},
+    optional={
+        "open": _CLOCK,
+        "close": _CLOCK,
+        "state": st.one_of(st.sampled_from(["OPEN", "CLOSED"]), _SAFE_TEXT),
+    },
 )
 _FACT_CLAIMS = st.lists(
-    st.one_of(st.sampled_from(["FACT.address", "SESSION.order_id", "TOOL.check_slots.date", "BAD", "FACT."]), _SAFE_TEXT),
+    st.one_of(
+        st.sampled_from(["FACT.address", "SESSION.order_id", "TOOL.check_slots.date", "BAD", "FACT."]),
+        _SAFE_TEXT,
+    ),
     min_size=0,
     max_size=3,
 )
@@ -237,11 +254,15 @@ def test_hand_written_validator_matches_the_contract(obj: dict[str, Any]) -> Non
     contract_valid = _HEADER_VALIDATOR.is_valid(obj)
     parsed = _parse_header(line)
     validator_valid = not isinstance(parsed, str)
-    assert validator_valid is contract_valid, (obj, parsed, sorted(_HEADER_VALIDATOR.iter_errors(obj), key=str)[:1])
+    assert validator_valid is contract_valid, (
+        obj,
+        parsed,
+        sorted(_HEADER_VALIDATOR.iter_errors(obj), key=str)[:1],
+    )
 
 
 def test_header_field_set_matches_the_contract() -> None:
-    assert _HEADER_KEYS == frozenset(_HEADER_SCHEMA["properties"])
+    assert frozenset(_HEADER_SCHEMA["properties"]) == _HEADER_KEYS
     assert _HEADER_SCHEMA["required"] == ["status"]
 
 
@@ -270,7 +291,9 @@ def test_fixture_maps_are_valid_under_the_contract() -> None:
         lambda m: m.update(version_number=0),
         lambda m: m.pop("bargaining_policy"),
         lambda m: m.update(bargaining_policy="NEVER_DISCOUNT"),
-        lambda m: m["entity_price_map"].update(bad_id={"price_type": "FIXED", "exact": 1, "negotiable": False}),
+        lambda m: m["entity_price_map"].update(
+            bad_id={"price_type": "FIXED", "exact": 1, "negotiable": False}
+        ),
         lambda m: m["entity_price_map"]["SRV_001"].update(price_type="MAYBE"),
         lambda m: m["entity_price_map"]["SRV_001"].update(exact=-1),
         lambda m: m["entity_price_map"]["SRV_001"].update(exact=500.5),
@@ -309,7 +332,9 @@ def test_session_facts_accept_tool_results_mid_call() -> None:
         session.add("TOOL.slots.bad_time", {"fact_type": "CLOCK_TIME", "value": "25:00"})
 
 
-def test_verify_never_touches_the_network_or_disk(monkeypatch: pytest.MonkeyPatch, maps: CompiledMaps, session: SessionFacts) -> None:
+def test_verify_never_touches_the_network_or_disk(
+    monkeypatch: pytest.MonkeyPatch, maps: CompiledMaps, session: SessionFacts
+) -> None:
     """Rejection trigger: the verifier must not need a network call in the speech path."""
     import builtins
     import socket
