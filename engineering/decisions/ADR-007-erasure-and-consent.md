@@ -102,7 +102,7 @@ The code holds the same list in `apps/api-gateway/compliance/consent_store.py` (
 | `users_rbac` | EXCLUDED | Not reached. | Tenant staff and Arohha staff accounts, not callers. Cleared by a staff member's own account erasure, which is not built yet. |
 | `loopback_verifications` | EXCLUDED | Not reached. | Only the tenant's own numbers in forwarding set-up tests (Doc 04). No caller is ever in it. |
 
-Everything else in this workflow rests on one fact: several of these tables hold the number in the clear and can only be found by it. So the worker reads the number once, with this principal's key, from one ledger row just before destruction (section 6, step 5). Only `K_lookup` is needed for `recipient_preferences`.
+Several of these tables hold the number in the clear and can only be found by it, so the worker reads the number once, with this principal's key, from one ledger row just before destruction (section 6, step 4). `recipient_preferences` needs no number: it is found by the lookup hash stored on the key row itself.
 
 Free text that has no erased state, and that the erasure worker cannot write, is listed in section 9 (item 8). Those columns are the Chief Architect's to rule on.
 
@@ -142,8 +142,8 @@ Fields come from Doc 06 and Doc 10 as corrected. Added by this design: `chain_se
 | Item | After erasure |
 | :--- | :--- |
 | `data_principal_keys.wrapped_key` and `phone_lookup_hash` | Set to NULL. Key material gone from the live database. |
-| Mutable PII (section 5) | Overwritten to the erased state or deleted. |
-| Recordings | Objects deleted. |
+| Mutable PII (section 5) | Overwritten to the erased state, in every table section 5 marks WIPED. |
+| Stored objects | Recordings, audio slices and the campaign lead files that list the person: deleted. |
 | Ledger row fields (chain, metadata, token, ciphertext, signature) | Unchanged. |
 | `dpdp_erasure_requests` and the tombstone | Kept as audit of the erasure. They hold no personal data. |
 | Chain verification | Still passes. |
@@ -159,7 +159,7 @@ Stated plainly, because a lawyer has to judge it (Q2, Q7):
 5. **The tenant's own systems.** A tenant's CRM or staff notes are the tenant's to erase.
 6. **Key-service audit logs** hold key and principal identifiers only.
 7. **Sole proprietors.** A tenant that is an individual has a `tenant_id`, which links to their own business identity. Their own data is handled under their account, not a caller's erasure request.
-8. **Free text outside the erased state.** `call_sessions.call_objective`, `call_sessions.structured_output_schema` and `call_sessions.missed_call_whatsapp_bridge` come from the tenant's API request and can name a person (Doc 07's own example mentions an address); `needs_you_escalations.owner_response_text` is the owner's typed reply. None of these is in the table's erased-state CHECK, and the erasure worker has no grant to write them. `idempotency_keys.response_body` can hold a response body until its row expires and is purged. These stay after a caller's erasure. Either the columns join the erased state (a migration change for the Chief Architect), or the API contract forbids personal data in them. Until one of those happens they are named here rather than wiped.
+8. **Free text outside the erased state.** `call_sessions.call_objective`, `call_sessions.structured_output_schema` and `call_sessions.missed_call_whatsapp_bridge` come from the tenant's API request and can name a person (Doc 07's own example mentions an address); `needs_you_escalations.owner_response_text` is the owner's typed reply. None of these is in the table's erased-state CHECK, and the erasure worker has no grant to write them. `idempotency_keys.response_body` can hold a response body until its row expires and is purged, and `recipient_preferences.consent_reference` (an external consent-register identifier) stays on the erased row because the worker has no grant to write it. These stay after a caller's erasure. Either the columns join the erased state (a migration change for the Chief Architect), or the API contract forbids personal data in them. Until one of those happens they are named here rather than wiped.
 
 ## 10. Failure modes
 
