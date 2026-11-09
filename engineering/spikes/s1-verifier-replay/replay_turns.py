@@ -161,7 +161,7 @@ def write_run(label: str) -> Path:
         "recent_item_ids_supplied": "recent_item_ids" in _CONTEXT_FIELDS,
         "turns": [dataclasses.asdict(turn) for turn in turns],
     }
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     counts = Counter(label_of(turn) for turn in turns)
     blocked = sum(count for name, count in counts.items() if name not in PASS_LABELS)
     print(f"{label}: {len(turns)} turns, {blocked} blocked, written to {path}")

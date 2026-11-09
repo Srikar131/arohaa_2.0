@@ -815,6 +815,17 @@ def test_a_numeric_looking_word_beside_a_number_is_unknown(text: str) -> None:
     assert any(number.kind is NumberKind.UNKNOWN for number in find_numbers(text)), text
 
 
+def test_a_label_in_the_address_does_not_mask_a_number_word(session: SessionFacts) -> None:
+    # "No" in the address reduces to the same consonant as "nau"; a label is not a place.
+    maps = make_maps(
+        {"fact_map": {"FACT.address": {"fact_type": "ADDRESS", "value": "Road No 2, Koti, Hyderabad"}}}
+    )
+    fields = {"fact_claims": ["FACT.address"], "item_price_claims": [CONSULT]}
+    result = check(fields, "Consultation nau sau rupaye.", maps, session, language="hi-IN")
+    assert result.detail == "PRICE_NOT_CLAIMED"
+    assert result.text == "nau sau rupaye"
+
+
 def test_a_word_beside_the_rupee_sign_is_not_a_number_stem(maps: CompiledMaps, session: SessionFacts) -> None:
     # "charges" starts with "char" (4), but the rupee sign is not a currency word beside it.
     result = check({"item_price_claims": [CONSULT]}, "Consultation charges ₹500 sir.", maps, session)

@@ -575,8 +575,16 @@ def _address_units_of(value: str) -> tuple[tuple[_AddressUnit, ...], frozenset[s
             if label is None and len(token.norm) == 6 and token.norm.isdigit():
                 label = "pin"
             units.append(_AddressUnit(token.norm, digits, label))
-        elif token.kind == 0 and len(token.norm) >= 2:
-            words.add(place_skeleton(token.norm))
+        elif (
+            token.kind == 0
+            and len(token.norm) >= 2
+            and token.norm not in _ADDRESS_LABEL_WORDS
+            and token.norm not in _ADDRESS_NUMBER_WORDS
+        ):
+            # Labels are not places, and a one-consonant skeleton would match too much.
+            skeleton = place_skeleton(token.norm)
+            if len(skeleton) >= 2:
+                words.add(skeleton)
     return tuple(units), frozenset(words)
 
 
