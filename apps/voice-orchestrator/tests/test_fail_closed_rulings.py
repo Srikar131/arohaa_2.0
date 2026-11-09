@@ -100,6 +100,26 @@ class TestAnswersToAFalsePolicy:
         assert result.escalate, clause
 
     @pytest.mark.parametrize(
+        ("clause", "language"),
+        [
+            ("The owner has it.", "en-IN"),
+            ("The owner says we have it.", "en-IN"),
+            ("It is not unavailable.", "en-IN"),
+            ("There is no restriction.", "en-IN"),
+            ("कोई रोक नहीं है।", "hi-IN"),
+            ("कोई बात नहीं।", "hi-IN"),
+            ("మా దగ్గర పర్వాలేదు.", "te-IN"),
+            ("Paravaledu sir.", "te-IN"),
+        ],
+    )
+    def test_a_shape_that_only_looks_like_a_denial_or_a_deferral_is_blocked(
+        self, clause: str, language: str, false_maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(CITE_PARKING_FALSE, clause, false_maps, session, self.QUESTION, language)
+        assert not result.passed, (clause, result)
+        assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
+
+    @pytest.mark.parametrize(
         "clause",
         [
             "Yes, for all our root canal patients.",
@@ -200,6 +220,19 @@ class TestAnswersToAFalsePolicy:
         result = check(CITE_PARKING_FALSE, clause, false_maps, session, self.QUESTION)
         assert not result.passed, clause
         assert result.reason is BlockReason.BLOCKED_POLICY, (clause, result)
+
+    @pytest.mark.parametrize(
+        "clause",
+        [
+            "Let me connect you to the doctor.",
+            "I will transfer your call to the reception.",
+        ],
+    )
+    def test_a_handover_is_a_deferral(
+        self, clause: str, false_maps: CompiledMaps, session: SessionFacts
+    ) -> None:
+        result = check(CITE_PARKING_FALSE, clause, false_maps, session, self.QUESTION)
+        assert result.passed, (clause, result)
 
     def test_a_verified_claim_on_another_topic_is_spoken(
         self, false_maps: CompiledMaps, session: SessionFacts
@@ -441,6 +474,7 @@ class TestTrailingItems:
             ("Root canal also.", "en-IN"),
             ("root canal as well.", "en-IN"),
             ("also root canal.", "en-IN"),
+            ("root canal is also.", "en-IN"),
             ("root canal costs the same.", "en-IN"),
             ("root canal is equal.", "en-IN"),
             ("रूट कैनाल भी।", "hi-IN"),

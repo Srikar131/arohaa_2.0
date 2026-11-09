@@ -600,6 +600,7 @@ _EXCLUSION_PHRASES: dict[RestrictedCategory, tuple[str, ...]] = {
         "क्रेडिट कार्ड",
         "credit card lo",
         "debit credit",
+        "credit debit",
     ),
     RestrictedCategory.DISCOUNT: (),
     RestrictedCategory.PARKING: (),
@@ -726,7 +727,7 @@ def _match_parts(
     last = len(parts) - 1
     for k, part in enumerate(parts):
         if k > 0:
-            while j < n and tokens[j].text in ("-", "\u2013"):
+            while j < n and tokens[j].text in ("-", "\u2013", "/"):
                 j += 1
         if j >= n:
             return None
@@ -1080,6 +1081,7 @@ _NEGATION_WORDS = frozenset(
         "తీసుకోం",
         "అంగీకరించము",
         "ఇవ్వడం",
+        "ఇవ్వబడదు",
         # Telugu, Roman.
         "ledu",
         "ledhu",
@@ -1105,6 +1107,7 @@ _NEGATION_WORDS = frozenset(
         "ivvam",
         "teesukomu",
         "teesukom",
+        "ivvabadadu",
         "angeekarinchamu",
         "levandi",
         # Hindi, native.
@@ -1182,10 +1185,23 @@ for _phrase in (
     "not certain",
     "ask the doctor",
     "ask the owner",
-    "can't say",
-    "cannot say",
+    "can't say for sure",
+    "cannot say for sure",
     "can't confirm",
     "cannot confirm",
+    "connect you",
+    "transfer you",
+    "transfer your call",
+    "कनेक्ट",
+    "ट्रांसफर",
+    "connect kar",
+    "transfer kar",
+    "కనెక్ట్",
+    "ట్రాన్స్ఫర్",
+    "connect chestha",
+    "connect chesta",
+    "transfer chestha",
+    "transfer chesta",
     # Telugu, native.
     "తెలియదు",
     "తెలీదు",
@@ -1268,6 +1284,14 @@ for _phrase in (
     "నోట్",
     "నోట్ చేసుకున్నాను",
     "నోట్ చేశాను",
+    "note చేశాను",
+    "note చేసాను",
+    "note చేసుకున్నాను",
+    "note చేసి",
+    "note कर",
+    "note किया",
+    "note लिख",
+    "नोट लिख",
 ):
     _DEFERRAL_INDEX.add(_phrase, True)
 _DEFERRAL_INDEX.finish()
@@ -1361,6 +1385,22 @@ _PROBLEM_WORDS = frozenset(
         "samasya",
         "pareshani",
         "chinta",
+        "restriction",
+        "restrictions",
+        "बात",
+        "मना",
+        "मनाही",
+        "रोक",
+        "पाबंदी",
+        "baat",
+        "mana",
+        "manahi",
+        "rok",
+        "paabandi",
+        "pabandi",
+        "అడ్డు",
+        "నిషేధం",
+        "ఆంక్ష",
         "సమస్య",
         "సమస్యలు",
         "ఇబ్బంది",
@@ -1370,6 +1410,12 @@ _PROBLEM_WORDS = frozenset(
         "ibbandi",
         "samasyalu",
     )
+)
+
+# Telugu "it is fine" words end in the negative suffix but say the opposite.
+_FINE_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("పర్వాలేదు", "ఫర్వాలేదు", "parvaledu", "paravaledu", "paravaaledu", "farvaledu")
 )
 
 _AFFIRMATION_WORDS = frozenset(
@@ -1427,7 +1473,7 @@ def _negates_a_problem_word(tokens: Sequence[Token], k: int) -> bool:
 def _is_real_negation(tokens: Sequence[Token], k: int) -> bool:
     """A negation word that denies the topic rather than a problem word (SC-245)."""
     norm = tokens[k].norm
-    if not (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)):
+    if norm in _FINE_WORDS or not (norm in _NEGATION_WORDS or norm.endswith(_NEGATION_SUFFIXES)):
         return False
     # "Road No 36" and "No. 5" use "no" as "number".
     if norm == "no" and k + 1 < len(tokens):
@@ -1967,6 +2013,11 @@ _DENIAL_WORDS = frozenset(
     )
 )
 
+# Naming the owner says nothing by itself: "the owner has it". The verb must defer.
+_WEAK_DEFERRAL_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("owner", "ओनर", "मालिक", "maalik", "malik", "యజమాని", "ఓనర్", "ఓనరు", "yajamani")
+)
 # An explicit "yes" keeps a clause from being a deferral (SC-254). "Sure, let me check"
 # is not on this list: "sure" there only acknowledges the request.
 _EXPLICIT_YES_WORDS = frozenset(
@@ -2001,6 +2052,8 @@ _ITEM_POSTPOSITIONS = frozenset(
     normalize_word(word)
     for word in (
         "for",
+        "is",
+        "are",
         "ka",
         "ki",
         "ke",
@@ -2094,8 +2147,10 @@ def _segment_is_a_denial(
     Hindi and Telugu put the verb last, so a final negation ("... सुविधा उपलब्ध नहीं है")
     denies the whole clause whatever the subject words are.
     """
-    negated = any(_is_real_negation(tokens, k) for k in indices)
-    if negated and all(
+    negations = sum(1 for k in indices if _is_real_negation(tokens, k))
+    if negations > 1:
+        return False  # "It is not unavailable" is a double negative.
+    if negations == 1 and all(
         tokens[k].norm in _DENIAL_WORDS or tokens[k].norm in extra_words or _is_real_negation(tokens, k)
         for k in indices
     ):
@@ -2138,7 +2193,10 @@ def answer_form(
     words = [k for k in range(len(tokens)) if tokens[k].kind == 0]
     if all(tokens[k].norm in _COURTESY_WORDS for k in words):
         return AnswerForm.COURTESY
-    if any(_DEFERRAL_INDEX.match_at(tokens, k) is not None for k in words):
+    if any(
+        _DEFERRAL_INDEX.match_at(tokens, k) is not None and tokens[k].norm not in _WEAK_DEFERRAL_WORDS
+        for k in words
+    ):
         explicit_yes = any(tokens[k].norm in _EXPLICIT_YES_WORDS for k in words)
         asserted = asserts_availability(tokens) and not _has_real_negation(tokens)
         return AnswerForm.OTHER if explicit_yes or asserted else AnswerForm.DEFERRAL
@@ -2752,6 +2810,10 @@ CALLBACK_CUE_PHRASES = (
     "phone kar denge",
     "कॉल कर देंगे",
     "फोन कर देंगे",
+    "कॉल करके",
+    "फोन करके",
+    "call karke",
+    "phone karke",
     "contact karenge",
     "संपर्क करेंगे",
 )

@@ -2844,6 +2844,9 @@ class _ClauseChecker:
         previous = tokens[before].norm if before >= 0 else ""
         previous_two = f"{tokens[before - 1].norm} {tokens[before].norm}" if before >= 1 else previous
         after = expression.token_end
+        # "9:00 बजे तक", "9 గంటల వరకు": the hour word sits between the time and "until".
+        while after < len(tokens) and tokens[after].norm in _HOUR_WORDS:
+            after += 1
         following = tokens[after].norm if after < len(tokens) else ""
         if (
             previous in _CLOSE_TIME_CUES_BEFORE
@@ -3076,6 +3079,10 @@ _SPAN_FILLERS = frozenset(
         "గంటలకు",
         "గంట",
     )
+)
+_HOUR_WORDS = frozenset(
+    normalize_word(word)
+    for word in ("baje", "बजे", "గంటలు", "గంటల", "గంటలకు", "గంట", "ganta", "gantala", "gantalaku")
 )
 _CLOSE_TIME_CUES_BEFORE = frozenset(
     (
