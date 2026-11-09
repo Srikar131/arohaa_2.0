@@ -6,7 +6,7 @@
 **Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations. Under FR-32 the cap covers Phase 0 and Waves 1 to 3 together, in small smoke tests of 5 to 15 turns per check.
 
 ## Done
-- Founder rulings, FR-01 to FR-33, and the spec audit (`engineering/spec-corrections.md`).
+- Founder rulings, FR-01 to FR-38, and the spec audit (`engineering/spec-corrections.md`).
 - All 6 vendor checks (`engineering/vendor-check/`).
 - Architecture, service designs, decision records, sprint plan, cost model.
 - P0-B1 monorepo: CI, web builds and contract lock pass. The `data` and `media` partial stacks are proven. The full stack has never started; it is in Wave 1's scope (SC-264).
@@ -25,26 +25,25 @@
 ## In progress
 | Piece | Owner | Where |
 | :--- | :--- | :--- |
-| SC-278: database enforcement of `VERIFIED` on erasure requests | Role 04 | Worktree `p0-integration`. Uses the `data` stack, and the heavy-step lock is held for it |
+| P0-R3: final Red-Team pass on the combined fixes | Role 10 | Worktree `r10-final`, brief `engineering/briefs/P0-R3-red-team-final.md`. Uses the `data` stack, and the heavy-step lock is held for it |
 
-Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 verifier fixes (attack tests down from 158 failures to 17, all 17 characterisation cases the rulings changed; replay blocks 54 to 46), P0-B3-F1 billing and grant fixes, and P0-B5-F2 compliance fixes. Branch `p0-integration` keeps `main` green until the final Red-Team pass.
+Finished and merged into the integration branch, not yet on `main`: P0-S1-F1 verifier fixes (attack tests down from 158 failures to 17, all 17 characterisation cases the rulings changed; replay blocks 54 to 46), P0-B3-F1 billing and grant fixes, P0-B5-F2 compliance fixes, and SC-278's database guard on `VERIFIED`. Branch `p0-integration` keeps `main` green until the final Red-Team pass.
 
 ## Dropped or moved
 - P0-S5 barge-in experiments and the repeat `saaras:v4` run: dropped from Phase 0 by FR-19. Barge-in is verified in Wave 1.
 
 ## Waiting on the founder
 - Plivo KYC and number provisioning. Live dialing stays behind the gate until the founder confirms them (FR-33).
-- The 65% margin flag in Doc 09:107 (SC-144).
 - The language review sheet goes to the founder's Telugu and Hindi reviewer when it is final.
 - The remaining PROPOSED entries, listed in section 11 of the founder package.
 
 ## Next step
-1. Finish SC-278 on `p0-integration`.
-2. A fresh Red-Team pass (brief `engineering/briefs/P0-R3-red-team-final.md`, worktree `r10-final`) re-runs Parts 1 and 2, updates the 17 characterisation cases, and decides the three billing tests whose fixture or pinned number the rebuild fix affects.
-3. If it passes, merge `p0-integration` to `main`, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
+1. A fresh Red-Team pass (brief `engineering/briefs/P0-R3-red-team-final.md`, worktree `r10-final`) re-runs Parts 1 and 2, updates the 17 characterisation cases, and decides the three billing tests whose fixture or pinned number the rebuild fix affects.
+2. If it passes, merge `p0-integration` and `r10-final` to `main`, update the founder package and go straight to Wave 1: full FastAPI backend, working voice worker, end-to-end local stack start. Design first, contracts first, at most 2 agents at once. Stop at the end of Wave 1 with the Red-Team sign-off report.
 
 ## Carried into Wave 1
-- SC-265: the free-text fields that survive erasure, and the outbox relay honouring `pii_erased_at`.
+- FR-38: the erasure function wipes or redacts the remaining 14 columns (with a narrow exception to the append-only `audit_logs`), and the spelling-generation and prompt fixes clear the 33 false blocks. The outbox relay honours `pii_erased_at`.
+- FR-35: confirm the explicit-cache P95 before the 510-minute switch applies. FR-34's fee and FR-36's alert are built with billing and A04.
 - `arohha_platform` has table-level update on `prosody_finetune_dataset`, including `tenant_id`. Narrow it.
 - Erased-state columns have no one-way trigger on most tables, so the erasure role could write them back. Consider a guard.
 - First full stack start, and the production images, so the image check in the mock gate runs.

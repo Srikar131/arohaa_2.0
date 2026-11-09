@@ -57,9 +57,9 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 4. Replace Doc 05's figures and the 65% margin flag in Doc 09, which would trip on every tenant.
 5. Rule on GST (SC-075). If ₹6.00 includes it, every margin above falls by ₹0.92 per minute.
 
-**Your rulings (FR-23, FR-24, FR-28, ADR-002, ADR-010):** `gemini-3.5-flash` with implicit caching is the default for SMB tenants below 1,300 billed minutes a month, explicit caching applies at or above that, and Flash-Lite is selectable per tenant where latency matters less. No GPUs at launch. ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
+**Your rulings (FR-23, FR-24, FR-28, FR-34, FR-35, FR-36, ADR-002, ADR-010):** `gemini-3.5-flash` with implicit caching is the default for SMB tenants below 510 billed minutes a month. Explicit caching applies at or above that, once Wave 1 confirms its P95. Flash-Lite is selectable per tenant where latency matters less. The shared pool is ₹0 on the starter pack, and a dedicated number carries a ₹199 monthly fee, waived at 300 billed minutes. The low-margin alert is 22% on implicit-cache tenants and 40% on explicit-cache tenants. No GPUs at launch. ₹6.00 is exclusive of GST. Doc 05's table is replaced in `spec-corrections.md`.
 
-**What that means.** The default costs ₹4.24 a minute, a 29% margin. A ₹600 starter tenant using 100 minutes with a dedicated number at ₹200 a month loses ₹24 a month. With explicit caching, the S2 first-clause P95 was 2.6 s, above your 1,850 ms target, so the high-volume tier needs checking on the real pipeline in Wave 1. On Flash an always-warm cache pays for itself at about 510 billed minutes a month, so 1,300 is the more cautious line. Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it.
+**What that means.** The default costs ₹4.24 a minute, a 29% margin. A starter tenant at 100 minutes earns ₹176 a month on the shared pool and ₹175 with a dedicated number. With explicit caching, the S2 first-clause P95 was 2.6 s, above your 1,850 ms target, so that tier needs checking on the real pipeline in Wave 1. At the 510-minute switch the cache storage cancels the saving, so the all-in cost is still about ₹4.24 and reaches ₹3.16 only as volume grows. The 40% alert is therefore measured before storage. Flash-Lite's first token had a P95 of 18.2 s and 7.9 s in the two runs that measured it.
 
 ### 2.3 Outbound numbers
 
@@ -88,7 +88,7 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 
 The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
 
-It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data, and they get fixed in Wave 1, before any real caller's data can flow (SC-265, SC-271).
+It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data. Wave 1 adds them to the erasure function, before any real caller's data can flow (FR-38).
 
 ## 4. Measured results
 
@@ -196,9 +196,11 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 
 **Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
+**Decided on 2026-11-10:** starter-pack number pricing (FR-34), the 510-minute cache switch (FR-35), the A04 margin alert (FR-36), aligning test expectations (FR-37), and the Wave 1 priorities (FR-38).
+
 **Still open, none of which holds up Wave 1:**
-1. The 65% margin flag in Doc 09:107, which every tenant would trip at these margins (SC-144).
-2. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
+1. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
+2. Whether a tenant whose carrier strips the forwarded-from number, and so cannot use the shared pool, pays the ₹199 for its dedicated number (FR-34).
 
 **Before any real caller's data flows** (these do not block the build):
 - Google's written India commitment, or reserved capacity (SC-132).
