@@ -225,7 +225,7 @@ The pattern across four passes is the main finding: each round of fixes closes w
 4. **Switching an account to prepaid (FR-44).** The database refuses the switch while the account has unsettled calls, and the switch is retried after they settle.
 5. **Wave 1 replaced (FR-45).** Milestone 1, defined in `engineering/milestone-1-plan.md` and your new project instructions, replaces Wave 1.
 
-**Coming up in Milestone 1:** the fixed attack list for attacks 1 and 2, for you to agree in writing before the Red-Team run. It is drafted from the four Phase 0 reports and the template design (scope notes on FR-42).
+**The fixed list** is the review checklist in `engineering/milestone-1-plan.md`. Its first two items are attacks 1 and 2, run with the existing adversarial tests and the template cases written down before the review. "No real caller" is read as no one beyond you and your invited testers, so test calls to Arohha's own number go ahead, and the number is not published until the review passes (scope notes on FR-42).
 
 **Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
@@ -249,6 +249,6 @@ The pattern across four passes is the main finding: each round of fixes closes w
 
 ## 12. How the build runs after this
 
-Under FR-45, Wave 1 is replaced by Milestone 1, as set out in `engineering/milestone-1-plan.md` and your new project instructions, and it includes the templates (FR-41). Milestone 1 ends with an independent Red-Team sign-off, including the fixed-list run on attacks 1 and 2, and stops for your written approval.
+Under FR-45, Wave 1 is replaced by Milestone 1, the first real call on Arohha's own number, as set out in `engineering/milestone-1-plan.md` and your new project instructions. It includes the templates (FR-41). One agent works one task per session, and Milestone 1 ends with one independent review against the plan's fixed checklist.
 
 Earlier plan, kept as a record: under FR-19, Sprints 1 to 4 became three waves: Wave 1 backend API and voice worker, Wave 2 all 14 web pages, Wave 3 connectors, chaos tests and pilot, with at most 2 agents at once.

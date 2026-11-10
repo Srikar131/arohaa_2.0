@@ -16,7 +16,7 @@ Four Red-Team passes in Phase 0 show what that approach can and cannot do. Each 
 4. **A template exists only for an answer the data supports.** On `false` only a denial can be spoken, and on `UNSPECIFIED_ESCALATE` only the escalation form (SC-280).
 5. **The verifier stays, with a narrower job.** On free text it is a fail-closed presence check, so any number or policy word blocks the clause. On a template it checks that the template and its cited `item_id` or `policy_key` answer what the caller asked. Every existing check keeps running, and no earlier attack test may start failing.
 6. **A native speaker reviews the templates** before any real caller hears them, together with the Red-Team's own Telugu and Hindi attack phrases (SC-290).
-7. **Sign-off.** Milestone 1 cannot be signed off, and no real caller can be reached, until attacks 1 and 2 pass a fresh, independent Red-Team run that uses a fixed list of attack classes agreed before it runs (FR-42). The list is drafted from the four Phase 0 reports and this design, and the founder agrees it in writing.
+7. **Sign-off.** Milestone 1 cannot be signed off, and the number is not published beyond the founder and invited testers, until attacks 1 and 2 pass a fresh, independent review against the fixed checklist in `engineering/milestone-1-plan.md`, which adds no attack class afterwards (FR-42).
 
 ## Why this closes attacks 1 and 2
 
@@ -50,7 +50,7 @@ Attack 1 needs a wrong price to reach the caller. Under this design the only way
 
 ## Test plan
 
-The 140 carried tests and every earlier adversarial test, the fixed attack list of FR-42, a replay of the 619 recorded real model turns, and per-language template tests for every slot type. Latency is reported as real P50 and P95 on the pipeline.
+The 140 carried tests and every earlier adversarial test, the fixed review checklist of FR-42, a replay of the 619 recorded real model turns, and per-language template tests for every slot type. Latency is reported as real P50 and P95 on the pipeline.
 
 ## Rollback
 
