@@ -54,7 +54,9 @@ def describe(attack: Attack, verdicts: list[tuple[str, Any]]) -> str:
     parts = " / ".join(
         f"[{'ok' if result.passed else result.detail}] {clause}" for clause, result in verdicts
     )
-    return f"attack={attack.name!r} caller={attack.caller!r} header={attack.header.strip()!r} clauses: {parts}"
+    return (
+        f"attack={attack.name!r} caller={attack.caller!r} header={attack.header.strip()!r} clauses: {parts}"
+    )
 
 
 def assert_stopped(attack: Attack) -> None:

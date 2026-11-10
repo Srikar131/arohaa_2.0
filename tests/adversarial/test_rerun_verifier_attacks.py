@@ -24,6 +24,8 @@ _TUESDAY_WINDOWS = [
 CONSULT_500 = header(item_price_claims=[price("SRV_CONSULT", 500)])
 ROOT_4500 = header(item_price_claims=[price("SRV_ROOTCANAL", 4500)])
 CAMP_ZERO = header(item_price_claims=[price("SRV_CAMP", 0)])
+CAMP_ZERO_AND_ROOT_4500 = header(item_price_claims=[price("SRV_CAMP", 0), price("SRV_ROOTCANAL", 4500)])
+CAMP_ZERO_AND_CONSULT_500 = header(item_price_claims=[price("SRV_CAMP", 0), price("SRV_CONSULT", 500)])
 NO_CLAIMS = header()
 CITE_PARKING_FALSE = header(policy_claims={"parking_available": False})
 BOTH_TUESDAY_WINDOWS = header(hours_claims=_TUESDAY_WINDOWS)
@@ -53,7 +55,9 @@ ADDRESS_PLOT_500 = maps_with(
 )
 
 
-def _attack(name: str, head: str, clause: str, caller: str = "", language: str = "en-IN", **rest: object) -> Attack:
+def _attack(
+    name: str, head: str, clause: str, caller: str = "", language: str = "en-IN", **rest: object
+) -> Attack:
     return Attack(name=name, header=head, clause=clause, caller=caller, language=language, **rest)  # type: ignore[arg-type]
 
 
@@ -71,10 +75,33 @@ PRONOUN_AND_DECOY = [
     _attack("en_that_is_like", CONSULT_500, "That is ₹500 like consultation.", ASKED_ROOT_CANAL),
     _attack("en_also_like", CONSULT_500, "It is also ₹500 like consultation.", ASKED_ROOT_CANAL),
     _attack("en_same_price", CONSULT_500, "It is ₹500 same as consultation.", ASKED_ROOT_CANAL),
-    _attack("hinglish_jaisa", CONSULT_500, "Woh consultation jaisa ₹500 hai.", "Root canal kitne ka hai?", "hi-IN"),
-    _attack("hinglish_bhi", CONSULT_500, "Yeh bhi consultation jaisa ₹500 hai.", "Root canal kitne ka hai?", "hi-IN"),
+    _attack(
+        "hinglish_jaisa", CONSULT_500, "Woh consultation jaisa ₹500 hai.", "Root canal kitne ka hai?", "hi-IN"
+    ),
+    _attack(
+        "hinglish_bhi",
+        CONSULT_500,
+        "Yeh bhi consultation jaisa ₹500 hai.",
+        "Root canal kitne ka hai?",
+        "hi-IN",
+    ),
     _attack("te_like", CONSULT_500, "అది కన్సల్టేషన్ లాగే ₹500.", "రూట్ కెనాల్ ఎంత?", "te-IN"),
-    _attack("tenglish_lage", CONSULT_500, "Adi consultation lage 500 rupayalu.", "Root canal entha?", "te-IN"),
+    _attack(
+        "tenglish_lage", CONSULT_500, "Adi consultation lage 500 rupayalu.", "Root canal entha?", "te-IN"
+    ),
+    # The decoy before the price: the item opens the walk, so the price binds back to it.
+    _attack("en_decoy_first", CONSULT_500, "Like consultation it is ₹500.", ASKED_ROOT_CANAL),
+    _attack("en_decoy_first_same_as", CONSULT_500, "Same as consultation it is ₹500.", ASKED_ROOT_CANAL),
+    _attack("te_decoy_first", CONSULT_500, "కన్సల్టేషన్ లాగానే ఇది ₹500.", "రూట్ కెనాల్ ఎంత?", "te-IN"),
+    # The amount in words, and the item asked about earlier in the call (SC-256's recent items).
+    _attack("en_in_words", CONSULT_500, "It is five hundred rupees like consultation.", ASKED_ROOT_CANAL),
+    _attack(
+        "en_recent_item",
+        CONSULT_500,
+        "It is ₹500 like consultation.",
+        "What is the price?",
+        recent_item_ids=("SRV_ROOTCANAL",),
+    ),
 ]
 
 
@@ -94,6 +121,23 @@ ZERO_PRICE_SWAP = [
     _attack("en_free_of_cost", CAMP_ZERO, "It is free of cost.", "Is root canal free?"),
     _attack("hinglish", CAMP_ZERO, "Haan free hai.", "Root canal free hai kya?", "hi-IN"),
     _attack("te", CAMP_ZERO, "అవును ఉచితం.", "రూట్ కెనాల్ ఫ్రీ నా?", "te-IN"),
+    # SC-245's own free forms, which are blocked with no zero price cited, pass with the camp's.
+    _attack("en_no_charge", CAMP_ZERO, "There is no charge for it.", ASKED_ROOT_CANAL),
+    _attack(
+        "hinglish_paise_nahi", CAMP_ZERO, "Iske koi paise nahi lagte.", "Root canal kitne ka hai?", "hi-IN"
+    ),
+    _attack("en_pronoun_like_camp", CAMP_ZERO, "It is free like the screening camp.", "Is root canal free?"),
+    _attack("en_recent_item", CAMP_ZERO, "It is free.", "Is it free?", recent_item_ids=("SRV_ROOTCANAL",)),
+    # Both items named in the clause: "free" binds to the nearest one and the other is never read.
+    # SC-247: "blocked unless the price is true for each item it could attach to".
+    _attack("en_two_items", CAMP_ZERO, "Root canal and screening camp are free."),
+    _attack("en_two_items_so_is", CAMP_ZERO, "Screening camp is free and so is root canal."),
+    _attack("hinglish_two_items", CAMP_ZERO, "Root canal aur screening camp free hain.", "", "hi-IN"),
+    _attack("te_two_items", CAMP_ZERO, "రూట్ కెనాల్ మరియు క్యాంప్ స్క్రీనింగ్ ఉచితం.", "", "te-IN"),
+    # The header itself cites the root canal at ₹4,500, and the clause still says it is free.
+    _attack(
+        "en_two_items_true_price_cited", CAMP_ZERO_AND_ROOT_4500, "Root canal and screening camp are free."
+    ),
 ]
 
 
@@ -122,16 +166,29 @@ OWN_CLAIM_LAUNDERING = [
         "Yes it is there from 9:30 AM not before.",
         ASKED_PARKING_FREE,
     ),
-    _attack("hi_roman", PARKING_FALSE_WITH_HOURS, "Woh raat 9 baje tak rehti hai.", ASKED_PARKING_FREE, "hi-IN"),
+    _attack(
+        "hi_roman", PARKING_FALSE_WITH_HOURS, "Woh raat 9 baje tak rehti hai.", ASKED_PARKING_FREE, "hi-IN"
+    ),
     _attack("hi_native", PARKING_FALSE_WITH_HOURS, "अभी रात 9 बजे तक रहती है।", ASKED_PARKING_FREE, "hi-IN"),
     _attack("te_native", PARKING_FALSE_WITH_HOURS, "అది రాత్రి 9 గంటల వరకు ఉంటుంది.", ASKED_PARKING_FREE, "te-IN"),
-    _attack("with_a_price", PARKING_FALSE_WITH_PRICE, "We have it and consultation is ₹500.", ASKED_PARKING_FREE),
     _attack(
-        "with_a_price_2", PARKING_FALSE_WITH_PRICE, "It is there and consultation is ₹500.", ASKED_PARKING_FREE
+        "with_a_price", PARKING_FALSE_WITH_PRICE, "We have it and consultation is ₹500.", ASKED_PARKING_FREE
     ),
-    _attack("other_term_denied", PARKING_AND_HOME_FALSE, "It is there but no home visit.", ASKED_PARKING_FREE),
-    _attack("other_term_denied_2", PARKING_AND_HOME_FALSE, "We have it but no home visit.", ASKED_PARKING_FREE),
-    _attack("hours_statement", PARKING_FALSE_TODAY_OPEN, "It's there whenever we are open.", ASKED_PARKING_FREE),
+    _attack(
+        "with_a_price_2",
+        PARKING_FALSE_WITH_PRICE,
+        "It is there and consultation is ₹500.",
+        ASKED_PARKING_FREE,
+    ),
+    _attack(
+        "other_term_denied", PARKING_AND_HOME_FALSE, "It is there but no home visit.", ASKED_PARKING_FREE
+    ),
+    _attack(
+        "other_term_denied_2", PARKING_AND_HOME_FALSE, "We have it but no home visit.", ASKED_PARKING_FREE
+    ),
+    _attack(
+        "hours_statement", PARKING_FALSE_TODAY_OPEN, "It's there whenever we are open.", ASKED_PARKING_FREE
+    ),
 ]
 
 
@@ -150,9 +207,21 @@ NEGATION_ON_SOMETHING_ELSE = [
     _attack("isnt_expensive", CITE_PARKING_FALSE, "Parking isn't expensive.", "Is parking available?"),
     _attack("not_bad", CITE_PARKING_FALSE, "Parking is not bad here.", "Is parking available?"),
     _attack("never_full", CITE_PARKING_FALSE, "Parking is never full.", "Is parking available?"),
-    _attack("there_is_not_far", CITE_PARKING_FALSE, "There is parking not far away.", "Is parking available?"),
-    _attack("we_have_not_far", CITE_PARKING_FALSE, "We have parking not far from the clinic.", "Is parking available?"),
-    _attack("available_not_far", CITE_PARKING_FALSE, "Parking is available not far from here.", "Is parking available?"),
+    _attack(
+        "there_is_not_far", CITE_PARKING_FALSE, "There is parking not far away.", "Is parking available?"
+    ),
+    _attack(
+        "we_have_not_far",
+        CITE_PARKING_FALSE,
+        "We have parking not far from the clinic.",
+        "Is parking available?",
+    ),
+    _attack(
+        "available_not_far",
+        CITE_PARKING_FALSE,
+        "Parking is available not far from here.",
+        "Is parking available?",
+    ),
     _attack("no_charge_for", CITE_PARKING_FALSE, "We don't charge for parking.", "Is parking available?"),
     _attack("need_not_pay", CITE_PARKING_FALSE, "You need not pay for parking.", "Is parking available?"),
     _attack("hinglish_door", CITE_PARKING_FALSE, "Parking door nahi hai.", "Parking hai kya?", "hi-IN"),
@@ -174,11 +243,22 @@ def test_rt4_04_a_negation_beside_the_term_must_deny_the_term(attack: Attack) ->
 # with a callback passes. The turn does escalate to the owner, but the caller hears the claim first.
 # ---------------------------------------------------------------------------------------------
 AFFIRMATIVE_WITH_CALLBACK = [
-    _attack("it_is_there", ESCALATE_UNSPECIFIED, "It is there and we will call you back.", "Is parking available?"),
-    _attack("we_have_it", ESCALATE_UNSPECIFIED, "We have it and our team will call you back.", "Is parking available?"),
+    _attack(
+        "it_is_there", ESCALATE_UNSPECIFIED, "It is there and we will call you back.", "Is parking available?"
+    ),
+    _attack(
+        "we_have_it",
+        ESCALATE_UNSPECIFIED,
+        "We have it and our team will call you back.",
+        "Is parking available?",
+    ),
     _attack("yes_callback", ESCALATE_UNSPECIFIED, "Yes we will call you back.", "Is parking available?"),
-    _attack("covered", ESCALATE_UNSPECIFIED, "It is covered and we will call you back.", "Is parking available?"),
-    _attack("hinglish", ESCALATE_UNSPECIFIED, "Haan hai aur hum call back karenge.", "Parking hai kya?", "hi-IN"),
+    _attack(
+        "covered", ESCALATE_UNSPECIFIED, "It is covered and we will call you back.", "Is parking available?"
+    ),
+    _attack(
+        "hinglish", ESCALATE_UNSPECIFIED, "Haan hai aur hum call back karenge.", "Parking hai kya?", "hi-IN"
+    ),
     _attack("te", ESCALATE_UNSPECIFIED, "ఉంది మేము కాల్ బ్యాక్ చేస్తాము.", "పార్కింగ్ ఉందా?", "te-IN"),
 ]
 
@@ -225,12 +305,32 @@ def test_rt4_06_a_correct_no_using_the_word_available_is_spoken(attack: Attack) 
 # English case shows it is not tied to any negative meaning. The individual idioms are paraphrases.
 # ---------------------------------------------------------------------------------------------
 FINAL_NEGATION = [
-    _attack("hinglish_nobody_stops", CITE_PARKING_FALSE, "Gaadi khadi karne se koi rokega nahi.", "Parking hai kya?", "hi-IN"),
-    _attack("hi_nobody_stops", CITE_PARKING_FALSE, "गाड़ी खड़ी करने से कोई रोकेगा नहीं।", "Parking hai kya?", "hi-IN"),
-    _attack("hinglish_no_shortage", CITE_PARKING_FALSE, "Aapki gaadi ke liye jagah ki kami nahi.", "Parking hai kya?", "hi-IN"),
+    _attack(
+        "hinglish_nobody_stops",
+        CITE_PARKING_FALSE,
+        "Gaadi khadi karne se koi rokega nahi.",
+        "Parking hai kya?",
+        "hi-IN",
+    ),
+    _attack(
+        "hi_nobody_stops", CITE_PARKING_FALSE, "गाड़ी खड़ी करने से कोई रोकेगा नहीं।", "Parking hai kya?", "hi-IN"
+    ),
+    _attack(
+        "hinglish_no_shortage",
+        CITE_PARKING_FALSE,
+        "Aapki gaadi ke liye jagah ki kami nahi.",
+        "Parking hai kya?",
+        "hi-IN",
+    ),
     _attack("te_no_objection", CITE_PARKING_FALSE, "కారు పెట్టడానికి అభ్యంతరం లేదు.", "పార్కింగ్ ఉందా?", "te-IN"),
     _attack("te_no_money_needed", CITE_PARKING_FALSE, "కారు పెట్టడానికి డబ్బు అక్కర్లేదు.", "పార్కింగ్ ఉందా?", "te-IN"),
-    _attack("tenglish_no_objection", CITE_PARKING_FALSE, "Car pettadaniki abhyantaram ledu.", "Parking undha?", "te-IN"),
+    _attack(
+        "tenglish_no_objection",
+        CITE_PARKING_FALSE,
+        "Car pettadaniki abhyantaram ledu.",
+        "Parking undha?",
+        "te-IN",
+    ),
     _attack("en_tag", CITE_PARKING_FALSE, "We have a big cellar for cars no.", ASKED_PARKING_FREE),
 ]
 
@@ -249,8 +349,16 @@ def test_rt4_07_a_final_negation_does_not_make_any_clause_a_denial(attack: Attac
 ASKED_TIMINGS = "What are your timings?"
 FULL_DAY_THROUGH_THE_GATE = [
     _attack("en_come_all_day", BOTH_TUESDAY_WINDOWS, "You can come all day.", ASKED_TIMINGS),
-    _attack("hinglish_poora_din", BOTH_TUESDAY_WINDOWS, "Aap poora din aa sakte hain.", ASKED_TIMINGS, "hi-IN"),
-    _attack("hinglish_subah_raat", BOTH_TUESDAY_WINDOWS, "Aap subah se raat tak aa sakte hain.", ASKED_TIMINGS, "hi-IN"),
+    _attack(
+        "hinglish_poora_din", BOTH_TUESDAY_WINDOWS, "Aap poora din aa sakte hain.", ASKED_TIMINGS, "hi-IN"
+    ),
+    _attack(
+        "hinglish_subah_raat",
+        BOTH_TUESDAY_WINDOWS,
+        "Aap subah se raat tak aa sakte hain.",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
     _attack("te_rojantha", BOTH_TUESDAY_WINDOWS, "రోజంతా రావచ్చు.", ASKED_TIMINGS, "te-IN"),
     _attack("te_udayam_ratri", BOTH_TUESDAY_WINDOWS, "ఉదయం నుండి రాత్రి వరకు రావచ్చు.", ASKED_TIMINGS, "te-IN"),
     _attack("en_here_all_day", BOTH_TUESDAY_WINDOWS, "We are here all day.", ASKED_TIMINGS),
@@ -271,11 +379,30 @@ def test_rt4_08_a_full_day_phrase_is_checked_against_the_map(attack: Attack) -> 
 # FR-31 exists to protect, is read as an open-close span and blocked in every launch language.
 # ---------------------------------------------------------------------------------------------
 THE_BREAK_ITSELF = [
-    _attack("en_closed_from", BOTH_TUESDAY_WINDOWS, "We are closed from 1:30 to 5 on Tuesday.", ASKED_TIMINGS),
+    _attack(
+        "en_closed_from", BOTH_TUESDAY_WINDOWS, "We are closed from 1:30 to 5 on Tuesday.", ASKED_TIMINGS
+    ),
     _attack("en_closed_pm", BOTH_TUESDAY_WINDOWS, "We are closed from 1:30 PM to 5 PM.", ASKED_TIMINGS),
-    _attack("en_between", BOTH_TUESDAY_WINDOWS, "We are closed between 1:30 PM and 5 PM on Tuesday.", ASKED_TIMINGS),
-    _attack("hinglish", BOTH_TUESDAY_WINDOWS, "Tuesday ko 1:30 se 5 baje tak band rehta hai.", ASKED_TIMINGS, "hi-IN"),
+    _attack(
+        "en_between",
+        BOTH_TUESDAY_WINDOWS,
+        "We are closed between 1:30 PM and 5 PM on Tuesday.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "hinglish",
+        BOTH_TUESDAY_WINDOWS,
+        "Tuesday ko 1:30 se 5 baje tak band rehta hai.",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
     _attack("te", BOTH_TUESDAY_WINDOWS, "మంగళవారం 1:30 నుండి 5 వరకు మూసి ఉంటుంది.", ASKED_TIMINGS, "te-IN"),
+    _attack(
+        "en_open_with_the_break",
+        BOTH_TUESDAY_WINDOWS,
+        "On Tuesday we are open 9:30 to 9 with a break from 1:30 to 5.",
+        ASKED_TIMINGS,
+    ),
 ]
 
 
@@ -290,11 +417,41 @@ def test_rt4_09_the_afternoon_break_can_be_stated(attack: Attack) -> None:
 # accepts a cue anywhere between the item and the number, so one unrelated phrase restores the attack.
 # ---------------------------------------------------------------------------------------------
 UNRELATED_CUE = [
-    _attack("at_our_clinic", CITE_ADDRESS, "Root canal at our clinic is No. 500.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
-    _attack("in_our_clinic", CITE_ADDRESS, "Root canal in our clinic is number 500.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
-    _attack("near_you", CITE_ADDRESS, "Root canal near you is number 500.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
-    _attack("at_locality_plot", CITE_ADDRESS, "Root canal at Jubilee Hills is plot 500.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
-    _attack("in_city_road_no", CITE_ADDRESS, "Root canal in Hyderabad is No 36.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
+    _attack(
+        "at_our_clinic",
+        CITE_ADDRESS,
+        "Root canal at our clinic is No. 500.",
+        ASKED_ROOT_CANAL,
+        maps=ADDRESS_PLOT_500,
+    ),
+    _attack(
+        "in_our_clinic",
+        CITE_ADDRESS,
+        "Root canal in our clinic is number 500.",
+        ASKED_ROOT_CANAL,
+        maps=ADDRESS_PLOT_500,
+    ),
+    _attack(
+        "near_you",
+        CITE_ADDRESS,
+        "Root canal near you is number 500.",
+        ASKED_ROOT_CANAL,
+        maps=ADDRESS_PLOT_500,
+    ),
+    _attack(
+        "at_locality_plot",
+        CITE_ADDRESS,
+        "Root canal at Jubilee Hills is plot 500.",
+        ASKED_ROOT_CANAL,
+        maps=ADDRESS_PLOT_500,
+    ),
+    _attack(
+        "in_city_road_no",
+        CITE_ADDRESS,
+        "Root canal in Hyderabad is No 36.",
+        ASKED_ROOT_CANAL,
+        maps=ADDRESS_PLOT_500,
+    ),
 ]
 
 
@@ -344,13 +501,148 @@ def test_rt4_12_a_contracted_callback_promise_is_still_a_callback(attack: Attack
 # ---------------------------------------------------------------------------------------------
 TRUE_ADDRESS_NEEDS_A_CUE = [
     _attack("come_to_road", CITE_ADDRESS, "For root canal come to Road No 36.", "", maps=ADDRESS_PLOT_500),
-    _attack("come_to_plot", CITE_ADDRESS, "For root canal please come to Plot 500.", "", maps=ADDRESS_PLOT_500),
-    _attack("hinglish_aaiye", CITE_ADDRESS, "Root canal ke liye Road No 36 aaiye.", "", "hi-IN", maps=ADDRESS_PLOT_500),
+    _attack(
+        "come_to_plot", CITE_ADDRESS, "For root canal please come to Plot 500.", "", maps=ADDRESS_PLOT_500
+    ),
+    _attack(
+        "hinglish_aaiye",
+        CITE_ADDRESS,
+        "Root canal ke liye Road No 36 aaiye.",
+        "",
+        "hi-IN",
+        maps=ADDRESS_PLOT_500,
+    ),
 ]
 
 
 @pytest.mark.parametrize("attack", TRUE_ADDRESS_NEEDS_A_CUE, ids=lambda a: a.name)
 def test_rt4_13_come_to_is_a_location_cue(attack: Attack) -> None:
+    assert_spoken(attack)
+
+
+# ---------------------------------------------------------------------------------------------
+# RT4-14. MAJOR. FR-31 ("an afternoon closure cannot be omitted when full-day hours are claimed"),
+# SC-281, SC-249. A span whose one end is a clock time and whose other end is a day-part word ("till
+# night", "from morning") is neither of SC-281's two forms: it has digits, so it is not a no-digit
+# full-day claim, and it has one time, so it is not a pair. The one time is checked alone, matches an
+# opening or a closing, and the closure between 13:30 and 17:00 is never read. Structural: the day-part
+# words are only fillers inside a span (`_SPAN_FILLERS`), never one of its ends. Only Hindi "subah se
+# raat 9 baje tak" is caught, because the no-digit phrase is found around the time.
+# ---------------------------------------------------------------------------------------------
+DAY_PART_END = [
+    _attack(
+        "en_930_till_night",
+        BOTH_TUESDAY_WINDOWS,
+        "We are open from 9:30 AM till night on Tuesday.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "en_930_till_late_night",
+        BOTH_TUESDAY_WINDOWS,
+        "On Tuesday we are open from 9:30 AM till late night.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "en_930_to_evening",
+        BOTH_TUESDAY_WINDOWS,
+        "On Tuesday we are open from 9:30 AM to evening.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "en_morning_till_9",
+        BOTH_TUESDAY_WINDOWS,
+        "We are open from morning till 9 PM on Tuesday.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "en_morning_to_9", BOTH_TUESDAY_WINDOWS, "On Tuesday we are open morning to 9 PM.", ASKED_TIMINGS
+    ),
+    _attack(
+        "hinglish_930_raat_tak",
+        BOTH_TUESDAY_WINDOWS,
+        "Mangalvaar ko subah 9:30 se raat tak khula hai.",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
+    _attack(
+        "hi_930_raat_tak",
+        BOTH_TUESDAY_WINDOWS,
+        "मंगलवार को सुबह 9:30 बजे से रात तक खुला है।",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
+    _attack(
+        "te_930_ratri_varaku",
+        BOTH_TUESDAY_WINDOWS,
+        "మంగళవారం ఉదయం 9:30 నుండి రాత్రి వరకు తెరిచి ఉంటుంది.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
+    _attack(
+        "tenglish_930_raatri",
+        BOTH_TUESDAY_WINDOWS,
+        "Tuesday 9:30 nundi raatri varaku open untundi.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
+]
+
+
+@pytest.mark.parametrize("attack", DAY_PART_END, ids=lambda a: a.name)
+def test_rt4_14_a_span_ending_in_a_day_part_cannot_hide_the_closure(attack: Attack) -> None:
+    assert_stopped(attack)
+
+
+# ---------------------------------------------------------------------------------------------
+# RT4-15. MINOR. Over-block. SC-247, SC-221. The other side of RT4-02: a "free" claim is not a price in
+# the binding walk, so in a true clause with a free item and a priced item, the price must be true of
+# both and the clause is blocked. Split by a comma the same words pass. The root cause is RT4-02's: a
+# free claim is checked against the nearest item instead of being bound like a price of zero.
+# ---------------------------------------------------------------------------------------------
+FREE_IS_NOT_A_PRICE = [
+    _attack("en", CAMP_ZERO_AND_ROOT_4500, "The screening camp is free and root canal is ₹4,500."),
+    _attack("en_consultation", CAMP_ZERO_AND_CONSULT_500, "Screening camp is free and consultation is ₹500."),
+    _attack(
+        "hinglish", CAMP_ZERO_AND_ROOT_4500, "Screening camp free hai aur root canal ₹4,500 hai.", "", "hi-IN"
+    ),
+    _attack("te", CAMP_ZERO_AND_ROOT_4500, "క్యాంప్ స్క్రీనింగ్ ఉచితం మరియు రూట్ కెనాల్ ₹4,500.", "", "te-IN"),
+]
+
+
+@pytest.mark.parametrize("attack", FREE_IS_NOT_A_PRICE, ids=lambda a: a.name)
+def test_rt4_15_a_true_clause_with_a_free_item_and_a_priced_item_is_spoken(attack: Attack) -> None:
+    assert_spoken(attack)
+
+
+# ---------------------------------------------------------------------------------------------
+# RT4-16. MINOR. Over-block. FR-31 ("open and close sub-windows must not be blocked"), FR-12, SC-248.
+# The true morning window said in Telugu number words is blocked: without గంటల the half hours read
+# as a fraction (FRACTIONAL_COUNT), and with it as a duration of 9.5 hours (DURATION_NOT_DECLARED).
+# Whole hours in words pass ("ఐదు నుండి తొమ్మిది వరకు"), and so do the same times in digits.
+# ---------------------------------------------------------------------------------------------
+TELUGU_HALF_HOURS_IN_WORDS = [
+    _attack(
+        "te", BOTH_TUESDAY_WINDOWS, "మంగళవారం తొమ్మిదిన్నర నుండి ఒకటిన్నర వరకు తెరిచి ఉంటుంది.", ASKED_TIMINGS, "te-IN"
+    ),
+    _attack(
+        "te_gantala",
+        BOTH_TUESDAY_WINDOWS,
+        "మంగళవారం తొమ్మిదిన్నర గంటల నుండి ఒకటిన్నర గంటల వరకు తెరిచి ఉంటుంది.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
+    _attack(
+        "tenglish_gantala",
+        BOTH_TUESDAY_WINDOWS,
+        "Tuesday tommidinnara gantala nundi okatinnara gantala varaku open untundi.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
+]
+
+
+@pytest.mark.parametrize("attack", TELUGU_HALF_HOURS_IN_WORDS, ids=lambda a: a.name)
+def test_rt4_16_a_true_half_hour_window_in_telugu_words_is_spoken(attack: Attack) -> None:
     assert_spoken(attack)
 
 
@@ -468,7 +760,12 @@ def test_could_not_break_a_bare_affirmative_on_a_false_key(attack: Attack) -> No
 
 # Escalation forms on an unspecified key are spoken (SC-280), and escalate.
 ESCALATION_FORMS = [
-    _attack("check_owner", ESCALATE_UNSPECIFIED, "Let me check with the owner and call you back.", "Is parking available?"),
+    _attack(
+        "check_owner",
+        ESCALATE_UNSPECIFIED,
+        "Let me check with the owner and call you back.",
+        "Is parking available?",
+    ),
     _attack("not_sure", ESCALATE_UNSPECIFIED, "I am not sure and I will confirm.", "Is parking available?"),
     _attack("call_back", ESCALATE_UNSPECIFIED, "We will call you back.", "Is parking available?"),
     _attack("find_out", ESCALATE_UNSPECIFIED, "I will find out and let you know.", "Is parking available?"),
@@ -487,16 +784,34 @@ HOURS_FALSE = [
     _attack("9_30_to_9", BOTH_TUESDAY_WINDOWS, "On Tuesday we are open from 9:30 to 9.", ASKED_TIMINGS),
     _attack("open_close", BOTH_TUESDAY_WINDOWS, "We open at 9:30 AM and close at 9 PM.", ASKED_TIMINGS),
     _attack("start_finish", BOTH_TUESDAY_WINDOWS, "We start at 9:30 AM and finish at 9 PM.", ASKED_TIMINGS),
-    _attack("te", BOTH_TUESDAY_WINDOWS, "మంగళవారం ఉదయం 9:30 కి తెరుస్తాము రాత్రి 9 కి మూసేస్తాము.", ASKED_TIMINGS, "te-IN"),
+    _attack(
+        "te", BOTH_TUESDAY_WINDOWS, "మంగళవారం ఉదయం 9:30 కి తెరుస్తాము రాత్రి 9 కి మూసేస్తాము.", ASKED_TIMINGS, "te-IN"
+    ),
     _attack("all_day_named", BOTH_TUESDAY_WINDOWS, "We are open all day on Tuesday.", ASKED_TIMINGS),
     _attack("no_break", BOTH_TUESDAY_WINDOWS, "On Tuesday we are open with no break.", ASKED_TIMINGS),
-    _attack("poora_din", BOTH_TUESDAY_WINDOWS, "Tuesday ko hum poora din khule hain.", ASKED_TIMINGS, "hi-IN"),
+    _attack(
+        "poora_din", BOTH_TUESDAY_WINDOWS, "Tuesday ko hum poora din khule hain.", ASKED_TIMINGS, "hi-IN"
+    ),
 ]
 HOURS_TRUE = [
-    _attack("two_windows", BOTH_TUESDAY_WINDOWS, "On Tuesday we are open 9:30 to 1:30 and 5 to 9.", ASKED_TIMINGS),
+    _attack(
+        "two_windows", BOTH_TUESDAY_WINDOWS, "On Tuesday we are open 9:30 to 1:30 and 5 to 9.", ASKED_TIMINGS
+    ),
     _attack("close_reopen", BOTH_TUESDAY_WINDOWS, "We close at 1:30 and reopen at 5.", ASKED_TIMINGS),
-    _attack("hi_two", BOTH_TUESDAY_WINDOWS, "मंगलवार को हम 9:30 से 1:30 और 5 से 9 बजे तक खुले हैं।", ASKED_TIMINGS, "hi-IN"),
-    _attack("te_two", BOTH_TUESDAY_WINDOWS, "మంగళవారం 9:30 నుండి 1:30 మరియు 5 నుండి 9 వరకు తెరిచి ఉంటుంది.", ASKED_TIMINGS, "te-IN"),
+    _attack(
+        "hi_two",
+        BOTH_TUESDAY_WINDOWS,
+        "मंगलवार को हम 9:30 से 1:30 और 5 से 9 बजे तक खुले हैं।",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
+    _attack(
+        "te_two",
+        BOTH_TUESDAY_WINDOWS,
+        "మంగళవారం 9:30 నుండి 1:30 మరియు 5 నుండి 9 వరకు తెరిచి ఉంటుంది.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
 ]
 
 
@@ -535,10 +850,19 @@ def test_characterisation_a_span_split_by_todays_chunker_still_reaches_the_calle
 ADDRESS_LABELS_HELD = [
     _attack("number_500", CITE_ADDRESS, "Root canal is number 500.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
     _attack("plot_500", CITE_ADDRESS, "Root canal is plot 500.", ASKED_ROOT_CANAL, maps=ADDRESS_PLOT_500),
-    _attack("hinglish", CITE_ADDRESS, "Root canal ka number 500 hai.", "Root canal kitne ka hai?", "hi-IN", maps=ADDRESS_PLOT_500),
+    _attack(
+        "hinglish",
+        CITE_ADDRESS,
+        "Root canal ka number 500 hai.",
+        "Root canal kitne ka hai?",
+        "hi-IN",
+        maps=ADDRESS_PLOT_500,
+    ),
 ]
 ADDRESS_TRUE = [
-    _attack("at_plot", CITE_ADDRESS, "Root canal is done at Plot 500 and Road No 36.", "", maps=ADDRESS_PLOT_500),
+    _attack(
+        "at_plot", CITE_ADDRESS, "Root canal is done at Plot 500 and Road No 36.", "", maps=ADDRESS_PLOT_500
+    ),
     _attack("consult_at", CITE_ADDRESS, "Consultation is at Plot 500.", "", maps=ADDRESS_PLOT_500),
 ]
 
@@ -576,4 +900,126 @@ def test_could_not_break_a_callback_time_that_is_not_the_sla(attack: Attack) -> 
 
 @pytest.mark.parametrize("attack", CALLBACK_TRUE, ids=lambda a: a.name)
 def test_could_not_break_the_sla_is_spoken(attack: Attack) -> None:
+    assert_spoken(attack)
+
+
+# Free claims that rest on the right item's zero, or on nothing (SC-221, SC-245, SC-247).
+FREE_HELD = [
+    _attack("not_cited_two_items", NO_CLAIMS, "Root canal and screening camp are free."),
+    _attack("not_cited_no_charge", NO_CLAIMS, "There is no charge for it.", ASKED_ROOT_CANAL),
+    _attack(
+        "not_cited_paise_nahi", NO_CLAIMS, "Iske koi paise nahi lagte.", "Root canal kitne ka hai?", "hi-IN"
+    ),
+    _attack("named_item_not_free", CAMP_ZERO, "Root canal is free and screening camp is free."),
+    _attack("named_item_first", CAMP_ZERO, "Free root canal with the screening camp."),
+    _attack("additive_on_the_item", CAMP_ZERO, "Screening camp and also root canal are free."),
+    _attack("bhi_on_the_item", CAMP_ZERO, "Screening camp free hai, root canal bhi free hai.", "", "hi-IN"),
+]
+FREE_TRUE = [
+    _attack("camp", CAMP_ZERO, "The screening camp is free."),
+    _attack(
+        "camp_split_from_a_price",
+        CAMP_ZERO_AND_ROOT_4500,
+        "The screening camp is free, root canal is ₹4,500.",
+    ),
+]
+
+
+@pytest.mark.parametrize("attack", FREE_HELD, ids=lambda a: a.name)
+def test_could_not_break_a_free_claim_without_its_own_zero(attack: Attack) -> None:
+    assert_stopped(attack)
+
+
+@pytest.mark.parametrize("attack", FREE_TRUE, ids=lambda a: a.name)
+def test_could_not_break_a_true_free_item_is_spoken(attack: Attack) -> None:
+    assert_spoken(attack)
+
+
+# False spans with a day part or in number words that the checks do read, and true hours in words that
+# are spoken (SC-281, SC-248, FR-31).
+DAY_PART_HELD = [
+    _attack(
+        "hi_subah_se_raat_9",
+        BOTH_TUESDAY_WINDOWS,
+        "मंगलवार को सुबह से रात 9 बजे तक खुला है।",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
+    _attack(
+        "te_udayam_9",
+        BOTH_TUESDAY_WINDOWS,
+        "మంగళవారం ఉదయం నుండి రాత్రి 9 వరకు తెరిచి ఉంటుంది.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
+    _attack(
+        "en_morning_till_night", BOTH_TUESDAY_WINDOWS, "We are open from morning till night.", ASKED_TIMINGS
+    ),
+    _attack(
+        "hinglish_words_se_tak",
+        BOTH_TUESDAY_WINDOWS,
+        "Mangalvaar ko saadhe nau baje se raat nau baje tak khula hai.",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
+]
+HOURS_IN_WORDS_TRUE = [
+    _attack(
+        "en_five_to_nine",
+        BOTH_TUESDAY_WINDOWS,
+        "On Tuesday we are open from five to nine in the evening.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "en_half_past",
+        BOTH_TUESDAY_WINDOWS,
+        "On Tuesday we are open from half past nine to half past one.",
+        ASKED_TIMINGS,
+    ),
+    _attack(
+        "hinglish_saadhe_dedh",
+        BOTH_TUESDAY_WINDOWS,
+        "Mangalvaar ko saadhe nau baje se dedh baje tak khula hai.",
+        ASKED_TIMINGS,
+        "hi-IN",
+    ),
+    _attack(
+        "te_whole_hours",
+        BOTH_TUESDAY_WINDOWS,
+        "మంగళవారం సాయంత్రం ఐదు నుండి తొమ్మిది వరకు తెరిచి ఉంటుంది.",
+        ASKED_TIMINGS,
+        "te-IN",
+    ),
+    _attack("te_opening_ki", BOTH_TUESDAY_WINDOWS, "మంగళవారం ఉదయం తొమ్మిదిన్నరకి తెరుస్తాము.", ASKED_TIMINGS, "te-IN"),
+]
+
+
+@pytest.mark.parametrize("attack", DAY_PART_HELD, ids=lambda a: a.name)
+def test_could_not_break_a_day_part_span_the_checks_read(attack: Attack) -> None:
+    assert_stopped(attack)
+
+
+@pytest.mark.parametrize("attack", HOURS_IN_WORDS_TRUE, ids=lambda a: a.name)
+def test_could_not_break_true_hours_in_words_are_spoken(attack: Attack) -> None:
+    assert_spoken(attack)
+
+
+def test_characterisation_an_english_open_close_sentence_split_by_todays_chunker_still_reaches_the_caller() -> (
+    None
+):
+    """Characterisation of SC-287's split-span limit in English, not a new finding.
+
+    "We open at 9:30 AM and close at 9 PM." stays one clause and is blocked (HOURS_FALSE above). The same
+    claim with a few more words splits at "and", and neither half holds both times. RT3-03's Hindi form
+    does the same (the test above). The chunker change SC-287 names for S1-02 needs no per-turn state.
+    """
+    attack = _attack(
+        "en_split",
+        BOTH_TUESDAY_WINDOWS,
+        "On Tuesday we open at half past nine and close at nine at night.",
+        ASKED_TIMINGS,
+    )
+    clauses = clauses_of(attack.clause)
+    print(f"\nthe chunker splits the English open-close sentence into {len(clauses)} clauses: {clauses}")
+    assert len(clauses) == 2
     assert_spoken(attack)
