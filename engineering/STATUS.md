@@ -8,14 +8,15 @@
 - Phase 0 merged from `r10-rerun`, which holds `p0-integration` and `r10-final`. On 2026-11-11 the no-stack suites passed: API gateway 513, verifier 3,968, schema tools 245, database 10, root 1,120 with 138 tracked failures, plus lint, mypy, contract lock and drift, and the mock gate. The stack suites were last run on this code by the re-run on 2026-11-10: database 359, API gateway 46, wallet race 1,620 rounds with 0 overdrafts, isolation 31 of 31.
 
 ## In progress
-Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in `engineering/handover.md`. Rows 4 (fact-list loader) and 9 (answer templates) are built and smoke-checked without a database. The loader's database write runs first on the Mumbai server. `tenants/arohha/facts.toml` waits on the founder's values.
+Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in `engineering/handover.md`. Rows 4 (fact-list loader) and 9 (answer templates) are built and smoke-checked without a database. Row 1 is half done: the Mumbai server (project `arohha2`, IP `8.234.78.146`) runs PostgreSQL and the Redis Cluster with the schema applied; LiveKit and the worker come with rows 2 and 3. Arohha's fact list is filled in and compiles on the server.
 
 ## Blocked
-- **The founder's four tasks in the plan:** Plivo KYC and one number, the GCP project on the free trial, Arohha's facts (about 20 lines), and 20 GB of free disk. Until KYC clears, the loop is tested through a browser call on LiveKit.
+- **The fact loader's first database write** waits on two values from the founder: `TENANT_OWNER_MOBILE_E164` and `TENANT_FALLBACK_HUMAN_E164`.
+- **The founder's tasks in the plan:** Plivo KYC and one number, and 20 GB of free disk. Open: which Google account holds the free-trial credit (the server is in `arohha2`, the Vertex key in `arohha-prod`). Until KYC clears, the loop is tested through a browser call on LiveKit.
 - **Memory:** about 1 GB free with no containers running. Docker's `data` stack needs about 1.7 GB more.
 
 ## Next step
-Row 1, the Mumbai server, once the GCP project exists. Then load the fact list there, and rows 2 and 3.
+Load the fact list on the server once the two numbers arrive. Then row 2 (phone in) and row 3 (voice loop).
 
 ## Known issues
 None blocks a pilot on Arohha's own number.
