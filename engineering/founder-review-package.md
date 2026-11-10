@@ -83,7 +83,7 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 | Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
 | Consent ledger and erasure | Proven on real PostgreSQL | 35 of 35 ledger tests and the 42-case erasure proof. After erasure the data cannot be decrypted and the chain still verifies. `VERIFIED` now requires those checks to pass. The key service and file storage are stand-ins |
 | Phone routing | Local only | Real carriers unproven |
-| Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. The production images are not built yet, so that one check has not run |
+| Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. Both production images were built and checked on 2026-11-09: 21 image tests passed, and the gate passed with images required. The images predate the latest fixes, so they are rebuilt and checked again in Wave 1 |
 | Architecture, designs, sprint plan, cost model | Done | `engineering/` |
 
 The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
@@ -131,7 +131,7 @@ No regulator or vendor publishes reliable lead times for most of these.
 
 | Item | Status | Lead time |
 | :--- | :--- | :--- |
-| Plivo account | India data region and Hyderabad registration confirmed. KYC acceptance not confirmed (SC-170), so live dialing stays behind the gate until you confirm it (FR-33) | Your call |
+| Plivo account | India data region and Hyderabad registration confirmed. A read-only lookup on 2026-11-08 showed your India KYC application as accepted (last updated 2026-09-29). Live dialing stays behind the gate until you confirm it (FR-33) | Your call |
 | Dedicated numbers | 080 and 022 only; no 040, 011 or 044 today | Unknown for 040 |
 | Telecom lawyer's opinion | Not started. Questions are ready in `vendor-check/05-regulatory.md` | Your call |
 | Sarvam and Google written India-only terms | Not started | Unknown |
