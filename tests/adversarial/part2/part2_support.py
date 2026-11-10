@@ -31,6 +31,12 @@ PULSE_PAISE = 300
 PREPAID = "PREPAID_WALLET"
 POSTPAID = "POSTPAID_ENTERPRISE"
 WORKER = "rt2-worker:9000"
+# seed.py numbers tenant owners n * 4 + 1, and packages/database/tests/billing_support.py from
+# 40,000,000, both from the same counter as this file. tenants.owner_mobile_e164 is UNIQUE, so a Red-Team
+# tenant takes its own range: with n * 7 + 11 alone, n = 2 here and n = 6 in seed.py are one number, and
+# whether two tests collide would depend on the order they run in. 60,000,000 plus n * 7 + 13 stays
+# inside the 8 digits phone() formats for any counter value a test run reaches.
+PART2_PHONE_BASE = 60_000_000
 
 
 @dataclass(frozen=True)
@@ -101,8 +107,8 @@ async def create_tenant(
         f"rt2-{number}",
         f"Red Team Two {number} Private Limited",
         f"Red Team Two {number}",
-        phone(number * 7 + 11),
-        phone(number * 7 + 12),
+        phone(PART2_PHONE_BASE + number * 7 + 11),
+        phone(PART2_PHONE_BASE + number * 7 + 12),
         GA_VOICE_MODEL_ID,
     )
     await superuser.execute(
@@ -155,7 +161,7 @@ async def insert_call(
         tenant.tenant_id,
         tenant.fact_graph_id,
         GA_VOICE_MODEL_ID,
-        caller or phone(unique() * 7 + 13),
+        caller or phone(PART2_PHONE_BASE + unique() * 7 + 13),
         status,
         reserved_pulses,
         pulse_cost_paise,
