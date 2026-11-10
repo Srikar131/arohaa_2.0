@@ -1,0 +1,153 @@
+# The data layer on the one Mumbai server (asia-south1): PostgreSQL and the Redis Cluster.
+# Start it with infra/mumbai/setup-data.sh, which also creates the credentials file it needs.
+#
+# Every published port is on the loopback interface only. Nothing here is reachable from the
+# internet, and no firewall rule is needed for it. Redis keeps no data on disk, as in the local
+# stack; PostgreSQL keeps its data in the postgres_data volume.
+name: arohha
+
+x-redis-node: &redis-node
+  image: redis:7.2.17-alpine3.21@sha256:3d2b46efa3280299fe6e117a33fccdfeb495c39098f95d076fadd12a88005b0a
+  mem_limit: 48m
+  memswap_limit: 48m
+  tmpfs:
+    - /data:size=8m
+  volumes:
+    - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+  restart: unless-stopped
+  stop_grace_period: 5s
+
+services:
+  postgres:
+    image: postgres:16.15-alpine3.24@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing, run infra/mumbai/setup-data.sh}
+      AROHHA_DB_NAME: arohha
+      AROHHA_OWNER_DB_PASSWORD: ${AROHHA_OWNER_DB_PASSWORD:?missing}
+      AROHHA_APP_DB_PASSWORD: ${AROHHA_APP_DB_PASSWORD:?missing}
+      AROHHA_PLATFORM_DB_PASSWORD: ${AROHHA_PLATFORM_DB_PASSWORD:?missing}
+      TZ: Asia/Kolkata
+    command:
+      - postgres
+      - -c
+      - max_connections=60
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.5
+    healthcheck:
+      # Over TCP on purpose: during first start the image runs a temporary server on the Unix
+      # socket only, so a socket check would pass before the roles exist.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d arohha"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+    stop_grace_period: 20s
+
+  redis-1:
+    <<: *redis-node
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7001"]
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.11
+    healthcheck: &redis-healthcheck
+      test: ["CMD-SHELL", "redis-cli -p 7001 ping | grep -q PONG"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  redis-2:
+    <<: *redis-node
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7002"]
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.12
+    healthcheck:
+      <<: *redis-healthcheck
+      test: ["CMD-SHELL", "redis-cli -p 7002 ping | grep -q PONG"]
+
+  redis-3:
+    <<: *redis-node
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7003"]
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.13
+    healthcheck:
+      <<: *redis-healthcheck
+      test: ["CMD-SHELL", "redis-cli -p 7003 ping | grep -q PONG"]
+
+  redis-4:
+    <<: *redis-node
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7004"]
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.14
+    healthcheck:
+      <<: *redis-healthcheck
+      test: ["CMD-SHELL", "redis-cli -p 7004 ping | grep -q PONG"]
+
+  redis-5:
+    <<: *redis-node
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7005"]
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.15
+    healthcheck:
+      <<: *redis-healthcheck
+      test: ["CMD-SHELL", "redis-cli -p 7005 ping | grep -q PONG"]
+
+  redis-6:
+    <<: *redis-node
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7006"]
+    networks:
+      arohha:
+        ipv4_address: 172.31.250.16
+    healthcheck:
+      <<: *redis-healthcheck
+      test: ["CMD-SHELL", "redis-cli -p 7006 ping | grep -q PONG"]
+
+  # Forms the cluster once the six nodes answer, then exits. The nodes keep nothing on disk, so
+  # it runs again whenever they have all been restarted.
+  redis-cluster-init:
+    image: redis:7.2.17-alpine3.21@sha256:3d2b46efa3280299fe6e117a33fccdfeb495c39098f95d076fadd12a88005b0a
+    mem_limit: 32m
+    memswap_limit: 32m
+    depends_on:
+      redis-1:
+        condition: service_healthy
+      redis-2:
+        condition: service_healthy
+      redis-3:
+        condition: service_healthy
+      redis-4:
+        condition: service_healthy
+      redis-5:
+        condition: service_healthy
+      redis-6:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/usr/local/bin/init-cluster.sh"]
+    volumes:
+      - ./redis/init-cluster.sh:/usr/local/bin/init-cluster.sh:ro
+    networks:
+      - arohha
+
+networks:
+  arohha:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+
+volumes:
+  postgres_data:

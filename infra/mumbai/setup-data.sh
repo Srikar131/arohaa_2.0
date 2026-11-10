@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Brings up the data layer on the Mumbai server: Docker, PostgreSQL, the Redis Cluster and the
+# database schema. Run it from the repository root on the server, as a user who can sudo:
+#
+#     bash infra/mumbai/setup-data.sh
+#
+# Safe to run again: each step is skipped when it is already done. Passwords are generated
+# here, kept in .secrets/ (mode 600) and never printed.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+secrets="$root/.secrets"
+stack_env="$secrets/stack.env"
+loader_env="$secrets/loader.env"
+compose_file="$root/infra/docker/docker-compose.mumbai.yml"
+migration="$root/packages/database/migrations/001_init_arohha_schema.sql"
+
+# 1. Docker Engine and the Compose plugin, from Docker's own apt repository.
+if ! command -v docker >/dev/null 2>&1; then
+  sudo apt-get update
+  sudo apt-get install -y ca-certificates curl
+  sudo install -m 0755 -d /etc/apt/keyrings
+  sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  sudo chmod a+r /etc/apt/keyrings/docker.asc
+  # shellcheck disable=SC1091
+  codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $codename stable" \
+    | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+  sudo apt-get update
+  sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+fi
+sudo systemctl enable --now docker
+
+compose() {
+  sudo docker compose --env-file "$stack_env" -f "$compose_file" "$@"
+}
+
+# 2. Credentials, created once.
+mkdir -p "$secrets"
+chmod 700 "$secrets"
+if [ ! -f "$stack_env" ]; then
+  secret() { openssl rand -hex 24; }
+  umask 077
+  {
+    echo "POSTGRES_PASSWORD=$(secret)"
+    echo "AROHHA_OWNER_DB_PASSWORD=$(secret)"
+    echo "AROHHA_APP_DB_PASSWORD=$(secret)"
+    echo "AROHHA_PLATFORM_DB_PASSWORD=$(secret)"
+  } >"$stack_env"
+  echo "created $stack_env"
+fi
+chmod 600 "$stack_env"
+
+# 3. PostgreSQL and the six Redis nodes, then the one-shot job that forms the cluster.
+compose up -d --wait postgres redis-1 redis-2 redis-3 redis-4 redis-5 redis-6
+compose run --rm redis-cluster-init
+
+# 4. The schema, applied once as arohha_owner.
+psql_owner() {
+  compose exec -T postgres psql -v ON_ERROR_STOP=1 -U arohha_owner -d arohha "$@"
+}
+if [ "$(psql_owner -tAc "SELECT to_regclass('public.tenants') IS NOT NULL")" = "t" ]; then
+  echo "the schema is already applied"
+else
+  psql_owner -q -f - <"$migration"
+  echo "applied the schema"
+fi
+
+# 5. Connection settings for the fact loader, without disturbing lines added by hand.
+touch "$loader_env"
+chmod 600 "$loader_env"
+set_line() {
+  if ! grep -q "^$1=" "$loader_env"; then
+    echo "$1=$2" >>"$loader_env"
+  fi
+}
+# shellcheck disable=SC1090
+. "$stack_env"
+set_line DATABASE_URL "postgresql://arohha_app:${AROHHA_APP_DB_PASSWORD}@127.0.0.1:5432/arohha"
+set_line BILLING_DATABASE_URL "postgresql://arohha_platform:${AROHHA_PLATFORM_DB_PASSWORD}@127.0.0.1:5432/arohha"
+
+compose ps
+echo "the data layer is up"
