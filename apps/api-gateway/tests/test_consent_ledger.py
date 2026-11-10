@@ -36,6 +36,8 @@ OTHER_CONSENT = uuid.UUID("44444444-4444-4444-8444-444444444444")
 PHONE = "+919000000123"
 MOMENT = dt.datetime(2026, 11, 9, 10, 30, 0, 123456, tzinfo=dt.UTC)
 CHAIN_KEY = b"c" * 32
+PRINCIPAL = uuid.UUID("55555555-5555-4555-8555-555555555555")
+OTHER_PRINCIPAL = uuid.UUID("66666666-6666-4666-8666-666666666666")
 
 
 def test_hkdf_matches_rfc_5869_test_case_1() -> None:
@@ -146,6 +148,7 @@ def _row(sequence: int, prev: str, consent_id: uuid.UUID | None = None) -> dict[
         "retention_expires_at": MOMENT + dt.timedelta(days=366),
         "created_at": MOMENT,
         "data_principal_phone_hash": f"{sequence:064x}",
+        "data_principal_key_id": PRINCIPAL,
         "prev_signature": prev,
     }
     row["consent_artifact_signature"] = chain_signature(CHAIN_KEY, prev, canonical_chain_payload(row))
@@ -182,6 +185,11 @@ def test_the_chain_covers_no_phone_number_or_ciphertext() -> None:
     assert "data_principal_phone_hash" in CHAIN_FIELDS
 
 
+def test_the_chain_binds_a_row_to_its_principal() -> None:
+    """SC-269 (RT2-05): reads and erasure reach a person through this column, so it is covered."""
+    assert "data_principal_key_id" in CHAIN_FIELDS
+
+
 def test_the_payload_is_independent_of_dictionary_order_and_timezone() -> None:
     row = _chain(1)[0]
     shuffled = dict(reversed(list(row.items())))
@@ -201,6 +209,7 @@ def test_a_naive_timestamp_is_refused() -> None:
 def test_a_withheld_callers_row_signs_and_verifies_with_a_null_token() -> None:
     row = _row(1, ZERO_SIGNATURE)
     row["data_principal_phone_hash"] = None
+    row["data_principal_key_id"] = None
     row["consent_artifact_signature"] = chain_signature(
         CHAIN_KEY, ZERO_SIGNATURE, canonical_chain_payload(row)
     )
@@ -217,6 +226,7 @@ def test_a_withheld_callers_row_signs_and_verifies_with_a_null_token() -> None:
         "retention_expires_at",
         "created_at",
         "data_principal_phone_hash",
+        "data_principal_key_id",
         "call_id",
         "ai_disclosure_played",
         "chain_key_version",
@@ -238,6 +248,15 @@ def test_changing_any_covered_field_breaks_the_chain(field: str) -> None:
     report = verify_chain(rows, _key_for)
     assert not report.ok
     assert any("chain_seq 3" in problem for problem in report.problems)
+
+
+def test_moving_a_row_to_another_principal_breaks_the_chain() -> None:
+    """ADR-007 section 7: a row cannot be re-pointed at another person unnoticed (RT2-05)."""
+    rows = _chain(3)
+    rows[1]["data_principal_key_id"] = OTHER_PRINCIPAL
+    report = verify_chain(rows, _key_for)
+    assert not report.ok
+    assert any("chain_seq 2" in problem for problem in report.problems)
 
 
 def test_a_removed_row_is_caught() -> None:

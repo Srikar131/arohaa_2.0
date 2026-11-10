@@ -468,3 +468,360 @@ async def test_the_platform_can_write_every_erased_state_in_the_schema(
     print(f"\ntables with an erased state: {len(tables)}, column checks: {len(rows)}, blocked: {blocked}")
     assert len(tables) == 12
     assert blocked == []
+
+
+# ---------------------------------------------------------------------------------------------
+# RT2-07 (SC-270): arohha_platform may move tool-call content only to its erased state, one way.
+# ---------------------------------------------------------------------------------------------
+
+INVOCATION_GUARD_BLOCKED = "AH003"
+
+
+@pytest.mark.parametrize("column", ["request_redacted", "response_mapped"])
+async def test_platform_cannot_replace_tool_call_content_on_a_live_row(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+    column: str,
+) -> None:
+    world, _ = worlds
+    row = await seeded_invocation(superuser, world)
+    before = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+
+    with pytest.raises(asyncpg.PostgresError) as refused:
+        await platform_connection.execute(
+            f"UPDATE mcp_tool_invocations SET {column} = $1 WHERE invocation_id = $2",  # noqa: S608 - fixed column names
+            json_text({"forged_by_platform": True}),
+            row["invocation_id"],
+        )
+
+    print(f"\n{column}: {refused.value.sqlstate} {refused.value}")
+    assert refused.value.sqlstate == INVOCATION_GUARD_BLOCKED
+    assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == before
+
+
+async def test_platform_can_still_clear_tool_call_content_and_no_op_updates_pass(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, _ = worlds
+    row = await seeded_invocation(superuser, world)
+    before = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+
+    no_change = await platform_connection.execute(
+        "UPDATE mcp_tool_invocations SET request_redacted = request_redacted WHERE invocation_id = $1",
+        row["invocation_id"],
+    )
+    assert no_change == "UPDATE 1"
+    assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == before
+
+    # Erasure may clear the content before stamping the row, as long as it only ever moves to NULL.
+    cleared = await platform_connection.execute(
+        "UPDATE mcp_tool_invocations SET request_redacted = NULL WHERE invocation_id = $1",
+        row["invocation_id"],
+    )
+    assert cleared == "UPDATE 1"
+    stamped = await platform_connection.execute(
+        "UPDATE mcp_tool_invocations SET response_mapped = NULL, pii_erased_at = $1 WHERE invocation_id = $2",
+        ERASED_AT,
+        row["invocation_id"],
+    )
+    assert stamped == "UPDATE 1"
+    stored = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+    assert stored["request_redacted"] is None
+    assert stored["response_mapped"] is None
+    assert stored["pii_erased_at"] == ERASED_AT
+
+
+async def test_erasure_of_tool_call_content_is_one_way_for_every_role(
+    superuser: asyncpg.Connection,
+    platform_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, _ = worlds
+    row = await seeded_invocation(superuser, world)
+    erase = await platform_connection.execute(
+        """
+        UPDATE mcp_tool_invocations
+        SET request_redacted = NULL, response_mapped = NULL, pii_erased_at = $1
+        WHERE invocation_id = $2
+        """,
+        ERASED_AT,
+        row["invocation_id"],
+    )
+    assert erase == "UPDATE 1"
+    erased = await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"])
+
+    # An erasure can be neither undone nor re-dated, by the worker's role or by the superuser.
+    for connection, label in ((platform_connection, "arohha_platform"), (superuser, "superuser")):
+        for new_stamp in (None, ERASED_AT + dt.timedelta(days=1)):
+            with pytest.raises(asyncpg.PostgresError) as refused:
+                await connection.execute(
+                    "UPDATE mcp_tool_invocations SET pii_erased_at = $1 WHERE invocation_id = $2",
+                    new_stamp,
+                    row["invocation_id"],
+                )
+            print(f"\n{label} setting pii_erased_at to {new_stamp}: {refused.value.sqlstate}")
+            assert refused.value.sqlstate == INVOCATION_GUARD_BLOCKED
+
+    assert await read_row(superuser, INVOCATIONS, "invocation_id", row["invocation_id"]) == erased
+
+
+# ---------------------------------------------------------------------------------------------
+# RT2-08 and RT2-09 (SC-270): what arohha_app may insert, proven with real statements.
+# Column grants name what is allowed, so anything else is refused without any trigger.
+# ---------------------------------------------------------------------------------------------
+
+CALLS = "call_sessions"
+ERASURES = "dpdp_erasure_requests"
+
+CALL_INSERT_ALLOWED = {
+    "call_id",
+    "tenant_id",
+    "fact_graph_id",
+    "voice_model_id",
+    "campaign_id",
+    "direction",
+    "caller_e164",
+    "did_or_trunk_e164",
+    "sip_diversion_e164",
+    "trai_series_route",
+    "a2p_declaration_ref",
+    "call_status",
+    "duration_seconds",
+    "reserved_pulses",
+    "last_billing_sync_at",
+    "detected_languages",
+    "p50_turn_latency_ms",
+    "p95_turn_latency_ms",
+    "barge_in_count",
+    "zero_guess_intercepts",
+    "live_mos_estimate",
+    "structured_extraction",
+    "transcript_redacted",
+    "recording_s3_uri",
+    "whatsapp_summary_sent",
+    "dynamic_session_facts",
+    "dynamic_fact_types",
+    "call_objective",
+    "structured_output_schema",
+    "missed_call_whatsapp_bridge",
+    "webhook_url",
+    "from_channel_type",
+    "language_preference",
+    "regional_hint",
+    "scheduled_at",
+    "ended_at",
+}
+# Settlement money, written only by the settler (SC-270), the price a call settles at (SC-285),
+# the database's own clock (SC-266), and the erased state, which only the erasure workflow writes.
+CALL_INSERT_FORBIDDEN: dict[str, object] = {
+    "pulse_cost_paise": 300,
+    "billed_pulses": 2,
+    "charged_amount_paise": 600,
+    "settled_at": ERASED_AT,
+    "settled_by": "WORKER",
+    "billing_flag": "UNBILLED_NO_EVIDENCE",
+    "carrier_answered_seconds": 48,
+    "started_at": ERASED_AT,
+    "pii_erased_at": ERASED_AT,
+}
+
+ERASURE_INSERT_ALLOWED = {
+    "request_id",
+    "tenant_id",
+    "data_principal_key_id",
+    "request_source",
+    "requested_at",
+}
+ERASURE_INSERT_FORBIDDEN: dict[str, object] = {
+    "status": "VERIFIED",
+    "restricted_at": ERASED_AT,
+    "destroy_at": ERASED_AT,
+    "destroyed_at": ERASED_AT,
+    "verified_at": ERASED_AT,
+    "legal_hold_citation": "Synthetic citation",
+    "handled_by": uuid.uuid4(),
+    "rejection_reason": "Synthetic reason",
+}
+
+
+async def columns_insertable_by(superuser: asyncpg.Connection, role: str, table: str) -> set[str]:
+    """Columns this role may insert, whether the right comes from a table grant or a column grant."""
+    rows = await superuser.fetch(
+        """
+        SELECT attname
+        FROM pg_attribute
+        WHERE attrelid = $1::text::regclass AND attnum > 0 AND NOT attisdropped
+          AND has_column_privilege($2::name, attrelid, attnum, 'INSERT')
+        """,
+        f"public.{table}",
+        role,
+    )
+    return {row["attname"] for row in rows}
+
+
+async def test_app_insert_rights_on_call_sessions_are_exactly_the_decided_columns(
+    superuser: asyncpg.Connection,
+) -> None:
+    insertable = await columns_insertable_by(superuser, "arohha_app", CALLS)
+    print(
+        f"\narohha_app may insert on {CALLS}: {len(insertable)} columns; refused: {sorted(CALL_INSERT_FORBIDDEN)}"
+    )
+    assert insertable == CALL_INSERT_ALLOWED
+    # A new column fails here until someone decides which group it belongs to.
+    assert await table_columns(superuser, CALLS) == CALL_INSERT_ALLOWED | set(CALL_INSERT_FORBIDDEN)
+    assert await columns_insertable_by(superuser, "arohha_platform", CALLS) == set()
+
+
+@pytest.mark.parametrize("column", sorted(CALL_INSERT_FORBIDDEN))
+async def test_app_cannot_insert_a_call_row_with_a_forbidden_column(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+    column: str,
+) -> None:
+    world, _ = worlds
+    row = fresh_row(CALLS, world)
+    row[column] = CALL_INSERT_FORBIDDEN[column]
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused:
+        async with tenant_transaction(app_connection, world.tenant_id):
+            await insert_row(app_connection, CALLS, row)
+
+    assert_refused_by_the_grant(refused.value, CALLS)
+    assert (
+        await superuser.fetchval("SELECT count(*) FROM call_sessions WHERE call_id = $1", row["call_id"]) == 0
+    )
+
+
+async def test_the_runtime_role_can_still_write_a_complete_call_row(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    """Every column a worker writes when a call starts, in one real insert, with the tenant set."""
+    world, _ = worlds
+    row = fresh_row(CALLS, world)
+    row.update(
+        campaign_id=world.pk("campaigns"),
+        sip_diversion_e164="+919800000099",
+        duration_seconds=0,
+        reserved_pulses=0,
+        last_billing_sync_at=ERASED_AT,
+        detected_languages=["te-IN"],
+        p50_turn_latency_ms=120,
+        p95_turn_latency_ms=240,
+        barge_in_count=0,
+        zero_guess_intercepts=0,
+        structured_extraction=json_text({}),
+        transcript_redacted=json_text([]),
+        recording_s3_uri=None,
+        whatsapp_summary_sent=False,
+        dynamic_session_facts=json_text({"slot": "10:30"}),
+        dynamic_fact_types=json_text({"slot": "TEXT"}),
+        call_objective="Confirm the booking",
+        structured_output_schema=json_text({"type": "object"}),
+        missed_call_whatsapp_bridge=json_text({}),
+        webhook_url="https://erp.example.invalid/webhooks/arohha",
+        from_channel_type="PSTN",
+        language_preference="te-IN",
+        regional_hint="TS",
+        scheduled_at=ERASED_AT,
+        ended_at=None,
+    )
+    async with tenant_transaction(app_connection, world.tenant_id):
+        await insert_row(app_connection, CALLS, row)
+
+    stored = await read_row(superuser, CALLS, "call_id", row["call_id"])
+    print(f"\ninserted as arohha_app, started_at from the database: {stored['started_at']}")
+    assert stored["billed_pulses"] == 0
+    assert stored["charged_amount_paise"] == 0
+    assert stored["settled_at"] is None
+    assert stored["billing_flag"] is None
+    assert stored["pii_erased_at"] is None
+    since_start = await superuser.fetchval("SELECT NOW() - $1::timestamptz", stored["started_at"])
+    assert dt.timedelta(0) <= since_start < dt.timedelta(minutes=1)
+
+
+async def test_app_cannot_change_a_calls_pulse_cost(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    """SC-285: the runtime role cannot choose what a call costs, on a live row either."""
+    world, _ = worlds
+    assert "pulse_cost_paise" not in await columns_writable_by(superuser, "arohha_app", CALLS)
+    call_id = world.pk(CALLS)
+    before = await read_row(superuser, CALLS, "call_id", call_id)
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused:
+        async with tenant_transaction(app_connection, world.tenant_id):
+            await app_connection.execute(
+                "UPDATE call_sessions SET pulse_cost_paise = 1 WHERE call_id = $1", call_id
+            )
+
+    assert_refused_by_the_grant(refused.value, CALLS)
+    assert await read_row(superuser, CALLS, "call_id", call_id) == before
+
+
+async def test_app_insert_rights_on_erasure_requests_are_exactly_the_request(
+    superuser: asyncpg.Connection,
+) -> None:
+    insertable = await columns_insertable_by(superuser, "arohha_app", ERASURES)
+    print(f"\narohha_app may insert on {ERASURES}: {sorted(insertable)}")
+    assert insertable == ERASURE_INSERT_ALLOWED
+    # A new column fails here until someone decides which group it belongs to.
+    assert await table_columns(superuser, ERASURES) == ERASURE_INSERT_ALLOWED | set(ERASURE_INSERT_FORBIDDEN)
+
+
+@pytest.mark.parametrize("column", sorted(ERASURE_INSERT_FORBIDDEN))
+async def test_app_cannot_insert_an_erasure_request_with_a_forbidden_column(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+    column: str,
+) -> None:
+    world, _ = worlds
+    row = fresh_row(ERASURES, world)
+    row[column] = ERASURE_INSERT_FORBIDDEN[column]
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError) as refused:
+        async with tenant_transaction(app_connection, world.tenant_id):
+            await insert_row(app_connection, ERASURES, row)
+
+    assert_refused_by_the_grant(refused.value, ERASURES)
+    assert (
+        await superuser.fetchval(
+            "SELECT count(*) FROM dpdp_erasure_requests WHERE request_id = $1", row["request_id"]
+        )
+        == 0
+    )
+
+
+async def test_the_runtime_role_can_still_raise_an_erasure_request_the_way_the_consent_store_does(
+    superuser: asyncpg.Connection,
+    app_connection: asyncpg.Connection,
+    worlds: tuple[World, World],
+) -> None:
+    world, _ = worlds
+    request_id = uuid.uuid4()
+    async with tenant_transaction(app_connection, world.tenant_id):
+        await app_connection.execute(
+            """
+            INSERT INTO dpdp_erasure_requests
+                (request_id, tenant_id, data_principal_key_id, request_source, requested_at)
+            VALUES ($1, $2, $3, $4, $5)
+            """,
+            request_id,
+            world.tenant_id,
+            world.pk("data_principal_keys"),
+            "DATA_PRINCIPAL",
+            ERASED_AT,
+        )
+    stored = await read_row(superuser, ERASURES, "request_id", request_id)
+    assert stored["status"] == "RECEIVED"
+    assert stored["requested_at"] == ERASED_AT
+    for column in ("restricted_at", "destroy_at", "destroyed_at", "verified_at", "handled_by"):
+        assert stored[column] is None, column

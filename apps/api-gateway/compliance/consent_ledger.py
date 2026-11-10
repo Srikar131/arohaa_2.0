@@ -7,8 +7,8 @@ the phone number (AES-256-GCM) and one produces the opaque token stored in the i
 into a phone number by anyone.
 
 Chain. Each tenant's consent rows form an HMAC-SHA256 chain (SC-081). A row's signature covers its
-metadata and the opaque token, never the phone number or its ciphertext, so erasure changes
-nothing the chain covers and the chain keeps verifying.
+metadata, the opaque token and the principal's key id, never the phone number or its ciphertext, so
+erasure changes nothing the chain covers and the chain keeps verifying.
 
 Nothing in this module returns or logs a phone number except ``decrypt_phone``. Errors hold no
 caller data.
@@ -50,9 +50,12 @@ __all__ = [
 ]
 
 ZERO_SIGNATURE = "0" * 64
-CHAIN_PAYLOAD_VERSION = 1
-# ADR-007 section 7. The token is included so that a record stays bound to one principal. The
-# phone number and its ciphertext are deliberately absent.
+# Version 2 added ``data_principal_key_id`` (SC-269, RT2-05). Nothing is in production yet, so no
+# version 1 chain exists anywhere that would need migrating (brief P0-B5-F2).
+CHAIN_PAYLOAD_VERSION = 2
+# ADR-007 section 7. The token and the principal's key id are included so that a record stays bound
+# to one principal: erasure and reads reach a person through the key id, so a row must not be movable
+# to someone else unnoticed. The phone number and its ciphertext are deliberately absent.
 CHAIN_FIELDS: tuple[str, ...] = (
     "tenant_id",
     "consent_id",
@@ -69,6 +72,7 @@ CHAIN_FIELDS: tuple[str, ...] = (
     "retention_expires_at",
     "created_at",
     "data_principal_phone_hash",
+    "data_principal_key_id",
 )
 
 _PRINCIPAL_KEY_BYTES = 32

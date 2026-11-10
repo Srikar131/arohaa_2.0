@@ -409,10 +409,15 @@ CREATE TABLE call_sessions (
     duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
 
     -- ADR-005. reserved_pulses is persisted asynchronously by the worker after each renewal,
-    -- outside the audio path, so a rebuild can read it. last_billing_sync_at is when that
-    -- last happened. The row exists before the first reservation.
+    -- outside the audio path. A rebuild never relies on it being current: it takes the larger
+    -- of this and what the renewal schedule allows for the call's elapsed time (SC-266).
+    -- last_billing_sync_at is when the persist last happened. The row exists before the first
+    -- reservation (SC-266).
     reserved_pulses INTEGER NOT NULL DEFAULT 0 CHECK (reserved_pulses >= 0),
     last_billing_sync_at TIMESTAMPTZ,
+    -- The per-pulse price this call settles at. NULL until settlement writes it; the account's
+    -- price applies until then. Only the settler writes it (SC-285): arohha_app has no grant on
+    -- it, and trg_call_pulse_cost_guard holds a prepaid call to exactly 300 paise.
     pulse_cost_paise BIGINT CHECK (pulse_cost_paise > 0),
     billed_pulses INTEGER NOT NULL DEFAULT 0 CHECK (billed_pulses >= 0),
     charged_amount_paise BIGINT NOT NULL DEFAULT 0 CHECK (charged_amount_paise >= 0),
@@ -448,6 +453,10 @@ CREATE TABLE call_sessions (
     regional_hint VARCHAR(10),
     scheduled_at TIMESTAMPTZ,
 
+    -- The database's own clock when the row is written (ADR-005 rebuild, SC-266). NOT NULL, and
+    -- the column grants below give arohha_app no way to supply it or change it, so the rebuild's
+    -- elapsed time never rests on a worker's clock. For a queued outbound call this is the queue
+    -- time, which only ever over-estimates the elapsed time.
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ended_at TIMESTAMPTZ,
     pii_erased_at TIMESTAMPTZ,
@@ -472,10 +481,51 @@ CREATE TABLE call_sessions (
 COMMENT ON TABLE call_sessions IS 'Doc 10 section 2.4, Doc 07 section 1.1, ADR-005, SC-086. One row per call attempt. caller_e164 is NULL for a withheld caller and after erasure.';
 CREATE INDEX idx_calls_tenant_started ON call_sessions(tenant_id, started_at DESC);
 CREATE INDEX idx_calls_tenant_status ON call_sessions(tenant_id, call_status, started_at DESC);
--- Calls whose money is not final (ADR-005): live calls, and calls that reserved pulses and have
--- no settlement yet. Rebuild, true-up and the reconciler all use exactly this predicate.
+-- Calls whose money is not final (ADR-005). The rebuild, the true-up and the reconciler all read
+-- the unsettled calls that could have reserved a pulse, which this index serves.
 CREATE INDEX idx_calls_unsettled ON call_sessions(tenant_id, started_at)
-    WHERE settled_at IS NULL AND (call_status IN ('RINGING', 'IN_PROGRESS') OR reserved_pulses > 0);
+    WHERE settled_at IS NULL;
+
+-- SC-284, RT3-10. The only definition of which unsettled calls can have money in flight. A
+-- never-answered status with no persisted pulses cannot have reserved one (the worker reserves its
+-- first pulse only once the call is answered), so it holds back nothing however long it stays
+-- unsettled. Every other unsettled call counts, whatever its persisted count.
+CREATE FUNCTION arohha_call_could_have_reserved(p_status VARCHAR, p_reserved_pulses INTEGER)
+RETURNS BOOLEAN
+LANGUAGE sql IMMUTABLE
+AS $$
+    SELECT p_reserved_pulses > 0 OR p_status NOT IN (
+        'QUEUED_COMPLIANCE_VERIFIED', 'BLOCKED_BY_COMPLIANCE', 'NO_ANSWER',
+        'MISSED_1601_WA_SENT', 'REJECTED_INSUFFICIENT_FUNDS'
+    );
+$$;
+REVOKE ALL ON FUNCTION arohha_call_could_have_reserved(VARCHAR, INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION arohha_call_could_have_reserved(VARCHAR, INTEGER) TO arohha_platform;
+
+-- SC-285, RT3-11, FR-01. A prepaid call's per-pulse price is exactly 300 paise. SC-267 binds the
+-- account; this binds the copy on the call row that the rebuild and the reconciler read. Postpaid
+-- custom rates stay. billing_accounts is created further down this file and is schema-qualified so
+-- that a search_path cannot point this check at another table.
+CREATE FUNCTION arohha_guard_call_pulse_cost() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.pulse_cost_paise IS NOT NULL AND NEW.pulse_cost_paise <> 300 AND EXISTS (
+        SELECT 1
+        FROM public.billing_accounts AS b
+        WHERE b.tenant_id = NEW.tenant_id AND b.billing_mode = 'PREPAID_WALLET'
+    )
+    THEN
+        RAISE EXCEPTION 'call_sessions: a prepaid call''s pulse_cost_paise is exactly 300 (SC-285)'
+            USING ERRCODE = 'AH005';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION arohha_guard_call_pulse_cost() FROM PUBLIC;
+CREATE TRIGGER trg_call_pulse_cost_guard
+    BEFORE INSERT OR UPDATE OF pulse_cost_paise ON call_sessions
+    FOR EACH ROW EXECUTE FUNCTION arohha_guard_call_pulse_cost();
+ALTER TABLE call_sessions ENABLE ALWAYS TRIGGER trg_call_pulse_cost_guard;
 
 CREATE TABLE campaign_leads (
     lead_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -594,7 +644,11 @@ CREATE TABLE billing_accounts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT ck_billing_prepaid_has_no_credit
-        CHECK (billing_mode <> 'PREPAID_WALLET' OR credit_limit_paise = 0)
+        CHECK (billing_mode <> 'PREPAID_WALLET' OR credit_limit_paise = 0),
+    -- SC-267, FR-01: the retail prepaid wallet is exactly ₹6.00/min, so exactly 300 paise per pulse.
+    -- Custom rates are for postpaid contracts only.
+    CONSTRAINT ck_billing_prepaid_rate_is_600
+        CHECK (billing_mode <> 'PREPAID_WALLET' OR rate_per_minute_paise = 600)
 );
 COMMENT ON TABLE billing_accounts IS 'Doc 10 section 2.5, Doc 05 section 4, SC-007, SC-026, SC-027. Per-tenant rate and reporting balance.';
 CREATE TRIGGER trg_billing_accounts_updated_at
@@ -882,6 +936,44 @@ CREATE TABLE dpdp_erasure_requests (
 COMMENT ON TABLE dpdp_erasure_requests IS 'SC-013, SC-016, SC-207, SC-233, ADR-007 sections 6 and 11. Erasure requests, moved out of the immutable consent ledger (Doc 06 section 4.3, Doc 09 A05). Holds a principal reference, never the number.';
 CREATE INDEX idx_erasure_tenant_status ON dpdp_erasure_requests(tenant_id, status, requested_at DESC);
 
+-- SC-268, RT2-03. VERIFIED is reached only after the step 6 checks (ADR-007 section 6), and the
+-- arohha_platform column grant on status cannot say that. A move to VERIFIED needs a DESTROYED
+-- request and its DPDP_ERASURE_VERIFIED audit row, which mark_verified writes earlier in the same
+-- transaction. A VERIFIED request stays VERIFIED. audit_logs is created further down this file and
+-- is schema-qualified so that a search_path cannot point this check at another table.
+CREATE FUNCTION arohha_guard_erasure_verified() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'VERIFIED'
+        AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.verified_at IS DISTINCT FROM OLD.verified_at)
+    THEN
+        RAISE EXCEPTION 'dpdp_erasure_requests: a VERIFIED request stays VERIFIED (SC-268)'
+            USING ERRCODE = 'AH004';
+    END IF;
+    IF NEW.status = 'VERIFIED' AND OLD.status <> 'VERIFIED' AND (
+        OLD.status <> 'DESTROYED'
+        OR NOT EXISTS (
+            SELECT 1
+            FROM public.audit_logs AS a
+            WHERE a.tenant_id = NEW.tenant_id
+              AND a.action = 'DPDP_ERASURE_VERIFIED'
+              AND a.target_kind = 'dpdp_erasure_request'
+              AND a.target_id = NEW.request_id::text
+        )
+    )
+    THEN
+        RAISE EXCEPTION 'dpdp_erasure_requests: VERIFIED needs a DESTROYED request and its DPDP_ERASURE_VERIFIED audit row (SC-268)'
+            USING ERRCODE = 'AH004';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION arohha_guard_erasure_verified() FROM PUBLIC;
+CREATE TRIGGER trg_erasure_verified_guard
+    BEFORE UPDATE ON dpdp_erasure_requests
+    FOR EACH ROW EXECUTE FUNCTION arohha_guard_erasure_verified();
+ALTER TABLE dpdp_erasure_requests ENABLE ALWAYS TRIGGER trg_erasure_verified_guard;
+
 CREATE TABLE loopback_verifications (
     verification_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(tenant_id) ON DELETE RESTRICT,
@@ -1025,6 +1117,30 @@ CREATE TABLE mcp_tool_invocations (
 );
 COMMENT ON TABLE mcp_tool_invocations IS 'SC-013. One row per mid-call tool attempt: outcome, latency, whether the filler played (Doc 07 section 3.2, Doc 09 P04 mode E).';
 CREATE INDEX idx_invocations_call ON mcp_tool_invocations(tenant_id, call_id);
+
+-- SC-270, RT2-07. The only update this table takes is erasure, and it goes one way. On a live row
+-- the content may be cleared but never replaced. Once a row is erased pii_erased_at never changes.
+-- ck_invocations_erased_state refuses content written back onto an erased row.
+CREATE FUNCTION arohha_guard_invocation_erasure() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF (OLD.pii_erased_at IS NOT NULL AND NEW.pii_erased_at IS DISTINCT FROM OLD.pii_erased_at)
+        OR (OLD.pii_erased_at IS NULL AND (
+            (NEW.request_redacted IS NOT NULL AND NEW.request_redacted IS DISTINCT FROM OLD.request_redacted)
+            OR (NEW.response_mapped IS NOT NULL AND NEW.response_mapped IS DISTINCT FROM OLD.response_mapped)
+        ))
+    THEN
+        RAISE EXCEPTION 'mcp_tool_invocations: content can only move to its erased state, one way (SC-270)'
+            USING ERRCODE = 'AH003';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION arohha_guard_invocation_erasure() FROM PUBLIC;
+CREATE TRIGGER trg_invocation_erasure_only
+    BEFORE UPDATE ON mcp_tool_invocations
+    FOR EACH ROW EXECUTE FUNCTION arohha_guard_invocation_erasure();
+ALTER TABLE mcp_tool_invocations ENABLE ALWAYS TRIGGER trg_invocation_erasure_only;
 
 CREATE TABLE api_keys (
     key_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1393,10 +1509,22 @@ GRANT UPDATE (status, attempts, call_id, phone_e164, customer_name, dynamic_sess
     ON campaign_leads TO arohha_platform;
 
 -- call_sessions: the runtime role cannot touch money columns (billed_pulses, charged_amount_paise,
--- settled_at, settled_by, billing_flag, carrier_answered_seconds); only the settler can.
-GRANT SELECT, INSERT ON call_sessions TO arohha_app;
+-- settled_at, settled_by, billing_flag, carrier_answered_seconds) on INSERT or UPDATE; only the
+-- settler can (SC-270). started_at is written only by the column default, so a worker's clock never
+-- reaches it (SC-266). pii_erased_at comes only from the erasure workflow, never a new row.
+-- pulse_cost_paise is the settler's: the runtime role cannot choose a call's price (SC-285).
+GRANT SELECT ON call_sessions TO arohha_app;
+GRANT INSERT (call_id, tenant_id, fact_graph_id, voice_model_id, campaign_id, direction, caller_e164,
+              did_or_trunk_e164, sip_diversion_e164, trai_series_route, a2p_declaration_ref, call_status,
+              duration_seconds, reserved_pulses, last_billing_sync_at, detected_languages,
+              p50_turn_latency_ms, p95_turn_latency_ms, barge_in_count, zero_guess_intercepts,
+              live_mos_estimate, structured_extraction, transcript_redacted, recording_s3_uri,
+              whatsapp_summary_sent, dynamic_session_facts, dynamic_fact_types, call_objective,
+              structured_output_schema, missed_call_whatsapp_bridge, webhook_url, from_channel_type,
+              language_preference, regional_hint, scheduled_at, ended_at)
+    ON call_sessions TO arohha_app;
 GRANT UPDATE (caller_e164, sip_diversion_e164, call_status, duration_seconds, reserved_pulses,
-              last_billing_sync_at, pulse_cost_paise, detected_languages, p50_turn_latency_ms,
+              last_billing_sync_at, detected_languages, p50_turn_latency_ms,
               p95_turn_latency_ms, barge_in_count, zero_guess_intercepts, live_mos_estimate,
               structured_extraction, transcript_redacted, recording_s3_uri, whatsapp_summary_sent,
               dynamic_session_facts, dynamic_fact_types, ended_at, pii_erased_at)
@@ -1451,9 +1579,13 @@ GRANT UPDATE (wrapped_key, phone_lookup_hash, status, last_processing_at, destro
 GRANT SELECT, INSERT ON dpdp_consent_audit_ledger TO arohha_app;
 GRANT SELECT, INSERT ON dpdp_consent_audit_ledger TO arohha_platform;
 
--- dpdp_erasure_requests
-GRANT SELECT, INSERT ON dpdp_erasure_requests TO arohha_app;
+-- dpdp_erasure_requests: the tenant only raises a request (ADR-007 section 6). The status and every
+-- later step belong to the erasure worker, so a new row can only start as RECEIVED (SC-270).
+GRANT SELECT ON dpdp_erasure_requests TO arohha_app;
+GRANT INSERT (request_id, tenant_id, data_principal_key_id, request_source, requested_at)
+    ON dpdp_erasure_requests TO arohha_app;
 GRANT SELECT ON dpdp_erasure_requests TO arohha_platform;
+-- The worker holds the status column, so trg_erasure_verified_guard is what limits VERIFIED (SC-268).
 GRANT UPDATE (status, restricted_at, destroy_at, destroyed_at, verified_at, legal_hold_citation,
               handled_by, rejection_reason)
     ON dpdp_erasure_requests TO arohha_platform;
@@ -1486,7 +1618,8 @@ GRANT UPDATE (description, transport, endpoint_url, hmac_secret_encrypted, timeo
 GRANT SELECT ON enterprise_mcp_tools TO arohha_platform;
 GRANT SELECT, INSERT ON mcp_tool_invocations TO arohha_app;
 GRANT SELECT ON mcp_tool_invocations TO arohha_platform;
--- Only the erasure workflow writes here, and only the erased state (ck_invocations_erased_state).
+-- Only the erasure workflow writes here, and only the erased state, one way (SC-270). The column
+-- grant limits which columns; trg_invocation_erasure_only and ck_invocations_erased_state limit the values.
 GRANT UPDATE (request_redacted, response_mapped, pii_erased_at) ON mcp_tool_invocations TO arohha_platform;
 
 -- api_keys: tenants never read a key hash. The platform can read for support.

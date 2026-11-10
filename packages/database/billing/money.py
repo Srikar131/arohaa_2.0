@@ -11,6 +11,11 @@ Integer floor division only. Python's ``/`` produces a float and is never used f
 from __future__ import annotations
 
 PULSE_SECONDS = 30
+# A prepaid pulse is exactly 300 paise (FR-01, SC-285). Postpaid contracts carry their own rate.
+PREPAID_PULSE_COST_PAISE = 300
+# A renewal is made this many seconds before each pulse boundary: 25 s, 55 s, 85 s and so on
+# (FR-17, ADR-005). The rebuild uses it to bound how many pulses a call can have reserved by now.
+RENEWAL_LEAD_SECONDS = 5
 
 
 def billed_pulses(answered_seconds: int, reserved_pulses: int) -> int:

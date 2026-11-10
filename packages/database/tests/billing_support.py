@@ -16,6 +16,9 @@ from redis.asyncio.cluster import RedisCluster
 from seed import GA_VOICE_MODEL_ID, ensure_global_rows, json_text, phone, unique
 
 PULSE_COST = 300
+# seed.py numbers tenant owners n * 4 + 1 from the same counter. A billing tenant gets its own range,
+# so the two families cannot collide on the UNIQUE owner_mobile_e164 whatever order tests run in.
+BILLING_OWNER_PHONE_BASE = 40_000_000
 RESERVE_DEFAULTS: dict[str, Any] = {
     "pulse_cost_paise": PULSE_COST,
     "billing_mode": "PREPAID_WALLET",
@@ -57,8 +60,8 @@ async def create_billing_tenant(
         f"billing-test-{number}",
         f"Billing Test {number} Private Limited",
         f"Billing Test {number}",
-        phone(number * 5 + 11),
-        phone(number * 5 + 12),
+        phone(BILLING_OWNER_PHONE_BASE + number * 5 + 11),
+        phone(BILLING_OWNER_PHONE_BASE + number * 5 + 12),
         GA_VOICE_MODEL_ID,
     )
     await superuser.execute(
