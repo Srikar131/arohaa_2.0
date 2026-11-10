@@ -461,9 +461,11 @@ def test_rt4_10_a_location_cue_elsewhere_does_not_make_an_address_number(attack:
 
 
 # ---------------------------------------------------------------------------------------------
-# RT4-11. MAJOR. Over-block. SC-279 lists additive words on the item. `item_has_additive_word` also
+# RT4-11. MINOR. Over-block. SC-279 lists additive words on the item. `item_has_additive_word` also
 # treats a same-amount word anywhere in the clause as inheriting a price, so "same day" and "same
-# doctor" are blocked on an ordinary, priceless statement about a procedure.
+# doctor" are blocked on an ordinary, priceless statement about a procedure. MINOR, not MAJOR: it fails
+# closed, SC-287 accepts the same kind of over-block for true additive clauses in Phase 0, and none of
+# the 1,338 clauses of real model output hits it.
 # ---------------------------------------------------------------------------------------------
 SAME_WORD_ELSEWHERE = [
     _attack("same_day", NO_CLAIMS, "Root canal can be done the same day.", ""),
