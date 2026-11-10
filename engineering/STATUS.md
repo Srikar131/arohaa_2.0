@@ -1,7 +1,7 @@
 # Status
 
-**Phase:** 0, not signed off. The Red-Team's verdict on Part 1 is BLOCK. Wave 1 does not start until the founder gives the go-ahead (FR-40). Waves 2 and 3 are not authorized.
-**Last updated:** 2026-11-09
+**Phase:** 0, not signed off. The Red-Team re-run (P0-R4, 2026-11-10) is BLOCK: every earlier finding is closed, but new attacks get past mandatory attacks 1 and 2. Report on branch `r10-rerun`, `engineering/red-team/P0-rerun-report.md`. Waiting on four founder decisions, section 11 of the founder package. Wave 1 does not start until the founder gives the go-ahead (FR-40). Waves 2 and 3 are not authorized.
+**Last updated:** 2026-11-10
 
 **Test spending:** ₹860.91 of the ₹2,500 cap (S2 ₹506.32, S3 ₹354.60). No open reservations. Under FR-32 the cap covers Phase 0 and Waves 1 to 3 together, in small smoke tests of 5 to 15 turns per check.
 
