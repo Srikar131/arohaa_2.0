@@ -1,6 +1,6 @@
 # Wave 1 Plan
 
-**Status:** ready, not started. Wave 1 starts only on the founder's go-ahead, after Phase 0 is signed off and merged (FR-40). Written by the Chief Architect.
+**Status:** replaced, never started. On 2026-11-11 the founder replaced Wave 1 with Milestone 1, defined in `engineering/milestone-1-plan.md` (FR-45). This file is kept as a record. Where the two differ, the Milestone 1 plan applies. Written by the Chief Architect.
 
 ## Goal
 

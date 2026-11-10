@@ -1,6 +1,6 @@
 # ADR-005: Live billing, settlement and balance rebuild
 
-**Status:** Accepted (Chief Architect). Implementation is tested on a real Redis Cluster before Phase 0 sign-off.
+**Status:** Accepted (Chief Architect). Implementation is tested on a real Redis Cluster before Phase 0 sign-off. Extended by the founder on 2026-11-11 (FR-43, FR-44), built in Milestone 1.
 **Governs:** Docs 05 and 10, FR-01, FR-17, FR-18, SC-021 to SC-028.
 
 ## Context
@@ -63,6 +63,10 @@ Triggered by `WALLET_NOT_LOADED`, once per tenant under a PostgreSQL advisory lo
 If a settlement stream is lost with entries unread, those calls stay `IN_PROGRESS` in PostgreSQL. The reconciler's lost-settlement pass covers every unsettled call that could have reserved a pulse, including a finished call whose worker never persisted a pulse. It bills from the recorded `ended_at` or the carrier's call record, and it waits 120 seconds from the latest sign of life on the row, so a worker that has just finished can settle first. If neither record exists, or no pulse was persisted, the call is not charged and is flagged in A04, because we never guess a charge. The flag keeps the final status the worker wrote.
 
 **What the exclusion costs (SC-284).** Elapsed time runs from `started_at` with no cap, so a call that could have reserved a pulse and stays unsettled holds back more as it ages, until the settler or the reconciler closes it and the true-up restores the exact ledger. The reconciler closes such a call on its first pass after 120 seconds with no sign of life and no live lease. A never-answered row holds back nothing, however old it is.
+
+**Calls that run out of money mid-call (FR-43, 2026-11-11).** A call that was answered and then ended because the next pulse could not be reserved (FR-17) ends as `ENDED_LOW_BALANCE` and is billed for the pulses it used. It is not a never-answered status, so the rebuild holds it back until it settles. A database guard makes sure a call that reserved any pulse can never be recorded as never answered, which closes the Red-Team's SG4-1: the rebuild trusts a never-answered status, and the runtime role could write one over a call that had reserved. The Milestone 1 billing design defines the guard from evidence the database holds, and its acceptance tests include a call that reserved and persisted nothing, and a persisted count lowered to zero, before the write. `REJECTED_INSUFFICIENT_FUNDS` stays for a call refused before any pulse was reserved.
+
+**Switching an account to prepaid (FR-44, 2026-11-11).** The database refuses to switch an account to prepaid while any of its calls is unsettled, and the switch is retried after they settle. `trg_call_pulse_cost_guard` checks a call's price only when the call row's price is written, so without this an unsettled call priced while the account was postpaid kept its old price after the switch, and the journal then refused its settlement (RT4-17).
 
 ### Drift alarm
 

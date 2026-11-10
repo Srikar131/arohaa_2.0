@@ -1,6 +1,6 @@
 # ADR-011: Wave delivery and test timing
 
-**Status:** Decided by the founder on 2026-11-09 (FR-19, FR-26, FR-27, FR-32) and 2026-11-10 (FR-37, FR-38, FR-40).
+**Status:** Decided by the founder on 2026-11-09 (FR-19, FR-26, FR-27, FR-32) and 2026-11-10 (FR-37, FR-38, FR-40). Wave 1 replaced by Milestone 1 on 2026-11-11 (FR-45).
 
 **Decision.**
 - Sprints 1 to 4 are built as three waves: Wave 1 backend API and voice worker, Wave 2 all 14 web pages, Wave 3 connectors, chaos tests and pilot.
@@ -12,6 +12,8 @@
 **Start of Wave 1 (FR-27).** The 31st isolation test and the Red-Team's adjudication of the Phase 0 verifier cases are finished first. Any verifier edge case that needs a fix is fixed first, so that the Red-Team passes 100%. Then work moves straight to Wave 1: the full FastAPI backend, a working voice orchestrator worker and end-to-end local stack startup. Work stops at the end of Wave 1 with the Red-Team sign-off report.
 
 FR-40 replaces the immediate start. Work finishes Phase 0, merges it to `main` once the Red-Team signs off, reports to the founder and stops. Wave 1 starts only on the founder's go-ahead.
+
+**Replaced by Milestone 1 (FR-45, 2026-11-11).** The founder accepted Phase 0 over the re-run's BLOCK (FR-42) and replaced Wave 1 with Milestone 1, defined in `engineering/milestone-1-plan.md`. Where that plan differs from this record on Wave 1, the plan takes precedence. The templates of FR-41 (ADR-012) are built in Milestone 1.
 
 **Test spending (FR-32).** The ₹2,500 cap now covers Phase 0 and Waves 1 to 3 together, with ₹1,639.09 left at the start of Wave 1. Wave 1 may run short real-vendor smoke tests on Vertex `asia-south1`, Sarvam and Cartesia, at 5 to 15 turns per check, recorded in the shared ledger through the existing guard. No multi-hour audio loops.
 
