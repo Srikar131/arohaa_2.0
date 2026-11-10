@@ -1,6 +1,6 @@
 # Founder Review Package: Phase 0
 
-**Status on 2026-11-10:** all measured numbers are final. **The Red-Team's re-run on the second round of fixes is BLOCK** (section 10), so Phase 0 is not signed off. Four decisions from you settle what happens next (section 11, first list). Your rulings are recorded as FR-19 to FR-40.
+**Status on 2026-11-11:** all measured numbers are final. The Red-Team's re-run on the second round of fixes was BLOCK (section 10). **You accepted Phase 0 on 2026-11-11** with attacks 1 and 2 carried into Milestone 1 (FR-42), and approved all four decisions in section 11. Your rulings are recorded as FR-19 to FR-45.
 
 ## 1. Where things stand
 
@@ -31,7 +31,7 @@ The specs budgeted 0.19 s for Gemini's first token. It measured 0.68 s. The fall
 1. Fix end-of-turn detection for Telugu and Tenglish first. It is the largest single gain, about 2.9 s on most turns in those languages.
 2. Start Gemini on a stable partial transcript, and open with a short verified clause. Estimated from measured turns: 1.10 s P50, 1.43 s P95.
 3. Play a cached filler when the turn ends. It starts at about 0.32 s and hides the wait, though how well it hides it is a judgement.
-4. Set a new working target for the real answer, about 1.1 s P50 and 1.4 s P95, and check it in Wave 1 on the real pipeline. Those are estimates. This is your decision, and 655 ms stays the target until you change it.
+4. Set a new working target for the real answer, about 1.1 s P50 and 1.4 s P95, and check it in Milestone 1 on the real pipeline. Those are estimates. This is your decision, and 655 ms stays the target until you change it.
 
 **Your rulings (FR-20, FR-21, FR-29, ADR-008):** on Indic calls, sentence-final markers (`undha`, `entha`, `cheppandi`, `kavali`, `andi`, `kya`, `hai`, `bataiye`) with Silero VAD at 350 ms of silence, for a turn close of about 400 to 450 ms, and a 650 ms silence fallback when there is no marker; filler at 320 to 450 ms when generation exceeds 450 ms; verified first clause at P50 ≤ 1,150 ms and P95 ≤ 1,850 ms on the laptop, and P50 ≤ 850 ms in Mumbai.
 
@@ -73,22 +73,22 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 
 | Piece | State | Evidence |
 | :--- | :--- | :--- |
-| Spec audit and your rulings | Done | 266 entries: 40 founder rulings, 226 corrections. 15 still need a decision (section 11) |
+| Spec audit and your rulings | Done | 273 entries: 45 founder rulings, 228 corrections. 15 still need a decision (section 11) |
 | Vendor reality check (6 reports) | Done | Official sources, dated 2026-11-08 |
 | Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
 | Contracts | Frozen with a checksum lock | The lock catches drift. A change with a rewritten lock would still pass, so only the Chief Architect may change a contract |
 | Database (32 tables) | Done | 359 tests on real PostgreSQL and Redis, including the 31 isolation tests, plus 10 that need no database |
-| Live billing engine | Both earlier money holes are closed, and two gaps need your ruling (section 11) | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run |
-| Price and policy verifier | **Blocked by the Red-Team** | 3,969 tests pass in its project. Every earlier attack now fails to get through (971 earlier tests pass), but the re-run's new attacks found 138 more (section 10). On 619 real model answers, blocks fell from 54 to 46, and 33 of those 46 are true answers to clear in Wave 1 (FR-38) |
+| Live billing engine | Both earlier money holes are closed. You ruled on the two remaining gaps (FR-43, FR-44), built in Milestone 1 | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run |
+| Price and policy verifier | **Accepted into Milestone 1 over the Red-Team's block (FR-42)** | 3,969 tests pass in its project. Every earlier attack now fails to get through (971 earlier tests pass), but the re-run's new attacks found 138 more (section 10). They stay in the suite as tracked failures until the templates close them (FR-41, SC-289). On 619 real model answers, blocks fell from 54 to 46, and 33 of those 46 are true answers (FR-38) |
 | Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
 | Consent ledger and erasure | Proven on real PostgreSQL | 35 of 35 ledger tests and the 42-case erasure proof. After erasure the data cannot be decrypted and the chain still verifies. `VERIFIED` now requires those checks to pass. The key service and file storage are stand-ins |
 | Phone routing | Local only | Real carriers unproven |
-| Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. Both production images were built and checked on 2026-11-09: 21 image tests passed, and the gate passed with images required. The images predate the latest fixes, so they are rebuilt and checked again in Wave 1 |
+| Stand-in vendors and production block | Done | Production refuses all 11 stand-ins. Both production images were built and checked on 2026-11-09: 21 image tests passed, and the gate passed with images required. The images predate the latest fixes, so they are rebuilt and checked again in Milestone 1 |
 | Architecture, designs, sprint plan, cost model | Done | `engineering/` |
 
 The compliance work found two real permission gaps in the database, and both are fixed and tested. The app could edit the owner column on one table, though row-level security still refused a move to another tenant. Erasure could not wipe the tool-call records.
 
-It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data. Wave 1 adds them to the erasure function, before any real caller's data can flow (FR-38).
+It also found that the erasure design left out most of the tables holding a caller's data. Every erasable table now has a recorded decision, nine are wiped, and a test fails if a new one is added without a decision. Fourteen columns can still hold an erased person's data. Milestone 1 adds them to the erasure function, before any real caller's data can flow (FR-38).
 
 ## 4. Measured results
 
@@ -116,10 +116,11 @@ Measured from this computer on 2026-11-09, without the phone network. Full table
 
 | Item | Why | Where it goes |
 | :--- | :--- | :--- |
-| Barge-in and ducking, under 120 ms | Your ruling FR-19 | Wave 1, when the voice worker exists |
+| Barge-in and ducking, under 120 ms | Your ruling FR-19 | Milestone 1, when the voice worker exists |
 | Repeat `saaras:v4` latency run | Your ruling FR-19. The one run stopped at 86 of 104 turns | Not measured |
-| The whole system started end to end | Never started on this machine, for lack of memory | First item in Wave 1 |
-| Real phone network, carriers, Krisp, Track A normalizer | Not allowed or not built in Phase 0 | Later waves |
+| The whole system started end to end | Never started on this machine, for lack of memory | Milestone 1 |
+| Real phone network, carriers, Krisp, Track A normalizer | Not allowed or not built in Phase 0 | Later milestones |
+| Mandatory attacks 1 and 2 | The re-run found new phrasings that get through (section 10) | Milestone 1, by templates (FR-41), checked by a fixed attack list (FR-42) |
 
 ## 6. Stand-in vendors still in place
 
@@ -163,7 +164,7 @@ Break-even on the platform alone, at `gemini-3.5-flash` implicit, is about 62,60
 4. One complaint-threshold suspension on shared numbers would hit every business.
 5. Real carriers may strip the forwarded-from number. Dedicated numbers avoid this at ₹200 a month each.
 6. Turn detection fails on most Telugu and Tenglish turns in tests on synthetic audio.
-7. Barge-in is unmeasured until Wave 1.
+7. Barge-in is unmeasured until Milestone 1.
 8. Everything was measured on one laptop.
 
 ## 10. Red-Team verdict
@@ -198,7 +199,7 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 
 These 81 failures are now closed: the verifier checks were changed to fail closed (SC-279 to SC-283), and the billing path and pulse price were fixed (SC-284, SC-285).
 
-**Re-run, 2026-11-10: BLOCK.** Full report on branch `r10-rerun`: `engineering/red-team/P0-rerun-report.md`. Every earlier finding is closed, and all 971 earlier attack tests pass. New attacks failed 140 of 1,292 tests.
+**Re-run, 2026-11-10: BLOCK.** Full report: `engineering/red-team/P0-rerun-report.md`. Every earlier finding is closed, and all 971 earlier attack tests pass. New attacks failed 140 of 1,292 tests.
 
 | Attack | Result |
 | :--- | :--- |
@@ -210,27 +211,27 @@ These 81 failures are now closed: the verifier checks were changed to fail close
 
 Also found: hours phrasings that hide the afternoon closure (in English, Hindi and Telugu), and two money gaps that need your ruling: a call that ran out of funds mid-call can be recorded as never answered, and switching an account to prepaid while calls are unsettled leaves them at the old price.
 
-The pattern across four passes is the main finding: each round of fixes closes what it targets, and the next round of attacks finds new phrasings (158, then 79, then 138 verifier failures). Checking free-form AI speech after the fact cannot be made complete. Section 11 asks you how to end this.
+The pattern across four passes is the main finding: each round of fixes closes what it targets, and the next round of attacks finds new phrasings (158, then 79, then 138 verifier failures). Checking free-form AI speech after the fact cannot be made complete. Section 11 asked you how to end this.
+
+**Your decision, 2026-11-11.** You accepted Phase 0, overriding the re-run's block, which only you can do under Doc 13 (FR-42). Attacks 1 and 2 are carried into Milestone 1, where templates close them (FR-41). Milestone 1 cannot be signed off, and no real caller can be reached, until both pass a fresh Red-Team run that uses a fixed list of attacks agreed before it runs and adds no new attack classes afterwards. The 140 failing re-run tests are kept, unchanged, as tracked failures: CI fails if one starts passing without being taken off the list, or if any other test fails (SC-289).
 
 ## 11. Decisions needed from you
 
-**Needed now, to finish Phase 0:**
+**Decided on 2026-11-11, all four as recommended, with two changes of yours:**
 
-1. **How to end the verifier arms race.**
-   - **A (recommended):** make price, policy and opening-hours answers come from fixed, verified sentence templates filled from the business's own data, in each launch language. The AI picks the answer and the template speaks it. The AI's free text may then contain no number and no policy word at all. That closes attacks 1 and 2 by construction instead of by word lists, ends most over-blocking, and is slightly faster. The cost is that factual answers sound more uniform, and a native speaker reviews the templates. Built as the first item of Wave 1.
-   - **B:** another round of fixes on the current approach, now. About 2 to 3 hours, and the record says the next pass will likely find new phrasings.
-   - **C:** stop here with no further change.
-2. **How to sign off Phase 0.**
-   - **Recommended:** accept Phase 0 with attacks 1 and 2 carried into Wave 1 under option A, on the condition that Wave 1 cannot be signed off, and no real caller can be reached, until both attacks pass an independent Red-Team run. In Phase 0 no real caller can be reached anyway, because every vendor path is a stand-in or gated. This overrides a Red-Team block, which only you can do (Doc 13).
-   - **Otherwise:** Phase 0 stays open until the verifier passes.
-3. **Calls that run out of money mid-call** (SG4-1, money). **Recommended:** add a status `ENDED_LOW_BALANCE` for a call that was answered and then ended because the next pulse could not be reserved (FR-17), billed for the pulses it used. Add a database guard so that a call that reserved any pulse can never be recorded as never answered.
-4. **Switching an account to prepaid with unsettled calls** (RT4-17, money). **Recommended:** the database refuses the switch while the account has unsettled calls, and the switch is retried after they settle.
+1. **Templates (FR-41, ADR-012).** Price, policy and opening-hours answers come from fixed, verified sentence templates filled from the business's own data, in each launch language. The AI picks the answer and the template speaks it, and its free text may contain no number and no policy word. A native speaker reviews the templates. Your change: built as part of Milestone 1, not as the first item of Wave 1.
+2. **Phase 0 sign-off (FR-42).** Phase 0 is accepted with attacks 1 and 2 carried into Milestone 1. Milestone 1 cannot be signed off, and no real caller can be reached, until both attacks pass an independent Red-Team run. Your change: that run uses a fixed list of attacks agreed before it runs, and does not invent new attack classes afterwards.
+3. **Calls that run out of money mid-call (FR-43).** A new status, `ENDED_LOW_BALANCE`, for a call answered and then ended because the next pulse could not be reserved, billed for the pulses it used. A database guard makes sure a call that reserved any pulse can never be recorded as never answered.
+4. **Switching an account to prepaid (FR-44).** The database refuses the switch while the account has unsettled calls, and the switch is retried after they settle.
+5. **Wave 1 replaced (FR-45).** Milestone 1, defined in `engineering/milestone-1-plan.md` and your new project instructions, replaces Wave 1.
+
+**Coming up in Milestone 1:** the fixed attack list for attacks 1 and 2, for you to agree in writing before the Red-Team run. It is drafted from the four Phase 0 reports and the template design (scope notes on FR-42).
 
 **Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
 **Decided on 2026-11-10:** starter-pack number pricing (FR-34), the 510-minute cache switch (FR-35), the A04 margin alert (FR-36), aligning test expectations (FR-37), the Wave 1 priorities (FR-38), the ₹199 fee when a carrier forces a dedicated number, with the tenant told upfront (FR-39), and holding Wave 1 for your go-ahead (FR-40).
 
-**Still open, none of which holds up Wave 1:**
+**Still open, none of which holds up Milestone 1:**
 1. Ask Plivo about per-tenant KYC (SC-180). When your KYC and numbers are live, confirm it and live dialing can be switched on (FR-33).
 
 **Before any real caller's data flows** (these do not block the build):
@@ -248,4 +249,6 @@ The pattern across four passes is the main finding: each round of fixes closes w
 
 ## 12. How the build runs after this
 
-Under FR-19, Sprints 1 to 4 become three waves: Wave 1 backend API and voice worker, Wave 2 all 14 web pages, Wave 3 connectors, chaos tests and pilot. At most 2 agents run at once. Every wave ends with an independent Red-Team sign-off and stops for your written approval.
+Under FR-45, Wave 1 is replaced by Milestone 1, as set out in `engineering/milestone-1-plan.md` and your new project instructions, and it includes the templates (FR-41). Milestone 1 ends with an independent Red-Team sign-off, including the fixed-list run on attacks 1 and 2, and stops for your written approval.
+
+Earlier plan, kept as a record: under FR-19, Sprints 1 to 4 became three waves: Wave 1 backend API and voice worker, Wave 2 all 14 web pages, Wave 3 connectors, chaos tests and pilot, with at most 2 agents at once.
