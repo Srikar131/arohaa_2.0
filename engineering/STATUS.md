@@ -8,14 +8,14 @@
 - Phase 0 merged from `r10-rerun`, which holds `p0-integration` and `r10-final`. On 2026-11-11 the no-stack suites passed: API gateway 513, verifier 3,968, schema tools 245, database 10, root 1,120 with 138 tracked failures, plus lint, mypy, contract lock and drift, and the mock gate. The stack suites were last run on this code by the re-run on 2026-11-10: database 359, API gateway 46, wallet race 1,620 rounds with 0 overdrafts, isolation 31 of 31.
 
 ## In progress
-Nothing.
+Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in `engineering/handover.md`. Row 4 (fact-list loader) is built; its database write is not yet run, and `tenants/arohha/facts.toml` waits on 19 founder values. Row 9 (answer templates) is next.
 
 ## Blocked
 - **The founder's four tasks in the plan:** Plivo KYC and one number, the GCP project on the free trial, Arohha's facts (about 20 lines), and 20 GB of free disk. Until KYC clears, the loop is tested through a browser call on LiveKit.
 - **Memory:** about 1 GB free with no containers running. Docker's `data` stack needs about 1.7 GB more.
 
 ## Next step
-Piece 4 and piece 9 can start before the founder's tasks finish: the fact-list loader and the answer templates, against the existing verifier.
+Piece 9, the answer templates, against the existing verifier. Then run the loader once against Postgres when the stack or the Mumbai server is up.
 
 ## Known issues
 None blocks a pilot on Arohha's own number.

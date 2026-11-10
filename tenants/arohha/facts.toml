@@ -1,0 +1,140 @@
+# Arohha's own fact list: what the AI may say on Arohha's sales and enquiry line.
+#
+# Load it with:
+#   cd apps/voice-orchestrator
+#   uv run python load_fact_list.py ../../tenants/arohha/facts.toml --check   (no database)
+#   uv run python load_fact_list.py ../../tenants/arohha/facts.toml           (stores it)
+#
+# Every value marked FOUNDER_TO_FILL is the founder's to write. The loader refuses the file
+# while any is left, so the AI can never speak a placeholder.
+#
+# Rules of thumb:
+# - A price goes under [[fact_graph.catalog_and_pricing]], in whole rupees.
+# - A yes/no promise goes under [fact_graph.verified_policy_claims] as true, false or
+#   "UNSPECIFIED_ESCALATE" (the AI takes the question and you call back).
+# - Any other number goes under [facts].
+# - [about] lines are put in the AI's own words, so they hold no digits.
+
+[tenant]
+slug = "arohha"
+industry_vertical = "VOICE_AI_SOFTWARE"
+
+# ---------------------------------------------------------------------------
+[fact_graph.business_identity]
+legal_name = "FOUNDER_TO_FILL"
+spoken_brand_name = "Arohha"
+category = "VOICE_AI_SOFTWARE"
+primary_language = "te-IN"
+supported_languages = ["te-IN", "hi-IN", "en-IN"]
+ai_persona_name = "FOUNDER_TO_FILL"
+honest_disclosure_enabled = true
+
+[fact_graph.business_identity.address]
+line1 = "FOUNDER_TO_FILL"
+city = "FOUNDER_TO_FILL"
+state = "FOUNDER_TO_FILL"
+pincode = "FOUNDER_TO_FILL"
+
+# ---------------------------------------------------------------------------
+# When a person at Arohha can be reached. The AI itself answers at any hour.
+# One line per day. A closed day is an empty list: sun = []
+# Example: mon = [{ open = "10:00", close = "13:00" }, { open = "14:00", close = "19:00" }]
+[fact_graph.operating_hours]
+timezone = "Asia/Kolkata"
+holiday_overrides = []
+
+[fact_graph.operating_hours.schedule]
+mon = "FOUNDER_TO_FILL"
+tue = "FOUNDER_TO_FILL"
+wed = "FOUNDER_TO_FILL"
+thu = "FOUNDER_TO_FILL"
+fri = "FOUNDER_TO_FILL"
+sat = "FOUNDER_TO_FILL"
+sun = "FOUNDER_TO_FILL"
+
+# ---------------------------------------------------------------------------
+# Prices. Founder decision 1: Rs 6.00 a minute, 300 paise per 30-second pulse, GST on top.
+[[fact_graph.catalog_and_pricing]]
+item_id = "CALL_PER_MINUTE"
+name = "Call charge per minute"
+synonyms = [
+  "per minute price", "per minute rate", "per minute charge", "call charge",
+  "nimishaniki entha", "nimishaniki dhara", "per minute kitna", "ek minute ka daam",
+  "నిమిషానికి ధర", "నిమిషానికి ఛార్జ్", "प्रति मिनट दाम", "प्रति मिनट चार्ज",
+]
+price_type = "FIXED"
+exact_price_inr = 6
+negotiable = false
+
+[[fact_graph.catalog_and_pricing]]
+item_id = "PULSE_30_SECONDS"
+name = "Charge per half-minute pulse"
+synonyms = [
+  "pulse", "pulse charge", "pulse rate", "half minute charge",
+  "పల్స్", "పల్స్ ఛార్జ్", "पल्स", "पल्स चार्ज",
+]
+price_type = "FIXED"
+exact_price_inr = 3
+negotiable = false
+
+# Add any other price you want the AI to quote as another [[fact_graph.catalog_and_pricing]]
+# block, for example a dedicated number's monthly fee.
+
+# ---------------------------------------------------------------------------
+# Yes/no promises. Keys are lower-case with underscores. Keep each key to the one or two
+# words that name its topic: the verifier treats those words, heard from the caller, as a
+# question about this policy, so a common word in a key makes ordinary answers need it.
+[fact_graph.verified_policy_claims]
+max_discount_pct = 0
+gst_extra = true
+ai_disclosure_enabled = true
+india_residency_enabled = true
+inbound_supported = true
+outbound_supported = false
+whatsapp_supported = false
+free_trial_available = "FOUNDER_TO_FILL"
+onboarding_assistance_provided = "FOUNDER_TO_FILL"
+
+[fact_graph.commercial_guardrails]
+bargaining_policy = "ZERO_DISCOUNT"
+payment_methods_accepted = ["FOUNDER_TO_FILL"]
+
+# Said when a caller asks for a lower price. No numbers. Telugu and Hindi are drafts and
+# go to the native-speaker review.
+[fact_graph.commercial_guardrails.bargaining_refusal_script]
+"en-IN" = "Our price is the same for everyone, so I cannot offer a discount."
+"te-IN" = "మా ధర అందరికీ ఒకటే అండి, అందుకే తగ్గింపు ఇవ్వలేను."
+"hi-IN" = "हमारा दाम सबके लिए एक ही है, इसलिए मैं छूट नहीं दे सकती।"
+
+[fact_graph.unverified_query_protocol]
+action = "LOG_NEEDS_YOU_AND_PROMISE_CALLBACK"
+# Minutes within which you promise to call back about a question the AI could not answer.
+callback_sla_minutes = "FOUNDER_TO_FILL"
+
+# ---------------------------------------------------------------------------
+# Other numbers the AI may speak.
+[facts.gst_pct]
+fact_type = "COUNT"
+value = 18
+
+[facts.pulse_seconds]
+fact_type = "COUNT"
+value = 30
+
+# A number callers can reach a person on, as +91 followed by the number.
+[facts.business_phone]
+fact_type = "PHONE"
+value = "FOUNDER_TO_FILL"
+
+# ---------------------------------------------------------------------------
+# What Arohha is, how setup works, what it cannot do yet. Plain sentences, no digits.
+[about]
+lines = [
+  "Arohha is an AI voice agent that answers phone calls for Indian businesses.",
+  "It speaks Telugu, Hindi and English, and follows callers who mix English into Telugu or Hindi.",
+  "It always tells the caller at the start that it is an AI.",
+  "It quotes only the prices and policies the business owner has given it, and never guesses.",
+  "When it cannot confirm an answer, it takes the question and the owner calls back.",
+  "Right now it answers incoming calls only. It does not make outgoing calls or send WhatsApp messages yet.",
+  "FOUNDER_TO_FILL: how a business gets set up, in two or three sentences",
+]
