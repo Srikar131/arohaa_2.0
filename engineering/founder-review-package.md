@@ -1,6 +1,6 @@
 # Founder Review Package: Phase 0
 
-**Status on 2026-11-09:** all measured numbers are final. **The Red-Team's final pass is also BLOCK** (section 10). A second round of fixes is under way, and Phase 0 is not signed off. Your rulings are recorded as FR-19 to FR-40.
+**Status on 2026-11-10:** all measured numbers are final. **The Red-Team's re-run on the second round of fixes is BLOCK** (section 10), so Phase 0 is not signed off. Four decisions from you settle what happens next (section 11, first list). Your rulings are recorded as FR-19 to FR-40.
 
 ## 1. Where things stand
 
@@ -73,13 +73,13 @@ Sarvam's published text-to-speech price is ₹2.00 per 1,000 characters, four ti
 
 | Piece | State | Evidence |
 | :--- | :--- | :--- |
-| Spec audit and your rulings | Done | 264 entries: 40 founder rulings, 224 corrections. 15 still need a decision (section 11) |
+| Spec audit and your rulings | Done | 266 entries: 40 founder rulings, 226 corrections. 15 still need a decision (section 11) |
 | Vendor reality check (6 reports) | Done | Official sources, dated 2026-11-08 |
 | Monorepo, CI, local test system | Done, except a full-system start | CI, web builds, partial stacks proven |
 | Contracts | Frozen with a checksum lock | The lock catches drift. A change with a rewritten lock would still pass, so only the Chief Architect may change a contract |
-| Database (32 tables) | Done | 325 tests on real PostgreSQL and Redis, including the 31 isolation tests, plus 10 that need no database |
-| Live billing engine | **Blocked by the Red-Team**, second round of fixes under way | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run. One recovery path and the per-call pulse price still need fixing (section 10) |
-| Price and policy verifier | **Blocked by the Red-Team**, second round of fixes under way | 3,714 tests pass in its project. The first 158 attack failures are closed, but the final pass's new attacks found 79 more (section 10). On 619 real model answers, blocks fell from 54 to 46, and 33 of those 46 are true answers to clear in Wave 1 (FR-38) |
+| Database (32 tables) | Done | 359 tests on real PostgreSQL and Redis, including the 31 isolation tests, plus 10 that need no database |
+| Live billing engine | Both earlier money holes are closed, and two gaps need your ruling (section 11) | The wallet race passes: 1,620 independent rounds on real Redis, 0 overdrafts. The authors' earlier 400 rounds also covered Valkey, which was not re-run |
+| Price and policy verifier | **Blocked by the Red-Team** | 3,969 tests pass in its project. Every earlier attack now fails to get through (971 earlier tests pass), but the re-run's new attacks found 138 more (section 10). On 619 real model answers, blocks fell from 54 to 46, and 33 of those 46 are true answers to clear in Wave 1 (FR-38) |
 | Tenant isolation | Proven on real PostgreSQL | 31 of 31 tests, 31 tables, 1,597 attack statements, 0 violations. Deliberately broken policies on a scratch copy are all caught |
 | Consent ledger and erasure | Proven on real PostgreSQL | 35 of 35 ledger tests and the 42-case erasure proof. After erasure the data cannot be decrypted and the chain still verifies. `VERIFIED` now requires those checks to pass. The key service and file storage are stand-ins |
 | Phone routing | Local only | Real carriers unproven |
@@ -196,9 +196,35 @@ What held: direct price swaps, header forgery, prices inside a range, the mock g
 - **Money.** A finished but unsettled call with no saved pulses is invisible to the balance rebuild, and a prepaid wallet reached -₹3.00. The app's database login could also set a prepaid call's pulse price to 1 paisa.
 - **Mandatory attacks.** Wallet race, residency (static) and mock audit pass. Price swap and policy fail on the new cases.
 
-**Now:** the verifier checks are changing to fail closed, so anything not positively confirmed is blocked, rather than patching phrases (SC-279 to SC-283). The billing path and pulse price are being fixed (SC-284, SC-285). A fresh Red-Team pass then re-runs everything. Wave 1 starts only after that passes and you give the go-ahead (FR-40).
+These 81 failures are now closed: the verifier checks were changed to fail closed (SC-279 to SC-283), and the billing path and pulse price were fixed (SC-284, SC-285).
+
+**Re-run, 2026-11-10: BLOCK.** Full report on branch `r10-rerun`: `engineering/red-team/P0-rerun-report.md`. Every earlier finding is closed, and all 971 earlier attack tests pass. New attacks failed 140 of 1,292 tests.
+
+| Attack | Result |
+| :--- | :--- |
+| 1. Cross-item price swap | **Fail.** 29 new cases get through, for example "It is ₹500 like consultation" for a root canal, and "It is free" citing a different item's ₹0 price |
+| 2. Unverified boolean policy | **Fail.** 40 new "yes" answers get through, for example "Yes we will call you back" beside an unconfirmed policy, and "There is parking not far away". 4 correct "no" answers are blocked |
+| 3. Wallet race | **Pass.** 1,620 rounds, 0 overdrafts |
+| 4. Data residency | Pass for what exists (static). Terraform comes later |
+| 5. Mock audit | Pass. 11 stand-ins listed and refused in production |
+
+Also found: hours phrasings that hide the afternoon closure (in English, Hindi and Telugu), and two money gaps that need your ruling: a call that ran out of funds mid-call can be recorded as never answered, and switching an account to prepaid while calls are unsettled leaves them at the old price.
+
+The pattern across four passes is the main finding: each round of fixes closes what it targets, and the next round of attacks finds new phrasings (158, then 79, then 138 verifier failures). Checking free-form AI speech after the fact cannot be made complete. Section 11 asks you how to end this.
 
 ## 11. Decisions needed from you
+
+**Needed now, to finish Phase 0:**
+
+1. **How to end the verifier arms race.**
+   - **A (recommended):** make price, policy and opening-hours answers come from fixed, verified sentence templates filled from the business's own data, in each launch language. The AI picks the answer and the template speaks it. The AI's free text may then contain no number and no policy word at all. That closes attacks 1 and 2 by construction instead of by word lists, ends most over-blocking, and is slightly faster. The cost is that factual answers sound more uniform, and a native speaker reviews the templates. Built as the first item of Wave 1.
+   - **B:** another round of fixes on the current approach, now. About 2 to 3 hours, and the record says the next pass will likely find new phrasings.
+   - **C:** stop here with no further change.
+2. **How to sign off Phase 0.**
+   - **Recommended:** accept Phase 0 with attacks 1 and 2 carried into Wave 1 under option A, on the condition that Wave 1 cannot be signed off, and no real caller can be reached, until both attacks pass an independent Red-Team run. In Phase 0 no real caller can be reached anyway, because every vendor path is a stand-in or gated. This overrides a Red-Team block, which only you can do (Doc 13).
+   - **Otherwise:** Phase 0 stays open until the verifier passes.
+3. **Calls that run out of money mid-call** (SG4-1, money). **Recommended:** add a status `ENDED_LOW_BALANCE` for a call that was answered and then ended because the next pulse could not be reserved (FR-17), billed for the pulses it used. Add a database guard so that a call that reserved any pulse can never be recorded as never answered.
+4. **Switching an account to prepaid with unsettled calls** (RT4-17, money). **Recommended:** the database refuses the switch while the account has unsettled calls, and the switch is retried after they settle.
 
 **Decided on 2026-11-09:** the latency targets (FR-20), Indic turn detection (FR-21, FR-29), model and caching policy (FR-28), no GPUs at launch (FR-23), GST on top (FR-24), inbound first and number eligibility (FR-25, FR-30), test timing (FR-26), the start of Wave 1 once the Red-Team passes (FR-27), the verifier's number and anaphora rules (FR-31), test spending across the waves (FR-32), and keeping Plivo gated until KYC is confirmed (FR-33).
 
