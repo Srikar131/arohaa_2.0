@@ -103,7 +103,11 @@ def _pytest_commands() -> tuple[Command, ...]:
         Command((*UV_RUN, "pytest", "-q", *PYTEST_EXTRA_ARGS.get(project, ())), project)
         for project in PYTEST_PROJECTS
     ]
-    commands.append(Command((*UV_RUN, "pytest", "-q", "tests")))
+    # tests/adversarial/part2 holds only stack attacks, which this no-stack run deselects anyway. Its
+    # conftest puts apps/api-gateway first on the import path for that gateway's `mocks` package, which
+    # would hide the voice orchestrator's `mocks` from attacks 4 and 5 in the same process (SC-289).
+    # The Red-Team runs it on its own: see tests/adversarial/part2/conftest.py.
+    commands.append(Command((*UV_RUN, "pytest", "-q", "tests", "--ignore=tests/adversarial/part2")))
     return tuple(commands)
 
 
