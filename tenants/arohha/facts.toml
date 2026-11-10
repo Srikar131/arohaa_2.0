@@ -21,19 +21,19 @@ industry_vertical = "VOICE_AI_SOFTWARE"
 
 # ---------------------------------------------------------------------------
 [fact_graph.business_identity]
-legal_name = "FOUNDER_TO_FILL"
+legal_name = "Novox Ai"
 spoken_brand_name = "Arohha"
 category = "VOICE_AI_SOFTWARE"
 primary_language = "te-IN"
 supported_languages = ["te-IN", "hi-IN", "en-IN"]
-ai_persona_name = "FOUNDER_TO_FILL"
+ai_persona_name = "Sri"
 honest_disclosure_enabled = true
 
 [fact_graph.business_identity.address]
-line1 = "FOUNDER_TO_FILL"
-city = "FOUNDER_TO_FILL"
-state = "FOUNDER_TO_FILL"
-pincode = "FOUNDER_TO_FILL"
+line1 = "Hitech city"
+city = "hyderabad"
+state = "Telangana"
+pincode = "500081"
 
 # ---------------------------------------------------------------------------
 # When a person at Arohha can be reached. The AI itself answers at any hour.
@@ -44,13 +44,13 @@ timezone = "Asia/Kolkata"
 holiday_overrides = []
 
 [fact_graph.operating_hours.schedule]
-mon = "FOUNDER_TO_FILL"
-tue = "FOUNDER_TO_FILL"
-wed = "FOUNDER_TO_FILL"
-thu = "FOUNDER_TO_FILL"
-fri = "FOUNDER_TO_FILL"
-sat = "FOUNDER_TO_FILL"
-sun = "FOUNDER_TO_FILL"
+mon = [{ open = "10:00", close = "19:00" }]
+tue = [{ open = "10:00", close = "19:00" }]
+wed = [{ open = "10:00", close = "19:00" }]
+thu = [{ open = "10:00", close = "19:00" }]
+fri = [{ open = "10:00", close = "19:00" }]
+sat = [{ open = "10:00", close = "19:00" }]
+sun = [{ open = "10:00", close = "19:00" }]
 
 # ---------------------------------------------------------------------------
 # Prices. Founder decision 1: Rs 6.00 a minute, 300 paise per 30-second pulse, GST on top.
@@ -92,12 +92,12 @@ india_residency_enabled = true
 inbound_supported = true
 outbound_supported = false
 whatsapp_supported = false
-free_trial_available = "FOUNDER_TO_FILL"
-onboarding_assistance_provided = "FOUNDER_TO_FILL"
+free_trial_available = true
+onboarding_assistance_provided = true
 
 [fact_graph.commercial_guardrails]
 bargaining_policy = "ZERO_DISCOUNT"
-payment_methods_accepted = ["FOUNDER_TO_FILL"]
+payment_methods_accepted = ["UPI","NET_BANKING"]
 
 # Said when a caller asks for a lower price. No numbers. Telugu and Hindi are drafts and
 # go to the native-speaker review.
@@ -109,7 +109,7 @@ payment_methods_accepted = ["FOUNDER_TO_FILL"]
 [fact_graph.unverified_query_protocol]
 action = "LOG_NEEDS_YOU_AND_PROMISE_CALLBACK"
 # Minutes within which you promise to call back about a question the AI could not answer.
-callback_sla_minutes = "FOUNDER_TO_FILL"
+callback_sla_minutes = 60
 
 # ---------------------------------------------------------------------------
 # Other numbers the AI may speak.
@@ -124,7 +124,7 @@ value = 30
 # A number callers can reach a person on, as +91 followed by the number.
 [facts.business_phone]
 fact_type = "PHONE"
-value = "FOUNDER_TO_FILL"
+value = "+918712112512"
 
 # ---------------------------------------------------------------------------
 # What Arohha is, how setup works, what it cannot do yet. Plain sentences, no digits.
@@ -136,7 +136,7 @@ lines = [
   "It quotes only the prices and policies the business owner has given it, and never guesses.",
   "When it cannot confirm an answer, it takes the question and the owner calls back.",
   "Right now it answers incoming calls only. It does not make outgoing calls or send WhatsApp messages yet.",
-  "FOUNDER_TO_FILL: how a business gets set up, in two or three sentences",
+  "To get started, you share your business details and price list by voice note or by uploading files, we set up a phone number for your incoming calls, you test the agent yourself, and then it goes live.",
 ]
 
 # ---------------------------------------------------------------------------
@@ -183,17 +183,7 @@ lines = [
 "te-IN" = "అవును అండి, ఫ్రీ ట్రయల్ ఉంది."
 "hi-IN" = "जी हाँ, फ्री ट्रायल है।"
 
-[policy_answers.free_trial_available.no]
-"en-IN" = "No, there is no free trial."
-"te-IN" = "లేదు అండి, ఫ్రీ ట్రయల్ లేదు."
-"hi-IN" = "जी नहीं, फ्री ट्रायल नहीं है।"
-
 [policy_answers.onboarding_assistance_provided.yes]
 "en-IN" = "Yes, our team helps you with the setup."
 "te-IN" = "అవును అండి, సెటప్‌లో మా టీమ్ సహాయం చేస్తుంది."
 "hi-IN" = "जी हाँ, सेटअप में हमारी टीम मदद करती है।"
-
-[policy_answers.onboarding_assistance_provided.no]
-"en-IN" = "No, onboarding assistance is not available."
-"te-IN" = "లేదు అండి, సెటప్ సహాయం లేదు."
-"hi-IN" = "जी नहीं, सेटअप में मदद की सुविधा नहीं है।"
