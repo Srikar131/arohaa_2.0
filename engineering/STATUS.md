@@ -8,14 +8,14 @@
 - Phase 0 merged from `r10-rerun`, which holds `p0-integration` and `r10-final`. On 2026-11-11 the no-stack suites passed: API gateway 513, verifier 3,968, schema tools 245, database 10, root 1,120 with 138 tracked failures, plus lint, mypy, contract lock and drift, and the mock gate. The stack suites were last run on this code by the re-run on 2026-11-10: database 359, API gateway 46, wallet race 1,620 rounds with 0 overdrafts, isolation 31 of 31.
 
 ## In progress
-Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in `engineering/handover.md`. Row 4 (fact-list loader) is built; its database write is not yet run, and `tenants/arohha/facts.toml` waits on 19 founder values. Row 9 (answer templates) is next.
+Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in `engineering/handover.md`. Rows 4 (fact-list loader) and 9 (answer templates) are built and smoke-checked without a database. The loader's database write runs first on the Mumbai server. `tenants/arohha/facts.toml` waits on the founder's values.
 
 ## Blocked
 - **The founder's four tasks in the plan:** Plivo KYC and one number, the GCP project on the free trial, Arohha's facts (about 20 lines), and 20 GB of free disk. Until KYC clears, the loop is tested through a browser call on LiveKit.
 - **Memory:** about 1 GB free with no containers running. Docker's `data` stack needs about 1.7 GB more.
 
 ## Next step
-Piece 9, the answer templates, against the existing verifier. Then run the loader once against Postgres when the stack or the Mumbai server is up.
+Row 1, the Mumbai server, once the GCP project exists. Then load the fact list there, and rows 2 and 3.
 
 ## Known issues
 None blocks a pilot on Arohha's own number.
@@ -28,5 +28,6 @@ None blocks a pilot on Arohha's own number.
 - **The turn loop:** per-turn state for the verifier (SC-287, first test the split time span), `recent_item_ids` (SC-256), spellings and prompt fixes (SC-275, SC-277).
 - **Erasure:** 14 columns not yet wiped (FR-38), no one-way guard on erased-state columns, the outbox ignores `pii_erased_at`, and SC-271 to SC-274. Deferred by the plan.
 - **Grants and tests:** `arohha_platform` can update `prosody_finetune_dataset` including `tenant_id`; there is no dedicated compliance database role; `billing_support.wipe_cluster` uses `FLUSHALL`; SRV_010 needs the short form `रूट कैनाल`; CI does not run `tests/adversarial/part2`.
+- **Templates (row 9):** digits are spoken as digits, a percentage cannot be spoken (GST's 18 percent), a "no" must be a plain denial, and all Telugu and Hindi wording awaits the native review. Details in `engineering/handover.md`.
 - **Not yet proven:** a full stack start, the production images since the latest fixes, barge-in, real carriers, Valkey, Telugu and Hindi phrasing by a native speaker.
 - **For production:** Redis `maxmemory-policy noeviction` and `REVOKE ... FROM PUBLIC` on the managed database. The 15 open legal and vendor questions are in `engineering/spec-summary.md`.

@@ -2,6 +2,7 @@
   "version": 1,
   "algorithm": "sha256",
   "files": {
+    "json/answer-selection.v1.json": "8cce464ee016fbabba1dee80c2f69316212acf44a39d38e9c9246e21cc7ba558",
     "json/billing.v1.json": "35495597dd91e6b99dc6bde5069e39d3b5d74290cc648547d906a816e83e80c6",
     "json/call-events.v1.json": "e53de4ce768a64a90af433ed41f5393d4eac29cb41cd14d09a4cd8dfef592ebf",
     "json/common.v1.json": "ed0913e1ef1415e52b8f7ea4ef75a7aa6b0f8d05d27647c122392cbc2f6067ba",

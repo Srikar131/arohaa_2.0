@@ -6,6 +6,9 @@ The fact list is one TOML file with three parts:
 - `[fact_graph]`: a Fact-Graph document (fact-graph.v2.json). Prices, policies and hours.
 - `[facts]` and `[about]`: other typed facts that may be spoken, and descriptive lines the
   model may put in its own words. Descriptive lines carry no digits (FR-41).
+- `[policy_answers]`: for each yes/no policy, the sentence that is spoken for "yes" and for
+  "no", in every supported language (FR-41). Only the one matching the policy's value is
+  stored. A number is written as a `{name}` slot naming a whole-number fact.
 
 Compiling produces the verification maps (compiled-maps.v2.json) and the prompt prefix.
 Nothing here talks to a database or a network: `load_fact_list.py` does the writing.
@@ -17,13 +20,25 @@ import re
 import tomllib
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
 from arohha_contracts.generated.fact_graph_v2 import FactGraphV2
-from pipeline.zero_guess_verifier import CompiledMaps, CompiledMapsError
+from pipeline.answer_templates import (
+    TemplateData,
+    policy_answer_fact,
+    refusal_fact,
+    speak_answer,
+)
+from pipeline.zero_guess_verifier import (
+    IST,
+    CompiledMapsError,
+    SessionFacts,
+    VerifyContext,
+)
 
 # A value the founder still has to write. A file that contains it is never loaded.
 PLACEHOLDER = "FOUNDER_TO_FILL"
@@ -46,7 +61,9 @@ _FACT_TYPES = frozenset(
 )
 # Derived from the Fact-Graph itself, so the file may not set them a second time.
 _DERIVED_FACTS = frozenset({"address", "callback_sla_minutes"})
-_TOP_LEVEL = frozenset({"tenant", "fact_graph", "facts", "about"})
+_TOP_LEVEL = frozenset({"tenant", "fact_graph", "facts", "about", "policy_answers"})
+_SLOT_RE = re.compile(r"\{([^{}]*)\}")
+_MAX_POLICY_KEY_FOR_ANSWER = 57  # "say_" + key + "_te" must fit a fact name
 _MAX_ABOUT_LINES = 40
 _MAX_ABOUT_CHARS = 300
 
@@ -180,6 +197,21 @@ def compile_fact_list(text: str) -> CompiledFactList:
         },
     }
     fact_map.update(extra_facts)
+    for language, line in graph.commercial_guardrails.bargaining_refusal_script.items():
+        if any(character.isdigit() for character in line):
+            problems.append(f"bargaining_refusal_script.{language} has a digit")
+        fact_map[refusal_fact(language)] = {"fact_type": "TEXT", "value": line}
+    fact_map.update(
+        _policy_answers(
+            document.get("policy_answers", {}),
+            graph.model_dump(mode="json")["verified_policy_claims"],
+            languages=list(graph.business_identity.supported_languages),
+            fact_map=fact_map,
+            problems=problems,
+        )
+    )
+    if problems:
+        raise FactListError(problems)
 
     # The stored document is the validated one, in its JSON form (dates as text).
     canonical_json: dict[str, Any] = graph.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -198,10 +230,102 @@ def compile_fact_list(text: str) -> CompiledFactList:
     )
     # The verifier's own loader is the last word on whether a call can use these maps.
     try:
-        CompiledMaps.from_dict(compiled.maps_document(str(uuid.UUID(int=0)), 1))
+        data = TemplateData.from_document(compiled.maps_document(str(uuid.UUID(int=0)), 1))
     except CompiledMapsError as error:
         raise FactListError([f"the verifier refuses these facts: {error}"]) from None
+    _check_answers_are_speakable(data, graph, problems)
+    if problems:
+        raise FactListError(problems)
     return compiled
+
+
+def _check_answers_are_speakable(data: TemplateData, graph: FactGraphV2, problems: list[str]) -> None:
+    """Every owner-written sentence must pass the verifier now, not fail on a call later.
+
+    This catches a sentence that says the opposite of its policy's value, and one the verifier
+    reads as a claim about something else.
+    """
+    session = SessionFacts({})
+    moment = datetime(2026, 1, 5, 12, 0, tzinfo=IST)
+    for language in graph.business_identity.supported_languages:
+        # Each answer is tried twice: unprompted, and after a caller who names the topic, which
+        # is when the verifier asks the most of it.
+        cases: list[tuple[dict[str, str], str]] = []
+        if graph.commercial_guardrails.bargaining_policy == "ZERO_DISCOUNT":
+            cases.append(({"template": "DISCOUNT_REFUSAL"}, "discount"))
+        for key, value in data.document["policy_claim_map"].items():
+            if isinstance(value, bool):
+                cases.append(({"template": "POLICY", "policy_key": key}, key.replace("_", " ")))
+        for selection, topic in cases:
+            for caller in ("", f"{topic}?"):
+                spoken = speak_answer(selection, data, session, VerifyContext(caller, moment, language))
+                if spoken.escalated:
+                    name = selection.get("policy_key", "the discount refusal")
+                    asked = f" when the caller says {caller!r}" if caller else ""
+                    problems.append(
+                        f"the answer for {name} in {language} cannot be spoken{asked}: {spoken.reason}"
+                    )
+                    break
+
+
+def _policy_answers(
+    raw: Any,
+    policies: dict[str, Any],
+    *,
+    languages: list[str],
+    fact_map: dict[str, Any],
+    problems: list[str],
+) -> dict[str, Any]:
+    """The sentence for each yes/no policy's current value, as TEXT facts."""
+    answers: dict[str, Any] = {}
+    if not isinstance(raw, dict):
+        problems.append("[policy_answers] must be a table")
+        return answers
+    for key in sorted(raw.keys() - policies.keys()):
+        problems.append(f"policy_answers.{key}: there is no such policy")
+    for key, value in policies.items():
+        if not isinstance(value, bool):
+            continue
+        wanted = "yes" if value else "no"
+        if len(key) > _MAX_POLICY_KEY_FOR_ANSWER:
+            problems.append(f"policy {key}: the key is longer than {_MAX_POLICY_KEY_FOR_ANSWER} characters")
+            continue
+        variants = raw.get(key)
+        if not isinstance(variants, dict) or variants.keys() - {"yes", "no"}:
+            problems.append(f"policy_answers.{key} needs a `{wanted}` table, and holds only yes and no")
+            continue
+        sentences = variants.get(wanted)
+        if not isinstance(sentences, dict):
+            problems.append(f"policy_answers.{key}.{wanted} is missing: the policy is {str(value).lower()}")
+            continue
+        for language in languages:
+            where = f"policy_answers.{key}.{wanted}.{language}"
+            sentence = sentences.get(language)
+            if not isinstance(sentence, str) or not 1 <= len(sentence.strip()) <= 300:
+                problems.append(f"{where} must be 1 to 300 characters of text")
+            elif any(character.isdigit() for character in sentence):
+                problems.append(f"{where} has a digit. Write the number as a {{name}} slot from [facts]")
+            elif not sentence.strip().endswith((".", "!", "।")):
+                problems.append(f"{where} must be a full sentence ending in a full stop")
+            else:
+                bad_slots = [
+                    slot
+                    for slot in _SLOT_RE.findall(sentence)
+                    if not _FACT_NAME_RE.fullmatch(slot)
+                    or not _is_whole_number(fact_map.get(f"FACT.{slot}", {}).get("value"))
+                ]
+                if bad_slots:
+                    problems.append(f"{where}: {', '.join(bad_slots)} is not a whole-number fact")
+                else:
+                    answers[policy_answer_fact(key, language)] = {
+                        "fact_type": "TEXT",
+                        "value": sentence.strip(),
+                    }
+    return answers
+
+
+def _is_whole_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _placeholder_paths(value: Any, where: str) -> list[str]:
@@ -322,8 +446,8 @@ def _extra_facts(raw: Any, problems: list[str]) -> dict[str, Any]:
         where = f"facts.{name}"
         if not _FACT_NAME_RE.fullmatch(name):
             problems.append(f"{where}: the name must be lower-case letters, digits and underscores")
-        elif name in _DERIVED_FACTS:
-            problems.append(f"{where} comes from the fact graph and cannot be set here")
+        elif name in _DERIVED_FACTS or name.startswith("say_"):
+            problems.append(f"{where} is set from elsewhere in the file and cannot be set here")
         elif not isinstance(fact, dict) or set(fact) != {"fact_type", "value"}:
             problems.append(f"{where} needs exactly fact_type and value")
         elif fact["fact_type"] not in _FACT_TYPES:
@@ -391,14 +515,14 @@ def _prompt_prefix(
         "ABOUT (say these in your own words, without numbers)",
     ]
     lines.extend(f"- {line}" for line in about)
-    lines += ["", "ITEMS WITH A PRICE (cite the item_id; a template speaks the price)"]
+    lines += ["", "ITEMS (template PRICE with the item_id, or DURATION where the item has one)"]
     for item in graph.catalog_and_pricing:
         names = " | ".join(_phrases(item.name, item.synonyms))
         lines.append(f"- {item.item_id}: {names}")
         for addon in item.addons or []:
             addon_names = " | ".join(_phrases(addon.name, addon.synonyms or []))
             lines.append(f"  - add-on {addon.addon_id}: {addon_names}")
-    lines += ["", "POLICIES (cite the policy_key; a template speaks the answer)"]
+    lines += ["", "POLICIES (template POLICY with the policy_key)"]
     for key in sorted(policies):
         value = policies[key]
         if key == "max_discount_pct" or key.endswith("_details"):
@@ -408,8 +532,12 @@ def _prompt_prefix(
         elif value is False:
             lines.append(f"- {key}: no")
         else:
-            lines.append(f"- {key}: not known, hand over to the owner")
-    lines += ["", "OTHER FACTS (cite the key; a template speaks the value)"]
-    lines.extend(f"- {key} ({fact_map[key]['fact_type']})" for key in sorted(fact_map))
-    lines.append("- opening hours: ask the hours template")
+            lines.append(f"- {key}: not known, use template ESCALATION")
+    lines += ["", "OTHER TEMPLATES"]
+    lines.append("- HOURS_DAY with day (today, tomorrow, mon to sun, or a date) and OPEN_NOW: opening hours")
+    lines.append("- ADDRESS: where the business is")
+    if "FACT.business_phone" in fact_map:
+        lines.append("- PHONE: the number to reach a person")
+    lines.append("- DISCOUNT_REFUSAL: when the caller asks for a lower price")
+    lines.append("- ESCALATION: anything you cannot answer from this page")
     return "\n".join(lines) + "\n"

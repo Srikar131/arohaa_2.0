@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arohha.ai/schemas/answer-selection.v1.json",
+  "title": "AnswerSelectionV1",
+  "description": "The model's choice of a fixed answer template (FR-41, ADR-012). The model names the template and the data it rests on. The sentence and every number in it come from the template and the tenant's compiled maps, never from the model's text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["template"],
+  "properties": {
+    "template": {
+      "description": "PRICE and DURATION need item_id (a catalog item or an add-on). POLICY needs policy_key. HOURS_DAY needs day. The others take no reference.",
+      "type": "string",
+      "enum": [
+        "PRICE",
+        "DURATION",
+        "POLICY",
+        "HOURS_DAY",
+        "OPEN_NOW",
+        "ADDRESS",
+        "PHONE",
+        "DISCOUNT_REFUSAL",
+        "ESCALATION"
+      ]
+    },
+    "item_id": { "$ref": "common.v1.json#/$defs/ItemId" },
+    "policy_key": { "$ref": "common.v1.json#/$defs/PolicyKey" },
+    "day": {
+      "description": "A weekday, today, tomorrow or an ISO date.",
+      "type": "string",
+      "pattern": "^(mon|tue|wed|thu|fri|sat|sun|today|tomorrow|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+    }
+  }
+}

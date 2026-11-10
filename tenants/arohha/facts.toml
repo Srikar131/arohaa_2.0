@@ -138,3 +138,62 @@ lines = [
   "Right now it answers incoming calls only. It does not make outgoing calls or send WhatsApp messages yet.",
   "FOUNDER_TO_FILL: how a business gets set up, in two or three sentences",
 ]
+
+# ---------------------------------------------------------------------------
+# The exact sentence the AI speaks for each yes/no promise above, in all three languages.
+# Write `yes` if the promise is true, `no` if it is false; you may keep both, and only the
+# one that matches is used. A promise set to "UNSPECIFIED_ESCALATE" needs none.
+# No digits: write a number as a slot naming a [facts] entry, like {pulse_seconds}.
+# A percentage cannot be spoken yet: the verifier reads every percentage as a discount.
+# The loader tries every sentence against the verifier and names any it will not let through.
+# A "no" has to be a plain denial ("No, X is not available."), or the verifier blocks it.
+# The Telugu and Hindi lines are drafts for the native-speaker review.
+[policy_answers.gst_extra.yes]
+"en-IN" = "Yes, GST is added on top of the price."
+"te-IN" = "అవును అండి, ధర మీద జీఎస్టీ అదనంగా ఉంటుంది."
+"hi-IN" = "जी हाँ, दाम के ऊपर जीएसटी अलग से लगता है।"
+
+[policy_answers.ai_disclosure_enabled.yes]
+"en-IN" = "Yes, the assistant always says at the start of the call that it is an AI."
+"te-IN" = "అవును అండి, కాల్ మొదట్లోనే ఇది ఏఐ అని అసిస్టెంట్ చెప్తుంది."
+"hi-IN" = "जी हाँ, कॉल की शुरुआत में ही असिस्टेंट बता देती है कि वह एआई है।"
+
+[policy_answers.india_residency_enabled.yes]
+"en-IN" = "Yes, call audio and transcripts stay in India."
+"te-IN" = "అవును అండి, కాల్ ఆడియో, ట్రాన్స్క్రిప్ట్‌లు ఇండియాలోనే ఉంటాయి."
+"hi-IN" = "जी हाँ, कॉल का ऑडियो और ट्रांसक्रिप्ट भारत में ही रहते हैं।"
+
+[policy_answers.inbound_supported.yes]
+"en-IN" = "Yes, Arohha answers incoming calls."
+"te-IN" = "అవును అండి, అరోహ ఇన్‌కమింగ్ కాల్స్‌కి సమాధానం ఇస్తుంది."
+"hi-IN" = "जी हाँ, अरोहा इनकमिंग कॉल का जवाब देती है।"
+
+[policy_answers.outbound_supported.no]
+"en-IN" = "No, outbound calling is not available right now."
+"te-IN" = "లేదు అండి, అవుట్‌గోయింగ్ కాల్స్ ఇప్పుడు లేవు."
+"hi-IN" = "जी नहीं, आउटगोइंग कॉल की सुविधा अभी नहीं है।"
+
+[policy_answers.whatsapp_supported.no]
+"en-IN" = "No, WhatsApp is not available right now."
+"te-IN" = "లేదు అండి, వాట్సాప్ మెసేజ్‌లు ఇప్పుడు లేవు."
+"hi-IN" = "जी नहीं, व्हाट्सऐप मैसेज की सुविधा अभी नहीं है।"
+
+[policy_answers.free_trial_available.yes]
+"en-IN" = "Yes, there is a free trial."
+"te-IN" = "అవును అండి, ఫ్రీ ట్రయల్ ఉంది."
+"hi-IN" = "जी हाँ, फ्री ट्रायल है।"
+
+[policy_answers.free_trial_available.no]
+"en-IN" = "No, there is no free trial."
+"te-IN" = "లేదు అండి, ఫ్రీ ట్రయల్ లేదు."
+"hi-IN" = "जी नहीं, फ्री ट्रायल नहीं है।"
+
+[policy_answers.onboarding_assistance_provided.yes]
+"en-IN" = "Yes, our team helps you with the setup."
+"te-IN" = "అవును అండి, సెటప్‌లో మా టీమ్ సహాయం చేస్తుంది."
+"hi-IN" = "जी हाँ, सेटअप में हमारी टीम मदद करती है।"
+
+[policy_answers.onboarding_assistance_provided.no]
+"en-IN" = "No, onboarding assistance is not available."
+"te-IN" = "లేదు అండి, సెటప్ సహాయం లేదు."
+"hi-IN" = "जी नहीं, सेटअप में मदद की सुविधा नहीं है।"
