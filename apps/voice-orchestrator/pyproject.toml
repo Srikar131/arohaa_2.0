@@ -10,6 +10,8 @@ dependencies = [
   "asyncpg==0.32.0",
   "pydantic==2.14.3",
   "pydantic-settings==2.16.2",
+  "livekit==1.2.1",
+  "google-auth==2.62.2",
 ]
 
 [dependency-groups]

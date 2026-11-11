@@ -1,0 +1,84 @@
+"""Reads a tenant's active fact list from the database at the start of a call."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Mapping
+from typing import Any
+
+import asyncpg
+from pipeline.answer_templates import TemplateData
+from voice_loop import TenantFacts
+
+
+class TenantFactsError(RuntimeError):
+    """The tenant cannot take a call: it does not exist or has no active fact list."""
+
+
+def tenant_facts(
+    slug: str,
+    tenant_id: uuid.UUID | None,
+    maps_document: Mapping[str, Any],
+    canonical_json: Mapping[str, Any],
+    prompt_prefix: str,
+) -> TenantFacts:
+    """Build the call's view of a fact list from its stored columns."""
+    identity = canonical_json["business_identity"]
+    return TenantFacts(
+        slug=slug,
+        tenant_id=tenant_id,
+        data=TemplateData.from_document(maps_document),
+        prompt_prefix=prompt_prefix,
+        brand=str(identity["spoken_brand_name"]),
+        persona=str(identity["ai_persona_name"]),
+        primary_language=str(identity["primary_language"]),
+    )
+
+
+async def load_tenant_facts(slug: str, database_url: str, billing_database_url: str) -> TenantFacts:
+    """The active version for ``slug``.
+
+    Only the platform role can look a tenant up by its slug. The fact list itself is read as
+    the application role, inside the tenant's row-level-security scope.
+    """
+    platform = await asyncpg.connect(billing_database_url, timeout=10)
+    try:
+        found = await platform.fetchval(
+            "SELECT tenant_id FROM tenants WHERE slug = $1 AND pii_erased_at IS NULL", slug
+        )
+    finally:
+        await platform.close()
+    if found is None:
+        raise TenantFactsError(f"there is no tenant {slug!r}")
+    tenant_id = uuid.UUID(str(found))
+
+    connection = await asyncpg.connect(database_url, timeout=10)
+    try:
+        async with connection.transaction():
+            await connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
+            row = await connection.fetchrow(
+                """
+                SELECT fact_graph_id, version_number, strict_bargaining_policy, canonical_json,
+                       compiled_prompt_prefix, entity_price_map, policy_claim_map, hours_map,
+                       fact_map, item_lexicon
+                FROM tenant_fact_graphs WHERE status = 'ACTIVE'
+                """
+            )
+    finally:
+        await connection.close()
+    if row is None:
+        raise TenantFactsError(f"tenant {slug!r} has no active fact list")
+    document = {
+        "fact_graph_id": str(row["fact_graph_id"]),
+        "version_number": row["version_number"],
+        "bargaining_policy": row["strict_bargaining_policy"],
+        "entity_price_map": json.loads(row["entity_price_map"]),
+        "policy_claim_map": json.loads(row["policy_claim_map"]),
+        "hours_map": json.loads(row["hours_map"]),
+        "fact_map": json.loads(row["fact_map"]),
+        "item_lexicon": json.loads(row["item_lexicon"]),
+    }
+    return tenant_facts(
+        slug, tenant_id, document, json.loads(row["canonical_json"]), str(row["compiled_prompt_prefix"])
+    )

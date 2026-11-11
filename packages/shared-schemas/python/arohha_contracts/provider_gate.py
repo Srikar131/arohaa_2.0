@@ -16,7 +16,7 @@ runs, and a refusal names every mock it refused.
 
 The catalog holds module paths as strings. Mock modules live only in ``apps/*/mocks/``, which do not
 exist in production images, and this module never imports them unless the gate has allowed the mock.
-Real adapters arrive in Sprints 1 and 2, as new catalog entries with ``is_mock=False``.
+Real adapters are catalog entries with ``is_mock=False``; the first three are the voice loop's.
 """
 
 from __future__ import annotations
@@ -80,6 +80,12 @@ def _mock(
     return AdapterSpec(port=port, name=name, module=module, class_name=class_name, is_mock=True, app=app)
 
 
+def _real(
+    port: ProviderPort, name: str, module: str, class_name: str, app: AppName = API_GATEWAY_APP
+) -> AdapterSpec:
+    return AdapterSpec(port=port, name=name, module=module, class_name=class_name, is_mock=False, app=app)
+
+
 # Every adapter, real or mock, is listed here and nowhere else. A new adapter that is not listed
 # cannot be selected, and tests fail if a tagged class exists under apps/*/mocks/ without an entry.
 ADAPTER_CATALOG: Final[tuple[AdapterSpec, ...]] = (
@@ -124,6 +130,29 @@ ADAPTER_CATALOG: Final[tuple[AdapterSpec, ...]] = (
         DEFAULT_ADAPTER_NAME,
         "mocks.telephony_control",
         "LiveKitPlivoTelephonyMock",
+        VOICE_ORCHESTRATOR_APP,
+    ),
+    # The real adapters of the voice loop (Milestone 1, row 3). Each is chosen by name:
+    # PROVIDER_LLM_STREAMING=vertex, PROVIDER_STREAMING_ASR=sarvam, PROVIDER_STREAMING_TTS=sarvam.
+    _real(
+        ProviderPort.LLM_STREAMING,
+        "vertex",
+        "providers.vertex_gemini",
+        "VertexGeminiLlm",
+        VOICE_ORCHESTRATOR_APP,
+    ),
+    _real(
+        ProviderPort.STREAMING_ASR,
+        "sarvam",
+        "providers.sarvam",
+        "SarvamRealtimeAsr",
+        VOICE_ORCHESTRATOR_APP,
+    ),
+    _real(
+        ProviderPort.STREAMING_TTS,
+        "sarvam",
+        "providers.sarvam",
+        "SarvamBulbulTts",
         VOICE_ORCHESTRATOR_APP,
     ),
     _mock(ProviderPort.WHATSAPP, DEFAULT_ADAPTER_NAME, "mocks.whatsapp", "LocalWhatsappMock"),
@@ -429,18 +458,32 @@ def resolve_ports(
 
 
 def resolve_app_providers(
-    app_name: AppName, *, environ: Mapping[str, str] | None = None
+    app_name: AppName,
+    *,
+    environ: Mapping[str, str] | None = None,
+    only: Iterable[ProviderPort] | None = None,
 ) -> ResolvedProviders:
-    """Resolve every port this app owns."""
-    return resolve_ports(ports_for_app(app_name), environ=environ)
+    """Resolve every port this app owns, or only those of its ports named in ``only``."""
+    owned = ports_for_app(app_name)
+    if only is not None:
+        wanted = set(only)
+        foreign = wanted - set(owned)
+        if foreign:
+            names = ", ".join(sorted(port.value for port in foreign))
+            raise ProviderGateError(f"{app_name} does not own port(s) {names}")
+        owned = tuple(port for port in owned if port in wanted)
+    return resolve_ports(owned, environ=environ)
 
 
 def resolve_app_providers_or_exit(
-    app_name: AppName, *, environ: Mapping[str, str] | None = None
+    app_name: AppName,
+    *,
+    environ: Mapping[str, str] | None = None,
+    only: Iterable[ProviderPort] | None = None,
 ) -> ResolvedProviders:
     """Start-up entry for both apps. A refusal ends the process with a non-zero exit code."""
     try:
-        resolved = resolve_app_providers(app_name, environ=environ)
+        resolved = resolve_app_providers(app_name, environ=environ, only=only)
     except ProviderGateError as error:
         print(f"provider gate: refusing to start {app_name}", file=sys.stderr)
         print(str(error), file=sys.stderr)

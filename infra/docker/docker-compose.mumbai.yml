@@ -1,5 +1,6 @@
-# The data layer on the one Mumbai server (asia-south1): PostgreSQL and the Redis Cluster.
-# Start it with infra/mumbai/setup-data.sh, which also creates the credentials file it needs.
+# The one Mumbai server (asia-south1): PostgreSQL, the Redis Cluster, LiveKit and the voice worker.
+# Start the data layer with infra/mumbai/setup-data.sh and the call path with
+# infra/mumbai/setup-voice.sh. Each creates the credentials file it needs.
 #
 # Every published port is on the loopback interface only. Nothing here is reachable from the
 # internet, and no firewall rule is needed for it. Redis keeps no data on disk, as in the local
@@ -142,6 +143,53 @@ services:
       - ./redis/init-cluster.sh:/usr/local/bin/init-cluster.sh:ro
     networks:
       - arohha
+
+  # LiveKit and the voice worker, started by infra/mumbai/setup-voice.sh. Both use the host's
+  # network: the worker reaches PostgreSQL and LiveKit on the loopback interface, and its own
+  # port (health checks and the browser test call) answers there only.
+  livekit-server:
+    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    network_mode: host
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./livekit/livekit.mumbai.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+  voice-worker:
+    image: arohha-voice-worker:mumbai
+    build:
+      context: ../..
+      dockerfile: infra/docker/voice-orchestrator.Dockerfile
+      # The production image: it holds no stand-in vendor, and refuses to start with one.
+      target: production
+    network_mode: host
+    mem_limit: 1g
+    memswap_limit: 1g
+    depends_on:
+      - livekit-server
+    env_file:
+      - ../../.secrets/voice.env
+    environment:
+      LIVEKIT_URL: ws://127.0.0.1:7880
+      WORKER_HEALTH_HOST: 127.0.0.1
+      WORKER_HEALTH_PORT: "8088"
+      PROVIDER_LLM_STREAMING: vertex
+      PROVIDER_STREAMING_ASR: sarvam
+      PROVIDER_STREAMING_TTS: sarvam
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-vertex.json
+      GEMINI_PRIMARY_MODEL: gemini-3.5-flash
+      BROWSER_CALL_ENABLED: "true"
+      BROWSER_LIVEKIT_URL: ws://localhost:7880
+      TZ: Asia/Kolkata
+    volumes:
+      - ../../.secrets/gcp-vertex.json:/run/secrets/gcp-vertex.json:ro
+    restart: unless-stopped
+    stop_grace_period: 15s
 
 networks:
   arohha:

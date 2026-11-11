@@ -7197,3 +7197,4 @@ time_utc,spike,vendor,model,call_id,status,units,estimated_inr,running_total_inr
 2026-11-09T11:56:10.248+00:00,S3,cartesia,sonic-3.6-2026-08-27,1db60fcb82eb4b8b9da200e28cebe8ad,SETTLED,"{""characters"":""36""}",0.231303,866.453791,
 2026-11-09T11:56:10.348+00:00,S3,sarvam,saaras:v3-realtime,8d5e40874b1e4d0a8aa1e2915dbc37e8,SETTLED,"{""audio_seconds"":""3""}",0.024500,866.412957,seconds from session.end
 2026-11-09T11:56:10.456+00:00,S3,google-vertex,gemini-3.5-flash,00b3ac1f1c2c4a8398aa102c9f19558b,SETTLED,"{""cached_input_tokens"":""6114"",""input_tokens"":""1720"",""output_tokens"":""54""}",0.433091,860.911731,trafficType=ON_DEMAND
+2026-11-11T14:30:00.000+00:00,M1-R3,sarvam+google-vertex,saaras:v3-realtime+bulbul:v4-flash+gemini-3.5-flash,m1-row3-smoke,ESTIMATED,"{""asr_seconds"":""100"",""tts_characters"":""1100"",""llm_calls"":""28""}",5.000000,865.911731,"row 3 smoke checks: not metered by the spend guard, upper estimate"

@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from arohha_contracts.providers import VERTEX_INDIA_MODELS
+
 AppEnvironment = Literal["development", "test", "staging", "production"]
 
 
@@ -26,11 +28,30 @@ class Settings(BaseSettings):
     livekit_probe_interval_seconds: float = Field(default=5.0, gt=0, le=300)
     livekit_probe_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
 
+    # The call path. The database settings are needed only once a call is taken.
+    database_url: SecretStr | None = None
+    billing_database_url: SecretStr | None = None
+    gemini_primary_model: str = "gemini-3.5-flash"
+    max_call_seconds: float = Field(default=600.0, gt=0, le=3600)
+    max_concurrent_calls: int = Field(default=2, ge=1, le=20)
+
+    # The browser test call (browser_call.py). Off unless asked for: its routes have no login.
+    browser_call_enabled: bool = False
+    browser_livekit_url: str = "ws://localhost:7880"
+    browser_call_tenant_slug: str = "arohha"
+
     @field_validator("livekit_url")
     @classmethod
     def _livekit_url_is_websocket_or_http(cls, value: str) -> str:
         if not value.startswith(("ws://", "wss://", "http://", "https://")):
             raise ValueError("must start with ws://, wss://, http:// or https://")
+        return value
+
+    @field_validator("gemini_primary_model")
+    @classmethod
+    def _model_is_served_from_india(cls, value: str) -> str:
+        if value not in VERTEX_INDIA_MODELS:
+            raise ValueError(f"must be one of {', '.join(sorted(VERTEX_INDIA_MODELS))} (SC-133)")
         return value
 
     @model_validator(mode="after")

@@ -681,6 +681,18 @@ def check_free_text(
     return verify(_BARE_HEADER, clause, data.maps, session, context)
 
 
+def ends_sentence(text: str) -> bool:
+    """Whether the model's words end their sentence, as they must before a template."""
+    return text.strip().endswith(_SENTENCE_END)
+
+
+def speak_safe_script(
+    data: TemplateData, session: SessionFacts, context: VerifyContext, reason: str
+) -> Spoken:
+    """The safe script alone, for a turn that has no model output to check (a vendor failure)."""
+    return _escalate(data, session, context, reason)
+
+
 def _blocked(reason: BlockReason, span: tuple[int, int], detail: str) -> VerifyResult:
     return VerifyResult(False, reason, span, detail, None, True)
 

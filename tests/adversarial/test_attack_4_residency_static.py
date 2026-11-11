@@ -165,8 +165,15 @@ def test_only_one_foreign_residency_adapter_exists() -> None:
         and getattr(value, "residency", None) is DataResidency.UNVERIFIED_OUTSIDE_INDIA
     ]
     assert foreign == ["CartesiaSonicTtsMock"]
-    # No adapter in the catalog is a real provider yet.
-    assert all(spec.is_mock for spec in ADAPTER_CATALOG)
+    # The real adapters are the voice loop's three, and each of them keeps its data in India.
+    real = {spec.class_name for spec in ADAPTER_CATALOG if not spec.is_mock}
+    assert real == {"VertexGeminiLlm", "SarvamRealtimeAsr", "SarvamBulbulTts"}
+    from providers.sarvam import SarvamBulbulTts, SarvamRealtimeAsr
+    from providers.vertex_gemini import INFERENCE_HOST
+
+    assert SarvamRealtimeAsr("synthetic").residency is DataResidency.INDIA
+    assert SarvamBulbulTts("synthetic").residency is DataResidency.INDIA
+    assert INFERENCE_HOST == "asia-south1-aiplatform.googleapis.com"
 
 
 @pytest.mark.parametrize("region", ["us-central1", "global", "asia-south2", "europe-west4"])

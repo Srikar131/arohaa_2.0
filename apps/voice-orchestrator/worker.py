@@ -1,7 +1,8 @@
 """Voice worker entry point. Run from this directory with ``python worker.py``.
 
 The process watches LiveKit reachability and serves health endpoints until it receives
-SIGTERM or SIGINT. Call handling arrives with the pipeline work in later sprints.
+SIGTERM or SIGINT. With BROWSER_CALL_ENABLED it also takes test calls from a web page
+(browser_call.py); calls from the phone number arrive with the SIP leg.
 """
 
 from __future__ import annotations
@@ -9,8 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+from collections.abc import Awaitable, Callable
 
 from aiohttp import web
+from browser_call import BrowserCalls, add_browser_call_routes
 from health_server import WorkerStatus, build_health_app
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from settings import Settings, load_settings
@@ -20,6 +23,12 @@ from arohha_contracts.provider_gate import (
     ResolvedProviders,
     resolve_app_providers_or_exit,
 )
+from arohha_contracts.providers import ProviderPort
+
+# The vendors a call uses today. Turn detection is Sarvam's own until the Indic rules are built,
+# and SIP control arrives with the phone leg, so those two ports are not resolved yet: on the
+# server they have no real adapter, and a stand-in must never be loaded there.
+CALL_PORTS = (ProviderPort.LLM_STREAMING, ProviderPort.STREAMING_ASR, ProviderPort.STREAMING_TTS)
 
 logger = logging.getLogger("voice-orchestrator")
 
@@ -37,6 +46,13 @@ async def probe_loop(
             await asyncio.wait_for(stop.wait(), timeout=interval_seconds)
         except TimeoutError:
             continue
+
+
+async def _warm_up(warm: Callable[[], Awaitable[None]]) -> None:
+    try:
+        await warm()
+    except Exception as error:
+        logger.warning("the access token for the model could not be fetched yet: %s", error)
 
 
 def install_signal_handlers(stop: asyncio.Event) -> None:
@@ -60,7 +76,18 @@ async def run_worker(
     stop = asyncio.Event()
     install_signal_handlers(stop)
 
-    runner = web.AppRunner(build_health_app(status), access_log=None)
+    app = build_health_app(status)
+    calls: BrowserCalls | None = None
+    warm_up: asyncio.Task[None] | None = None
+    if settings.browser_call_enabled and providers is not None:
+        calls = BrowserCalls(settings, providers)
+        add_browser_call_routes(app, calls)
+        # Fetch the access token for the model now, so the first caller does not wait for it.
+        warm = getattr(providers.llm_streaming, "warm_up", None)
+        if warm is not None:
+            warm_up = asyncio.create_task(_warm_up(warm))
+        logger.info("browser test calls are enabled at /call")
+    runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, settings.worker_health_host, settings.worker_health_port)
     await site.start()
@@ -80,6 +107,11 @@ async def run_worker(
         stop.set()
         loop_task.cancel()
         await asyncio.gather(loop_task, return_exceptions=True)
+        if warm_up is not None:
+            warm_up.cancel()
+            await asyncio.gather(warm_up, return_exceptions=True)
+        if calls is not None:
+            await calls.aclose()
         await checker.aclose()
         await runner.cleanup()
         if providers is not None:
@@ -90,7 +122,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
     # and every port this worker owns is resolved now rather than on the first call.
-    providers = resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP)
+    providers = resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP, only=CALL_PORTS)
     settings = load_settings()
     checker = LiveKitProbe(
         url=settings.livekit_url,

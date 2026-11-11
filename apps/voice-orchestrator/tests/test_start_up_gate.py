@@ -14,12 +14,12 @@ from pathlib import Path
 import pytest
 
 APP_DIRECTORY = Path(__file__).resolve().parents[1]
+# The ports a call uses (worker.CALL_PORTS). The turn-detection and SIP-control ports are not
+# resolved by the worker until their rows of Milestone 1 are built.
 WORKER_MOCK_CLASSES = (
     "VertexGeminiLlmMock",
     "SarvamRealtimeAsrMock",
     "SarvamBulbulTtsMock",
-    "KrispSmartTurnMock",
-    "LiveKitPlivoTelephonyMock",
 )
 
 

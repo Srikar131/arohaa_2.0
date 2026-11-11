@@ -58,12 +58,23 @@ EXPECTED_MOCKS = {
 }
 
 
-def test_every_port_is_a_mock_today_and_listed() -> None:
+# The real adapters, added by Milestone 1 row 3 (the voice loop). Every other entry is a mock.
+EXPECTED_REAL = {
+    ("voice-orchestrator", "llm_streaming", "vertex", "VertexGeminiLlm"),
+    ("voice-orchestrator", "streaming_asr", "sarvam", "SarvamRealtimeAsr"),
+    ("voice-orchestrator", "streaming_tts", "sarvam", "SarvamBulbulTts"),
+}
+
+
+def test_every_port_has_a_listed_mock_and_the_real_adapters_are_listed() -> None:
     catalog = {(spec.app, spec.port.value, spec.name, spec.class_name) for spec in all_mock_adapters()}
     assert catalog == EXPECTED_MOCKS
-    assert all(spec.is_mock for spec in ADAPTER_CATALOG), (
-        "a real adapter was added: update the mock list for the Founder"
-    )
+    real = {
+        (spec.app, spec.port.value, spec.name, spec.class_name)
+        for spec in ADAPTER_CATALOG
+        if not spec.is_mock
+    }
+    assert real == EXPECTED_REAL, "a real adapter was added or removed: update the list for the Founder"
     assert {spec.port for spec in ADAPTER_CATALOG} == set(ProviderPort)
 
 
@@ -236,11 +247,11 @@ def test_apps_resolve_ports_through_the_gate_at_start_up() -> None:
     """Both entry points call the gate before anything else (ADR-009)."""
     worker = (REPO_ROOT / "apps" / "voice-orchestrator" / "worker.py").read_text(encoding="utf-8")
     gateway = (REPO_ROOT / "apps" / "api-gateway" / "main.py").read_text(encoding="utf-8")
-    assert "resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP)" in worker
+    assert "resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP, only=CALL_PORTS)" in worker
     assert "resolve_app_providers_or_exit(API_GATEWAY_APP)" in gateway
-    assert worker.index("resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP)") < worker.index(
-        "load_settings()"
-    )
+    assert worker.index(
+        "resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP, only=CALL_PORTS)"
+    ) < worker.index("load_settings()")
 
 
 def test_resolving_all_mocks_in_production_refuses_and_names_them() -> None:
