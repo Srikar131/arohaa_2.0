@@ -10,6 +10,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $key = Join-Path $root ".secrets\mumbai_ed25519"
 $knownHosts = Join-Path $root ".secrets\known_hosts"
 
+# Windows SSH refuses a private key that other accounts can read, so the file is limited to you.
+icacls $key /inheritance:r | Out-Null
+icacls $key /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+
 $iap = Start-Process -PassThru -WindowStyle Hidden -FilePath "gcloud.cmd" -ArgumentList @(
     "compute", "start-iap-tunnel", "instance-20261110-210257", "22",
     "--local-host-port=localhost:2222", "--zone", "asia-south1-c", "--project", "arohha2")

@@ -11,12 +11,11 @@
 Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in `engineering/handover.md`. Rows 4 (fact-list loader) and 9 (answer templates) are built and smoke-checked without a database. Rows 1 and 3 are built: the Mumbai server (project `arohha2`, IP `8.234.78.146`) runs PostgreSQL, the Redis Cluster, LiveKit and the voice worker on real Sarvam and Gemini. A synthetic caller on the server got correct spoken answers in Telugu, Hindi and English. Row 2 (phone in) waits on Plivo KYC.
 
 ## Blocked
-- **The fact loader's first database write and the founder's browser call** wait on one value: `TENANT_FALLBACK_HUMAN_E164` in `.env` holds only two digits. It needs a full number such as `+91XXXXXXXXXX`.
 - **The founder's tasks in the plan:** Plivo KYC and one number, and 20 GB of free disk. Vertex AI is on in `arohha2` and `.secrets/gcp-vertex.json` is an `arohha2` key. Until KYC clears, the loop is tested through a browser call on LiveKit (`scripts\join-call.ps1`).
 - **Memory:** about 1 GB free with no containers running. Docker's `data` stack needs about 1.7 GB more.
 
 ## Next step
-Fix the fallback number, load the fact list on the server, then the founder's browser call in Telugu, Hindi and English. Then row 2 (phone in) once KYC clears, or rows 5 to 8.
+The fact list is loaded on the server (version 1 active). Next is the founder's browser call in Telugu, Hindi and English. Then row 2 (phone in) once KYC clears, or rows 5 to 8.
 
 ## Known issues
 None blocks a pilot on Arohha's own number.
