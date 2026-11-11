@@ -12,7 +12,7 @@ Milestone 1 build on branch `m1-build`, one build-table row at a time, notes in 
 
 ## Blocked
 - **The fact loader's first database write** waits on two values from the founder: `TENANT_OWNER_MOBILE_E164` and `TENANT_FALLBACK_HUMAN_E164`.
-- **The founder's tasks in the plan:** Plivo KYC and one number, and 20 GB of free disk. Open: which Google account holds the free-trial credit (the server is in `arohha2`, the Vertex key in `arohha-prod`). Until KYC clears, the loop is tested through a browser call on LiveKit.
+- **The founder's tasks in the plan:** Plivo KYC and one number, and 20 GB of free disk. The founder named `arohha2` as the one GCP project, so row 3 turns on Vertex AI there; the key in `.secrets/gcp-vertex.json` belongs to `arohha-prod` and is to be replaced. Until KYC clears, the loop is tested through a browser call on LiveKit.
 - **Memory:** about 1 GB free with no containers running. Docker's `data` stack needs about 1.7 GB more.
 
 ## Next step
