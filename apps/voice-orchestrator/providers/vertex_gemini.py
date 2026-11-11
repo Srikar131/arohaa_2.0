@@ -43,7 +43,9 @@ INFERENCE_HOST: Final = f"{VERTEX_INDIA_LOCATION}-aiplatform.googleapis.com"
 CREDENTIALS_VARIABLE: Final = "GOOGLE_APPLICATION_CREDENTIALS"
 PROJECT_VARIABLE: Final = "GOOGLE_VERTEX_PROJECT_ID"
 _SCOPES: Final = ("https://www.googleapis.com/auth/cloud-platform",)
-_TIMEOUT: Final = aiohttp.ClientTimeout(total=30, connect=5, sock_read=15)
+# A caller is waiting in silence: if the model sends nothing for 4 s the turn fails, and the caller
+# hears the safe script instead of dead air.
+_TIMEOUT: Final = aiohttp.ClientTimeout(total=20, connect=3, sock_read=4)
 
 
 def _assert_india(url: str) -> None:
