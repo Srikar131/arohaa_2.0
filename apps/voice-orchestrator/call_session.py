@@ -417,7 +417,12 @@ class CallSession:
                     await session.ping()
 
     async def _say(self, text: str, language: str) -> None:
-        """Synthesize one sentence and play it into the room as the audio arrives."""
+        """Synthesize one sentence and play it into the room as the audio arrives.
+
+        The voice follows the script of the sentence itself, not the language the caller was
+        heard in: an English voice reading Telugu sounds wrong and changes the voice mid-call.
+        """
+        language = _spoken_language(None, text, language)
         session = await self._tts_session(language)
         await session.send_text(text)
         await session.flush()
