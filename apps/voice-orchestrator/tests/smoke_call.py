@@ -27,7 +27,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from call_session import AGENT_IDENTITY, CallSession, CallSettings
+from call_session import AGENT_IDENTITY, CallSession, CallSettings, EngineOptions
 from livekit import api as livekit_api
 from livekit import rtc
 from pipeline.fact_list import read_fact_list
@@ -181,7 +181,13 @@ async def main(facts_path: Path, count: int) -> int:
         url = os.environ["LIVEKIT_URL"]
         model = os.environ.get("GEMINI_PRIMARY_MODEL", "gemini-3.5-flash")
         session = CallSession(
-            CallSettings(url, token(room, AGENT_IDENTITY), room, model, max_seconds=240), facts, llm, asr, tts
+            CallSettings(
+                url, token(room, AGENT_IDENTITY), room, EngineOptions(llm_model=model), max_seconds=240
+            ),
+            facts,
+            llm,
+            asr,
+            tts,
         )
         caller = Caller(clips)
         agent = asyncio.create_task(session.run())

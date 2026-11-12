@@ -111,6 +111,7 @@ class TenantFacts:
     brand: str
     persona: str
     primary_language: str
+    fact_graph_id: uuid.UUID | None = None
 
     @property
     def system_instruction(self) -> str:

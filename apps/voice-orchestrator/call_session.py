@@ -5,12 +5,16 @@ finished), the turn logic in ``voice_loop``, Sarvam text-to-speech, the room. Ev
 streamed: a sentence goes to the voice as soon as it has been checked, while the model is still
 writing the next one.
 
-What this row leaves to later rows:
+Each call writes a row (``call_log``) and a two-channel recording (``call_recorder``), which the
+Control Room reads. The models, the voices and the listening language are chosen per call
+(``EngineOptions``), so they can be compared from the Control Room without a restart.
 
-* The worker does not listen while it speaks, so the caller cannot interrupt it (row 6).
-* Turn ends come from Sarvam's own silence window, not the Indic rules of FR-21 (row 6).
-* A speech vendor failure ends the call. Forwarding to a person needs the phone leg (row 2).
-* No call row, consent row or pulse reservation is written (rows 5 and 8, and billing).
+Not built yet:
+
+* The worker does not listen while it speaks, so the caller cannot interrupt it.
+* Turn ends come from Sarvam's own silence window, not the Indic rules of FR-21.
+* A speech vendor failure ends the call. Forwarding to a person needs the phone leg.
+* No consent row or pulse reservation is written.
 """
 
 from __future__ import annotations
@@ -20,15 +24,20 @@ import contextlib
 import json
 import logging
 import time
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any, Final
 
+from call_log import CallLog
+from call_recorder import CallRecorder
 from livekit import rtc
 from pipeline.answer_templates import LANGUAGES
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.providers import (
+    SARVAM_REALTIME_ASR_MODELS,
     SARVAM_TTS_MODEL,
+    VERTEX_INDIA_MODELS,
     AsrConfigUpdate,
     AsrFinalTranscript,
     AsrSessionClosed,
@@ -72,13 +81,59 @@ _LOUD_PEAK: Final = 1200
 _LISTEN_AGAIN_DELAY_S: Final = 0.25
 
 
+ASR_LANGUAGES: Final = ("auto", *LANGUAGES)
+
+
+@dataclass(frozen=True)
+class EngineOptions:
+    """The vendors' settings for one call. The defaults are what a phone call uses."""
+
+    llm_model: str
+    asr_model: str = ASR_MODEL
+    # ``auto`` lets Sarvam detect the language. A fixed code tells it what to expect.
+    asr_language: str = "auto"
+    # With ``auto``: detect the language afresh after every caller sentence.
+    redetect_language: bool = True
+    silence_ms: int = 500
+    voices: Mapping[str, str] = field(default_factory=lambda: dict(VOICES))
+
+    def __post_init__(self) -> None:
+        if self.llm_model not in VERTEX_INDIA_MODELS:
+            raise ValueError(f"the model must be one of {', '.join(sorted(VERTEX_INDIA_MODELS))}")
+        if self.asr_model not in SARVAM_REALTIME_ASR_MODELS:
+            raise ValueError(f"speech-to-text must be one of {', '.join(sorted(SARVAM_REALTIME_ASR_MODELS))}")
+        if self.asr_language not in ASR_LANGUAGES:
+            raise ValueError(f"the listening language must be one of {', '.join(ASR_LANGUAGES)}")
+        if not 200 <= self.silence_ms <= 2000:
+            raise ValueError("the silence window must be between 200 and 2000 ms")
+        if set(self.voices) != set(VOICES) or not all(
+            isinstance(voice, str) and voice.strip() for voice in self.voices.values()
+        ):
+            raise ValueError(f"a voice is needed for each of {', '.join(VOICES)}")
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "llm_model": self.llm_model,
+            "asr_model": self.asr_model,
+            "asr_language": self.asr_language,
+            "redetect_language": self.redetect_language,
+            "silence_ms": self.silence_ms,
+            "tts_model": SARVAM_TTS_MODEL,
+            "voices": dict(self.voices),
+        }
+
+
 @dataclass(frozen=True)
 class CallSettings:
     livekit_url: str
     token: str
     room_name: str
-    model: str
+    engine: EngineOptions
     max_seconds: float
+    # WEBRTC_SIM for a call from the Control Room. The phone leg passes INBOUND and its number.
+    direction: str = "WEBRTC_SIM"
+    route: str = "WEBRTC"
+    line: str = "webrtc"
 
 
 @dataclass
@@ -125,12 +180,17 @@ class CallSession:
         llm: LlmStreamingProvider,
         asr: StreamingAsrProvider,
         tts: StreamingTtsProvider,
+        log: CallLog | None = None,
     ) -> None:
         self._settings = settings
+        self._engine = settings.engine
         self._facts = facts
         self._asr_provider = asr
         self._tts_provider = tts
-        self._loop = VoiceLoop(facts, llm, settings.model)
+        self._call_log = log
+        self._recorder = CallRecorder(TTS_SAMPLE_RATE)
+        self._failed = False
+        self._loop = VoiceLoop(facts, llm, settings.engine.llm_model)
         self._room = rtc.Room()
         self._source = rtc.AudioSource(TTS_SAMPLE_RATE, 1, queue_size_ms=2000)
         self._asr: StreamingAsrSession | None = None
@@ -154,9 +214,10 @@ class CallSession:
         if track.kind == rtc.TrackKind.KIND_AUDIO and not self._caller_track.done():
             self._caller_track.set_result(track)
 
-    def _end(self, reason: str) -> None:
+    def _end(self, reason: str, failed: bool = False) -> None:
         if not self._ended.is_set():
             self._end_reason = reason
+            self._failed = failed
             self._ended.set()
 
     async def run(self) -> None:
@@ -171,6 +232,13 @@ class CallSession:
             await room.local_participant.publish_track(
                 track, rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE)
             )
+            if self._call_log is not None:
+                await self._call_log.open(
+                    self._settings.direction,
+                    self._settings.route,
+                    self._settings.line,
+                    self._engine.as_json(),
+                )
             # Open the vendor sockets while the caller is still connecting.
             self._asr = await self._open_asr()
             await self._tts_session(self._language)
@@ -191,11 +259,11 @@ class CallSession:
                 self._end("the call reached its time limit")
             for task in done:
                 if task is not ended and task.exception() is not None:
-                    self._end(f"{type(task.exception()).__name__}: {task.exception()}")
+                    self._end(f"{type(task.exception()).__name__}: {task.exception()}", failed=True)
         except TimeoutError:
-            self._end("no caller audio arrived")
+            self._end("no caller audio arrived", failed=True)
         except ProviderError as error:
-            self._end(f"{type(error).__name__}: {error}")
+            self._end(f"{type(error).__name__}: {error}", failed=True)
         finally:
             for task in tasks:
                 task.cancel()
@@ -210,6 +278,7 @@ class CallSession:
             with contextlib.suppress(Exception):
                 await room.disconnect()
             await self._source.aclose()
+            await self._close_log()
             self._log(
                 "call_ended",
                 reason=self._end_reason,
@@ -223,25 +292,46 @@ class CallSession:
         record = {"event": event, "room": self._settings.room_name, "tenant": self._facts.slug, **fields}
         logger.info(json.dumps(record, ensure_ascii=False))
 
-    async def _show(self, speaker: str, text: str, **fields: Any) -> None:
-        """Send a line of the transcript to the caller's page. The call does not depend on it."""
-        payload = json.dumps({"speaker": speaker, "text": text, **fields}, ensure_ascii=False)
+    async def _close_log(self) -> None:
+        """Write the recording and finish the call row. Neither may stop the worker."""
+        log = self._call_log
+        if log is None:
+            return
+        recorded = False
+        path = log.recording_path
+        if path is not None and self._recorder.started:
+            try:
+                await asyncio.to_thread(self._recorder.write, path)
+                recorded = True
+            except OSError:
+                logger.exception("the recording of call %s could not be written", log.call_id)
+        seconds = self._recorder.seconds() if self._recorder.started else 0.0
+        await log.close(seconds, self._failed, self._end_reason, recorded)
+
+    async def _publish(self, payload: Mapping[str, Any]) -> None:
         with contextlib.suppress(Exception):
             await self._room.local_participant.publish_data(
-                payload.encode(), reliable=True, topic="transcript"
+                json.dumps(payload, ensure_ascii=False).encode(), reliable=True, topic="transcript"
             )
+
+    async def _show(self, speaker: str, text: str, at_ms: int | None = None, **fields: Any) -> None:
+        """Add a line to the call row and send it to the caller's page. The call does not depend on it."""
+        at_ms = self._recorder.elapsed_ms() if at_ms is None else at_ms
+        if self._call_log is not None:
+            self._call_log.said(speaker, text, at_ms, **fields)
+        await self._publish({"speaker": speaker, "text": text, "at_ms": at_ms, **fields})
 
     # -- listening ------------------------------------------------------------
 
     async def _open_asr(self) -> StreamingAsrSession:
         return await self._asr_provider.open_session(
             AsrSessionConfig(
-                model=ASR_MODEL,
-                language_code="auto",
+                model=self._engine.asr_model,
+                language_code=self._engine.asr_language,
                 sample_rate_hz=ASR_SAMPLE_RATE,
                 stream_type="fast",
                 endpointing="vad",
-                silence_duration_ms=500,
+                silence_duration_ms=self._engine.silence_ms,
                 # English words stay in English letters, which is how the fact list spells them.
                 mode="codemix",
             )
@@ -252,6 +342,8 @@ class CallSession:
         try:
             async for event in stream:
                 pcm = event.frame.data.tobytes()
+                self._recorder.start()
+                self._recorder.caller(pcm)
                 if self._speaking:
                     # Silence keeps Sarvam's clock running without hearing the agent's own voice.
                     pcm = bytes(len(pcm))
@@ -287,9 +379,10 @@ class CallSession:
                         )
                     )
                     self._log("heard", text=event.text.strip(), sarvam_language=event.language)
-                    # Detect the language afresh for the next thing the caller says.
-                    with contextlib.suppress(ProviderError):
-                        await asr.update_config(AsrConfigUpdate(language_code="auto"))
+                    if self._engine.asr_language == "auto" and self._engine.redetect_language:
+                        # Detect the language afresh for the next thing the caller says.
+                        with contextlib.suppress(ProviderError):
+                            await asr.update_config(AsrConfigUpdate(language_code="auto"))
                 elif isinstance(event, AsrSessionClosed):
                     self._log("asr_closed", code=event.close_code, reason=event.reason)
             # The socket ended while the call is still on: open another, a few times at most.
@@ -337,55 +430,72 @@ class CallSession:
     async def _answer(self, heard: _Heard) -> None:
         self._turns += 1
         self._first_audio_at = None
+        number = self._turns
         trace = TurnTrace()
-        await self._show("caller", heard.text, language=heard.language)
+        since_last_sound = _ms(time.perf_counter(), heard.last_loud_at) or 0
+        await self._show(
+            "caller",
+            heard.text,
+            at_ms=max(self._recorder.elapsed_ms() - since_last_sound, 0),
+            language=heard.language,
+            turn=number,
+        )
         kinds: list[str] = []
         try:
             async for part in self._loop.answer(heard.text, heard.language, trace):
                 kinds.append(part.template or part.kind)
                 for clause in part.clauses:
                     trace.spoken.append(clause)
-                    await self._say(clause, heard.language)
-                    await self._show("agent", clause, kind=part.kind)
+                    started_ms = await self._say(clause, heard.language)
+                    await self._show(
+                        "agent", clause, at_ms=started_ms, kind=part.template or part.kind, turn=number
+                    )
         finally:
             await self._finish_speaking()
         usage = trace.usage
-        self._log(
-            "turn",
-            turn=self._turns,
-            language=heard.language,
-            transcript=heard.text,
-            model_output=trace.model_output.strip(),
-            spoken=trace.spoken,
-            kinds=kinds,
-            escalated=trace.escalated,
-            reasons=trace.reasons,
-            llm_error=trace.llm_error,
-            ms={
-                "speech_end_to_transcript": _ms(heard.final_at, heard.speech_ended_at),
-                "transcript_to_llm_first_text": _ms(trace.llm_first_text_at, heard.final_at),
-                "transcript_to_first_checked": _ms(trace.first_checked_at, heard.final_at),
-                "transcript_to_first_audio": _ms(self._first_audio_at, heard.final_at),
-                "speech_end_to_first_audio": _ms(self._first_audio_at, heard.speech_ended_at),
-                "last_loud_frame_to_first_audio": _ms(self._first_audio_at, heard.last_loud_at),
-            },
-            tokens=None
+        timings = {
+            "speech_end_to_transcript": _ms(heard.final_at, heard.speech_ended_at),
+            "transcript_to_llm_first_text": _ms(trace.llm_first_text_at, heard.final_at),
+            "transcript_to_first_checked": _ms(trace.first_checked_at, heard.final_at),
+            "transcript_to_first_audio": _ms(self._first_audio_at, heard.final_at),
+            "speech_end_to_first_audio": _ms(self._first_audio_at, heard.speech_ended_at),
+            "last_loud_frame_to_first_audio": _ms(self._first_audio_at, heard.last_loud_at),
+        }
+        summary: dict[str, Any] = {
+            "language": heard.language,
+            "model_output": trace.model_output.strip(),
+            "kinds": kinds,
+            "escalated": trace.escalated,
+            "reasons": trace.reasons,
+            "llm_error": trace.llm_error,
+            "ms": timings,
+            "tokens": None
             if usage is None
             else {
                 "prompt": usage.prompt_token_count,
                 "cached": usage.cached_content_token_count,
                 "output": usage.candidates_token_count,
             },
-        )
+        }
+        self._log("turn", turn=number, transcript=heard.text, spoken=trace.spoken, **summary)
+        at_ms = self._recorder.elapsed_ms()
+        await self._publish({"speaker": "system", "kind": "TURN", "turn": number, "at_ms": at_ms, **summary})
+        if self._call_log is not None:
+            # The caller's wait as they hear it: from their last sound to the agent's first.
+            wait = timings["last_loud_frame_to_first_audio"] or timings["speech_end_to_first_audio"]
+            self._call_log.turn(number, at_ms, wait, **summary)
+            await self._call_log.save(self._recorder.seconds())
 
     async def _greet(self) -> None:
         text, language = self._facts.greeting()
         try:
-            await self._say(text, language)
-            await self._show("agent", text, kind="GREETING")
+            started_ms = await self._say(text, language)
+            await self._show("agent", text, at_ms=started_ms, kind="GREETING", turn=0)
         finally:
             await self._finish_speaking()
         self._log("greeted", language=language, text=text)
+        if self._call_log is not None:
+            await self._call_log.save(self._recorder.seconds())
 
     # -- speaking -------------------------------------------------------------
 
@@ -400,7 +510,7 @@ class CallSession:
             TtsSessionConfig(
                 model=SARVAM_TTS_MODEL,
                 language_code=language,
-                speaker=VOICES[language],
+                speaker=self._engine.voices[language],
                 sample_rate_hz=TTS_SAMPLE_RATE,
                 codec="linear16",
             )
@@ -416,17 +526,19 @@ class CallSession:
                 with contextlib.suppress(ProviderError):
                     await session.ping()
 
-    async def _say(self, text: str, language: str) -> None:
+    async def _say(self, text: str, language: str) -> int:
         """Synthesize one sentence and play it into the room as the audio arrives.
 
         The voice follows the script of the sentence itself, not the language the caller was
         heard in: an English voice reading Telugu sounds wrong and changes the voice mid-call.
+        Returns where in the recording the sentence starts.
         """
         language = _spoken_language(None, text, language)
         session = await self._tts_session(language)
         await session.send_text(text)
         await session.flush()
         leftover = b""
+        started_ms: int | None = None
         events = session.events()
         try:
             while True:
@@ -435,6 +547,8 @@ class CallSession:
                 if isinstance(event, TtsAudioChunk):
                     if self._first_audio_at is None:
                         self._first_audio_at = time.perf_counter()
+                    if started_ms is None:
+                        started_ms = self._recorder.elapsed_ms()
                     self._speaking = True
                     self._audio_started = True
                     audio = leftover + event.audio
@@ -457,8 +571,10 @@ class CallSession:
             await events.aclose()  # type: ignore[attr-defined]
         if leftover:
             await self._play(leftover + bytes(-len(leftover) % 2))
+        return self._recorder.elapsed_ms() if started_ms is None else started_ms
 
     async def _play(self, pcm: bytes) -> None:
+        self._recorder.agent(pcm)
         await self._source.capture_frame(rtc.AudioFrame(pcm, TTS_SAMPLE_RATE, 1, len(pcm) // 2))
 
     async def _finish_speaking(self) -> None:

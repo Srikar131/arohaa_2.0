@@ -33,6 +33,7 @@ def tenant_facts(
         brand=str(identity["spoken_brand_name"]),
         persona=str(identity["ai_persona_name"]),
         primary_language=str(identity["primary_language"]),
+        fact_graph_id=uuid.UUID(str(maps_document["fact_graph_id"])) if tenant_id is not None else None,
     )
 
 

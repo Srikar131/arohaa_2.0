@@ -35,7 +35,10 @@ class Settings(BaseSettings):
     max_call_seconds: float = Field(default=600.0, gt=0, le=3600)
     max_concurrent_calls: int = Field(default=2, ge=1, le=20)
 
-    # The browser test call (browser_call.py). Off unless asked for: its routes have no login.
+    # Where call recordings are written. Unset: calls are not recorded.
+    recordings_dir: str | None = None
+
+    # The Control Room routes (control_api.py). Off unless asked for: they have no login.
     browser_call_enabled: bool = False
     browser_livekit_url: str = "ws://localhost:7880"
     browser_call_tenant_slug: str = "arohha"

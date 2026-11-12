@@ -1,0 +1,372 @@
+"""The worker's side of the Control Room: start a test call and try the speech and language vendors.
+
+* ``POST /call/start`` makes a LiveKit room, joins it as the agent with the engines the request
+  names, and returns a token for the person's browser.
+* ``GET /lab/options`` lists the models and voices a call can use.
+* ``POST /lab/speak`` reads one sentence in one voice and returns the audio.
+* ``POST /lab/ask`` sends one typed question through the model and the verifier, with no audio.
+
+The routes exist only when BROWSER_CALL_ENABLED is true. They carry no login of their own: the
+worker's port stays on the loopback interface and only the Control Room's server calls it. Every
+request spends Sarvam or Gemini money, so only a few run at once.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import secrets
+import time
+import wave
+from collections.abc import Mapping
+from datetime import timedelta
+from pathlib import Path
+from typing import Any, Final
+
+from aiohttp import web
+from call_log import CallLog, ensure_voice_model
+from call_session import (
+    AGENT_IDENTITY,
+    ASR_LANGUAGES,
+    TTS_SAMPLE_RATE,
+    VOICES,
+    CallSession,
+    CallSettings,
+    EngineOptions,
+)
+from livekit import api as livekit_api
+from pipeline.answer_templates import LANGUAGES
+from providers.sarvam_voices import SARVAM_VOICES
+from settings import Settings
+from tenant_facts import TenantFactsError, load_tenant_facts
+from voice_loop import TenantFacts, TurnTrace, VoiceLoop
+
+from arohha_contracts.provider_gate import ResolvedProviders
+from arohha_contracts.providers import (
+    SARVAM_REALTIME_ASR_MODELS,
+    SARVAM_TTS_MODEL,
+    VERTEX_INDIA_MODELS,
+    ProviderError,
+    TtsAudioChunk,
+    TtsSessionClosed,
+    TtsSessionConfig,
+    TtsUtteranceDone,
+)
+
+logger = logging.getLogger("control-api")
+
+_TOKEN_MARGIN: Final = timedelta(minutes=5)
+_LAB_TEXT_LIMIT: Final = 400
+_LAB_TIMEOUT_S: Final = 20.0
+_LAB_CONCURRENCY: Final = 2
+
+
+class _BadRequest(Exception):
+    pass
+
+
+def _ms(later: float | None, earlier: float) -> int | None:
+    return None if later is None else round((later - earlier) * 1000)
+
+
+async def _body(request: web.Request) -> Mapping[str, Any]:
+    if not request.can_read_body:
+        return {}
+    try:
+        body = await request.json()
+    except ValueError:
+        raise _BadRequest("the request body is not JSON") from None
+    if not isinstance(body, Mapping):
+        raise _BadRequest("the request body must be a JSON object")
+    return body
+
+
+def _text(body: Mapping[str, Any], name: str) -> str:
+    value = body.get(name)
+    if not isinstance(value, str) or not value.strip():
+        raise _BadRequest(f"{name} is required")
+    if len(value) > _LAB_TEXT_LIMIT:
+        raise _BadRequest(f"{name} is longer than {_LAB_TEXT_LIMIT} characters")
+    return value.strip()
+
+
+def _language(body: Mapping[str, Any]) -> str:
+    language = body.get("language")
+    if language not in LANGUAGES:
+        raise _BadRequest(f"language must be one of {', '.join(LANGUAGES)}")
+    return str(language)
+
+
+def _error(message: str, status: int) -> web.Response:
+    return web.json_response({"error": message}, status=status)
+
+
+class ControlApi:
+    """Starts test calls, keeps count of the ones in progress, and serves the lab requests."""
+
+    def __init__(self, settings: Settings, providers: ResolvedProviders) -> None:
+        self._settings = settings
+        self._providers = providers
+        self._calls: set[asyncio.Task[None]] = set()
+        self._lab = asyncio.Semaphore(_LAB_CONCURRENCY)
+        self._voice_model_ready = False
+
+    # -- shared ---------------------------------------------------------------
+
+    def _engine(self, body: Mapping[str, Any]) -> EngineOptions:
+        """The engines a request asks for. Anything it leaves out takes the phone call's default."""
+        voices = dict(VOICES)
+        asked = body.get("voices", {})
+        if not isinstance(asked, Mapping):
+            raise _BadRequest("voices must be an object of language to voice name")
+        voices.update({str(language): voice for language, voice in asked.items()})
+        try:
+            return EngineOptions(
+                llm_model=str(body.get("llm_model", self._settings.gemini_primary_model)),
+                asr_model=str(body.get("asr_model", EngineOptions.asr_model)),
+                asr_language=str(body.get("asr_language", "auto")),
+                redetect_language=body.get("redetect_language", True) is not False,
+                silence_ms=int(body.get("silence_ms", 500)),
+                voices=voices,
+            )
+        except (TypeError, ValueError) as error:
+            raise _BadRequest(str(error)) from None
+
+    async def _facts(self, body: Mapping[str, Any]) -> TenantFacts:
+        settings = self._settings
+        if settings.database_url is None or settings.billing_database_url is None:
+            raise web.HTTPServiceUnavailable(text="The worker has no database settings.")
+        slug = str(body.get("tenant", settings.browser_call_tenant_slug))
+        try:
+            return await load_tenant_facts(
+                slug,
+                settings.database_url.get_secret_value(),
+                settings.billing_database_url.get_secret_value(),
+            )
+        except TenantFactsError as error:
+            raise _BadRequest(f"{error}. Load the fact list first.") from None
+        except OSError:
+            logger.exception("the database could not be reached")
+            raise web.HTTPServiceUnavailable(text="The database could not be reached.") from None
+
+    def _token(self, room: str, identity: str, name: str) -> str:
+        settings = self._settings
+        grants = livekit_api.VideoGrants(room_join=True, room=room, can_publish=True, can_subscribe=True)
+        return (
+            livekit_api.AccessToken(
+                settings.livekit_api_key.get_secret_value(), settings.livekit_api_secret.get_secret_value()
+            )
+            .with_identity(identity)
+            .with_name(name)
+            .with_grants(grants)
+            .with_ttl(timedelta(seconds=settings.max_call_seconds) + _TOKEN_MARGIN)
+            .to_jwt()
+        )
+
+    # -- a test call ----------------------------------------------------------
+
+    async def _run(self, session: CallSession, room: str) -> None:
+        try:
+            await session.run()
+        except Exception:
+            logger.exception("call in room %s failed", room)
+
+    async def _call_log(self, facts: TenantFacts) -> CallLog | None:
+        settings = self._settings
+        if facts.tenant_id is None or facts.fact_graph_id is None:
+            return None
+        assert settings.database_url is not None
+        assert settings.billing_database_url is not None
+        if not self._voice_model_ready:
+            await ensure_voice_model(settings.billing_database_url.get_secret_value())
+            self._voice_model_ready = True
+        recordings = Path(settings.recordings_dir) if settings.recordings_dir else None
+        return CallLog(
+            settings.database_url.get_secret_value(), facts.tenant_id, facts.fact_graph_id, recordings
+        )
+
+    async def start_call(self, request: web.Request) -> web.Response:
+        settings = self._settings
+        if len(self._calls) >= settings.max_concurrent_calls:
+            return _error("Another test call is in progress. Try again shortly.", 429)
+        try:
+            body = await _body(request)
+            engine = self._engine(body)
+            facts = await self._facts(body)
+            log = await self._call_log(facts)
+        except _BadRequest as error:
+            return _error(str(error), 400)
+        except web.HTTPServiceUnavailable as error:
+            return _error(error.text or "Not available.", 503)
+        except OSError:
+            logger.exception("the database could not be reached")
+            return _error("The database could not be reached.", 503)
+
+        room = f"web-{secrets.token_hex(6)}"
+        session = CallSession(
+            CallSettings(
+                livekit_url=settings.livekit_url,
+                token=self._token(room, AGENT_IDENTITY, facts.persona),
+                room_name=room,
+                engine=engine,
+                max_seconds=settings.max_call_seconds,
+            ),
+            facts,
+            self._providers.llm_streaming,
+            self._providers.streaming_asr,
+            self._providers.streaming_tts,
+            log,
+        )
+        task = asyncio.create_task(self._run(session, room))
+        self._calls.add(task)
+        task.add_done_callback(self._calls.discard)
+        return web.json_response(
+            {
+                "livekit_url": settings.browser_livekit_url,
+                "token": self._token(room, f"caller-{secrets.token_hex(4)}", "Caller"),
+                "room": room,
+                "call_id": None if log is None else str(log.call_id),
+                "tenant": facts.slug,
+                "engine": engine.as_json(),
+            }
+        )
+
+    # -- the lab --------------------------------------------------------------
+
+    async def options(self, _: web.Request) -> web.Response:
+        return web.json_response(
+            {
+                "defaults": EngineOptions(llm_model=self._settings.gemini_primary_model).as_json(),
+                "llm_models": sorted(VERTEX_INDIA_MODELS),
+                "asr_models": sorted(SARVAM_REALTIME_ASR_MODELS),
+                "asr_languages": list(ASR_LANGUAGES),
+                "languages": list(LANGUAGES),
+                "tts_model": SARVAM_TTS_MODEL,
+                "voices": {language: list(names) for language, names in SARVAM_VOICES.items()},
+                "calls_in_progress": len(self._calls),
+                "max_concurrent_calls": self._settings.max_concurrent_calls,
+            }
+        )
+
+    async def speak(self, request: web.Request) -> web.Response:
+        try:
+            body = await _body(request)
+            text = _text(body, "text")
+            language = _language(body)
+            speaker = _text(body, "speaker")
+        except _BadRequest as error:
+            return _error(str(error), 400)
+        started = time.perf_counter()
+        first_audio: float | None = None
+        audio = bytearray()
+        try:
+            async with self._lab, asyncio.timeout(_LAB_TIMEOUT_S):
+                session = await self._providers.streaming_tts.open_session(
+                    TtsSessionConfig(
+                        model=SARVAM_TTS_MODEL,
+                        language_code=language,
+                        speaker=speaker,
+                        sample_rate_hz=TTS_SAMPLE_RATE,
+                        codec="linear16",
+                    )
+                )
+                try:
+                    connected = time.perf_counter()
+                    await session.send_text(text)
+                    await session.flush()
+                    async for event in session.events():
+                        if isinstance(event, TtsAudioChunk):
+                            if first_audio is None:
+                                first_audio = time.perf_counter()
+                            audio.extend(event.audio)
+                        elif isinstance(event, TtsUtteranceDone):
+                            break
+                        elif isinstance(event, TtsSessionClosed):
+                            return _error(f"Sarvam closed the session: {event.reason}", 502)
+                finally:
+                    await session.aclose()
+        except TimeoutError:
+            return _error("Sarvam sent no audio in time.", 504)
+        except ProviderError as error:
+            return _error(f"{type(error).__name__}: {error}", 502)
+        if not audio:
+            return _error("Sarvam returned no audio for this voice.", 502)
+        file = io.BytesIO()
+        with wave.open(file, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(TTS_SAMPLE_RATE)
+            wav.writeframes(bytes(audio[: len(audio) - len(audio) % 2]))
+        return web.Response(
+            body=file.getvalue(),
+            content_type="audio/wav",
+            headers={
+                "X-Connect-Ms": str(_ms(connected, started)),
+                "X-First-Audio-Ms": str(_ms(first_audio, connected)),
+                "X-Total-Ms": str(_ms(time.perf_counter(), connected)),
+                "X-Audio-Seconds": f"{len(audio) / (TTS_SAMPLE_RATE * 2):.2f}",
+                "X-Characters": str(len(text)),
+            },
+        )
+
+    async def ask(self, request: web.Request) -> web.Response:
+        try:
+            body = await _body(request)
+            text = _text(body, "text")
+            language = _language(body)
+            model = str(body.get("llm_model", self._settings.gemini_primary_model))
+            if model not in VERTEX_INDIA_MODELS:
+                raise _BadRequest(f"llm_model must be one of {', '.join(sorted(VERTEX_INDIA_MODELS))}")
+            facts = await self._facts(body)
+        except _BadRequest as error:
+            return _error(str(error), 400)
+        except web.HTTPServiceUnavailable as error:
+            return _error(error.text or "Not available.", 503)
+        trace = TurnTrace()
+        parts: list[dict[str, Any]] = []
+        started = time.perf_counter()
+        try:
+            async with self._lab, asyncio.timeout(_LAB_TIMEOUT_S):
+                loop = VoiceLoop(facts, self._providers.llm_streaming, model)
+                async for part in loop.answer(text, language, trace):
+                    parts.extend(
+                        {"kind": part.template or part.kind, "text": clause} for clause in part.clauses
+                    )
+        except TimeoutError:
+            return _error("The model did not finish in time.", 504)
+        usage = trace.usage
+        return web.json_response(
+            {
+                "model": model,
+                "spoken": parts,
+                "model_output": trace.model_output.strip(),
+                "escalated": trace.escalated,
+                "reasons": trace.reasons,
+                "llm_error": trace.llm_error,
+                "ms": {
+                    "first_text": _ms(trace.llm_first_text_at, started),
+                    "first_checked": _ms(trace.first_checked_at, started),
+                    "total": _ms(time.perf_counter(), started),
+                },
+                "tokens": None
+                if usage is None
+                else {
+                    "prompt": usage.prompt_token_count,
+                    "cached": usage.cached_content_token_count,
+                    "output": usage.candidates_token_count,
+                },
+            }
+        )
+
+    async def aclose(self) -> None:
+        for task in list(self._calls):
+            task.cancel()
+        await asyncio.gather(*self._calls, return_exceptions=True)
+
+
+def add_control_routes(app: web.Application, api: ControlApi) -> None:
+    app.router.add_post("/call/start", api.start_call)
+    app.router.add_get("/lab/options", api.options)
+    app.router.add_post("/lab/speak", api.speak)
+    app.router.add_post("/lab/ask", api.ask)

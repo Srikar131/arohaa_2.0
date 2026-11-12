@@ -1,8 +1,9 @@
 """Voice worker entry point. Run from this directory with ``python worker.py``.
 
 The process watches LiveKit reachability and serves health endpoints until it receives
-SIGTERM or SIGINT. With BROWSER_CALL_ENABLED it also takes test calls from a web page
-(browser_call.py); calls from the phone number arrive with the SIP leg.
+SIGTERM or SIGINT. With BROWSER_CALL_ENABLED it also serves the Control Room (control_api.py):
+test calls from a browser and the voice and model lab. Calls from the phone number arrive with
+the SIP leg.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import signal
 from collections.abc import Awaitable, Callable
 
 from aiohttp import web
-from browser_call import BrowserCalls, add_browser_call_routes
+from control_api import ControlApi, add_control_routes
 from health_server import WorkerStatus, build_health_app
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from settings import Settings, load_settings
@@ -77,16 +78,16 @@ async def run_worker(
     install_signal_handlers(stop)
 
     app = build_health_app(status)
-    calls: BrowserCalls | None = None
+    calls: ControlApi | None = None
     warm_up: asyncio.Task[None] | None = None
     if settings.browser_call_enabled and providers is not None:
-        calls = BrowserCalls(settings, providers)
-        add_browser_call_routes(app, calls)
+        calls = ControlApi(settings, providers)
+        add_control_routes(app, calls)
         # Fetch the access token for the model now, so the first caller does not wait for it.
         warm = getattr(providers.llm_streaming, "warm_up", None)
         if warm is not None:
             warm_up = asyncio.create_task(_warm_up(warm))
-        logger.info("browser test calls are enabled at /call")
+        logger.info("the Control Room routes are enabled")
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, settings.worker_health_host, settings.worker_health_port)
