@@ -1,16 +1,19 @@
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Arohha Superadmin Web",
-  description: "Arohha platform administration console.",
+  title: { default: "Arohha Control Room", template: "%s · Arohha Control Room" },
+  description: "Arohha's internal console for calls, voices, models and tenants.",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body>{children}</body>
     </html>
   );

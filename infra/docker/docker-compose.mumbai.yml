@@ -225,6 +225,29 @@ networks:
       config:
         - subnet: 172.31.250.0/24
 
+  # The Control Room, started by infra/mumbai/setup-console.sh. Loopback only: it is reached
+  # through the tunnel that scripts/join-call.ps1 opens, and asks for the operator password.
+  console:
+    image: arohha-console:mumbai
+    build:
+      context: ../..
+      dockerfile: infra/docker/console.Dockerfile
+    network_mode: host
+    mem_limit: 384m
+    memswap_limit: 384m
+    depends_on:
+      - api-gateway
+    env_file:
+      - ../../.secrets/console.env
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: "3001"
+      API_GATEWAY_URL: http://127.0.0.1:8000
+      WORKER_URL: http://127.0.0.1:8088
+      TZ: Asia/Kolkata
+    restart: unless-stopped
+    stop_grace_period: 10s
+
 volumes:
   postgres_data:
   # Call recordings. They stay on this server's disk (FR-02).

@@ -1,0 +1,16 @@
+# An allow-list: only what the image needs enters the build context, so env files, secrets,
+# documents and local tool output can never reach an image layer.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/superadmin-web
+!apps/customer-web/package.json
+!packages/shared-schemas/ts/package.json
+!packages/shared-schemas/tools/package.json
+**/node_modules
+**/.next
+**/.env*
+**/tests
+**/*.tsbuildinfo

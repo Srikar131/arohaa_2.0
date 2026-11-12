@@ -1,0 +1,135 @@
+"use client";
+
+import { language } from "@/lib/format";
+import type { Engine, LabOptions, Tenant } from "@/lib/types";
+
+export interface CallChoice {
+  tenant: string;
+  engine: Engine;
+}
+
+/** The settings of a test call: which business answers, and which engines it runs on. */
+export function EngineForm({
+  options,
+  tenants,
+  value,
+  onChange,
+  disabled,
+}: {
+  options: LabOptions;
+  tenants: Tenant[];
+  value: CallChoice;
+  onChange: (next: CallChoice) => void;
+  disabled: boolean;
+}) {
+  const engine = value.engine;
+  const set = (change: Partial<Engine>) => onChange({ ...value, engine: { ...engine, ...change } });
+  return (
+    <fieldset className="stack" disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <div className="field">
+        <label htmlFor="call-tenant">Business</label>
+        <select
+          id="call-tenant"
+          className="select"
+          value={value.tenant}
+          onChange={(event) => onChange({ ...value, tenant: event.target.value })}
+        >
+          {tenants.map((tenant) => (
+            <option key={tenant.slug} value={tenant.slug} disabled={tenant.active_fact_version === null}>
+              {tenant.spoken_brand_name}
+              {tenant.active_fact_version === null ? " (no fact list)" : ` (facts v${tenant.active_fact_version})`}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="field">
+        <label htmlFor="call-model">Model</label>
+        <select id="call-model" className="select mono" value={engine.llm_model} onChange={(event) => set({ llm_model: event.target.value })}>
+          {options.llm_models.map((model) => (
+            <option key={model} value={model}>
+              {model}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="grid-2" style={{ gap: 10, gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)" }}>
+        <div className="field">
+          <label htmlFor="call-asr">Speech to text</label>
+          <select id="call-asr" className="select mono" value={engine.asr_model} onChange={(event) => set({ asr_model: event.target.value })}>
+            {options.asr_models.map((model) => (
+              <option key={model} value={model}>
+                {model}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="call-language">Listen for</label>
+          <select
+            id="call-language"
+            className="select"
+            value={engine.asr_language}
+            onChange={(event) => set({ asr_language: event.target.value })}
+          >
+            {options.asr_languages.map((code) => (
+              <option key={code} value={code}>
+                {language(code)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {engine.asr_language === "auto" ? (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={engine.redetect_language}
+            onChange={(event) => set({ redetect_language: event.target.checked })}
+          />
+          Detect the language again after every sentence
+        </label>
+      ) : null}
+
+      <div className="field">
+        <label htmlFor="call-silence">Silence that ends the caller&apos;s turn</label>
+        <div className="row" style={{ flexWrap: "nowrap" }}>
+          <input
+            id="call-silence"
+            type="range"
+            min={200}
+            max={1200}
+            step={50}
+            value={engine.silence_ms}
+            onChange={(event) => set({ silence_ms: Number(event.target.value) })}
+            style={{ flex: 1, accentColor: "var(--accent)" }}
+          />
+          <span className="mono" style={{ width: 62, textAlign: "right" }}>
+            {engine.silence_ms} ms
+          </span>
+        </div>
+        <small>Shorter answers sooner but may cut the caller off mid-sentence.</small>
+      </div>
+
+      {options.languages.map((code) => (
+        <div className="field" key={code}>
+          <label htmlFor={`call-voice-${code}`}>{language(code)} voice</label>
+          <select
+            id={`call-voice-${code}`}
+            className="select mono"
+            value={engine.voices[code] ?? ""}
+            onChange={(event) => set({ voices: { ...engine.voices, [code]: event.target.value } })}
+          >
+            {(options.voices[code] ?? []).map((voice) => (
+              <option key={voice} value={voice}>
+                {voice}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+    </fieldset>
+  );
+}

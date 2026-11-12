@@ -1,0 +1,121 @@
+/**
+ * The two services behind the Control Room, called only from this app's server:
+ * the API gateway's admin plane (what happened) and the voice worker's control routes
+ * (start a call, try a voice, ask a model). Neither is reachable from a browser.
+ */
+
+import { gatewayBaseUrl } from "@/lib/gateway";
+import type { Call, CallDetail, LabOptions, Overview, Tenant } from "@/lib/types";
+
+export class BackendError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+export function workerBaseUrl(): string {
+  const configured = process.env.WORKER_URL?.trim();
+  return (configured ? configured : "http://127.0.0.1:8088").replace(/\/+$/, "");
+}
+
+function describe(service: string, error: unknown, timeoutMs: number): string {
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+    return `The ${service} did not answer within ${Math.round(timeoutMs / 1000)} s.`;
+  }
+  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === "string"
+    ? `The ${service} cannot be reached (${code}).`
+    : `The ${service} cannot be reached.`;
+}
+
+export async function gatewayFetch(path: string, init: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
+  const token = process.env.ADMIN_API_TOKEN?.trim();
+  if (!token) throw new BackendError("ADMIN_API_TOKEN is not set for the Control Room.");
+  try {
+    return await fetch(`${gatewayBaseUrl()}/admin/v1${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw new BackendError(describe("API gateway", error, timeoutMs));
+  }
+}
+
+async function gatewayJson<T>(path: string): Promise<T> {
+  const response = await gatewayFetch(path);
+  if (response.status === 404) throw new BackendError("Not found.", 404);
+  if (!response.ok) {
+    throw new BackendError(`The API gateway answered with HTTP ${response.status}.`, response.status);
+  }
+  return (await response.json()) as T;
+}
+
+export async function workerFetch(path: string, init: RequestInit = {}, timeoutMs = 25000): Promise<Response> {
+  try {
+    return await fetch(`${workerBaseUrl()}${path}`, {
+      ...init,
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw new BackendError(describe("voice worker", error, timeoutMs));
+  }
+}
+
+export const getOverview = (hours: number) => gatewayJson<Overview>(`/overview?hours=${hours}`);
+
+export const getTenants = async () => (await gatewayJson<{ tenants: Tenant[] }>("/tenants")).tenants;
+
+export function getCalls(filters: { tenant?: string; status?: string; before?: string; limit?: number }) {
+  const query = new URLSearchParams();
+  if (filters.tenant) query.set("tenant", filters.tenant);
+  if (filters.status) query.set("status", filters.status);
+  if (filters.before) query.set("before", filters.before);
+  query.set("limit", String(filters.limit ?? 50));
+  return gatewayJson<{ calls: Call[]; next_before: string | null }>(`/calls?${query}`);
+}
+
+export const getCall = (id: string) => gatewayJson<CallDetail>(`/calls/${encodeURIComponent(id)}`);
+
+export async function getLabOptions(): Promise<LabOptions> {
+  const response = await workerFetch("/lab/options", {}, 5000);
+  if (!response.ok) throw new BackendError(`The voice worker answered with HTTP ${response.status}.`, response.status);
+  return (await response.json()) as LabOptions;
+}
+
+export interface ServiceCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+  latencyMs: number;
+}
+
+async function check(name: string, url: string, okDetail: (body: unknown) => string): Promise<ServiceCheck> {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  try {
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    const body: unknown = await response.json().catch(() => null);
+    return {
+      name,
+      ok: response.ok,
+      detail: response.ok ? okDetail(body) : `HTTP ${response.status}`,
+      latencyMs: elapsed(),
+    };
+  } catch (error) {
+    return { name, ok: false, detail: describe(name, error, 3000), latencyMs: elapsed() };
+  }
+}
+
+/** Live checks of the services on this server, made at the moment the page is rendered. */
+export function checkServices(): Promise<ServiceCheck[]> {
+  return Promise.all([
+    check("API gateway", `${gatewayBaseUrl()}/readyz`, () => "PostgreSQL and Redis answer"),
+    check("Voice worker", `${workerBaseUrl()}/readyz`, () => "LiveKit reachable"),
+  ]);
+}
