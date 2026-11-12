@@ -1,6 +1,7 @@
-# The one Mumbai server (asia-south1): PostgreSQL, the Redis Cluster, LiveKit and the voice worker.
-# Start the data layer with infra/mumbai/setup-data.sh and the call path with
-# infra/mumbai/setup-voice.sh. Each creates the credentials file it needs.
+# The one Mumbai server (asia-south1): PostgreSQL, the Redis Cluster, LiveKit, the voice worker,
+# the API gateway and the Control Room. Start the data layer with infra/mumbai/setup-data.sh,
+# the call path with infra/mumbai/setup-voice.sh and the Control Room with
+# infra/mumbai/setup-console.sh. Each creates the credentials file it needs.
 #
 # Every published port is on the loopback interface only. Nothing here is reachable from the
 # internet, and no firewall rule is needed for it. Redis keeps no data on disk, as in the local
@@ -185,11 +186,38 @@ services:
       GEMINI_PRIMARY_MODEL: gemini-3.5-flash
       BROWSER_CALL_ENABLED: "true"
       BROWSER_LIVEKIT_URL: ws://localhost:7880
+      RECORDINGS_DIR: /var/lib/arohha/recordings
       TZ: Asia/Kolkata
     volumes:
       - ../../.secrets/gcp-vertex.json:/run/secrets/gcp-vertex.json:ro
+      - recordings:/var/lib/arohha/recordings
     restart: unless-stopped
     stop_grace_period: 15s
+
+  # The API gateway, started by infra/mumbai/setup-console.sh. It serves the Control Room's
+  # server on the loopback interface only. No route of it reaches a vendor yet, so it resolves
+  # no vendor port (GATEWAY_VENDOR_PORTS) and the production image holds no stand-in.
+  api-gateway:
+    image: arohha-api-gateway:mumbai
+    build:
+      context: ../..
+      dockerfile: infra/docker/api-gateway.Dockerfile
+      target: production
+    network_mode: host
+    mem_limit: 384m
+    memswap_limit: 384m
+    env_file:
+      - ../../.secrets/console.env
+    environment:
+      REDIS_CLUSTER_URL: redis://172.31.250.11:7001
+      GATEWAY_VENDOR_PORTS: none
+      RECORDINGS_DIR: /var/lib/arohha/recordings
+      TZ: Asia/Kolkata
+    command: ["uvicorn", "main:create_app", "--factory", "--host", "127.0.0.1", "--port", "8000", "--no-server-header", "--timeout-graceful-shutdown", "5"]
+    volumes:
+      - recordings:/var/lib/arohha/recordings:ro
+    restart: unless-stopped
+    stop_grace_period: 10s
 
 networks:
   arohha:
@@ -199,3 +227,5 @@ networks:
 
 volumes:
   postgres_data:
+  # Call recordings. They stay on this server's disk (FR-02).
+  recordings:
