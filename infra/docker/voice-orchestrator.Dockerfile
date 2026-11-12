@@ -25,7 +25,7 @@ RUN uv sync --frozen --no-dev --package arohha-voice-orchestrator --no-editable
 FROM base AS local
 # The recordings folder exists in the image and belongs to the worker, so a volume mounted
 # there starts out writable by it.
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin arohha \n    && install -d -o arohha -g arohha -m 0750 /var/lib/arohha/recordings
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin arohha \n    && install -d -o arohha -m 0750 /var/lib/arohha/recordings
 COPY --from=builder /srv/venv /srv/venv
 COPY apps/voice-orchestrator /srv/app
 ENV PATH="/srv/venv/bin:$PATH" \
@@ -45,7 +45,7 @@ RUN rm -rf /srv/app/mocks
 FROM base AS production
 # The recordings folder exists in the image and belongs to the worker, so a volume mounted
 # there starts out writable by it.
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin arohha \n    && install -d -o arohha -g arohha -m 0750 /var/lib/arohha/recordings
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin arohha \n    && install -d -o arohha -m 0750 /var/lib/arohha/recordings
 COPY --from=builder /srv/venv /srv/venv
 COPY --from=production-source /srv/app /srv/app
 # SC-117: the production signal, baked in. The provider gate refuses any mock with APP_ENV=production.
