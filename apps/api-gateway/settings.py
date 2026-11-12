@@ -42,12 +42,26 @@ class Settings(BaseSettings):
     # address it can reach. Inside Docker this stays unset.
     redis_cluster_remap_host: str | None = None
 
+    # The admin plane (routes/admin.py). All three are needed for its routes to exist: the
+    # cross-tenant database role, the token the Control Room's server sends, and where the
+    # worker writes call recordings.
+    platform_database_url: SecretStr | None = None
+    admin_api_token: SecretStr | None = None
+    recordings_dir: str | None = None
+
     @field_validator("database_url")
     @classmethod
     def _database_url_is_postgres(cls, value: SecretStr) -> SecretStr:
         parts = urlsplit(value.get_secret_value())
         if parts.scheme not in {"postgres", "postgresql"} or not parts.hostname or parts.path in {"", "/"}:
             raise ValueError("must look like postgresql://user:password@host:port/database")
+        return value
+
+    @field_validator("admin_api_token")
+    @classmethod
+    def _admin_token_is_long(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < 32:
+            raise ValueError("must be at least 32 characters")
         return value
 
     @field_validator("redis_cluster_url")

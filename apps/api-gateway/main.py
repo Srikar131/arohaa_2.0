@@ -5,15 +5,37 @@ Run from this directory with: ``uvicorn main:create_app --factory``.
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
+from admin_store import AdminStore
 from fastapi import FastAPI
 from readiness import CHECK_TIMEOUT_SECONDS, DependencyProbe, default_probes
+from routes.admin import router as admin_router
 from routes.health import router as health_router
 from settings import Settings, load_settings
 
 from arohha_contracts.provider_gate import API_GATEWAY_APP, resolve_app_providers_or_exit
+from arohha_contracts.providers import ProviderPort
+
+# Which of the gateway's vendor ports to resolve at start-up. Unset means all of them, which is
+# the rule (ADR-009). A server whose gateway serves no vendor-backed route yet sets it to
+# ``none``; a comma-separated list of port names resolves just those. A port left out cannot be
+# used, real or stand-in, so this can only narrow what the process is able to reach.
+VENDOR_PORTS_VARIABLE = "GATEWAY_VENDOR_PORTS"
+
+
+def _vendor_ports() -> tuple[ProviderPort, ...] | None:
+    raw = os.environ.get(VENDOR_PORTS_VARIABLE, "").strip()
+    if not raw:
+        return None
+    if raw.lower() == "none":
+        return ()
+    try:
+        return tuple(ProviderPort(name.strip().lower()) for name in raw.split(","))
+    except ValueError as error:
+        raise SystemExit(f"{VENDOR_PORTS_VARIABLE}: {error}") from None
 
 
 def create_app(
@@ -24,15 +46,22 @@ def create_app(
     """Build the application. A refused provider or invalid settings stop the process here."""
     # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
     # and every port this app owns is resolved now rather than on the first call.
-    providers = resolve_app_providers_or_exit(API_GATEWAY_APP)
+    providers = resolve_app_providers_or_exit(API_GATEWAY_APP, only=_vendor_ports())
     resolved_settings = settings if settings is not None else load_settings()
     resolved_probes = list(probes) if probes is not None else default_probes(resolved_settings)
+    admin_store = (
+        AdminStore(resolved_settings.platform_database_url.get_secret_value())
+        if resolved_settings.platform_database_url is not None
+        else None
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         for probe in resolved_probes:
             await probe.aclose()
+        if admin_store is not None:
+            await admin_store.aclose()
         await providers.aclose()
 
     # The interactive docs stay off until there are public API routes to document.
@@ -43,5 +72,7 @@ def create_app(
     app.state.probes = resolved_probes
     app.state.providers = providers
     app.state.check_timeout_seconds = check_timeout_seconds
+    app.state.admin_store = admin_store
     app.include_router(health_router)
+    app.include_router(admin_router)
     return app

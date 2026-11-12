@@ -1,0 +1,195 @@
+"""What the Control Room reads: tenants and calls across every tenant.
+
+These queries run as ``arohha_platform``, the admin plane's database role (ADR-006), on a pool of
+their own. The gateway's tenant-scoped role cannot see across tenants and is never used here. The
+role's grants are read-only on these tables apart from its billing columns, and nothing here
+writes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Final
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
+
+import asyncpg
+
+CALL_STATUSES: Final = frozenset(
+    {
+        "QUEUED_COMPLIANCE_VERIFIED",
+        "BLOCKED_BY_COMPLIANCE",
+        "RINGING",
+        "IN_PROGRESS",
+        "COMPLETED_RESOLVED",
+        "ESCALATED_NEEDS_YOU",
+        "MISSED_1601_WA_SENT",
+        "NO_ANSWER",
+        "BYPASSED_TO_HUMAN",
+        "REJECTED_INSUFFICIENT_FUNDS",
+        "FAILED",
+    }
+)
+
+_CALL_COLUMNS: Final = """
+    c.call_id, t.slug AS tenant, t.spoken_brand_name AS tenant_name, c.direction, c.call_status,
+    c.trai_series_route AS route, c.started_at, c.ended_at, c.duration_seconds, c.detected_languages,
+    c.p50_turn_latency_ms, c.p95_turn_latency_ms, c.zero_guess_intercepts, c.reserved_pulses,
+    c.billed_pulses, c.charged_amount_paise, c.settled_at,
+    (c.recording_s3_uri IS NOT NULL) AS has_recording,
+    right(c.caller_e164, 4) AS caller_last4,
+    jsonb_path_query_first(c.transcript_redacted, '$[*] ? (@.kind == "ENGINE").engine') AS engine,
+    (SELECT count(*) FROM jsonb_array_elements(c.transcript_redacted) AS e
+      WHERE e->>'kind' = 'TURN') AS turns
+"""
+
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    return value
+
+
+def _row(record: asyncpg.Record, json_columns: tuple[str, ...] = ()) -> dict[str, Any]:
+    row = {key: _plain(value) for key, value in record.items()}
+    for column in json_columns:
+        if isinstance(row.get(column), str):
+            row[column] = json.loads(row[column])
+    return row
+
+
+def recording_file(uri: str | None, recordings_dir: str | None) -> Path | None:
+    """The file a stored ``file://`` recording address names, only if it is inside the recordings folder."""
+    if not uri or not recordings_dir:
+        return None
+    parts = urlsplit(uri)
+    if parts.scheme != "file":
+        return None
+    root = Path(recordings_dir).resolve()
+    path = Path(url2pathname(parts.path)).resolve()
+    if root not in path.parents or not path.is_file():
+        return None
+    return path
+
+
+class AdminStore:
+    def __init__(self, platform_database_url: str, max_size: int = 3) -> None:
+        self._url = platform_database_url
+        self._max_size = max_size
+        self._pool: asyncpg.Pool | None = None
+        self._create_lock = asyncio.Lock()
+
+    async def _get_pool(self) -> asyncpg.Pool:
+        async with self._create_lock:
+            if self._pool is None:
+                self._pool = await asyncpg.create_pool(
+                    self._url, min_size=0, max_size=self._max_size, max_inactive_connection_lifetime=30.0
+                )
+            return self._pool
+
+    async def aclose(self) -> None:
+        if self._pool is not None:
+            await self._pool.close()
+            self._pool = None
+
+    async def tenants(self) -> list[dict[str, Any]]:
+        pool = await self._get_pool()
+        records = await pool.fetch(
+            """
+            SELECT t.tenant_id, t.slug, t.spoken_brand_name, t.legal_business_name,
+                   t.industry_vertical, t.surface_tier, t.account_status, t.kyc_status, t.created_at,
+                   (SELECT f.version_number FROM tenant_fact_graphs AS f
+                     WHERE f.tenant_id = t.tenant_id AND f.status = 'ACTIVE') AS active_fact_version,
+                   (SELECT count(*) FROM call_sessions AS c WHERE c.tenant_id = t.tenant_id) AS calls,
+                   (SELECT max(c.started_at) FROM call_sessions AS c
+                     WHERE c.tenant_id = t.tenant_id) AS last_call_at
+            FROM tenants AS t
+            ORDER BY t.created_at
+            """
+        )
+        return [_row(record) for record in records]
+
+    async def calls(
+        self, tenant: str | None, status: str | None, before: datetime | None, limit: int
+    ) -> list[dict[str, Any]]:
+        pool = await self._get_pool()
+        records = await pool.fetch(
+            f"""
+            SELECT {_CALL_COLUMNS}
+            FROM call_sessions AS c JOIN tenants AS t USING (tenant_id)
+            WHERE ($1::text IS NULL OR t.slug = $1)
+              AND ($2::text IS NULL OR c.call_status = $2)
+              AND ($3::timestamptz IS NULL OR c.started_at < $3)
+            ORDER BY c.started_at DESC
+            LIMIT $4
+            """,  # noqa: S608 - the interpolated text is the constant column list above
+            tenant,
+            status,
+            before,
+            limit,
+        )
+        return [_row(record, ("engine",)) for record in records]
+
+    async def call(self, call_id: uuid.UUID) -> dict[str, Any] | None:
+        pool = await self._get_pool()
+        record = await pool.fetchrow(
+            f"""
+            SELECT {_CALL_COLUMNS}, c.transcript_redacted AS transcript
+            FROM call_sessions AS c JOIN tenants AS t USING (tenant_id)
+            WHERE c.call_id = $1
+            """,  # noqa: S608 - the interpolated text is the constant column list above
+            call_id,
+        )
+        return None if record is None else _row(record, ("engine", "transcript"))
+
+    async def recording_uri(self, call_id: uuid.UUID) -> str | None:
+        pool = await self._get_pool()
+        uri = await pool.fetchval("SELECT recording_s3_uri FROM call_sessions WHERE call_id = $1", call_id)
+        return None if uri is None else str(uri)
+
+    async def overview(self, hours: int) -> dict[str, Any]:
+        """Totals over the last ``hours``, with the caller's wait measured turn by turn."""
+        pool = await self._get_pool()
+        async with pool.acquire() as connection:
+            calls = await connection.fetchrow(
+                """
+                SELECT count(*) AS calls,
+                       count(*) FILTER (WHERE call_status = 'IN_PROGRESS') AS in_progress,
+                       count(*) FILTER (WHERE call_status = 'ESCALATED_NEEDS_YOU') AS escalated,
+                       count(*) FILTER (WHERE call_status = 'FAILED') AS failed,
+                       coalesce(sum(duration_seconds), 0) AS seconds
+                FROM call_sessions
+                WHERE started_at > NOW() - make_interval(hours => $1)
+                """,
+                hours,
+            )
+            turns = await connection.fetchrow(
+                """
+                WITH turn AS (
+                    SELECT (e->'ms'->>'last_loud_frame_to_first_audio')::int AS wait_ms,
+                           (e->'ms'->>'transcript_to_llm_first_text')::int AS llm_ms,
+                           coalesce((e->>'escalated')::boolean, false) AS escalated,
+                           e->>'llm_error' IS NOT NULL AS model_failed
+                    FROM call_sessions AS c, jsonb_array_elements(c.transcript_redacted) AS e
+                    WHERE c.started_at > NOW() - make_interval(hours => $1) AND e->>'kind' = 'TURN'
+                )
+                SELECT count(*) AS turns,
+                       percentile_disc(0.5) WITHIN GROUP (ORDER BY wait_ms) AS wait_p50_ms,
+                       percentile_disc(0.95) WITHIN GROUP (ORDER BY wait_ms) AS wait_p95_ms,
+                       percentile_disc(0.5) WITHIN GROUP (ORDER BY llm_ms) AS llm_p50_ms,
+                       percentile_disc(0.95) WITHIN GROUP (ORDER BY llm_ms) AS llm_p95_ms,
+                       count(*) FILTER (WHERE escalated) AS safe_script_turns,
+                       count(*) FILTER (WHERE model_failed) AS model_failed_turns
+                FROM turn
+                """,
+                hours,
+            )
+        assert calls is not None
+        assert turns is not None
+        return {"hours": hours, **_row(calls), **_row(turns)}

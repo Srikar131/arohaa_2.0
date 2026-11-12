@@ -1,0 +1,133 @@
+"""The admin plane's routes: who may call them, and what they pass on from the store."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from admin_store import recording_file
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from main import create_app
+from pydantic import SecretStr, ValidationError
+from settings import Settings
+
+TOKEN = "t" * 40
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+CALL_ID = uuid.UUID("11111111-2222-4333-8444-555555555555")
+
+
+class FakeStore:
+    def __init__(self, recording_uri: str | None = None) -> None:
+        self.recording = recording_uri
+        self.asked: list[tuple[Any, ...]] = []
+
+    async def aclose(self) -> None:
+        return None
+
+    async def overview(self, hours: int) -> dict[str, Any]:
+        return {"hours": hours, "calls": 3}
+
+    async def tenants(self) -> list[dict[str, Any]]:
+        return [{"slug": "arohha"}]
+
+    async def calls(
+        self, tenant: str | None, status: str | None, before: datetime | None, limit: int
+    ) -> list[dict[str, Any]]:
+        self.asked.append((tenant, status, before, limit))
+        return [{"call_id": str(CALL_ID), "started_at": "2026-11-13T10:00:00+05:30"}][:limit]
+
+    async def call(self, call_id: uuid.UUID) -> dict[str, Any] | None:
+        return {"call_id": str(call_id), "transcript": []} if call_id == CALL_ID else None
+
+    async def recording_uri(self, call_id: uuid.UUID) -> str | None:
+        return self.recording if call_id == CALL_ID else None
+
+
+def settings(**extra: Any) -> Settings:
+    return Settings.model_validate(
+        {
+            "app_env": "development",
+            "allow_mock_providers": True,
+            "database_url": SecretStr("postgresql://arohha_app:pw@db:5432/arohha_local"),
+            "redis_cluster_url": SecretStr("redis://redis-1:7001"),
+            **extra,
+        }
+    )
+
+
+def app_with(store: FakeStore | None, **extra: Any) -> FastAPI:
+    app = create_app(settings(**extra), probes=[])
+    app.state.admin_store = store
+    return app
+
+
+def test_routes_do_not_exist_without_a_token_or_a_store() -> None:
+    with TestClient(app_with(FakeStore())) as client:
+        assert client.get("/admin/v1/tenants", headers=AUTH).status_code == 404
+    with TestClient(app_with(None, admin_api_token=SecretStr(TOKEN))) as client:
+        assert client.get("/admin/v1/tenants", headers=AUTH).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"Authorization": "Bearer wrong"}, {"Authorization": f"Basic {TOKEN}"}, {"Authorization": TOKEN}],
+)
+def test_a_missing_or_wrong_token_is_refused(headers: dict[str, str]) -> None:
+    with TestClient(app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))) as client:
+        for path in (
+            "/admin/v1/overview",
+            "/admin/v1/tenants",
+            "/admin/v1/calls",
+            f"/admin/v1/calls/{CALL_ID}",
+        ):
+            assert client.get(path, headers=headers).status_code == 401
+
+
+def test_a_short_token_is_refused_at_start_up() -> None:
+    with pytest.raises(ValidationError):
+        settings(admin_api_token=SecretStr("short"))
+
+
+def test_calls_pass_filters_on_and_page_by_start_time() -> None:
+    store = FakeStore()
+    with TestClient(app_with(store, admin_api_token=SecretStr(TOKEN))) as client:
+        page = client.get("/admin/v1/calls?tenant=arohha&status=FAILED&limit=1", headers=AUTH)
+        assert page.status_code == 200
+        assert page.json()["next_before"] == "2026-11-13T10:00:00+05:30"
+        assert store.asked == [("arohha", "FAILED", None, 1)]
+        assert client.get("/admin/v1/calls?limit=50", headers=AUTH).json()["next_before"] is None
+        assert client.get("/admin/v1/calls?status=NOPE", headers=AUTH).status_code == 422
+        assert client.get("/admin/v1/calls?limit=1000", headers=AUTH).status_code == 422
+
+
+def test_one_call_and_an_unknown_call() -> None:
+    with TestClient(app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))) as client:
+        assert client.get(f"/admin/v1/calls/{CALL_ID}", headers=AUTH).json()["call_id"] == str(CALL_ID)
+        assert client.get(f"/admin/v1/calls/{uuid.uuid4()}", headers=AUTH).status_code == 404
+        assert client.get("/admin/v1/calls/not-a-uuid", headers=AUTH).status_code == 422
+        assert client.get("/admin/v1/overview?hours=168", headers=AUTH).json() == {"hours": 168, "calls": 3}
+
+
+def test_recording_is_served_only_from_the_recordings_folder(tmp_path: Path) -> None:
+    recordings = tmp_path / "recordings"
+    inside = recordings / "tenant" / f"{CALL_ID}.wav"
+    inside.parent.mkdir(parents=True)
+    inside.write_bytes(b"RIFF0000WAVE")
+    outside = tmp_path / "secret.wav"
+    outside.write_bytes(b"RIFFnope")
+
+    def get(uri: str | None) -> int:
+        app = app_with(FakeStore(uri), admin_api_token=SecretStr(TOKEN), recordings_dir=str(recordings))
+        with TestClient(app) as client:
+            return client.get(f"/admin/v1/calls/{CALL_ID}/recording", headers=AUTH).status_code
+
+    assert get(inside.as_uri()) == 200
+    assert get(outside.as_uri()) == 404
+    assert get((recordings / "tenant" / ".." / ".." / "secret.wav").as_uri()) == 404
+    assert get("s3://bucket/key.wav") == 404
+    assert get(None) == 404
+    assert recording_file(inside.as_uri(), None) is None

@@ -1,0 +1,74 @@
+"""The admin plane's read routes, used by the Control Room's server and nothing else.
+
+Every route needs ``Authorization: Bearer <ADMIN_API_TOKEN>``. When the token or the platform
+database is not configured the routes answer 404, as if they did not exist. People sign in to
+the Control Room itself; this token only proves that the caller is its server.
+"""
+
+from __future__ import annotations
+
+import hmac
+import uuid
+from datetime import datetime
+from typing import Annotated, Any
+
+from admin_store import CALL_STATUSES, AdminStore, recording_file
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
+
+router = APIRouter(prefix="/admin/v1", tags=["admin"])
+
+
+def _store(request: Request) -> AdminStore:
+    store: AdminStore | None = request.app.state.admin_store
+    token = request.app.state.settings.admin_api_token
+    if store is None or token is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    expected = token.get_secret_value()
+    if scheme.lower() != "bearer" or not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Bearer"})
+    return store
+
+
+Store = Annotated[AdminStore, Depends(_store)]
+
+
+@router.get("/overview")
+async def overview(store: Store, hours: Annotated[int, Query(ge=1, le=24 * 30)] = 24) -> dict[str, Any]:
+    return await store.overview(hours)
+
+
+@router.get("/tenants")
+async def tenants(store: Store) -> dict[str, Any]:
+    return {"tenants": await store.tenants()}
+
+
+@router.get("/calls")
+async def calls(
+    store: Store,
+    tenant: Annotated[str | None, Query(max_length=80)] = None,
+    call_status: Annotated[str | None, Query(alias="status")] = None,
+    before: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> dict[str, Any]:
+    if call_status is not None and call_status not in CALL_STATUSES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown call status")
+    rows = await store.calls(tenant, call_status, before, limit)
+    return {"calls": rows, "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
+
+
+@router.get("/calls/{call_id}")
+async def call(store: Store, call_id: uuid.UUID) -> dict[str, Any]:
+    row = await store.call(call_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such call")
+    return row
+
+
+@router.get("/calls/{call_id}/recording")
+async def recording(request: Request, store: Store, call_id: uuid.UUID) -> FileResponse:
+    path = recording_file(await store.recording_uri(call_id), request.app.state.settings.recordings_dir)
+    if path is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "this call has no recording")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "private, max-age=3600"})
