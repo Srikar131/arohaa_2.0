@@ -1,7 +1,7 @@
 # Status
 
 **Scope:** on 2026-11-13 the founder asked for the whole product to be built end to end, all screens included, then handed to testing. The approved build order has seven steps; Milestone 1's rows are folded into steps 1 and 2. The seven founder decisions and the "ask first" list are unchanged.
-**Last updated:** 2026-11-13. **Test spending:** about ₹880 recorded so far, of ₹2,500 a month outside the GCP credit (FR-45).
+**Last updated:** 2026-11-13. **Test spending:** about ₹874 recorded so far, of ₹2,500 a month outside the GCP credit (FR-45).
 
 ## Build order
 1. **Control Room and voice fixes** (in progress). 2. Finish the call path: disclosure and consent, turn-taking and filler, interruption, lead email, billing, phone in. 3. The real API with login. 4. Customer app, 7 pages. 5. The remaining admin pages. 6. Ingestion, payments, WhatsApp, webhooks. 7. Handover to testing, fixes, production hardening.
