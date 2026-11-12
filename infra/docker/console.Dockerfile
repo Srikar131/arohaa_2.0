@@ -1,7 +1,7 @@
 # The Control Room (apps/superadmin-web), built from the repository root on the Mumbai server.
 # FR-14 keeps Next.js builds out of Docker on the 8 GB laptop; the server has the memory, and
 # the build runs with the app's own memory limits (next.config.ts).
-FROM node:22.15.0-bookworm-slim AS base
+FROM node:22.15.0-bookworm-slim@sha256:557e52a0fcb928ee113df7e1fb5d4f60c1341dbda53f55e3d815ca10807efdce AS base
 
 FROM base AS builder
 ENV NEXT_TELEMETRY_DISABLED=1 \
