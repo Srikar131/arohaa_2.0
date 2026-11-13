@@ -15,11 +15,12 @@ Revised on 2026-11-14 after the founder explained speed-to-lead (FR-47). 1. Cont
 Step 2, the call path. Done on 2026-11-13: a question the agent cannot answer becomes a Needs you item in the Control Room. Next: the consent row at the start of a call, pulse billing wired into the call, then turn-taking rules and the filler. Email of leads waits on the founder choosing an email service. Voice state when tuning stopped: the founder's test calls sound good to him; on the server `sarvam-105b-conversations` with a Cartesia voice had waits of 1.11 s and 0.97 s, and Gemini follows the template rules a little more reliably.
 
 ## Blocked
-- **The founder's tasks:** Plivo KYC and one number (blocks phone in). 20 GB of free disk on the laptop. A native Telugu and a native Hindi reviewer for the spoken sentences.
+- **The phone line needs two things from the founder (2026-11-14):** (1) run the firewall command at the top of `infra/mumbai/setup-phone.sh` (the agent's own attempt was refused by its safety settings); (2) say yes to pointing the Plivo trunk `Arohha-inbound-replacement-20261007` at the server. Today the number's calls go to a LiveKit Cloud address named "Avishkar-inbound". Plivo KYC is done: one Bangalore number, about $6 of credit.
+- **Other founder tasks:** 20 GB of free disk on the laptop. A key for ElevenLabs. An email service for sending leads and Needs you items.
 - **Laptop memory:** about 0.8 GB free, so the console is built on the server, not here.
 
 ## Next step
-The founder opens the Control Room (`powershell -ExecutionPolicy Bypass -File scripts\join-call.ps1`, password on the server in `.secrets/console.env`) and makes test calls in all three languages. Then the voice fixes, then step 2.
+The first real phone call, once the two items above are done: the founder dials the number from a mobile. Then the consent row, billing in the call, and the outbound side of the phone line for calls to leads.
 
 ## Known issues
 None blocks a pilot on Arohha's own number.
