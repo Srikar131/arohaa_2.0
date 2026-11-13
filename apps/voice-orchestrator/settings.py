@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     # until numbers are mapped to tenants in the database.
     phone_number_e164: str | None = None
     phone_tenant_slug: str = "arohha"
+    # Outbound calls go out through Plivo's outbound trunk. All three are needed, with the
+    # phone number above, for the worker to be able to dial.
+    plivo_outbound_address: str | None = None
+    plivo_outbound_username: str | None = None
+    plivo_outbound_password: SecretStr | None = None
 
     # Where call recordings are written. Unset: calls are not recorded.
     recordings_dir: str | None = None

@@ -12,13 +12,14 @@ const PASSED_HEADERS = [
   "x-characters",
 ];
 
-export async function relayToWorker(path: string, request?: Request): Promise<Response> {
+export async function relayToWorker(path: string, request?: Request, timeoutMs?: number): Promise<Response> {
   try {
     const response = await workerFetch(
       path,
       request
         ? { method: "POST", headers: { "content-type": "application/json" }, body: await request.text() }
         : {},
+      timeoutMs,
     );
     const headers = new Headers({ "Cache-Control": "no-store" });
     for (const name of PASSED_HEADERS) {

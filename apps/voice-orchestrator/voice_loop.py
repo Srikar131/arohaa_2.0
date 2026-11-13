@@ -116,6 +116,13 @@ _GREETING: Final = {
 }
 
 
+_OUTBOUND_GREETING: Final = {
+    "te-IN": "నమస్కారం అండి, నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. ఇప్పుడు ఒక నిమిషం మాట్లాడొచ్చా?",
+    "hi-IN": "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. क्या अभी एक minute बात हो सकती है?",
+    "en-IN": "Hello, this is {persona}, an AI assistant calling from {brand}. Is this a good time to talk?",
+}
+
+
 @dataclass(frozen=True)
 class TenantFacts:
     """One tenant's active fact list, as a call uses it."""
@@ -133,10 +140,14 @@ class TenantFacts:
     def system_instruction(self) -> str:
         return _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
 
-    def greeting(self) -> tuple[str, str]:
-        """The opening line, which says that the caller is speaking to an AI, and its language."""
+    def greeting(self, outbound: bool = False) -> tuple[str, str]:
+        """The opening line, which says that the person is speaking to an AI, and its language.
+
+        On a call the agent placed, it says who is calling and from where before anything else.
+        """
         language = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
-        return _GREETING[language].format(brand=self.brand, persona=self.persona), language
+        lines = _OUTBOUND_GREETING if outbound else _GREETING
+        return lines[language].format(brand=self.brand, persona=self.persona), language
 
 
 @dataclass

@@ -16,6 +16,7 @@ Step 2, the call path. Done on 2026-11-13: a question the agent cannot answer be
 
 ## Blocked
 - **The first real phone call has not been made yet.** On 2026-11-14 the founder created the firewall rule `arohha-plivo-sip` and approved the switch; the Plivo trunk `Arohha-inbound-replacement-20261007` now sends the number's calls to the server (origination URI `Arohha-mumbai-server`). To switch back, set the trunk's primary URI to `Avishkar-inbound` again.
+- **Outbound needs one script from the founder:** `scripts\outbound-setup.ps1` asks for the Plivo outbound credential's password and a reference for his outbound clearance. Until it is run, "Call my phone" stays hidden.
 - **Other founder tasks:** 20 GB of free disk on the laptop. A key for ElevenLabs. An email service for sending leads and Needs you items.
 - **Laptop memory:** about 0.8 GB free, so the console is built on the server, not here.
 

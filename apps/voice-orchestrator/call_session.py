@@ -251,6 +251,8 @@ class CallSettings:
     direction: str = "WEBRTC_SIM"
     route: str = "WEBRTC"
     line: str = "webrtc"
+    # The declaration an outbound AI call is placed under. The database refuses one without it.
+    a2p_declaration_ref: str | None = None
 
 
 @dataclass
@@ -385,6 +387,7 @@ class CallSession:
                     self._settings.route,
                     self._settings.line,
                     self._engine.as_json(),
+                    self._settings.a2p_declaration_ref,
                 )
             # Open the vendor sockets while the caller is still connecting.
             self._asr = await self._open_asr()
@@ -697,7 +700,7 @@ class CallSession:
             await self._call_log.save(self._recorder.seconds())
 
     async def _greet(self) -> None:
-        text, language = self._facts.greeting()
+        text, language = self._facts.greeting(outbound=self._settings.direction == "OUTBOUND")
         self._greeting = True
         try:
             await self._say(text, language, kind="GREETING", turn=0)

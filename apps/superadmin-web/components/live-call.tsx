@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Microphone, PhoneDisconnect } from "@phosphor-icons/react";
+import { ArrowRight, Microphone, PhoneDisconnect, PhoneOutgoing } from "@phosphor-icons/react";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -51,6 +51,8 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const [callId, setCallId] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [ringing, setRinging] = useState(false);
+  const [rang, setRang] = useState<{ ok: boolean; text: string } | null>(null);
   const room = useRef<Room | null>(null);
   const speaker = useRef<HTMLAudioElement>(null);
   const meter = useRef<HTMLSpanElement>(null);
@@ -137,6 +139,24 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
     }
   }, [choice]);
 
+  const callOwner = useCallback(async () => {
+    setRinging(true);
+    setRang(null);
+    try {
+      const placed = await readJson<{ to_last4: string | null }>(
+        await fetch("/api/call/owner", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tenant: choice.tenant, ...choice.engine }),
+        }),
+      );
+      setRang({ ok: true, text: `You answered on the number ending ${placed.to_last4}. The call appears under Calls when it ends.` });
+    } catch (error) {
+      setRang({ ok: false, text: error instanceof Error ? error.message : "The call could not be placed." });
+    }
+    setRinging(false);
+  }, [choice]);
+
   const busy = phase === "starting" || phase === "live";
   return (
     <div className="split">
@@ -180,6 +200,12 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
               {phase === "starting" ? "Connecting" : phase === "ended" ? "Call again" : "Start call"}
             </button>
           )}
+          {options.can_call_owner && phase !== "live" ? (
+            <button className="btn btn-large" type="button" onClick={callOwner} disabled={ringing || phase === "starting"}>
+              <PhoneOutgoing size={18} />
+              {ringing ? "Ringing your phone" : "Call my phone"}
+            </button>
+          ) : null}
           <span className="clock">{clock(seconds)}</span>
           <Badge tone={phase === "live" ? "accent" : "neutral"}>{PHASE_LABEL[phase]}</Badge>
           <div style={{ marginLeft: "auto" }} className="row">
@@ -196,6 +222,11 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
         {problem ? (
           <div className="panel-body">
             <Notice>{problem}</Notice>
+          </div>
+        ) : null}
+        {rang ? (
+          <div className="panel-body">
+            <Notice tone={rang.ok ? "info" : "bad"}>{rang.text}</Notice>
           </div>
         ) : null}
 

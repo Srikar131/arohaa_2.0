@@ -184,6 +184,8 @@ export interface LabOptions {
   asr_models: string[];
   asr_languages: string[];
   languages: string[];
+  /** True when the server can place a call to the business owner's mobile. */
+  can_call_owner?: boolean;
   calls_in_progress: number;
   max_concurrent_calls: number;
 }

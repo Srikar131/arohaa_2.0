@@ -114,14 +114,21 @@ class CallLog:
                 logger.exception("the call row %s could not be written", self.call_id)
                 return False
 
-    async def open(self, direction: str, route: str, line: str, engine: Mapping[str, Any]) -> None:
+    async def open(
+        self,
+        direction: str,
+        route: str,
+        line: str,
+        engine: Mapping[str, Any],
+        a2p_declaration_ref: str | None = None,
+    ) -> None:
         self._entries.append({"speaker": "system", "kind": "ENGINE", "at_ms": 0, "engine": dict(engine)})
         self._open = await self._run(
             """
             INSERT INTO call_sessions (call_id, tenant_id, fact_graph_id, voice_model_id, direction,
                                        did_or_trunk_e164, trai_series_route, call_status,
-                                       transcript_redacted, caller_e164)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, 'IN_PROGRESS', $8::jsonb, $9)
+                                       transcript_redacted, caller_e164, a2p_declaration_ref)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'IN_PROGRESS', $8::jsonb, $9, $10)
             """,
             self.call_id,
             self._tenant_id,
@@ -132,6 +139,7 @@ class CallLog:
             route,
             json.dumps(self._entries, ensure_ascii=False),
             self._caller_e164,
+            a2p_declaration_ref,
         )
 
     def said(self, speaker: str, text: str, at_ms: int, **fields: Any) -> None:

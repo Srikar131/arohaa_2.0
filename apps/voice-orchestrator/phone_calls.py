@@ -15,10 +15,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import timedelta
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Final
 
+import asyncpg
 from aiohttp import web
 from call_log import CallLog, ensure_voice_model
 from call_session import AGENT_IDENTITY, CallSession, CallSettings, EngineOptions
@@ -31,6 +34,12 @@ from arohha_contracts.provider_gate import ResolvedProviders
 logger = logging.getLogger("phone")
 
 ROOM_PREFIX: Final = "call-"
+OUTBOUND_ROOM_PREFIX: Final = "out-"
+OUTBOUND_TRUNK_NAME: Final = "arohha-plivo-outbound"
+# Calls the agent places are kept to these hours, India time.
+CALLING_HOURS: Final = (9, 21)
+_RING_SECONDS: Final = 30
+_IST: Final = timezone(timedelta(hours=5, minutes=30))
 TRUNK_NAME: Final = "arohha-plivo-inbound"
 RULE_NAME: Final = "arohha-one-room-per-caller"
 # Plivo's India signalling and media ranges (engineering/vendor-check/04-telecom.md, Q2). LiveKit
@@ -95,8 +104,17 @@ async def ensure_phone_line(settings: Settings) -> None:
         await client.aclose()
 
 
+class DialRefusedError(RuntimeError):
+    """The call was not placed, with the reason in plain words."""
+
+
+def within_calling_hours(now: datetime) -> bool:
+    start, end = CALLING_HOURS
+    return start <= now.astimezone(_IST).hour < end
+
+
 class PhoneCalls:
-    """Answers calls that arrive on the phone number."""
+    """Answers calls that arrive on the phone number, and places calls through it."""
 
     def __init__(self, settings: Settings, providers: ResolvedProviders) -> None:
         self._settings = settings
@@ -108,6 +126,7 @@ class PhoneCalls:
         )
         self._calls: dict[str, asyncio.Task[None]] = {}
         self._voice_model_ready = False
+        self._outbound_trunk_id: str | None = None
 
     def _agent_token(self, room: str, name: str) -> str:
         settings = self._settings
@@ -139,12 +158,133 @@ class PhoneCalls:
         finally:
             await client.aclose()
 
-    async def _answer(self, room: str, caller: str | None) -> None:
+    def _client(self) -> livekit_api.LiveKitAPI:
+        settings = self._settings
+        return livekit_api.LiveKitAPI(
+            _http_url(settings.livekit_url),
+            settings.livekit_api_key.get_secret_value(),
+            settings.livekit_api_secret.get_secret_value(),
+        )
+
+    @property
+    def can_dial(self) -> bool:
+        settings = self._settings
+        return bool(
+            settings.phone_number_e164
+            and settings.plivo_outbound_address
+            and settings.plivo_outbound_username
+            and settings.plivo_outbound_password
+        )
+
+    async def _outbound_trunk(self, client: livekit_api.LiveKitAPI) -> str:
+        """The LiveKit SIP trunk that sends calls out through Plivo, created on first use."""
+        if self._outbound_trunk_id is not None:
+            return self._outbound_trunk_id
+        settings = self._settings
+        assert settings.phone_number_e164 is not None
+        assert settings.plivo_outbound_address is not None
+        assert settings.plivo_outbound_username is not None
+        assert settings.plivo_outbound_password is not None
+        trunks = await client.sip.list_sip_outbound_trunk(livekit_api.ListSIPOutboundTrunkRequest())
+        trunk = next((item for item in trunks.items if item.name == OUTBOUND_TRUNK_NAME), None)
+        if trunk is None:
+            trunk = await client.sip.create_sip_outbound_trunk(
+                livekit_api.CreateSIPOutboundTrunkRequest(
+                    trunk=livekit_api.SIPOutboundTrunkInfo(
+                        name=OUTBOUND_TRUNK_NAME,
+                        address=settings.plivo_outbound_address,
+                        numbers=[settings.phone_number_e164],
+                        auth_username=settings.plivo_outbound_username,
+                        auth_password=settings.plivo_outbound_password.get_secret_value(),
+                    )
+                )
+            )
+        self._outbound_trunk_id = trunk.sip_trunk_id
+        return trunk.sip_trunk_id
+
+    async def _owner_and_declaration(self, slug: str) -> tuple[str | None, str | None]:
+        """The tenant owner's mobile and the declaration its outbound AI calls are placed under."""
+        settings = self._settings
+        assert settings.billing_database_url is not None
+        connection = await asyncpg.connect(settings.billing_database_url.get_secret_value(), timeout=10)
+        try:
+            row = await connection.fetchrow(
+                "SELECT owner_mobile_e164, a2p_declaration_ref FROM tenants WHERE slug = $1", slug
+            )
+        finally:
+            await connection.close()
+        if row is None:
+            raise DialRefusedError(f"There is no business {slug!r}.")
+        return row["owner_mobile_e164"], row["a2p_declaration_ref"]
+
+    async def call_owner(self, engine: EngineOptions, now: datetime | None = None) -> dict[str, str | None]:
+        """Ring the business owner's own mobile and, once they answer, run the call.
+
+        This is the only number the worker dials today: a test of the outbound path from the
+        Control Room. Calls to leads arrive with their own consent checks. Returns once the
+        owner has answered; the conversation then runs in the background.
+        """
+        settings = self._settings
+        if not self.can_dial:
+            raise DialRefusedError("Outbound calling is not set up on this server yet.")
+        if settings.database_url is None or settings.billing_database_url is None:
+            raise DialRefusedError("The worker has no database settings.")
+        if not within_calling_hours(now or datetime.now(tz=_IST)):
+            raise DialRefusedError(
+                f"Calls are placed between {CALLING_HOURS[0]}:00 and {CALLING_HOURS[1]}:00 India time only."
+            )
+        if len(self._calls) >= settings.max_concurrent_calls:
+            raise DialRefusedError("Other calls are in progress. Try again shortly.")
+        owner, declaration = await self._owner_and_declaration(settings.phone_tenant_slug)
+        if owner is None:
+            raise DialRefusedError("This business has no owner mobile on record.")
+        if not declaration:
+            raise DialRefusedError(
+                "This business has no declaration on file for outbound AI calls. "
+                "The database refuses an outbound call without one."
+            )
+        room = f"{OUTBOUND_ROOM_PREFIX}{secrets.token_hex(6)}"
+        client = self._client()
+        try:
+            trunk_id = await self._outbound_trunk(client)
+            await client.sip.create_sip_participant(
+                livekit_api.CreateSIPParticipantRequest(
+                    sip_trunk_id=trunk_id,
+                    sip_call_to=owner,
+                    room_name=room,
+                    participant_identity=f"callee-{uuid.uuid4().hex[:8]}",
+                    participant_name="Callee",
+                    wait_until_answered=True,
+                    ringing_timeout={"seconds": _RING_SECONDS},
+                )
+            )
+        except DialRefusedError:
+            raise
+        except Exception as error:
+            await self._hang_up(room)
+            # The vendor's own words say why: busy, declined, no answer, or a trunk problem.
+            detail = getattr(error, "message", None) or type(error).__name__
+            raise DialRefusedError(f"The call was not answered: {detail}") from None
+        finally:
+            await client.aclose()
+        task = asyncio.create_task(self._answer(room, owner, outbound_declaration=declaration, engine=engine))
+        self._calls[room] = task
+        task.add_done_callback(lambda _: self._calls.pop(room, None))
+        return {"room": room, "to_last4": owner[-4:]}
+
+    async def _answer(
+        self,
+        room: str,
+        caller: str | None,
+        outbound_declaration: str | None = None,
+        engine: EngineOptions | None = None,
+    ) -> None:
         settings = self._settings
         number = settings.phone_number_e164
         assert number is not None
         assert settings.database_url is not None
         assert settings.billing_database_url is not None
+        outbound = outbound_declaration is not None
         try:
             facts = await load_tenant_facts(
                 settings.phone_tenant_slug,
@@ -169,12 +309,14 @@ class PhoneCalls:
                     livekit_url=settings.livekit_url,
                     token=self._agent_token(room, facts.persona),
                     room_name=room,
-                    # The server's own India-hosted engines, always.
-                    engine=EngineOptions(llm_model=settings.gemini_primary_model),
+                    # The server's own India-hosted engines, unless the Control Room chose
+                    # among the India-hosted ones for a call it placed.
+                    engine=engine or EngineOptions(llm_model=settings.gemini_primary_model),
                     max_seconds=settings.max_call_seconds,
-                    direction="INBOUND",
-                    route="INBOUND_DEDICATED_DID",
+                    direction="OUTBOUND" if outbound else "INBOUND",
+                    route="A2P_DECLARED_NUMBER" if outbound else "INBOUND_DEDICATED_DID",
                     line=number,
+                    a2p_declaration_ref=outbound_declaration,
                 ),
                 facts,
                 self._providers.llm_streaming,

@@ -37,6 +37,7 @@ from call_session import (
 )
 from engines import TTS_ENGINES, Engines, EngineUnavailableError
 from livekit import api as livekit_api
+from phone_calls import DialRefusedError, PhoneCalls
 from pipeline.answer_templates import LANGUAGES
 from settings import Settings
 from tenant_facts import TenantFactsError, load_tenant_facts
@@ -45,6 +46,7 @@ from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 from arohha_contracts.provider_gate import ResolvedProviders
 from arohha_contracts.providers import (
     SARVAM_REALTIME_ASR_MODELS,
+    VERTEX_INDIA_MODELS,
     ProviderError,
     TtsAudioChunk,
     TtsSessionClosed,
@@ -103,9 +105,12 @@ def _error(message: str, status: int) -> web.Response:
 class ControlApi:
     """Starts test calls, keeps count of the ones in progress, and serves the lab requests."""
 
-    def __init__(self, settings: Settings, providers: ResolvedProviders) -> None:
+    def __init__(
+        self, settings: Settings, providers: ResolvedProviders, phone: PhoneCalls | None = None
+    ) -> None:
         self._settings = settings
         self._providers = providers
+        self._phone = phone
         self._engines = Engines(providers)
         self._calls: set[asyncio.Task[None]] = set()
         self._lab = asyncio.Semaphore(_LAB_CONCURRENCY)
@@ -237,6 +242,22 @@ class ControlApi:
             }
         )
 
+    async def call_owner(self, request: web.Request) -> web.Response:
+        """Ring the business owner's own mobile from the phone number, on India-hosted engines."""
+        if self._phone is None:
+            return _error("The phone line is not set up on this server.", 400)
+        try:
+            body = await _body(request)
+            engine = self._engine(body)
+            if not TTS_ENGINES[engine.tts_engine].india or engine.tts_engine != "sarvam":
+                raise _BadRequest("A phone call uses the server's own India-hosted voice engine.")
+            if engine.llm_model not in VERTEX_INDIA_MODELS:
+                raise _BadRequest("A phone call uses the server's own model for now.")
+            placed = await self._phone.call_owner(engine)
+        except (_BadRequest, DialRefusedError) as error:
+            return _error(str(error), 400)
+        return web.json_response({"status": "answered", **placed})
+
     # -- the lab --------------------------------------------------------------
 
     async def options(self, _: web.Request) -> web.Response:
@@ -249,6 +270,7 @@ class ControlApi:
                 "asr_models": sorted(SARVAM_REALTIME_ASR_MODELS),
                 "asr_languages": list(ASR_LANGUAGES),
                 "languages": list(LANGUAGES),
+                "can_call_owner": self._phone is not None and self._phone.can_dial,
                 "calls_in_progress": len(self._calls),
                 "max_concurrent_calls": self._settings.max_concurrent_calls,
             }
@@ -375,6 +397,7 @@ class ControlApi:
 
 def add_control_routes(app: web.Application, api: ControlApi) -> None:
     app.router.add_post("/call/start", api.start_call)
+    app.router.add_post("/call/owner", api.call_owner)
     app.router.add_get("/lab/options", api.options)
     app.router.add_post("/lab/speak", api.speak)
     app.router.add_post("/lab/ask", api.ask)

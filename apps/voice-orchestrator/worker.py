@@ -93,14 +93,6 @@ async def run_worker(
     app = build_health_app(status)
     calls: ControlApi | None = None
     warm_up: asyncio.Task[None] | None = None
-    if settings.browser_call_enabled and providers is not None:
-        calls = ControlApi(settings, providers)
-        add_control_routes(app, calls)
-        # Fetch the access token for the model now, so the first caller does not wait for it.
-        warm = getattr(providers.llm_streaming, "warm_up", None)
-        if warm is not None:
-            warm_up = asyncio.create_task(_warm_up(warm))
-        logger.info("the Control Room routes are enabled")
     phone: PhoneCalls | None = None
     register: asyncio.Task[None] | None = None
     if settings.phone_number_e164 is not None and providers is not None:
@@ -108,6 +100,14 @@ async def run_worker(
         add_phone_routes(app, phone)
         register = asyncio.create_task(_register_phone_line(settings))
         logger.info("the phone line is enabled")
+    if settings.browser_call_enabled and providers is not None:
+        calls = ControlApi(settings, providers, phone)
+        add_control_routes(app, calls)
+        # Fetch the access token for the model now, so the first caller does not wait for it.
+        warm = getattr(providers.llm_streaming, "warm_up", None)
+        if warm is not None:
+            warm_up = asyncio.create_task(_warm_up(warm))
+        logger.info("the Control Room routes are enabled")
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, settings.worker_health_host, settings.worker_health_port)
