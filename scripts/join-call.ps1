@@ -4,8 +4,9 @@
 #
 # It opens a tunnel to the server through Google's Identity-Aware Proxy (so it works from any
 # network), forwards the ports the Control Room and a test call need to this laptop, and opens
-# the page. Sign in with the password kept on the server:
-#     sudo grep '^CONSOLE_PASSWORD=' /opt/arohha/.secrets/console.env
+# the page. To see the sign-in password, or to choose your own, run from this laptop:
+#     powershell -ExecutionPolicy Bypass -File scripts\console-password.ps1
+#     powershell -ExecutionPolicy Bypass -File scripts\console-password.ps1 -Set
 # Leave the window open while you work. Press Ctrl+C in it to close the tunnel afterwards.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
