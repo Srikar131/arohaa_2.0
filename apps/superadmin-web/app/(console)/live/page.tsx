@@ -13,7 +13,7 @@ export default async function LivePage() {
     <>
       <PageHead
         title="Live call"
-        lead="Talk to the agent from this browser, on the engines you choose. Real Sarvam and Gemini, on the Mumbai server."
+        lead="Talk to the agent from this browser, on the model, voice engine and voices you choose. It runs on the Mumbai server against the live vendors."
       />
       {options.error ? <Problem error={options.error} /> : null}
       {tenants.error ? <Problem error={tenants.error} /> : null}

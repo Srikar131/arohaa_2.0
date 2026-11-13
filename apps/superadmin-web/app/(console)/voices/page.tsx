@@ -14,7 +14,7 @@ export default async function VoicesPage() {
     <>
       <PageHead
         title="Voices and models"
-        lead="Hear any Sarvam voice read a sentence, and put the same question to each Gemini model. Both run on the Mumbai server against the live vendors."
+        lead="Hear voices from every engine read the same sentence, your cloned voices included, and put the same question to every model. Both run on the Mumbai server against the live vendors."
       />
       {options.error ? <Problem error={options.error} /> : null}
       {tenants.error ? <Problem error={tenants.error} /> : null}
