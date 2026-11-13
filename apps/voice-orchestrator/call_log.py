@@ -75,12 +75,14 @@ class CallLog:
         tenant_id: uuid.UUID,
         fact_graph_id: uuid.UUID,
         recordings_dir: Path | None,
+        caller_e164: str | None = None,
     ) -> None:
         self.call_id = uuid.uuid4()
         self._database_url = database_url
         self._tenant_id = tenant_id
         self._fact_graph_id = fact_graph_id
         self._recordings_dir = recordings_dir
+        self._caller_e164 = caller_e164
         self._connection: asyncpg.Connection | None = None
         self._lock = asyncio.Lock()
         self._entries: list[dict[str, Any]] = []
@@ -118,8 +120,8 @@ class CallLog:
             """
             INSERT INTO call_sessions (call_id, tenant_id, fact_graph_id, voice_model_id, direction,
                                        did_or_trunk_e164, trai_series_route, call_status,
-                                       transcript_redacted)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, 'IN_PROGRESS', $8::jsonb)
+                                       transcript_redacted, caller_e164)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'IN_PROGRESS', $8::jsonb, $9)
             """,
             self.call_id,
             self._tenant_id,
@@ -129,6 +131,7 @@ class CallLog:
             line,
             route,
             json.dumps(self._entries, ensure_ascii=False),
+            self._caller_e164,
         )
 
     def said(self, speaker: str, text: str, at_ms: int, **fields: Any) -> None:
@@ -154,7 +157,7 @@ class CallLog:
 
         The caller heard the safe script and was promised a call back, so the question must
         not be lost. No summary is invented: the question itself is kept, with long digit runs
-        masked. A browser test call has no caller number.
+        masked. The caller's number is kept when the call came from a phone.
         """
         if not self._open:
             return
@@ -164,8 +167,9 @@ class CallLog:
             """
             INSERT INTO needs_you_escalations (tenant_id, call_id, caller_language,
                                                unverified_question_transcript,
-                                               unverified_question_summary, intent_category)
-            VALUES ($1, $2, $3, $4, $5, $6)
+                                               unverified_question_summary, intent_category,
+                                               caller_phone)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             """,
             self._tenant_id,
             self.call_id,
@@ -173,6 +177,7 @@ class CallLog:
             asked,
             asked if len(asked) <= 200 else asked[:197] + "...",
             "MODEL_DID_NOT_ANSWER" if model_failed else "UNVERIFIED_QUESTION",
+            self._caller_e164,
         )
 
     def interrupted(self, number: int, at_ms: int) -> None:

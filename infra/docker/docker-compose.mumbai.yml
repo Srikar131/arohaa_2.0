@@ -154,10 +154,69 @@ services:
     mem_limit: 512m
     memswap_limit: 512m
     environment:
-      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
-    command: ["--config", "/etc/livekit.yaml"]
-    volumes:
-      - ./livekit/livekit.mumbai.yaml:/etc/livekit.yaml:ro
+      # The whole configuration, so that the API key can name itself in the webhook section.
+      # The signalling port answers on the loopback interface only: browsers reach it through
+      # the tunnel, and the loopback candidate lets their media travel through it on TCP 7881.
+      # Redis is what LiveKit and LiveKit SIP talk to each other through. The webhook tells the
+      # voice worker when a phone caller has joined a room.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        bind_addresses:
+          - 127.0.0.1
+        log_level: info
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+          enable_loopback_candidate: true
+        redis:
+          cluster_addresses:
+            - 172.31.250.11:7001
+            - 172.31.250.12:7002
+            - 172.31.250.13:7003
+            - 172.31.250.14:7004
+            - 172.31.250.15:7005
+            - 172.31.250.16:7006
+        keys:
+          ${LIVEKIT_API_KEY:-unset}: ${LIVEKIT_API_SECRET:-unset}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:-unset}
+          urls:
+            - http://127.0.0.1:8088/livekit/webhook
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+  # LiveKit SIP, started by infra/mumbai/setup-phone.sh. Plivo delivers phone calls here. The
+  # cloud firewall admits SIP (5060) and the RTP range below from Plivo's India addresses only.
+  livekit-sip:
+    image: livekit/sip:v1.23.0@sha256:26b5e320482c48d999073dfaf830666b1a312ad0f97d35ae67bd499659b9834e
+    network_mode: host
+    mem_limit: 256m
+    memswap_limit: 256m
+    depends_on:
+      - livekit-server
+    environment:
+      SIP_CONFIG_BODY: |
+        api_key: ${LIVEKIT_API_KEY:-unset}
+        api_secret: ${LIVEKIT_API_SECRET:-unset}
+        ws_url: ws://127.0.0.1:7880
+        redis:
+          cluster_addresses:
+            - 172.31.250.11:7001
+            - 172.31.250.12:7002
+            - 172.31.250.13:7003
+            - 172.31.250.14:7004
+            - 172.31.250.15:7005
+            - 172.31.250.16:7006
+        sip_port: 5060
+        # Two hundred ports is a hundred calls at once, far more than one worker takes.
+        rtp_port: 10000-10199
+        health_port: 8081
+        # The server sits behind Google's one-to-one address translation, so the service has to
+        # tell Plivo its public address, not the private one.
+        use_external_ip: true
+        logging:
+          level: info
     restart: unless-stopped
     stop_grace_period: 10s
 

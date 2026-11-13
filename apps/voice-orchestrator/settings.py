@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     max_call_seconds: float = Field(default=600.0, gt=0, le=3600)
     max_concurrent_calls: int = Field(default=2, ge=1, le=20)
 
+    # The phone line (phone_calls.py). Unset: the worker takes no phone calls. The number is
+    # the one Plivo delivers, in +91 form, and every call to it is answered for this tenant
+    # until numbers are mapped to tenants in the database.
+    phone_number_e164: str | None = None
+    phone_tenant_slug: str = "arohha"
+
     # Where call recordings are written. Unset: calls are not recorded.
     recordings_dir: str | None = None
 
@@ -49,6 +55,16 @@ class Settings(BaseSettings):
         if not value.startswith(("ws://", "wss://", "http://", "https://")):
             raise ValueError("must start with ws://, wss://, http:// or https://")
         return value
+
+    @field_validator("phone_number_e164")
+    @classmethod
+    def _phone_number_is_e164(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        number = value.strip()
+        if not number.startswith("+") or not number[1:].isdigit() or not 8 <= len(number) <= 16:
+            raise ValueError("must look like +918012345678")
+        return number
 
     @field_validator("gemini_primary_model")
     @classmethod

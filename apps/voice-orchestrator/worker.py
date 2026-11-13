@@ -17,6 +17,7 @@ from aiohttp import web
 from control_api import ControlApi, add_control_routes
 from health_server import WorkerStatus, build_health_app
 from livekit_probe import LiveKitChecker, LiveKitProbe
+from phone_calls import PhoneCalls, add_phone_routes, ensure_phone_line
 from settings import Settings, load_settings
 
 from arohha_contracts.provider_gate import (
@@ -56,6 +57,18 @@ async def _warm_up(warm: Callable[[], Awaitable[None]]) -> None:
         logger.warning("the access token for the model could not be fetched yet: %s", error)
 
 
+async def _register_phone_line(settings: Settings) -> None:
+    """Register the number with LiveKit SIP, trying again while LiveKit is still starting."""
+    for attempt in range(1, 11):
+        try:
+            await ensure_phone_line(settings)
+            return
+        except Exception as error:
+            logger.warning("the phone line is not registered yet (try %d): %s", attempt, type(error).__name__)
+            await asyncio.sleep(6)
+    logger.error("the phone line could not be registered with LiveKit SIP")
+
+
 def install_signal_handlers(stop: asyncio.Event) -> None:
     loop = asyncio.get_running_loop()
     for signal_name in ("SIGTERM", "SIGINT"):
@@ -88,6 +101,13 @@ async def run_worker(
         if warm is not None:
             warm_up = asyncio.create_task(_warm_up(warm))
         logger.info("the Control Room routes are enabled")
+    phone: PhoneCalls | None = None
+    register: asyncio.Task[None] | None = None
+    if settings.phone_number_e164 is not None and providers is not None:
+        phone = PhoneCalls(settings, providers)
+        add_phone_routes(app, phone)
+        register = asyncio.create_task(_register_phone_line(settings))
+        logger.info("the phone line is enabled")
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, settings.worker_health_host, settings.worker_health_port)
@@ -111,6 +131,11 @@ async def run_worker(
         if warm_up is not None:
             warm_up.cancel()
             await asyncio.gather(warm_up, return_exceptions=True)
+        if register is not None:
+            register.cancel()
+            await asyncio.gather(register, return_exceptions=True)
+        if phone is not None:
+            await phone.aclose()
         if calls is not None:
             await calls.aclose()
         await checker.aclose()
