@@ -5,7 +5,7 @@
  */
 
 import { gatewayBaseUrl } from "@/lib/gateway";
-import type { Call, CallDetail, LabOptions, Overview, Tenant } from "@/lib/types";
+import type { Call, CallDetail, Escalation, LabOptions, Overview, Tenant } from "@/lib/types";
 
 export class BackendError extends Error {
   constructor(
@@ -78,6 +78,17 @@ export function getCalls(filters: { tenant?: string; status?: string; before?: s
   if (filters.before) query.set("before", filters.before);
   query.set("limit", String(filters.limit ?? 50));
   return gatewayJson<{ calls: Call[]; next_before: string | null }>(`/calls?${query}`);
+}
+
+export const getEscalations = async (status: string) =>
+  (await gatewayJson<{ escalations: Escalation[] }>(`/escalations?status=${encodeURIComponent(status)}`))
+    .escalations;
+
+export async function closeEscalation(id: string): Promise<void> {
+  const response = await gatewayFetch(`/escalations/${encodeURIComponent(id)}/close`, { method: "POST" });
+  if (!response.ok) {
+    throw new BackendError(`The API gateway answered with HTTP ${response.status}.`, response.status);
+  }
 }
 
 export const getCall = (id: string) => gatewayJson<CallDetail>(`/calls/${encodeURIComponent(id)}`);

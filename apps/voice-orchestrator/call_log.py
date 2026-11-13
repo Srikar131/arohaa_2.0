@@ -149,6 +149,32 @@ class CallLog:
             self._escalated = True
             self._intercepts += 1
 
+    async def needs_you(self, question: str, language: str, reasons: list[str]) -> None:
+        """A question the agent could not answer: one row for the owner to follow up (FR-03).
+
+        The caller heard the safe script and was promised a call back, so the question must
+        not be lost. No summary is invented: the question itself is kept, with long digit runs
+        masked. A browser test call has no caller number.
+        """
+        if not self._open:
+            return
+        asked = mask_numbers(question)
+        model_failed = any(reason in ("LLM_FAILED", "EMPTY_ANSWER") for reason in reasons)
+        await self._run(
+            """
+            INSERT INTO needs_you_escalations (tenant_id, call_id, caller_language,
+                                               unverified_question_transcript,
+                                               unverified_question_summary, intent_category)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            """,
+            self._tenant_id,
+            self.call_id,
+            language,
+            asked,
+            asked if len(asked) <= 200 else asked[:197] + "...",
+            "MODEL_DID_NOT_ANSWER" if model_failed else "UNVERIFIED_QUESTION",
+        )
+
     def interrupted(self, number: int, at_ms: int) -> None:
         """The caller spoke over the agent in this turn and the agent stopped."""
         self._entries.append({"speaker": "system", "kind": "INTERRUPTED", "turn": number, "at_ms": at_ms})

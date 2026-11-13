@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from admin_store import CALL_STATUSES, AdminStore, recording_file
+from admin_store import CALL_STATUSES, ESCALATION_STATUSES, AdminStore, recording_file
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 
@@ -64,6 +64,24 @@ async def call(store: Store, call_id: uuid.UUID) -> dict[str, Any]:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such call")
     return row
+
+
+@router.get("/escalations")
+async def escalations(
+    store: Store,
+    escalation_status: Annotated[str | None, Query(alias="status")] = "PENDING",
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> dict[str, Any]:
+    if escalation_status is not None and escalation_status not in ESCALATION_STATUSES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown status")
+    return {"escalations": await store.escalations(escalation_status, limit)}
+
+
+@router.post("/escalations/{escalation_id}/close")
+async def close_escalation(store: Store, escalation_id: uuid.UUID) -> dict[str, Any]:
+    if not await store.close_escalation(escalation_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such open question")
+    return {"status": "CLOSED"}
 
 
 @router.get("/calls/{call_id}/recording")

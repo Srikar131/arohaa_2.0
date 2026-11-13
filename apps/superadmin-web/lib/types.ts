@@ -28,6 +28,23 @@ export interface Overview {
   llm_p95_ms: number | null;
   safe_script_turns: number;
   model_failed_turns: number;
+  /** Questions waiting on a person, across all time, not only this range. */
+  open_questions: number;
+}
+
+export interface Escalation {
+  escalation_id: string;
+  call_id: string;
+  tenant: string;
+  tenant_name: string;
+  caller_language: string;
+  caller_last4: string | null;
+  question: string | null;
+  intent_category: string;
+  status: string;
+  created_at: string;
+  resolved_at: string | null;
+  direction: string;
 }
 
 export interface Tenant {

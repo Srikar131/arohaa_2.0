@@ -692,6 +692,8 @@ class CallSession:
             # The caller's wait as they hear it: from their last sound to the agent's first.
             wait = timings["last_loud_frame_to_first_audio"] or timings["speech_end_to_first_audio"]
             self._call_log.turn(number, at_ms, wait, **summary)
+            if trace.escalated:
+                await self._call_log.needs_you(heard.text, heard.language, trace.reasons)
             await self._call_log.save(self._recorder.seconds())
 
     async def _greet(self) -> None:

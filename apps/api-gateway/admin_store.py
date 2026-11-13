@@ -34,6 +34,7 @@ CALL_STATUSES: Final = frozenset(
         "FAILED",
     }
 )
+ESCALATION_STATUSES: Final = frozenset({"PENDING", "OWNER_REPLIED", "AUTO_CALLBACK_COMPLETED", "CLOSED"})
 
 _CALL_COLUMNS: Final = """
     c.call_id, t.slug AS tenant, t.spoken_brand_name AS tenant_name, c.direction, c.call_status,
@@ -153,6 +154,40 @@ class AdminStore:
         uri = await pool.fetchval("SELECT recording_s3_uri FROM call_sessions WHERE call_id = $1", call_id)
         return None if uri is None else str(uri)
 
+    async def escalations(self, status: str | None, limit: int) -> list[dict[str, Any]]:
+        """Questions the agent could not answer, newest first, with the call each came from."""
+        pool = await self._get_pool()
+        records = await pool.fetch(
+            """
+            SELECT e.escalation_id, e.call_id, t.slug AS tenant, t.spoken_brand_name AS tenant_name,
+                   e.caller_language, right(e.caller_phone, 4) AS caller_last4,
+                   e.unverified_question_transcript AS question, e.intent_category, e.status,
+                   e.created_at, e.resolved_at, c.direction
+            FROM needs_you_escalations AS e
+            JOIN tenants AS t USING (tenant_id)
+            JOIN call_sessions AS c ON c.call_id = e.call_id
+            WHERE ($1::text IS NULL OR e.status = $1)
+            ORDER BY e.created_at DESC
+            LIMIT $2
+            """,
+            status,
+            limit,
+        )
+        return [_row(record) for record in records]
+
+    async def close_escalation(self, escalation_id: uuid.UUID) -> bool:
+        """Mark a question as dealt with. False when there is no such open question."""
+        pool = await self._get_pool()
+        closed = await pool.fetchval(
+            """
+            UPDATE needs_you_escalations SET status = 'CLOSED', resolved_at = NOW()
+            WHERE escalation_id = $1 AND status = 'PENDING'
+            RETURNING escalation_id
+            """,
+            escalation_id,
+        )
+        return closed is not None
+
     async def overview(self, hours: int) -> dict[str, Any]:
         """Totals over the last ``hours``, with the caller's wait measured turn by turn."""
         pool = await self._get_pool()
@@ -190,6 +225,9 @@ class AdminStore:
                 """,
                 hours,
             )
+            open_questions = await connection.fetchval(
+                "SELECT count(*) FROM needs_you_escalations WHERE status = 'PENDING'"
+            )
         assert calls is not None
         assert turns is not None
-        return {"hours": hours, **_row(calls), **_row(turns)}
+        return {"hours": hours, **_row(calls), **_row(turns), "open_questions": int(open_questions or 0)}

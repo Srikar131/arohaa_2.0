@@ -43,6 +43,13 @@ class FakeStore:
     async def call(self, call_id: uuid.UUID) -> dict[str, Any] | None:
         return {"call_id": str(call_id), "transcript": []} if call_id == CALL_ID else None
 
+    async def escalations(self, status: str | None, limit: int) -> list[dict[str, Any]]:
+        self.asked.append(("escalations", status, limit))
+        return [{"escalation_id": str(CALL_ID), "status": status}]
+
+    async def close_escalation(self, escalation_id: uuid.UUID) -> bool:
+        return escalation_id == CALL_ID
+
     async def recording_uri(self, call_id: uuid.UUID) -> str | None:
         return self.recording if call_id == CALL_ID else None
 
@@ -131,3 +138,18 @@ def test_recording_is_served_only_from_the_recordings_folder(tmp_path: Path) -> 
     assert get("s3://bucket/key.wav") == 404
     assert get(None) == 404
     assert recording_file(inside.as_uri(), None) is None
+
+
+def test_open_questions_are_listed_and_closed_once() -> None:
+    store = FakeStore()
+    with TestClient(app_with(store, admin_api_token=SecretStr(TOKEN))) as client:
+        assert client.get("/admin/v1/escalations").status_code == 401
+        listed = client.get("/admin/v1/escalations", headers=AUTH)
+        assert listed.json() == {"escalations": [{"escalation_id": str(CALL_ID), "status": "PENDING"}]}
+        assert store.asked == [("escalations", "PENDING", 100)]
+        assert client.get("/admin/v1/escalations?status=NOPE", headers=AUTH).status_code == 422
+        assert client.post(f"/admin/v1/escalations/{CALL_ID}/close", headers=AUTH).json() == {
+            "status": "CLOSED"
+        }
+        assert client.post(f"/admin/v1/escalations/{uuid.uuid4()}/close", headers=AUTH).status_code == 404
+        assert client.post(f"/admin/v1/escalations/{CALL_ID}/close").status_code == 401

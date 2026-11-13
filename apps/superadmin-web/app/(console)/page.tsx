@@ -74,7 +74,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             label="Failed calls"
             value={String(stats.failed)}
             tone={stats.failed > 0 ? "bad" : undefined}
-            note={`${stats.escalated} need the owner`}
+            note={`${stats.escalated} ended needing the owner`}
+          />
+          <Metric
+            label="Questions waiting"
+            value={String(stats.open_questions)}
+            tone={stats.open_questions > 0 ? "warn" : undefined}
+            note="Open under Needs you"
           />
         </dl>
       ) : null}
