@@ -156,10 +156,17 @@ class TurnTrace:
 
 
 def _segments_in(line: str) -> list[Any]:
-    """Every JSON object on one line of model output. Anything else is returned as a bad segment."""
+    """Every JSON object on one line of model output, or the line itself as the model's own words.
+
+    Broken JSON is returned as a bad segment, which ends the turn with the safe script.
+    """
     text = line.strip().strip(",")
     if not text or text in ("[", "]") or text.startswith("```"):
         return []
+    if not text.startswith(("{", "[")):
+        # The model's own words without the wrapper, which some models leave out. They are
+        # checked exactly as a "say" line is, so nothing unverified gets through this way.
+        return [{"say": text}]
     found: list[Any] = []
     decoder = json.JSONDecoder()
     position = 0
