@@ -640,10 +640,7 @@ class CallSession:
                 kinds.append(part.template or part.kind)
                 for clause in part.clauses:
                     trace.spoken.append(clause)
-                    started_ms = await self._say(clause, heard.language)
-                    await self._show(
-                        "agent", clause, at_ms=started_ms, kind=part.template or part.kind, turn=number
-                    )
+                    await self._say(clause, heard.language, kind=part.template or part.kind, turn=number)
         except asyncio.CancelledError:
             # The caller spoke. Stop at once; what was said so far stays in the conversation.
             cut_short = self._audio_started
@@ -697,8 +694,7 @@ class CallSession:
         text, language = self._facts.greeting()
         self._greeting = True
         try:
-            started_ms = await self._say(text, language)
-            await self._show("agent", text, at_ms=started_ms, kind="GREETING", turn=0)
+            await self._say(text, language, kind="GREETING", turn=0)
         finally:
             await self._finish_speaking()
             self._greeting = False
@@ -735,12 +731,15 @@ class CallSession:
                 with contextlib.suppress(ProviderError):
                     await session.ping()
 
-    async def _say(self, text: str, language: str) -> int:
+    async def _say(self, text: str, language: str, *, kind: str, turn: int) -> None:
         """Synthesize one sentence and play it into the room as the audio arrives.
+
+        The sentence joins the transcript when its first sound is played, so one the caller
+        cuts short is still on record.
 
         The whole answer is spoken in the voice of the turn's language, English words included.
         Only a sentence written in the other script takes that script's voice, because a Telugu
-        voice cannot read Devanagari. Returns where in the recording the sentence starts.
+        voice cannot read Devanagari.
         """
         language = _voice_language(text, language)
         session = await self._tts_session(language)
@@ -758,6 +757,7 @@ class CallSession:
                         self._first_audio_at = time.perf_counter()
                     if started_ms is None:
                         started_ms = self._recorder.elapsed_ms()
+                        await self._show("agent", text, at_ms=started_ms, kind=kind, turn=turn)
                     self._speaking = True
                     self._audio_started = True
                     audio = leftover + event.audio
@@ -790,7 +790,6 @@ class CallSession:
             await events.aclose()  # type: ignore[attr-defined]
         if leftover:
             await self._play(leftover + bytes(-len(leftover) % 2))
-        return self._recorder.elapsed_ms() if started_ms is None else started_ms
 
     async def _play(self, pcm: bytes) -> None:
         await self._may_play.wait()
