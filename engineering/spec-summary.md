@@ -4,6 +4,7 @@ The founder rulings in force on 2026-11-11, which override `docs/`. Each line na
 
 ## Price and scope
 - ₹6.00 a minute, exactly 300 paise per 30-second pulse, whole paise only. 18% GST is added on top of top-ups (FR-01, FR-24).
+- Outbound calls to a business's own leads are in scope, within 30 seconds of the lead arriving; bulk campaigns wait for their permissions. The founder states TRAI cleared ordinary outbound of 200 to 300 calls a day on normal Plivo numbers (FR-47). The line below describes inbound.
 - Launch is inbound only, through call forwarding in phone settings or carrier apps, or a dedicated Plivo number. USSD is only a hidden legacy option (FR-04, FR-25). Outbound 1600 and 1601 routes are for verified eligible entities only (FR-30), and are not in Milestone 1.
 - The shared number pool is free. A dedicated number is ₹199 a month, waived at 300 billed minutes or with a ₹1,800 top-up, and the tenant is told upfront when its carrier forces one (FR-34, FR-39).
 - Spoken languages are Telugu, Hindi and English, including Tenglish and Hinglish. Tamil is next. Ingestion accepts all 8 languages (FR-12).
