@@ -17,6 +17,7 @@ import base64
 import contextlib
 import json
 import time
+from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
 from typing import Any, Final, Self
 from urllib.parse import urlencode
@@ -52,6 +53,12 @@ from arohha_contracts.providers import (
 
 SARVAM_ASR_URL: Final = "wss://api.sarvam.ai/speech-to-text-realtime/ws"
 SARVAM_TTS_URL: Final = "wss://api.sarvam.ai/text-to-speech/ws"
+# Instant Voice Cloning (beta): the same socket protocol as Bulbul, with a saved voice id
+# (https://docs.sarvam.ai/api/api-guides-tutorials/voice-cloning/how-to/websocket-streaming,
+# read 2026-11-13).
+SARVAM_CLONE_TTS_URL: Final = "wss://api.sarvam.ai/voices/clone/ws"
+SARVAM_CLONE_VOICES_URL: Final = "https://api.sarvam.ai/voices"
+SARVAM_CLONE_TTS_MODEL: Final = "sarvam-instant-voice-cloning"
 API_KEY_VARIABLE: Final = "SARVAM_API_KEY"
 
 _OPEN_TIMEOUT_S: Final = 10.0
@@ -79,7 +86,7 @@ def _handshake_error(what: str, error: aiohttp.ClientError) -> ProviderError:
     return ProviderUnavailableError(message, vendor_code=status)
 
 
-class _Socket:
+class _Socket(ABC):
     """One WebSocket with a reader task that turns JSON messages into port events."""
 
     def __init__(self, websocket: aiohttp.ClientWebSocketResponse) -> None:
@@ -92,11 +99,13 @@ class _Socket:
     def closed(self) -> bool:
         return self._closed
 
+    @abstractmethod
     def _on_message(self, payload: dict[str, Any], arrival: float) -> None:
-        raise NotImplementedError
+        """Turn one JSON message from the vendor into events on the queue."""
 
+    @abstractmethod
     def _closed_event(self, close_code: int, reason: str) -> Any:
-        raise NotImplementedError
+        """The event that tells the reader this socket has closed."""
 
     async def _read(self) -> None:
         reason = "closed by the server"
@@ -430,3 +439,85 @@ class SarvamBulbulTts(_Provider):
             await session.aclose()
             raise
         return session
+
+
+# ---------------------------------------------------------------------------
+# Text-to-speech in a cloned voice
+# ---------------------------------------------------------------------------
+
+
+class SarvamCloneTtsSession(SarvamTtsSession):
+    """A Bulbul socket whose voice is one cloned in the account. ``speaker`` is its voice id."""
+
+    async def configure(self) -> None:
+        config = self._config
+        await self._send(
+            {
+                "type": "config",
+                "data": {
+                    "voice_id": config.speaker,
+                    # The cloning socket names this field differently from Bulbul's.
+                    "target_language_code": config.language_code,
+                    "speech_sample_rate": config.sample_rate_hz,
+                    "output_audio_codec": config.codec,
+                },
+            }
+        )
+
+
+class SarvamCloneTts(_Provider):
+    """Streaming text-to-speech in the account's cloned voices. India-hosted, like Bulbul."""
+
+    @property
+    def adapter_name(self) -> str:
+        return "sarvam_clone"
+
+    @property
+    def failover_eligible(self) -> bool:
+        return False
+
+    @property
+    def supports_word_timestamps(self) -> bool:
+        return False
+
+    async def open_session(self, config: TtsSessionConfig) -> SarvamCloneTtsSession:
+        if config.model != SARVAM_CLONE_TTS_MODEL:
+            raise ProviderRejectedError(
+                f"the cloned-voice model is {SARVAM_CLONE_TTS_MODEL}, not {config.model!r}"
+            )
+        if config.codec != "linear16":
+            raise ProviderRejectedError("the worker plays raw linear16 audio only")
+        query = urlencode({"send_completion_event": "true"})
+        websocket = await self._connect(
+            "voice cloning", f"{SARVAM_CLONE_TTS_URL}?{query}", "api-subscription-key"
+        )
+        session = SarvamCloneTtsSession(websocket, config)
+        try:
+            await session.configure()
+        except BaseException:
+            await session.aclose()
+            raise
+        return session
+
+    async def voices(self) -> list[dict[str, Any]]:
+        """The cloned voices saved in the account, newest first."""
+        if self._http is None or self._http.closed:
+            self._http = aiohttp.ClientSession()
+        try:
+            async with self._http.get(
+                SARVAM_CLONE_VOICES_URL,
+                headers={"api-subscription-key": self._api_key},
+                params={"limit": "200"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as response:
+                if response.status != 200:
+                    raise ProviderUnavailableError(f"Sarvam voice list answered with HTTP {response.status}")
+                body = await response.json()
+        except (aiohttp.ClientError, TimeoutError) as error:
+            raise ProviderUnavailableError(f"Sarvam voice list failed: {type(error).__name__}") from None
+        listed = (body.get("data") or {}).get("voices") if isinstance(body, dict) else None
+        return [
+            {"id": str(voice["id"]), "name": str(voice.get("name") or voice["id"]), "note": "your clone"}
+            for voice in listed or []
+            if isinstance(voice, dict) and voice.get("id") and voice.get("status", "active") == "active"
+        ]

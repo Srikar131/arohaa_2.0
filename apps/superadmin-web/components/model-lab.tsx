@@ -40,12 +40,13 @@ export function ModelLab({ options, tenants }: { options: LabOptions; tenants: T
   const [repeats, setRepeats] = useState(1);
   const [results, setResults] = useState<ModelRuns[]>([]);
   const [running, setRunning] = useState(false);
+  const models = options.llm.filter((model) => model.available).map((model) => model.id);
 
   const ask = async () => {
     setRunning(true);
-    setResults(options.llm_models.map((model) => ({ model, runs: [] })));
+    setResults(models.map((model) => ({ model, runs: [] })));
     for (let round = 0; round < repeats; round += 1) {
-      for (const model of options.llm_models) {
+      for (const model of models) {
         let run: Run;
         try {
           const response = await fetch("/api/lab/ask", {

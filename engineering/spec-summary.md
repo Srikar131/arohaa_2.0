@@ -17,7 +17,7 @@ The founder rulings in force on 2026-11-11, which override `docs/`. Each line na
 
 ## India and vendors
 - Audio, transcripts, prompts and inference stay in India on every path. If an India path fails, the call goes to a human, never abroad (FR-02).
-- Cartesia is allowed only for voice benchmarks and opt-in comparison with synthetic or owner-typed text. It is never a failover and never on live calls (FR-08).
+- Cartesia and ElevenLabs are allowed in the Control Room only: the voice lab and test calls the founder starts there. Phone and customer calls stay on India-hosted engines, and neither vendor is ever a failover (FR-08, FR-46).
 - Plivo is the phone provider (FR-07). Live dialing waits until the founder confirms KYC and the number (FR-33).
 - `gemini-3.5-flash` with implicit caching is the default, explicit caching from 510 billed minutes a month once its P95 is confirmed, and `gemini-3.5-flash-lite` is selectable per tenant (FR-28, FR-35).
 - No GPUs at launch: API-first in India, with a human bypass if the India APIs fail (FR-23). LoRA training uses open-weight models only (FR-05).

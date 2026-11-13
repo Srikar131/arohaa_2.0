@@ -63,6 +63,10 @@ EXPECTED_REAL = {
     ("voice-orchestrator", "llm_streaming", "vertex", "VertexGeminiLlm"),
     ("voice-orchestrator", "streaming_asr", "sarvam", "SarvamRealtimeAsr"),
     ("voice-orchestrator", "streaming_tts", "sarvam", "SarvamBulbulTts"),
+    # FR-46 (2026-11-13): engines a Control Room test call or lab request may choose by name.
+    ("voice-orchestrator", "llm_streaming", "sarvam_chat", "SarvamChatLlm"),
+    ("voice-orchestrator", "streaming_tts", "sarvam_clone", "SarvamCloneTts"),
+    ("voice-orchestrator", "streaming_tts", "cartesia", "CartesiaSonicTts"),
 }
 
 

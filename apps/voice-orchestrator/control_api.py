@@ -35,9 +35,9 @@ from call_session import (
     CallSettings,
     EngineOptions,
 )
+from engines import TTS_ENGINES, Engines, EngineUnavailableError
 from livekit import api as livekit_api
 from pipeline.answer_templates import LANGUAGES
-from providers.sarvam_voices import SARVAM_VOICES
 from settings import Settings
 from tenant_facts import TenantFactsError, load_tenant_facts
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
@@ -45,8 +45,6 @@ from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 from arohha_contracts.provider_gate import ResolvedProviders
 from arohha_contracts.providers import (
     SARVAM_REALTIME_ASR_MODELS,
-    SARVAM_TTS_MODEL,
-    VERTEX_INDIA_MODELS,
     ProviderError,
     TtsAudioChunk,
     TtsSessionClosed,
@@ -108,6 +106,7 @@ class ControlApi:
     def __init__(self, settings: Settings, providers: ResolvedProviders) -> None:
         self._settings = settings
         self._providers = providers
+        self._engines = Engines(providers)
         self._calls: set[asyncio.Task[None]] = set()
         self._lab = asyncio.Semaphore(_LAB_CONCURRENCY)
         self._voice_model_ready = False
@@ -116,13 +115,16 @@ class ControlApi:
 
     def _engine(self, body: Mapping[str, Any]) -> EngineOptions:
         """The engines a request asks for. Anything it leaves out takes the phone call's default."""
-        voices = dict(VOICES)
+        tts_engine = str(body.get("tts_engine", "sarvam"))
+        # Only the default engine has default voices. Another one needs a voice for each language.
+        voices = dict(VOICES) if tts_engine == "sarvam" else {}
         asked = body.get("voices", {})
         if not isinstance(asked, Mapping):
             raise _BadRequest("voices must be an object of language to voice name")
         voices.update({str(language): voice for language, voice in asked.items()})
         try:
             return EngineOptions(
+                tts_engine=tts_engine,
                 llm_model=str(body.get("llm_model", self._settings.gemini_primary_model)),
                 asr_model=str(body.get("asr_model", EngineOptions.asr_model)),
                 asr_language=str(body.get("asr_language", "auto")),
@@ -194,9 +196,11 @@ class ControlApi:
         try:
             body = await _body(request)
             engine = self._engine(body)
+            llm = self._engines.llm(engine.llm_model)
+            tts = self._engines.tts(engine.tts_engine)
             facts = await self._facts(body)
             log = await self._call_log(facts)
-        except _BadRequest as error:
+        except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
         except web.HTTPServiceUnavailable as error:
             return _error(error.text or "Not available.", 503)
@@ -214,9 +218,9 @@ class ControlApi:
                 max_seconds=settings.max_call_seconds,
             ),
             facts,
-            self._providers.llm_streaming,
+            llm,
             self._providers.streaming_asr,
-            self._providers.streaming_tts,
+            tts,
             log,
         )
         task = asyncio.create_task(self._run(session, room))
@@ -236,15 +240,15 @@ class ControlApi:
     # -- the lab --------------------------------------------------------------
 
     async def options(self, _: web.Request) -> web.Response:
+        catalogue = await self._engines.catalogue()
         return web.json_response(
             {
                 "defaults": EngineOptions(llm_model=self._settings.gemini_primary_model).as_json(),
-                "llm_models": sorted(VERTEX_INDIA_MODELS),
+                "llm": catalogue["llm"],
+                "tts_engines": catalogue["tts_engines"],
                 "asr_models": sorted(SARVAM_REALTIME_ASR_MODELS),
                 "asr_languages": list(ASR_LANGUAGES),
                 "languages": list(LANGUAGES),
-                "tts_model": SARVAM_TTS_MODEL,
-                "voices": {language: list(names) for language, names in SARVAM_VOICES.items()},
                 "calls_in_progress": len(self._calls),
                 "max_concurrent_calls": self._settings.max_concurrent_calls,
             }
@@ -256,16 +260,19 @@ class ControlApi:
             text = _text(body, "text")
             language = _language(body)
             speaker = _text(body, "speaker")
-        except _BadRequest as error:
+            engine = str(body.get("engine", "sarvam"))
+            provider = self._engines.tts(engine)
+        except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
+        vendor = TTS_ENGINES[engine].label
         started = time.perf_counter()
         first_audio: float | None = None
         audio = bytearray()
         try:
             async with self._lab, asyncio.timeout(_LAB_TIMEOUT_S):
-                session = await self._providers.streaming_tts.open_session(
+                session = await provider.open_session(
                     TtsSessionConfig(
-                        model=SARVAM_TTS_MODEL,
+                        model=TTS_ENGINES[engine].model,
                         language_code=language,
                         speaker=speaker,
                         sample_rate_hz=TTS_SAMPLE_RATE,
@@ -284,15 +291,15 @@ class ControlApi:
                         elif isinstance(event, TtsUtteranceDone):
                             break
                         elif isinstance(event, TtsSessionClosed):
-                            return _error(f"Sarvam closed the session: {event.reason}", 502)
+                            return _error(f"{vendor} closed the session: {event.reason}", 502)
                 finally:
                     await session.aclose()
         except TimeoutError:
-            return _error("Sarvam sent no audio in time.", 504)
+            return _error(f"{vendor} sent no audio in time.", 504)
         except ProviderError as error:
             return _error(f"{type(error).__name__}: {error}", 502)
         if not audio:
-            return _error("Sarvam returned no audio for this voice.", 502)
+            return _error(f"{vendor} returned no audio for this voice.", 502)
         file = io.BytesIO()
         with wave.open(file, "wb") as wav:
             wav.setnchannels(1)
@@ -317,10 +324,9 @@ class ControlApi:
             text = _text(body, "text")
             language = _language(body)
             model = str(body.get("llm_model", self._settings.gemini_primary_model))
-            if model not in VERTEX_INDIA_MODELS:
-                raise _BadRequest(f"llm_model must be one of {', '.join(sorted(VERTEX_INDIA_MODELS))}")
+            llm = self._engines.llm(model)
             facts = await self._facts(body)
-        except _BadRequest as error:
+        except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
         except web.HTTPServiceUnavailable as error:
             return _error(error.text or "Not available.", 503)
@@ -329,7 +335,7 @@ class ControlApi:
         started = time.perf_counter()
         try:
             async with self._lab, asyncio.timeout(_LAB_TIMEOUT_S):
-                loop = VoiceLoop(facts, self._providers.llm_streaming, model)
+                loop = VoiceLoop(facts, llm, model)
                 async for part in loop.answer(text, language, trace):
                     parts.extend(
                         {"kind": part.template or part.kind, "text": clause} for clause in part.clauses
@@ -364,6 +370,7 @@ class ControlApi:
         for task in list(self._calls):
             task.cancel()
         await asyncio.gather(*self._calls, return_exceptions=True)
+        await self._engines.aclose()
 
 
 def add_control_routes(app: web.Application, api: ControlApi) -> None:

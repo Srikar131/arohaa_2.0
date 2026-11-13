@@ -91,8 +91,10 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
                   <dd className="mono">{engine.silence_ms} ms silence</dd>
                   <dt>Interruption</dt>
                   <dd>{engine.barge_in === undefined ? "not built yet" : engine.barge_in ? "on" : "off"}</dd>
-                  <dt>Voice model</dt>
-                  <dd className="mono">{engine.tts_model}</dd>
+                  <dt>Voice engine</dt>
+                  <dd className="mono">
+                    {engine.tts_engine ?? "sarvam"}, {engine.tts_model}
+                  </dd>
                   {Object.entries(engine.voices).map(([code, voice]) => (
                     <div key={code} style={{ display: "contents" }}>
                       <dt>{language(code)} voice</dt>

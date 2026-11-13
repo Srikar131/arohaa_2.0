@@ -155,6 +155,31 @@ ADAPTER_CATALOG: Final[tuple[AdapterSpec, ...]] = (
         "SarvamBulbulTts",
         VOICE_ORCHESTRATOR_APP,
     ),
+    # More engines a Control Room call can choose by name (resolve_named_adapter). Sarvam's chat
+    # model and its cloned voices are India-hosted. Cartesia is not: the founder allowed it for the
+    # voice lab and for test calls from the Control Room only (FR-08, FR-46), and no PROVIDER_
+    # setting on the server selects it.
+    _real(
+        ProviderPort.LLM_STREAMING,
+        "sarvam_chat",
+        "providers.sarvam_chat",
+        "SarvamChatLlm",
+        VOICE_ORCHESTRATOR_APP,
+    ),
+    _real(
+        ProviderPort.STREAMING_TTS,
+        "sarvam_clone",
+        "providers.sarvam",
+        "SarvamCloneTts",
+        VOICE_ORCHESTRATOR_APP,
+    ),
+    _real(
+        ProviderPort.STREAMING_TTS,
+        "cartesia",
+        "providers.cartesia",
+        "CartesiaSonicTts",
+        VOICE_ORCHESTRATOR_APP,
+    ),
     _mock(ProviderPort.WHATSAPP, DEFAULT_ADAPTER_NAME, "mocks.whatsapp", "LocalWhatsappMock"),
     _mock(ProviderPort.PAYMENTS, DEFAULT_ADAPTER_NAME, "mocks.payments", "RazorpayPaymentsMock"),
     _mock(ProviderPort.DLT_DND_LOOKUP, DEFAULT_ADAPTER_NAME, "mocks.dlt_dnd", "LocalDltDndLookupMock"),
@@ -455,6 +480,23 @@ def resolve_ports(
         details = "\n".join(f"  {problem}" for problem in problems)
         raise ProviderGateError(f"{len(problems)} provider port(s) refused:\n{details}")
     return ResolvedProviders(resolved)
+
+
+def resolve_named_adapter(
+    port: ProviderPort, name: str, *, environ: Mapping[str, str] | None = None
+) -> Any:
+    """Build the catalog adapter called ``name`` for ``port``, whatever ``PROVIDER_<PORT>`` selects.
+
+    For an app that offers a choice of engines beside its default one. The same rules hold: the
+    adapter must be in the catalog, and a mock is refused wherever mocks are refused.
+    """
+    gate = GateEnvironment.read(environ)
+    for spec in adapters_for_port(port):
+        if spec.name == name:
+            require_mock_allowed(spec, gate)
+            return _build_adapter(spec, gate)
+    known = ", ".join(spec.name for spec in adapters_for_port(port)) or "(none)"
+    raise UnknownAdapterError(f"port {port.value}: {name!r} is not a known adapter; known adapters: {known}")
 
 
 def resolve_app_providers(

@@ -39,14 +39,13 @@ from typing import Any, Final
 
 from call_log import CallLog
 from call_recorder import CallRecorder
+from engines import LLM_MODELS, TTS_ENGINES
 from livekit import rtc
 from pipeline.answer_templates import LANGUAGES
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.providers import (
     SARVAM_REALTIME_ASR_MODELS,
-    SARVAM_TTS_MODEL,
-    VERTEX_INDIA_MODELS,
     AsrConfigUpdate,
     AsrFinalTranscript,
     AsrSessionClosed,
@@ -199,6 +198,8 @@ class EngineOptions:
     """The vendors' settings for one call. The defaults are what a phone call uses."""
 
     llm_model: str
+    # Which voice vendor speaks: the server's own unless the Control Room picks another.
+    tts_engine: str = "sarvam"
     asr_model: str = ASR_MODEL
     # ``auto`` lets Sarvam detect the language. A fixed code tells it what to expect.
     asr_language: str = "auto"
@@ -210,8 +211,10 @@ class EngineOptions:
     voices: Mapping[str, str] = field(default_factory=lambda: dict(VOICES))
 
     def __post_init__(self) -> None:
-        if self.llm_model not in VERTEX_INDIA_MODELS:
-            raise ValueError(f"the model must be one of {', '.join(sorted(VERTEX_INDIA_MODELS))}")
+        if self.llm_model not in LLM_MODELS:
+            raise ValueError(f"the model must be one of {', '.join(sorted(LLM_MODELS))}")
+        if self.tts_engine not in TTS_ENGINES:
+            raise ValueError(f"the voice engine must be one of {', '.join(TTS_ENGINES)}")
         if self.asr_model not in SARVAM_REALTIME_ASR_MODELS:
             raise ValueError(f"speech-to-text must be one of {', '.join(sorted(SARVAM_REALTIME_ASR_MODELS))}")
         if self.asr_language not in ASR_LANGUAGES:
@@ -231,7 +234,8 @@ class EngineOptions:
             "redetect_language": self.redetect_language,
             "silence_ms": self.silence_ms,
             "barge_in": self.barge_in,
-            "tts_model": SARVAM_TTS_MODEL,
+            "tts_engine": self.tts_engine,
+            "tts_model": TTS_ENGINES[self.tts_engine].model,
             "voices": dict(self.voices),
         }
 
@@ -713,7 +717,7 @@ class CallSession:
             await session.aclose()
         session = await self._tts_provider.open_session(
             TtsSessionConfig(
-                model=SARVAM_TTS_MODEL,
+                model=TTS_ENGINES[self._engine.tts_engine].model,
                 language_code=language,
                 speaker=self._engine.voices[language],
                 sample_rate_hz=TTS_SAMPLE_RATE,

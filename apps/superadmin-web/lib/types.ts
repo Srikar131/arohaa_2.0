@@ -8,6 +8,8 @@ export interface Engine {
   silence_ms: number;
   /** Absent on calls made before interruption was built. */
   barge_in?: boolean;
+  /** Absent on calls made before other voice engines could be chosen: those used Sarvam. */
+  tts_engine?: string;
   tts_model: string;
   voices: Record<string, string>;
 }
@@ -133,14 +135,38 @@ export interface CallDetail extends Call {
   transcript: TranscriptEntry[];
 }
 
+export interface VoiceOption {
+  id: string;
+  name: string;
+  note: string;
+}
+
+export interface TtsEngineOption {
+  id: string;
+  label: string;
+  model: string;
+  /** False when the vendor's endpoint does not keep the text in India. */
+  india: boolean;
+  available: boolean;
+  reason: string | null;
+  voices: Record<string, VoiceOption[]>;
+}
+
+export interface LlmOption {
+  id: string;
+  vendor: string;
+  india: boolean;
+  available: boolean;
+  reason: string | null;
+}
+
 export interface LabOptions {
   defaults: Engine;
-  llm_models: string[];
+  llm: LlmOption[];
+  tts_engines: TtsEngineOption[];
   asr_models: string[];
   asr_languages: string[];
   languages: string[];
-  tts_model: string;
-  voices: Record<string, string[]>;
   calls_in_progress: number;
   max_concurrent_calls: number;
 }

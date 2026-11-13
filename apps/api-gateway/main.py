@@ -46,7 +46,12 @@ def create_app(
     """Build the application. A refused provider or invalid settings stop the process here."""
     # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
     # and every port this app owns is resolved now rather than on the first call.
-    providers = resolve_app_providers_or_exit(API_GATEWAY_APP, only=_vendor_ports())
+    narrowed = _vendor_ports()
+    providers = (
+        resolve_app_providers_or_exit(API_GATEWAY_APP)
+        if narrowed is None
+        else resolve_app_providers_or_exit(API_GATEWAY_APP, only=narrowed)
+    )
     resolved_settings = settings if settings is not None else load_settings()
     resolved_probes = list(probes) if probes is not None else default_probes(resolved_settings)
     admin_store = (

@@ -125,7 +125,12 @@ def test_no_real_vendor_http_client_in_product_code() -> None:
 
 
 def test_cartesia_appears_only_inside_the_scoped_exception() -> None:
-    """FR-08 scope notes 1, 2: Cartesia is opt-in only and never a failover target."""
+    """FR-08 scope notes 1, 2 and FR-46: Cartesia is opt-in only and never a failover target.
+
+    FR-46 (2026-11-13) adds a real adapter for the Control Room's voice lab and test calls, so
+    it may also appear in that adapter, in the engine list that offers it, and in the worker's
+    start-up check that keeps it off phone calls.
+    """
     hits = {
         rel
         for rel, _number, line in PRODUCT_LINES
@@ -134,6 +139,9 @@ def test_cartesia_appears_only_inside_the_scoped_exception() -> None:
     }
     assert hits <= {
         "apps/voice-orchestrator/mocks/streaming_tts.py",
+        "apps/voice-orchestrator/providers/cartesia.py",
+        "apps/voice-orchestrator/engines.py",
+        "apps/voice-orchestrator/worker.py",
         "packages/shared-schemas/python/arohha_contracts/provider_gate.py",
         "packages/shared-schemas/python/arohha_contracts/providers.py",
     }, sorted(hits)
@@ -165,10 +173,26 @@ def test_only_one_foreign_residency_adapter_exists() -> None:
         and getattr(value, "residency", None) is DataResidency.UNVERIFIED_OUTSIDE_INDIA
     ]
     assert foreign == ["CartesiaSonicTtsMock"]
-    # The real adapters are the voice loop's three, and each of them keeps its data in India.
+    # The real adapters are the voice loop's three and the three more a Control Room call may
+    # choose (FR-46). Every one keeps its data in India except Cartesia, which says so itself and
+    # can never be a failover.
     real = {spec.class_name for spec in ADAPTER_CATALOG if not spec.is_mock}
-    assert real == {"VertexGeminiLlm", "SarvamRealtimeAsr", "SarvamBulbulTts"}
-    from providers.sarvam import SarvamBulbulTts, SarvamRealtimeAsr
+    assert real == {
+        "VertexGeminiLlm",
+        "SarvamRealtimeAsr",
+        "SarvamBulbulTts",
+        "SarvamChatLlm",
+        "SarvamCloneTts",
+        "CartesiaSonicTts",
+    }
+    from providers.cartesia import CartesiaSonicTts
+    from providers.sarvam import SarvamBulbulTts, SarvamCloneTts, SarvamRealtimeAsr
+    from providers.sarvam_chat import SarvamChatLlm
+
+    assert SarvamChatLlm("synthetic").residency is DataResidency.INDIA
+    assert SarvamCloneTts("synthetic").residency is DataResidency.INDIA
+    assert CartesiaSonicTts("synthetic").residency is DataResidency.UNVERIFIED_OUTSIDE_INDIA
+    assert CartesiaSonicTts("synthetic").failover_eligible is False
     from providers.vertex_gemini import INFERENCE_HOST
 
     assert SarvamRealtimeAsr("synthetic").residency is DataResidency.INDIA

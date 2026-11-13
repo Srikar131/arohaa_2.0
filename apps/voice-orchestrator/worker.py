@@ -24,7 +24,7 @@ from arohha_contracts.provider_gate import (
     ResolvedProviders,
     resolve_app_providers_or_exit,
 )
-from arohha_contracts.providers import ProviderPort
+from arohha_contracts.providers import DataResidency, ProviderPort
 
 # The vendors a call uses today. Turn detection is Sarvam's own until the Indic rules are built,
 # and SIP control arrives with the phone leg, so those two ports are not resolved yet: on the
@@ -119,11 +119,28 @@ async def run_worker(
             await providers.aclose()
 
 
+def refuse_engines_outside_india(providers: ResolvedProviders) -> None:
+    """Stop the worker if a vendor it starts with does not keep its data in India (FR-02).
+
+    These are the engines every phone call uses. Cartesia has a real adapter for the Control
+    Room's voice lab and test calls (FR-46), and this check is what keeps a setting from making
+    it, or any other vendor outside India, the voice of the phone line.
+    """
+    for port in CALL_PORTS:
+        adapter = providers.adapter(port)
+        if getattr(adapter, "residency", None) is not DataResidency.INDIA:
+            raise SystemExit(
+                f"refusing to start: PROVIDER_{port.value.upper()} selects {type(adapter).__name__}, "
+                "which does not keep call data in India (FR-02)"
+            )
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
     # and every port this worker owns is resolved now rather than on the first call.
     providers = resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP, only=CALL_PORTS)
+    refuse_engines_outside_india(providers)
     settings = load_settings()
     checker = LiveKitProbe(
         url=settings.livekit_url,

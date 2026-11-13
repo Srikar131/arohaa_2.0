@@ -23,6 +23,8 @@ export function EngineForm({
   disabled: boolean;
 }) {
   const engine = value.engine;
+  const ttsId = engine.tts_engine ?? "sarvam";
+  const tts = options.tts_engines.find((entry) => entry.id === ttsId);
   const set = (change: Partial<Engine>) => onChange({ ...value, engine: { ...engine, ...change } });
   return (
     <fieldset className="stack" disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -46,9 +48,10 @@ export function EngineForm({
       <div className="field">
         <label htmlFor="call-model">Model</label>
         <select id="call-model" className="select mono" value={engine.llm_model} onChange={(event) => set({ llm_model: event.target.value })}>
-          {options.llm_models.map((model) => (
-            <option key={model} value={model}>
-              {model}
+          {options.llm.map((model) => (
+            <option key={model.id} value={model.id} disabled={!model.available}>
+              {model.id}
+              {model.available ? "" : " (not set up)"}
             </option>
           ))}
         </select>
@@ -122,18 +125,48 @@ export function EngineForm({
         Let the caller interrupt the agent
       </label>
 
+      <div className="field">
+        <label htmlFor="call-tts">Voice engine</label>
+        <select
+          id="call-tts"
+          className="select"
+          value={ttsId}
+          onChange={(event) => {
+            const next = options.tts_engines.find((entry) => entry.id === event.target.value);
+            if (!next) return;
+            // Each engine has its own voices, so the choice starts again from its first ones.
+            const voices =
+              next.id === "sarvam"
+                ? options.defaults.voices
+                : Object.fromEntries(options.languages.map((code) => [code, next.voices[code]?.[0]?.id ?? ""]));
+            set({ tts_engine: next.id, tts_model: next.model, voices });
+          }}
+        >
+          {options.tts_engines.map((entry) => (
+            <option key={entry.id} value={entry.id} disabled={!entry.available}>
+              {entry.label}
+              {entry.available ? "" : " (not available)"}
+            </option>
+          ))}
+        </select>
+        {tts && !tts.india ? (
+          <small>Not processed in India. Allowed on your own test calls only, never on the phone line.</small>
+        ) : null}
+      </div>
+
       {options.languages.map((code) => (
         <div className="field" key={code}>
           <label htmlFor={`call-voice-${code}`}>{language(code)} voice</label>
           <select
             id={`call-voice-${code}`}
-            className="select mono"
+            className="select"
             value={engine.voices[code] ?? ""}
             onChange={(event) => set({ voices: { ...engine.voices, [code]: event.target.value } })}
           >
-            {(options.voices[code] ?? []).map((voice) => (
-              <option key={voice} value={voice}>
-                {voice}
+            {(tts?.voices[code] ?? []).map((voice) => (
+              <option key={voice.id} value={voice.id}>
+                {voice.name}
+                {voice.note ? ` (${voice.note})` : ""}
               </option>
             ))}
           </select>

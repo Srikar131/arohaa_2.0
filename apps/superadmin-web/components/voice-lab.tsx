@@ -1,21 +1,26 @@
 "use client";
 
-import { SpeakerHigh } from "@phosphor-icons/react";
+import { SpeakerHigh, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge, Notice } from "@/components/ui-client";
 import { duration, language } from "@/lib/format";
-import type { LabOptions } from "@/lib/types";
+import type { LabOptions, TtsEngineOption } from "@/lib/types";
 
 const SAMPLE: Record<string, string> = {
-  "te-IN": "నమస్కారం అండి, మీ business calls కి మా AI answer చేస్తుంది. నిమిషానికి ధర 6 రూపాయలు అండి.",
-  "hi-IN": "नमस्ते, आपके business calls हमारा AI answer करता है। एक मिनट का price 6 रुपये है।",
-  "en-IN": "Hello, our AI answers your business calls. The price is 6 rupees a minute.",
+  "te-IN": "నమస్కారం అండి, మీ business calls కి మా AI answer చేస్తుంది. ఒక minute కి charge 6 రూపాయలు అండి.",
+  "hi-IN": "नमस्ते, आपके business calls हमारा AI answer करता है। एक minute का charge 6 रुपये है।",
+  "en-IN": "Hello, our AI answers your business calls. The charge is 6 rupees a minute.",
 };
-const MOST_AT_ONCE = 6;
+const MOST_AT_ONCE = 8;
 
-interface Take {
-  voice: string;
+interface Pick {
+  engine: string;
+  id: string;
+  name: string;
+}
+
+interface Take extends Pick {
   state: "waiting" | "done" | "failed";
   url?: string;
   firstAudioMs?: number;
@@ -24,18 +29,25 @@ interface Take {
   error?: string;
 }
 
+const key = (pick: Pick) => `${pick.engine}:${pick.id}`;
+
 export function VoiceLab({ options }: { options: LabOptions }) {
+  const engines = options.tts_engines;
   const [code, setCode] = useState(options.languages[0] ?? "te-IN");
+  const [engineId, setEngineId] = useState(engines.find((engine) => engine.available)?.id ?? "sarvam");
   const [text, setText] = useState(SAMPLE[code] ?? "");
   const [filter, setFilter] = useState("");
-  const [picked, setPicked] = useState<string[]>(() => [options.defaults.voices[code] ?? ""].filter(Boolean));
+  const [picked, setPicked] = useState<Pick[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
   const [running, setRunning] = useState(false);
   const urls = useRef<string[]>([]);
-  const voices = useMemo(
-    () => (options.voices[code] ?? []).filter((voice) => voice.includes(filter.trim().toLowerCase())),
-    [options.voices, code, filter],
-  );
+  const engine: TtsEngineOption | undefined = engines.find((entry) => entry.id === engineId);
+  const label = (id: string) => engines.find((entry) => entry.id === id)?.label ?? id;
+  const all = useMemo(() => engine?.voices[code] ?? [], [engine, code]);
+  const shown = useMemo(() => {
+    const wanted = filter.trim().toLowerCase();
+    return wanted ? all.filter((voice) => `${voice.name} ${voice.note}`.toLowerCase().includes(wanted)) : all;
+  }, [all, filter]);
 
   // Audio made in the browser is released when the page is left.
   useEffect(() => () => urls.current.forEach((url) => URL.revokeObjectURL(url)), []);
@@ -44,30 +56,30 @@ export function VoiceLab({ options }: { options: LabOptions }) {
     setCode(next);
     setText(SAMPLE[next] ?? "");
     setFilter("");
-    setPicked([options.defaults.voices[next] ?? ""].filter(Boolean));
+    setPicked([]);
     setTakes([]);
   };
 
-  const toggle = (voice: string) =>
+  const toggle = (pick: Pick) =>
     setPicked((current) =>
-      current.includes(voice)
-        ? current.filter((name) => name !== voice)
+      current.some((entry) => key(entry) === key(pick))
+        ? current.filter((entry) => key(entry) !== key(pick))
         : current.length < MOST_AT_ONCE
-          ? [...current, voice]
+          ? [...current, pick]
           : current,
     );
 
   const run = async () => {
     setRunning(true);
-    setTakes(picked.map((voice) => ({ voice, state: "waiting" })));
+    setTakes(picked.map((pick) => ({ ...pick, state: "waiting" })));
     // One after another: the worker allows two lab requests at a time and each costs money.
-    for (const voice of picked) {
+    for (const pick of picked) {
       let take: Take;
       try {
         const response = await fetch("/api/lab/speak", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text, language: code, speaker: voice }),
+          body: JSON.stringify({ text, language: code, speaker: pick.id, engine: pick.engine }),
         });
         if (!response.ok) {
           const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -76,7 +88,7 @@ export function VoiceLab({ options }: { options: LabOptions }) {
         const url = URL.createObjectURL(await response.blob());
         urls.current.push(url);
         take = {
-          voice,
+          ...pick,
           state: "done",
           url,
           firstAudioMs: Number(response.headers.get("x-first-audio-ms")),
@@ -84,9 +96,9 @@ export function VoiceLab({ options }: { options: LabOptions }) {
           audioSeconds: Number(response.headers.get("x-audio-seconds")),
         };
       } catch (error) {
-        take = { voice, state: "failed", error: error instanceof Error ? error.message : "Failed" };
+        take = { ...pick, state: "failed", error: error instanceof Error ? error.message : "Failed" };
       }
-      setTakes((current) => current.map((entry) => (entry.voice === voice ? take : entry)));
+      setTakes((current) => current.map((entry) => (key(entry) === key(pick) ? take : entry)));
     }
     setRunning(false);
   };
@@ -115,42 +127,98 @@ export function VoiceLab({ options }: { options: LabOptions }) {
             lang={code}
           />
           <small>
-            <span className="mono">{text.length}</span> of 400 characters. Sarvam bills each character, for every voice
-            you play.
+            <span className="mono">{text.length}</span> of 400 characters. Each vendor bills every character, for every
+            voice you play.
           </small>
         </div>
 
         <div className="field">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="label">
-              Voices on <span className="mono">{options.tts_model}</span>, {picked.length} of {MOST_AT_ONCE} chosen
-            </span>
-            {(options.voices[code] ?? []).length > 12 ? (
+            <div className="segmented" role="group" aria-label="Voice engine">
+              {engines.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  aria-pressed={entry.id === engineId}
+                  onClick={() => {
+                    setEngineId(entry.id);
+                    setFilter("");
+                  }}
+                >
+                  {entry.label}
+                </button>
+              ))}
+            </div>
+            {all.length > 12 ? (
               <input
                 className="input"
                 style={{ width: 200, height: 28 }}
-                placeholder="Filter by name or style"
+                placeholder="Filter by name"
                 aria-label="Filter voices"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               />
             ) : null}
           </div>
-          <div className="voice-list">
-            {voices.map((voice) => (
-              <label className="check" key={voice}>
-                <input
-                  type="checkbox"
-                  checked={picked.includes(voice)}
-                  disabled={!picked.includes(voice) && picked.length >= MOST_AT_ONCE}
-                  onChange={() => toggle(voice)}
-                />
-                {voice}
-              </label>
-            ))}
-            {voices.length === 0 ? <span className="muted">No voice matches that filter.</span> : null}
-          </div>
+          {engine ? (
+            <small>
+              <span className="mono">{engine.model}</span>,{" "}
+              {engine.india
+                ? "processed in India."
+                : "not processed in India. Allowed here and on your own test calls only."}
+            </small>
+          ) : null}
+          {engine && !engine.available ? (
+            <Notice tone="warn">{engine.reason ?? "This engine cannot be used on this server."}</Notice>
+          ) : (
+            <div className="voice-list">
+              {shown.map((voice) => {
+                const pick = { engine: engineId, id: voice.id, name: voice.name };
+                const chosen = picked.some((entry) => key(entry) === key(pick));
+                return (
+                  <label className="check" key={voice.id}>
+                    <input
+                      type="checkbox"
+                      checked={chosen}
+                      disabled={!chosen && picked.length >= MOST_AT_ONCE}
+                      onChange={() => toggle(pick)}
+                    />
+                    <span>
+                      {voice.name}
+                      {voice.note ? <span className="faint"> {voice.note}</span> : null}
+                    </span>
+                  </label>
+                );
+              })}
+              {shown.length === 0 ? <span className="muted">No voice matches that filter.</span> : null}
+            </div>
+          )}
         </div>
+
+        {picked.length > 0 ? (
+          <div className="row" style={{ gap: 6 }}>
+            <span className="muted" style={{ fontSize: 13 }}>
+              To compare ({picked.length} of {MOST_AT_ONCE}):
+            </span>
+            {picked.map((pick) => (
+              <button
+                key={key(pick)}
+                type="button"
+                className="btn btn-small"
+                onClick={() => toggle(pick)}
+                aria-label={`Remove ${pick.name}`}
+              >
+                {pick.name}
+                <span className="faint">{label(pick.engine)}</span>
+                <X size={12} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="muted" style={{ fontSize: 13 }}>
+            Tick voices from any engine, then play them one after another on the same sentence.
+          </p>
+        )}
 
         <div>
           <button
@@ -170,6 +238,7 @@ export function VoiceLab({ options }: { options: LabOptions }) {
               <thead>
                 <tr>
                   <th>Voice</th>
+                  <th>Engine</th>
                   <th>Listen</th>
                   <th className="num">First audio</th>
                   <th className="num">All audio</th>
@@ -178,24 +247,30 @@ export function VoiceLab({ options }: { options: LabOptions }) {
               </thead>
               <tbody>
                 {takes.map((take) => (
-                  <tr key={take.voice}>
-                    <td className="mono">
-                      {take.voice}
-                      {take.voice === options.defaults.voices[code] ? (
+                  <tr key={key(take)}>
+                    <td>
+                      {take.name}
+                      {take.engine === "sarvam" && take.id === options.defaults.voices[code] ? (
                         <>
                           {" "}
                           <Badge tone="accent">on the phone line</Badge>
                         </>
                       ) : null}
                     </td>
-                    <td>
+                    <td className="muted">{label(take.engine)}</td>
+                    <td style={{ whiteSpace: "normal" }}>
                       {take.state === "waiting" ? (
                         <div className="skeleton" style={{ width: 220, height: 28 }} />
                       ) : take.state === "failed" ? (
-                        <Badge tone="bad">{take.error}</Badge>
+                        <Badge tone="bad">failed</Badge>
                       ) : (
                         <audio className="inline" controls src={take.url} />
                       )}
+                      {take.state === "failed" ? (
+                        <div className="muted" style={{ fontSize: 12, maxWidth: 360 }}>
+                          {take.error}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="num">{take.state === "done" ? duration(take.firstAudioMs) : ""}</td>
                     <td className="num">{take.state === "done" ? duration(take.totalMs) : ""}</td>
@@ -205,9 +280,6 @@ export function VoiceLab({ options }: { options: LabOptions }) {
               </tbody>
             </table>
           </div>
-        ) : null}
-        {takes.some((take) => take.state === "failed") ? (
-          <Notice tone="warn">A voice that fails here would also fail on a call. Check the name against Sarvam&apos;s list.</Notice>
         ) : null}
       </div>
     </div>
