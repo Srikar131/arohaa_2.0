@@ -87,6 +87,7 @@ class CallLog:
         self._languages: list[str] = []
         self._first_audio_ms: list[int] = []
         self._intercepts = 0
+        self._barge_ins = 0
         self._escalated = False
         self._open = False
 
@@ -148,6 +149,11 @@ class CallLog:
             self._escalated = True
             self._intercepts += 1
 
+    def interrupted(self, number: int, at_ms: int) -> None:
+        """The caller spoke over the agent in this turn and the agent stopped."""
+        self._entries.append({"speaker": "system", "kind": "INTERRUPTED", "turn": number, "at_ms": at_ms})
+        self._barge_ins += 1
+
     async def save(self, seconds: float) -> None:
         if not self._open:
             return
@@ -155,7 +161,8 @@ class CallLog:
             """
             UPDATE call_sessions
             SET transcript_redacted = $2::jsonb, detected_languages = $3, zero_guess_intercepts = $4,
-                p50_turn_latency_ms = $5, p95_turn_latency_ms = $6, duration_seconds = $7
+                p50_turn_latency_ms = $5, p95_turn_latency_ms = $6, duration_seconds = $7,
+                barge_in_count = $8
             WHERE call_id = $1
             """,
             self.call_id,
@@ -165,6 +172,7 @@ class CallLog:
             percentile(self._first_audio_ms, 0.5),
             percentile(self._first_audio_ms, 0.95),
             round(seconds),
+            self._barge_ins,
         )
 
     async def close(self, seconds: float, failed: bool, reason: str, recorded: bool) -> None:
@@ -181,7 +189,7 @@ class CallLog:
                 UPDATE call_sessions
                 SET transcript_redacted = $2::jsonb, detected_languages = $3, zero_guess_intercepts = $4,
                     p50_turn_latency_ms = $5, p95_turn_latency_ms = $6, duration_seconds = $7,
-                    call_status = $8, recording_s3_uri = $9, ended_at = NOW()
+                    call_status = $8, recording_s3_uri = $9, barge_in_count = $10, ended_at = NOW()
                 WHERE call_id = $1
                 """,
                 self.call_id,
@@ -193,6 +201,7 @@ class CallLog:
                 round(seconds),
                 status,
                 path.as_uri() if recorded and path is not None else None,
+                self._barge_ins,
             )
         async with self._lock:
             if self._connection is not None and not self._connection.is_closed():

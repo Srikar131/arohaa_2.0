@@ -113,6 +113,15 @@ export function EngineForm({
         <small>Shorter answers sooner but may cut the caller off mid-sentence.</small>
       </div>
 
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={engine.barge_in !== false}
+          onChange={(event) => set({ barge_in: event.target.checked })}
+        />
+        Let the caller interrupt the agent
+      </label>
+
       {options.languages.map((code) => (
         <div className="field" key={code}>
           <label htmlFor={`call-voice-${code}`}>{language(code)} voice</label>

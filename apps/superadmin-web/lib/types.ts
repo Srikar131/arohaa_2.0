@@ -6,6 +6,8 @@ export interface Engine {
   asr_language: string;
   redetect_language: boolean;
   silence_ms: number;
+  /** Absent on calls made before interruption was built. */
+  barge_in?: boolean;
   tts_model: string;
   voices: Record<string, string>;
 }
@@ -118,7 +120,14 @@ export interface EndedEntry {
   reason: string;
 }
 
-export type TranscriptEntry = SpokenEntry | TurnEntry | EngineEntry | EndedEntry;
+export interface InterruptedEntry {
+  speaker: "system";
+  kind: "INTERRUPTED";
+  turn: number;
+  at_ms: number;
+}
+
+export type TranscriptEntry = SpokenEntry | TurnEntry | EngineEntry | EndedEntry | InterruptedEntry;
 
 export interface CallDetail extends Call {
   transcript: TranscriptEntry[];

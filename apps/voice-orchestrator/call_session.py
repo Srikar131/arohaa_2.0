@@ -9,9 +9,18 @@ Each call writes a row (``call_log``) and a two-channel recording (``call_record
 Control Room reads. The models, the voices and the listening language are chosen per call
 (``EngineOptions``), so they can be compared from the Control Room without a restart.
 
+The caller can interrupt (``EngineOptions.barge_in``). The worker keeps listening while it
+speaks. When Sarvam reports that the caller has started speaking, the agent's voice is held at
+once. If what the caller said is only an acknowledgement ("hmm", "okay"), the agent carries on
+from where it stopped; anything else ends the agent's answer and becomes the next turn. The
+greeting is never interrupted, because it tells the caller they are speaking to an AI.
+
+The call has one language at a time (``_call_language``): it changes when the caller's words
+come back in another script or in a full English sentence, never on a short word, and a whole
+answer is spoken in that language's voice.
+
 Not built yet:
 
-* The worker does not listen while it speaks, so the caller cannot interrupt it.
 * Turn ends come from Sarvam's own silence window, not the Indic rules of FR-21.
 * A speech vendor failure ends the call. Forwarding to a person needs the phone leg.
 * No consent row or pulse reservation is written.
@@ -79,6 +88,107 @@ _LOUD_PEAK: Final = 1200
 # After the agent's last audio has played, wait this long before listening again, so the tail
 # of its own voice coming back through the caller's speaker is not heard as a new turn.
 _LISTEN_AGAIN_DELAY_S: Final = 0.25
+# How much agent audio may sit in the room's queue. Small, so that holding the voice takes
+# effect at once and little is lost when it carries on.
+_PLAYOUT_QUEUE_MS: Final = 300
+# A held voice carries on by itself when the caller has been quiet this long and no words have
+# arrived, so a cough or a noise never leaves the call silent.
+_HOLD_QUIET_S: Final = 1.5
+_HOLD_MINIMUM_S: Final = 2.5
+# English letters only: this many words or more are an English sentence, fewer say nothing
+# about the language ("oh", "okay", "dham ka matlab").
+_ENGLISH_SENTENCE_WORDS: Final = 4
+# Telugu and Hindi words as people type them in English letters. Two of these in a sentence
+# mean the caller is still speaking that language.
+_ROMANIZED_WORDS: Final = frozenset(
+    [
+        "ka",
+        "ki",
+        "ke",
+        "ko",
+        "hai",
+        "hain",
+        "kya",
+        "nahi",
+        "nahin",
+        "matlab",
+        "kitna",
+        "kitne",
+        "mein",
+        "aap",
+        "aapka",
+        "mera",
+        "mujhe",
+        "kaise",
+        "kyun",
+        "haan",
+        "accha",
+        "theek",
+        "bolo",
+        "batao",
+        "chahiye",
+        "enti",
+        "emi",
+        "entha",
+        "undi",
+        "unda",
+        "ledu",
+        "kada",
+        "ela",
+        "cheppandi",
+        "kavali",
+        "andi",
+        "meeru",
+        "naaku",
+        "avunu",
+        "sare",
+    ]
+)
+# Sounds a listener makes without wanting the floor.
+_ACKNOWLEDGEMENTS: Final = frozenset(
+    [
+        "hmm",
+        "hm",
+        "mm",
+        "mhm",
+        "uh",
+        "um",
+        "oh",
+        "ok",
+        "okay",
+        "k",
+        "yes",
+        "yeah",
+        "ya",
+        "right",
+        "haan",
+        "han",
+        "ha",
+        "ji",
+        "accha",
+        "acha",
+        "achha",
+        "theek",
+        "sare",
+        "avunu",
+        "హ్మ్",
+        "హా",
+        "ఆ",
+        "ఓకే",
+        "అవును",
+        "సరే",
+        "ఔను",
+        "ఓహ్",
+        "हाँ",
+        "हां",
+        "हूँ",
+        "जी",
+        "अच्छा",
+        "ठीक",
+        "ओके",
+        "ओह",
+    ]
+)
 
 
 ASR_LANGUAGES: Final = ("auto", *LANGUAGES)
@@ -95,6 +205,8 @@ class EngineOptions:
     # With ``auto``: detect the language afresh after every caller sentence.
     redetect_language: bool = True
     silence_ms: int = 500
+    # Let the caller interrupt the agent while it is speaking.
+    barge_in: bool = True
     voices: Mapping[str, str] = field(default_factory=lambda: dict(VOICES))
 
     def __post_init__(self) -> None:
@@ -118,6 +230,7 @@ class EngineOptions:
             "asr_language": self.asr_language,
             "redetect_language": self.redetect_language,
             "silence_ms": self.silence_ms,
+            "barge_in": self.barge_in,
             "tts_model": SARVAM_TTS_MODEL,
             "voices": dict(self.voices),
         }
@@ -145,23 +258,47 @@ class _Heard:
     last_loud_at: float | None
 
 
-def _spoken_language(reported: str | None, text: str, fallback: str) -> str:
-    """The language to answer in: the script the caller's words came back in.
-
-    Sarvam's detected language is not used when the script says otherwise: it stays on the
-    first language it heard, so a caller who switched would keep getting the old one. Telugu or
-    Hindi with English words mixed in still counts as Telugu or Hindi.
-    """
+def _script_language(text: str) -> str | None:
+    """Telugu or Hindi when the text has letters of that script, else None."""
     telugu = sum("ఀ" <= character <= "౿" for character in text)
     hindi = sum("ऀ" <= character <= "ॿ" for character in text)
     if telugu or hindi:
         return "te-IN" if telugu >= hindi else "hi-IN"
-    if reported in LANGUAGES and reported != "en-IN":
-        # Words in English letters only, in a call Sarvam hears as Telugu or Hindi.
-        return str(reported)
-    if text.isascii():
+    return None
+
+
+def _words(text: str) -> list[str]:
+    return [word for word in (part.strip(".,!?;:\"'()।").lower() for part in text.split()) if word]
+
+
+def _call_language(text: str, current: str) -> str:
+    """The language of the call after the caller said ``text``.
+
+    Words in Telugu or Devanagari script decide it at once, English words mixed in or not.
+    Words in English letters only move the call to English when they make a real sentence. A
+    short word, or Telugu or Hindi typed in English letters, leaves the call where it is, so
+    "oh" in a Telugu call is still answered in Telugu.
+    """
+    script = _script_language(text)
+    if script is not None:
+        return script
+    if current == "en-IN":
+        return current
+    words = _words(text)
+    romanized = sum(word in _ROMANIZED_WORDS for word in words)
+    if len(words) >= _ENGLISH_SENTENCE_WORDS and romanized < 2:
         return "en-IN"
-    return fallback
+    return current
+
+
+def _voice_language(text: str, turn_language: str) -> str:
+    """The voice for one sentence: the turn's own, unless the sentence is in the other script."""
+    return _script_language(text) or turn_language
+
+
+def _is_acknowledgement(text: str) -> bool:
+    words = _words(text)
+    return 0 < len(words) <= 3 and all(word in _ACKNOWLEDGEMENTS for word in words)
 
 
 def _ms(later: float | None, earlier: float | None) -> int | None:
@@ -192,7 +329,7 @@ class CallSession:
         self._failed = False
         self._loop = VoiceLoop(facts, llm, settings.engine.llm_model)
         self._room = rtc.Room()
-        self._source = rtc.AudioSource(TTS_SAMPLE_RATE, 1, queue_size_ms=2000)
+        self._source = rtc.AudioSource(TTS_SAMPLE_RATE, 1, queue_size_ms=_PLAYOUT_QUEUE_MS)
         self._asr: StreamingAsrSession | None = None
         self._tts: dict[str, StreamingTtsSession] = {}
         self._heard: asyncio.Queue[_Heard] = asyncio.Queue()
@@ -200,7 +337,13 @@ class CallSession:
         self._ended = asyncio.Event()
         self._end_reason = "caller left"
         self._speaking = False
+        self._greeting = False
         self._audio_started = False
+        # Cleared while the agent's voice is held because the caller started speaking.
+        self._may_play = asyncio.Event()
+        self._may_play.set()
+        self._held_at: float | None = None
+        self._closing: set[asyncio.Task[None]] = set()
         self._first_audio_at: float | None = None
         self._last_loud_at: float | None = None
         self._language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
@@ -248,6 +391,7 @@ class CallSession:
                 asyncio.create_task(self._read_transcripts()),
                 asyncio.create_task(self._take_turns()),
                 asyncio.create_task(self._keep_voices_open()),
+                asyncio.create_task(self._watch_hold()),
             ]
             await self._greet()
             ended = asyncio.create_task(self._ended.wait())
@@ -344,7 +488,7 @@ class CallSession:
                 pcm = event.frame.data.tobytes()
                 self._recorder.start()
                 self._recorder.caller(pcm)
-                if self._speaking:
+                if self._speaking and (self._greeting or not self._engine.barge_in):
                     # Silence keeps Sarvam's clock running without hearing the agent's own voice.
                     pcm = bytes(len(pcm))
                 else:
@@ -367,8 +511,20 @@ class CallSession:
             async for event in asr.events():
                 if isinstance(event, AsrSpeechStarted):
                     self._log("caller_speech_started", utterance=event.utterance_id)
-                elif isinstance(event, AsrFinalTranscript) and event.text.strip():
-                    self._language = _spoken_language(event.language, event.text, self._language)
+                    if self._speaking and not self._greeting and self._engine.barge_in:
+                        self._hold()
+                elif isinstance(event, AsrFinalTranscript) and not event.text.strip():
+                    self._release("nothing was said")
+                elif (
+                    isinstance(event, AsrFinalTranscript)
+                    and self._held_at is not None
+                    and _is_acknowledgement(event.text)
+                ):
+                    # "Hmm" while the agent talks is listening, not a wish to speak.
+                    self._log("acknowledged", text=event.text.strip())
+                    self._release("the caller only acknowledged")
+                elif isinstance(event, AsrFinalTranscript):
+                    self._language = _call_language(event.text, self._language)
                     self._heard.put_nowait(
                         _Heard(
                             event.text.strip(),
@@ -395,8 +551,41 @@ class CallSession:
 
     # -- answering ------------------------------------------------------------
 
+    def _hold(self) -> None:
+        """The caller started speaking over the agent: stop the voice now, keep what is unsaid."""
+        if self._held_at is None:
+            self._held_at = time.perf_counter()
+            self._may_play.clear()
+            self._source.clear_queue()
+            self._log("voice_held")
+
+    def _release(self, why: str) -> None:
+        """Carry on speaking from where the voice was held."""
+        if self._held_at is not None:
+            self._log("voice_released", why=why, held_ms=_ms(time.perf_counter(), self._held_at))
+            self._held_at = None
+        self._may_play.set()
+
+    async def _watch_hold(self) -> None:
+        """Carry on after a noise that never became words."""
+        while True:
+            await asyncio.sleep(0.2)
+            held_at = self._held_at
+            if held_at is None:
+                continue
+            now = time.perf_counter()
+            quiet_since = max(held_at, self._last_loud_at or held_at)
+            if now - held_at >= _HOLD_MINIMUM_S and now - quiet_since >= _HOLD_QUIET_S:
+                self._release("the caller went quiet")
+
     async def _take_turns(self) -> None:
-        """Answer each thing the caller says. If they go on before the answer starts, start over."""
+        """Answer each thing the caller says.
+
+        Words that arrive while an answer is under way end that answer. Before any of it was
+        heard, the caller was still finishing their sentence, so the two parts are answered as
+        one. Once the agent has started speaking, the new words are an interruption and are
+        answered on their own.
+        """
         while True:
             heard = await self._heard.get()
             while True:
@@ -404,18 +593,23 @@ class CallSession:
                 turn = asyncio.create_task(self._answer(heard))
                 more = asyncio.create_task(self._heard.get())
                 await asyncio.wait([turn, more], return_when=asyncio.FIRST_COMPLETED)
-                if more.done() and not turn.done() and not self._audio_started:
+                if more.done() and not turn.done():
+                    interrupted = self._audio_started
                     turn.cancel()
                     await asyncio.gather(turn, return_exceptions=True)
                     extra = more.result()
-                    heard = _Heard(
-                        f"{heard.text} {extra.text}",
-                        extra.language,
-                        extra.speech_ended_at,
-                        extra.final_at,
-                        extra.last_loud_at,
-                    )
-                    self._log("turn_restarted", transcript=heard.text)
+                    if interrupted:
+                        heard = extra
+                        self._log("interrupted", transcript=extra.text)
+                    else:
+                        heard = _Heard(
+                            f"{heard.text} {extra.text}",
+                            extra.language,
+                            extra.speech_ended_at,
+                            extra.final_at,
+                            extra.last_loud_at,
+                        )
+                        self._log("turn_restarted", transcript=heard.text)
                     continue
                 try:
                     await turn
@@ -450,6 +644,19 @@ class CallSession:
                     await self._show(
                         "agent", clause, at_ms=started_ms, kind=part.template or part.kind, turn=number
                     )
+        except asyncio.CancelledError:
+            # The caller spoke. Stop at once; what was said so far stays in the conversation.
+            cut_short = self._audio_started
+            self._stop_speaking()
+            if cut_short:
+                self._loop.interrupted(heard.text, heard.language, trace)
+                at_ms = self._recorder.elapsed_ms()
+                entry = {"speaker": "system", "kind": "INTERRUPTED", "turn": number, "at_ms": at_ms}
+                if self._call_log is not None:
+                    self._call_log.interrupted(number, at_ms)
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.shield(self._publish(entry))
+            raise
         finally:
             await self._finish_speaking()
         usage = trace.usage
@@ -488,11 +695,13 @@ class CallSession:
 
     async def _greet(self) -> None:
         text, language = self._facts.greeting()
+        self._greeting = True
         try:
             started_ms = await self._say(text, language)
             await self._show("agent", text, at_ms=started_ms, kind="GREETING", turn=0)
         finally:
             await self._finish_speaking()
+            self._greeting = False
         self._log("greeted", language=language, text=text)
         if self._call_log is not None:
             await self._call_log.save(self._recorder.seconds())
@@ -529,11 +738,11 @@ class CallSession:
     async def _say(self, text: str, language: str) -> int:
         """Synthesize one sentence and play it into the room as the audio arrives.
 
-        The voice follows the script of the sentence itself, not the language the caller was
-        heard in: an English voice reading Telugu sounds wrong and changes the voice mid-call.
-        Returns where in the recording the sentence starts.
+        The whole answer is spoken in the voice of the turn's language, English words included.
+        Only a sentence written in the other script takes that script's voice, because a Telugu
+        voice cannot read Devanagari. Returns where in the recording the sentence starts.
         """
-        language = _spoken_language(None, text, language)
+        language = _voice_language(text, language)
         session = await self._tts_session(language)
         await session.send_text(text)
         await session.flush()
@@ -567,6 +776,16 @@ class CallSession:
             self._tts.pop(language, None)
             await session.aclose()
             raise ProviderUnavailableError("Sarvam text-to-speech sent no audio in time") from None
+        except asyncio.CancelledError:
+            # The rest of this sentence is still on its way from the vendor. Drop the socket, so
+            # the next sentence does not begin with the tail of this one.
+            if self._tts.get(language) is session:
+                del self._tts[language]
+            self._tts_characters += getattr(session, "characters_sent", 0)
+            closing = asyncio.create_task(session.aclose())
+            self._closing.add(closing)
+            closing.add_done_callback(self._closing.discard)
+            raise
         finally:
             await events.aclose()  # type: ignore[attr-defined]
         if leftover:
@@ -574,8 +793,16 @@ class CallSession:
         return self._recorder.elapsed_ms() if started_ms is None else started_ms
 
     async def _play(self, pcm: bytes) -> None:
+        await self._may_play.wait()
         self._recorder.agent(pcm)
         await self._source.capture_frame(rtc.AudioFrame(pcm, TTS_SAMPLE_RATE, 1, len(pcm) // 2))
+
+    def _stop_speaking(self) -> None:
+        """Drop whatever the agent has not said yet."""
+        self._source.clear_queue()
+        self._speaking = False
+        self._held_at = None
+        self._may_play.set()
 
     async def _finish_speaking(self) -> None:
         """Wait until the caller has heard everything, then listen again."""
@@ -583,6 +810,9 @@ class CallSession:
             return
         try:
             await self._source.wait_for_playout()
-            await asyncio.sleep(_LISTEN_AGAIN_DELAY_S)
+            if self._greeting or not self._engine.barge_in:
+                await asyncio.sleep(_LISTEN_AGAIN_DELAY_S)
         finally:
             self._speaking = False
+            self._held_at = None
+            self._may_play.set()

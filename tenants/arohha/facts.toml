@@ -60,7 +60,10 @@ name = "Call charge per minute"
 synonyms = [
   "per minute price", "per minute rate", "per minute charge", "call charge",
   "nimishaniki entha", "nimishaniki dhara", "per minute kitna", "ek minute ka daam",
-  "నిమిషానికి ధర", "నిమిషానికి ఛార్జ్", "प्रति मिनट दाम", "प्रति मिनट चार्ज",
+  # The first Telugu and the first Hindi phrase are the ones the AI speaks. They are
+  # written the way people say it on the phone, English words included.
+  "ఒక minute కి charge", "నిమిషానికి ఛార్జ్", "నిమిషానికి ధర",
+  "एक minute का charge", "प्रति मिनट चार्ज", "प्रति मिनट दाम",
 ]
 price_type = "FIXED"
 exact_price_inr = 6
@@ -71,7 +74,7 @@ item_id = "PULSE_30_SECONDS"
 name = "Charge per half-minute pulse"
 synonyms = [
   "pulse", "pulse charge", "pulse rate", "half minute charge",
-  "పల్స్", "పల్స్ ఛార్జ్", "पल्स", "पल्स चार्ज",
+  "ఒక pulse కి charge", "పల్స్", "పల్స్ ఛార్జ్", "एक pulse का charge", "पल्स", "पल्स चार्ज",
 ]
 price_type = "FIXED"
 exact_price_inr = 3
@@ -99,12 +102,12 @@ onboarding_assistance_provided = true
 bargaining_policy = "ZERO_DISCOUNT"
 payment_methods_accepted = ["UPI","NET_BANKING"]
 
-# Said when a caller asks for a lower price. No numbers. Telugu and Hindi are drafts and
-# go to the native-speaker review.
+# Said when a caller asks for a lower price. No numbers. Telugu and Hindi are written the
+# way people speak on the phone, with the English words they really use.
 [fact_graph.commercial_guardrails.bargaining_refusal_script]
 "en-IN" = "Our price is the same for everyone, so I cannot offer a discount."
-"te-IN" = "మా ధర అందరికీ ఒకటే అండి, అందుకే తగ్గింపు ఇవ్వలేను."
-"hi-IN" = "हमारा दाम सबके लिए एक ही है, इसलिए मैं छूट नहीं दे सकती।"
+"te-IN" = "మా price అందరికీ same అండి, అందుకే discount ఇవ్వలేను."
+"hi-IN" = "हमारा price सबके लिए same है, इसलिए मैं discount नहीं दे सकती।"
 
 [fact_graph.unverified_query_protocol]
 action = "LOG_NEEDS_YOU_AND_PROMISE_CALLBACK"
@@ -147,43 +150,43 @@ lines = [
 # A percentage cannot be spoken yet: the verifier reads every percentage as a discount.
 # The loader tries every sentence against the verifier and names any it will not let through.
 # A "no" has to be a plain denial ("No, X is not available."), or the verifier blocks it.
-# The Telugu and Hindi lines are drafts for the native-speaker review.
+# The Telugu and Hindi lines use everyday spoken wording, as the founder asked on 2026-11-13.
 [policy_answers.gst_extra.yes]
 "en-IN" = "Yes, GST is added on top of the price."
-"te-IN" = "అవును అండి, ధర మీద జీఎస్టీ అదనంగా ఉంటుంది."
-"hi-IN" = "जी हाँ, दाम के ऊपर जीएसटी अलग से लगता है।"
+"te-IN" = "అవును అండి, price మీద GST extra ఉంటుంది."
+"hi-IN" = "जी हाँ, price के ऊपर GST अलग से लगता है।"
 
 [policy_answers.ai_disclosure_enabled.yes]
 "en-IN" = "Yes, the assistant always says at the start of the call that it is an AI."
-"te-IN" = "అవును అండి, కాల్ మొదట్లోనే ఇది ఏఐ అని అసిస్టెంట్ చెప్తుంది."
-"hi-IN" = "जी हाँ, कॉल की शुरुआत में ही असिस्टेंट बता देती है कि वह एआई है।"
+"te-IN" = "అవును అండి, call start లోనే ఇది AI అని assistant చెప్తుంది."
+"hi-IN" = "जी हाँ, call के start में ही assistant बता देती है कि वह AI है।"
 
 [policy_answers.india_residency_enabled.yes]
 "en-IN" = "Yes, call audio and transcripts stay in India."
-"te-IN" = "అవును అండి, కాల్ ఆడియో, ట్రాన్స్క్రిప్ట్‌లు ఇండియాలోనే ఉంటాయి."
-"hi-IN" = "जी हाँ, कॉल का ऑडियो और ट्रांसक्रिप्ट भारत में ही रहते हैं।"
+"te-IN" = "అవును అండి, call audio, transcripts అన్నీ India లోనే ఉంటాయి."
+"hi-IN" = "जी हाँ, call का audio और transcripts India में ही रहते हैं।"
 
 [policy_answers.inbound_supported.yes]
 "en-IN" = "Yes, Arohha answers incoming calls."
-"te-IN" = "అవును అండి, అరోహ ఇన్‌కమింగ్ కాల్స్‌కి సమాధానం ఇస్తుంది."
-"hi-IN" = "जी हाँ, अरोहा इनकमिंग कॉल का जवाब देती है।"
+"te-IN" = "అవును అండి, Arohha incoming calls కి answer చేస్తుంది."
+"hi-IN" = "जी हाँ, Arohha incoming calls का answer देती है।"
 
 [policy_answers.outbound_supported.no]
 "en-IN" = "No, outbound calling is not available right now."
-"te-IN" = "లేదు అండి, అవుట్‌గోయింగ్ కాల్స్ ఇప్పుడు లేవు."
-"hi-IN" = "जी नहीं, आउटगोइंग कॉल की सुविधा अभी नहीं है।"
+"te-IN" = "లేదు అండి, outgoing calls ఇప్పుడు లేవు."
+"hi-IN" = "जी नहीं, outgoing calls अभी नहीं हैं।"
 
 [policy_answers.whatsapp_supported.no]
 "en-IN" = "No, WhatsApp is not available right now."
-"te-IN" = "లేదు అండి, వాట్సాప్ మెసేజ్‌లు ఇప్పుడు లేవు."
-"hi-IN" = "जी नहीं, व्हाट्सऐप मैसेज की सुविधा अभी नहीं है।"
+"te-IN" = "లేదు అండి, WhatsApp messages ఇప్పుడు లేవు."
+"hi-IN" = "जी नहीं, WhatsApp messages अभी नहीं हैं।"
 
 [policy_answers.free_trial_available.yes]
 "en-IN" = "Yes, there is a free trial."
-"te-IN" = "అవును అండి, ఫ్రీ ట్రయల్ ఉంది."
-"hi-IN" = "जी हाँ, फ्री ट्रायल है।"
+"te-IN" = "అవును అండి, free trial ఉంది."
+"hi-IN" = "जी हाँ, free trial है।"
 
 [policy_answers.onboarding_assistance_provided.yes]
 "en-IN" = "Yes, our team helps you with the setup."
-"te-IN" = "అవును అండి, సెటప్‌లో మా టీమ్ సహాయం చేస్తుంది."
-"hi-IN" = "जी हाँ, सेटअप में हमारी टीम मदद करती है।"
+"te-IN" = "అవును అండి, setup లో మా team help చేస్తుంది."
+"hi-IN" = "जी हाँ, setup में हमारी team help करती है।"

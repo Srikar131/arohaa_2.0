@@ -8,6 +8,8 @@ export interface Turn {
   number: number;
   lines: SpokenEntry[];
   summary: TurnEntry | null;
+  /** The caller spoke over the agent and the agent stopped. */
+  interrupted: boolean;
 }
 
 /** Group a call's entries by turn. Turn 0 is the greeting. */
@@ -16,7 +18,7 @@ export function groupTurns(entries: TranscriptEntry[]): Turn[] {
   const turn = (number: number) => {
     let found = turns.get(number);
     if (!found) {
-      found = { number, lines: [], summary: null };
+      found = { number, lines: [], summary: null, interrupted: false };
       turns.set(number, found);
     }
     return found;
@@ -24,6 +26,7 @@ export function groupTurns(entries: TranscriptEntry[]): Turn[] {
   for (const entry of entries) {
     if (entry.speaker === "system") {
       if (entry.kind === "TURN") turn(entry.turn).summary = entry;
+      if (entry.kind === "INTERRUPTED") turn(entry.turn).interrupted = true;
     } else {
       turn(entry.turn ?? 0).lines.push(entry);
     }
@@ -100,6 +103,7 @@ export function TurnBlock({
         <span>{turn.number === 0 ? "Greeting" : `Turn ${turn.number}`}</span>
         {summary ? <span>{language(summary.language)}</span> : null}
         {wait !== null ? <Badge tone={waitTone(wait)}>waited {duration(wait)}</Badge> : null}
+        {turn.interrupted ? <Badge tone="accent">caller interrupted</Badge> : null}
         {summary?.escalated ? <Badge tone="warn">safe script</Badge> : null}
         {summary?.llm_error ? <Badge tone="bad">model failed</Badge> : null}
       </div>

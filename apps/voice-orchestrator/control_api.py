@@ -128,6 +128,7 @@ class ControlApi:
                 asr_language=str(body.get("asr_language", "auto")),
                 redetect_language=body.get("redetect_language", True) is not False,
                 silence_ms=int(body.get("silence_ms", 500)),
+                barge_in=body.get("barge_in", True) is not False,
                 voices=voices,
             )
         except (TypeError, ValueError) as error:

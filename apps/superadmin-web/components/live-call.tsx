@@ -207,8 +207,9 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
               ) : (
                 <>
                   <p>
-                    Use headphones, press Start call and allow the microphone. The agent greets you first. It does not
-                    listen while it is speaking, so let it finish before you answer.
+                    Use headphones, press Start call and allow the microphone. The agent greets you first. After the
+                    greeting you can speak over it at any time and it stops to listen. Without headphones it may hear
+                    its own voice from your speakers and stop by itself.
                   </p>
                   <p style={{ marginTop: 8 }}>
                     Each turn shows how long you waited and where that time went. The call is recorded and saved under

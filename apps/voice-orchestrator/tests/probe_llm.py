@@ -33,7 +33,7 @@ from arohha_contracts.providers import (
 async def one(llm: VertexGeminiLlm, model: str, system: str, thinking: ThinkingLevel) -> str:
     request = LlmStreamRequest(
         model=model,
-        contents=[LlmContent("user", "[language: te-IN] అసలు మీ దగ్గర ఏం services ఉన్నాయి?")],
+        contents=[LlmContent("user", "[reply in: te-IN] అసలు మీ దగ్గర ఏం services ఉన్నాయి?")],
         thinking_level=thinking,
         max_output_tokens=400,
         system_instruction=system,
