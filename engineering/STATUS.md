@@ -4,7 +4,7 @@
 **Last updated:** 2026-11-13. **Test spending:** about ₹874 recorded so far, of ₹2,500 a month outside the GCP credit (FR-45).
 
 ## Build order
-1. **Control Room and voice fixes** (in progress). 2. Finish the call path: disclosure and consent, turn-taking and filler, interruption, lead email, billing, phone in. 3. The real API with login. 4. Customer app, 7 pages. 5. The remaining admin pages. 6. Ingestion, payments, WhatsApp, webhooks. 7. Handover to testing, fixes, production hardening.
+1. **Control Room and voice** (done for now: the founder stopped voice tuning on 2026-11-13 until real phone calls). 2. **Finish the call path** (in progress): leads, consent, billing, turn-taking and filler, phone in. 3. Logins and the real API. 4. Customer app for businesses, with talk-to-teach onboarding and a guide agent on the page. 5. Numbers and call forwarding. 6. Personal assistant for individuals (new product line, set by the founder on 2026-11-13: answers a person's calls when they are busy and sends a summary). 7. Remaining admin pages. 8. Leads, CRM connectors, then outbound, triggered calls and CSV campaigns (built, kept switched off until the telecom registrations exist). 9. Ingestion, payments, WhatsApp. 10. Handover to testing, fixes, production hardening.
 
 ## Done
 - Phase 0, accepted by the founder on 2026-11-11 (FR-42). Rulings FR-01 to FR-45 are in `engineering/spec-summary.md`.
@@ -12,9 +12,7 @@
 - **Step 1, the Control Room (2026-11-13).** Every call writes a row and a two-channel recording on the server. The console (`apps/superadmin-web`) runs on the server behind a password: Overview, Live call, Calls with a waveform player, Voices and models, Tenants. Checked on the server with a real call in Telugu and English through the console: both answered correctly, caller wait 1.70 s and 1.85 s.
 
 ## In progress
-Step 1's voice fixes. Done on 2026-11-13 after the founder's first long call: the caller can interrupt the agent, the call keeps one language until the caller really changes it, a whole answer is spoken in one voice, the model answers only what was asked, and the Telugu and Hindi sentences use everyday words (fact list version 2). Checked on the server with a recorded caller who cut in mid-answer in Hindi and then said only "Oh". Still open: the Gemini stalls and the wait of about 1.8 s against 1.2 s (about 850 ms is Sarvam's end-of-speech window, about 650 ms Gemini's first text).
-
-More engines in the Control Room (2026-11-13, FR-46): Sarvam's chat models, voices cloned in the Sarvam account, and Cartesia with the founder's four clones can be chosen for a test call and compared in the voice lab. Measured on the server: `sarvam-105b-conversations` gives its first text in about 0.1 s against 0.7 to 1.3 s for Gemini, and a test call on it with a Cartesia voice had waits of 1.11 s and 0.97 s, inside the 1.2 s target. On five typed questions it followed the template rules less reliably than Gemini (2 of 5 ended in the safe script against 1 of 5). The founder now compares models and voices by ear.
+Step 2, the call path. Done on 2026-11-13: a question the agent cannot answer becomes a Needs you item in the Control Room. Next: the consent row at the start of a call, pulse billing wired into the call, then turn-taking rules and the filler. Email of leads waits on the founder choosing an email service. Voice state when tuning stopped: the founder's test calls sound good to him; on the server `sarvam-105b-conversations` with a Cartesia voice had waits of 1.11 s and 0.97 s, and Gemini follows the template rules a little more reliably.
 
 ## Blocked
 - **The founder's tasks:** Plivo KYC and one number (blocks phone in). 20 GB of free disk on the laptop. A native Telugu and a native Hindi reviewer for the spoken sentences.
