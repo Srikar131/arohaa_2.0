@@ -3,14 +3,13 @@
 #
 #     powershell -ExecutionPolicy Bypass -File scripts\outbound-setup.ps1
 #
-# It asks for two things only you have:
-#   1. The password of the Plivo outbound trunk's credential (username "outbound1", in the Plivo
-#      console under Zentrunk, Credentials). It is typed without being shown and travels on the
-#      encrypted connection's input, never on a command line.
-#   2. A short reference for the clearance your outbound AI calls are placed under, for example
-#      "TRAI clearance, email of 2026-11-10". It is stored on the Arohha business and written on
-#      every outbound call, because the database refuses an outbound call without one.
+# It asks for one thing only you have: the password of the Plivo outbound trunk's credential
+# (username "outbound1", in the Plivo console under Zentrunk, Credentials). It is typed without
+# being shown and travels on the encrypted connection's input, never on a command line.
 # Then the voice worker restarts and "Call my phone" in the Control Room starts working.
+#
+# The note the database wants on every outbound call is already on file for Arohha: the
+# founder's ruling FR-47 of 2026-11-14.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $key = Join-Path $root ".secrets\mumbai_ed25519"
@@ -26,8 +25,6 @@ $secure = Read-Host -AsSecureString "Password of the Plivo outbound credential '
 $password = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
     [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
 if ($password -notmatch '^[\x21-\x7E]{6,128}$') { throw "That does not look like the password. Nothing was changed." }
-$reference = Read-Host "Reference for your outbound clearance (letters, digits, spaces and . , / : - only)"
-if ($reference -notmatch '^[A-Za-z0-9 .,/:\-]{5,120}$') { throw "Use 5 to 120 plain characters. Nothing was changed." }
 
 $iap = Start-Process -PassThru -WindowStyle Hidden -FilePath "gcloud.cmd" -ArgumentList @(
     "compute", "start-iap-tunnel", "instance-20261110-210257", "22",
@@ -46,15 +43,13 @@ try {
 
     $ssh = @("-p", "$port", "-i", $key, "-o", "UserKnownHostsFile=$knownHosts",
         "-o", "HostKeyAlias=8.234.78.146", "-o", "BatchMode=yes", "srikarvaka1_gmail_com@localhost")
-    # The server reads two lines: the password, then the reference.
-    $remote = "IFS= read -r pw; IFS= read -r ref; pw=`$(printf '%s' `"`$pw`" | tr -d '\r'); ref=`$(printf '%s' `"`$ref`" | tr -d '\r'); " +
+    # The server reads the password from the connection's input.
+    $remote = "IFS= read -r pw; pw=`$(printf '%s' `"`$pw`" | tr -d '\r'); " +
         "f=/opt/arohha/.secrets/voice.env; cd /opt/arohha && " +
         "sudo sed -i '/^PLIVO_OUTBOUND_/d' `$f && " +
         "printf 'PLIVO_OUTBOUND_ADDRESS=%s\nPLIVO_OUTBOUND_USERNAME=%s\nPLIVO_OUTBOUND_PASSWORD=%s\n' '$trunkAddress' '$trunkUser' `"`$pw`" | sudo tee -a `$f >/dev/null && " +
-        "sudo docker compose --env-file .secrets/stack.env --env-file .secrets/voice.env -f infra/docker/docker-compose.mumbai.yml exec -T postgres " +
-        "psql -v ON_ERROR_STOP=1 -U postgres -d arohha -qc `"UPDATE tenants SET a2p_declaration_ref = '`$ref' WHERE slug = 'arohha'`" && " +
         "sudo docker compose --env-file .secrets/stack.env --env-file .secrets/voice.env -f infra/docker/docker-compose.mumbai.yml up -d --force-recreate voice-worker >/dev/null 2>&1 && echo done"
-    $result = "$password`n$reference" | & ssh @ssh $remote
+    $result = $password | & ssh @ssh $remote
     if (($result | Select-Object -Last 1) -ne "done") { throw "The server did not confirm. Check with the assistant before trying again." }
     Write-Host "Outbound calling is set up. Open Live call in the Control Room and press 'Call my phone'."
 }
