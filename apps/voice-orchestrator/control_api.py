@@ -46,7 +46,6 @@ from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 from arohha_contracts.provider_gate import ResolvedProviders
 from arohha_contracts.providers import (
     SARVAM_REALTIME_ASR_MODELS,
-    VERTEX_INDIA_MODELS,
     ProviderError,
     TtsAudioChunk,
     TtsSessionClosed,
@@ -243,18 +242,21 @@ class ControlApi:
         )
 
     async def call_owner(self, request: web.Request) -> web.Response:
-        """Ring the business owner's own mobile from the phone number, on India-hosted engines."""
+        """Ring the business owner's own mobile from the phone number, on the engines chosen.
+
+        This is the founder's own test call, started from the Control Room to his own phone, so
+        it may use any engine a browser test call may (FR-46). Calls to anyone else do not come
+        through here and stay on the server's India-hosted engines.
+        """
         if self._phone is None:
             return _error("The phone line is not set up on this server.", 400)
         try:
             body = await _body(request)
             engine = self._engine(body)
-            if not TTS_ENGINES[engine.tts_engine].india or engine.tts_engine != "sarvam":
-                raise _BadRequest("A phone call uses the server's own India-hosted voice engine.")
-            if engine.llm_model not in VERTEX_INDIA_MODELS:
-                raise _BadRequest("A phone call uses the server's own model for now.")
-            placed = await self._phone.call_owner(engine)
-        except (_BadRequest, DialRefusedError) as error:
+            llm = self._engines.llm(engine.llm_model)
+            tts = self._engines.tts(engine.tts_engine)
+            placed = await self._phone.call_owner(engine, llm, tts)
+        except (_BadRequest, DialRefusedError, EngineUnavailableError) as error:
             return _error(str(error), 400)
         return web.json_response({"status": "answered", **placed})
 

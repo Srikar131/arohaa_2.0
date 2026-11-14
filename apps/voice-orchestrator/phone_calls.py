@@ -30,6 +30,7 @@ from settings import Settings
 from tenant_facts import TenantFactsError, load_tenant_facts
 
 from arohha_contracts.provider_gate import ResolvedProviders
+from arohha_contracts.providers import LlmStreamingProvider, StreamingTtsProvider
 
 logger = logging.getLogger("phone")
 
@@ -217,22 +218,22 @@ class PhoneCalls:
             raise DialRefusedError(f"There is no business {slug!r}.")
         return row["owner_mobile_e164"], row["a2p_declaration_ref"]
 
-    async def call_owner(self, engine: EngineOptions, now: datetime | None = None) -> dict[str, str | None]:
+    async def call_owner(
+        self, engine: EngineOptions, llm: LlmStreamingProvider, tts: StreamingTtsProvider
+    ) -> dict[str, str | None]:
         """Ring the business owner's own mobile and, once they answer, run the call.
 
         This is the only number the worker dials today: a test of the outbound path from the
-        Control Room. Calls to leads arrive with their own consent checks. Returns once the
-        owner has answered; the conversation then runs in the background.
+        Control Room, on the engines the owner chose there. It has no calling-hours limit,
+        because the owner is ringing their own phone. Calls to leads arrive with their own
+        consent and calling-hours checks (``within_calling_hours``). Returns once the owner has
+        answered; the conversation then runs in the background.
         """
         settings = self._settings
         if not self.can_dial:
             raise DialRefusedError("Outbound calling is not set up on this server yet.")
         if settings.database_url is None or settings.billing_database_url is None:
             raise DialRefusedError("The worker has no database settings.")
-        if not within_calling_hours(now or datetime.now(tz=_IST)):
-            raise DialRefusedError(
-                f"Calls are placed between {CALLING_HOURS[0]}:00 and {CALLING_HOURS[1]}:00 India time only."
-            )
         if len(self._calls) >= settings.max_concurrent_calls:
             raise DialRefusedError("Other calls are in progress. Try again shortly.")
         owner, declaration = await self._owner_and_declaration(settings.phone_tenant_slug)
@@ -267,7 +268,9 @@ class PhoneCalls:
             raise DialRefusedError(f"The call was not answered: {detail}") from None
         finally:
             await client.aclose()
-        task = asyncio.create_task(self._answer(room, owner, outbound_declaration=declaration, engine=engine))
+        task = asyncio.create_task(
+            self._answer(room, owner, outbound_declaration=declaration, engine=engine, llm=llm, tts=tts)
+        )
         self._calls[room] = task
         task.add_done_callback(lambda _: self._calls.pop(room, None))
         return {"room": room, "to_last4": owner[-4:]}
@@ -278,6 +281,8 @@ class PhoneCalls:
         caller: str | None,
         outbound_declaration: str | None = None,
         engine: EngineOptions | None = None,
+        llm: LlmStreamingProvider | None = None,
+        tts: StreamingTtsProvider | None = None,
     ) -> None:
         settings = self._settings
         number = settings.phone_number_e164
@@ -309,8 +314,8 @@ class PhoneCalls:
                     livekit_url=settings.livekit_url,
                     token=self._agent_token(room, facts.persona),
                     room_name=room,
-                    # The server's own India-hosted engines, unless the Control Room chose
-                    # among the India-hosted ones for a call it placed.
+                    # The server's own India-hosted engines. Only the owner's own test call
+                    # from the Control Room arrives with a choice of its own (FR-46).
                     engine=engine or EngineOptions(llm_model=settings.gemini_primary_model),
                     max_seconds=settings.max_call_seconds,
                     direction="OUTBOUND" if outbound else "INBOUND",
@@ -319,9 +324,9 @@ class PhoneCalls:
                     a2p_declaration_ref=outbound_declaration,
                 ),
                 facts,
-                self._providers.llm_streaming,
+                llm or self._providers.llm_streaming,
                 self._providers.streaming_asr,
-                self._providers.streaming_tts,
+                tts or self._providers.streaming_tts,
                 log,
             )
             await session.run()

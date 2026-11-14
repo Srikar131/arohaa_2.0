@@ -92,4 +92,4 @@ async def test_dialing_is_refused_until_the_outbound_trunk_is_set_up() -> None:
     phone = PhoneCalls(settings, providers=None)  # type: ignore[arg-type]
     assert not phone.can_dial
     with pytest.raises(DialRefusedError, match="not set up"):
-        await phone.call_owner(EngineOptions(llm_model="gemini-3.5-flash"))
+        await phone.call_owner(EngineOptions(llm_model="gemini-3.5-flash"), None, None)  # type: ignore[arg-type]
