@@ -47,6 +47,27 @@ export interface Escalation {
   direction: string;
 }
 
+export interface Lead {
+  lead_id: string;
+  tenant: string;
+  tenant_name: string;
+  customer_name: string | null;
+  phone_last4: string | null;
+  source: string | null;
+  note: string | null;
+  status: string;
+  attempts: number;
+  created_at: string;
+  last_attempt_at: string | null;
+  next_attempt_at: string;
+  call_id: string | null;
+  call_status: string | null;
+  duration_seconds: number | null;
+  charged_amount_paise: number | null;
+  /** From the lead's arrival to the last time it was rung. */
+  seconds_to_call: number | null;
+}
+
 export interface Tenant {
   tenant_id: string;
   slug: string;

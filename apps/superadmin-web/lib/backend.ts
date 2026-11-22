@@ -5,7 +5,7 @@
  */
 
 import { gatewayBaseUrl } from "@/lib/gateway";
-import type { Call, CallDetail, Escalation, LabOptions, Overview, Tenant } from "@/lib/types";
+import type { Call, CallDetail, Escalation, LabOptions, Lead, Overview, Tenant } from "@/lib/types";
 
 export class BackendError extends Error {
   constructor(
@@ -89,6 +89,27 @@ export async function closeEscalation(id: string): Promise<void> {
   if (!response.ok) {
     throw new BackendError(`The API gateway answered with HTTP ${response.status}.`, response.status);
   }
+}
+
+export const getLeads = async () => (await gatewayJson<{ leads: Lead[] }>("/leads")).leads;
+
+/** Queue a lead for a business. The gateway's own words say why when it refuses one. */
+export async function addLead(lead: {
+  tenant: string;
+  phone: string;
+  name?: string;
+  note?: string;
+  source?: string;
+}): Promise<void> {
+  const response = await gatewayFetch("/leads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(lead),
+  });
+  if (response.ok) return;
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  const detail = typeof body?.detail === "string" ? body.detail : `The API gateway answered with HTTP ${response.status}.`;
+  throw new BackendError(detail.charAt(0).toUpperCase() + detail.slice(1), response.status);
 }
 
 export const getCall = (id: string) => gatewayJson<CallDetail>(`/calls/${encodeURIComponent(id)}`);

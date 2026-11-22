@@ -17,6 +17,7 @@ from aiohttp import web
 from call_services import build_call_services
 from control_api import ControlApi, add_control_routes
 from health_server import WorkerStatus, build_health_app
+from lead_calls import LeadDialer
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from phone_calls import PhoneCalls, add_phone_routes, ensure_phone_line
 from settings import Settings, load_settings
@@ -96,6 +97,8 @@ async def run_worker(
     warm_up: asyncio.Task[None] | None = None
     phone: PhoneCalls | None = None
     register: asyncio.Task[None] | None = None
+    dialer: LeadDialer | None = None
+    dialing: asyncio.Task[None] | None = None
     # Metering and consent rows, shared by phone calls and test calls.
     services = build_call_services(settings)
     logger.info(
@@ -108,6 +111,10 @@ async def run_worker(
         add_phone_routes(app, phone)
         register = asyncio.create_task(_register_phone_line(settings))
         logger.info("the phone line is enabled")
+        if settings.billing_database_url is not None:
+            # Leads sent in by a business are rung from here (lead_calls.py).
+            dialer = LeadDialer(settings.billing_database_url.get_secret_value(), phone)
+            dialing = asyncio.create_task(dialer.run())
     if settings.browser_call_enabled and providers is not None:
         calls = ControlApi(settings, providers, phone, services)
         add_control_routes(app, calls)
@@ -142,6 +149,11 @@ async def run_worker(
         if register is not None:
             register.cancel()
             await asyncio.gather(register, return_exceptions=True)
+        if dialing is not None:
+            dialing.cancel()
+            await asyncio.gather(dialing, return_exceptions=True)
+        if dialer is not None:
+            await dialer.aclose()
         if phone is not None:
             await phone.aclose()
         if calls is not None:

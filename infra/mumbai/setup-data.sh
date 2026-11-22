@@ -73,6 +73,12 @@ else
   psql_owner -q -f - <"$migrations/002_call_billing_guard.sql"
   echo "applied migration 002 (calls that run out of balance)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'uq_campaigns_one_lead_inbox')")" = "t" ]; then
+  echo "migration 003 is already applied"
+else
+  psql_owner -q -f - <"$migrations/003_lead_intake.sql"
+  echo "applied migration 003 (lead intake)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

@@ -11,9 +11,11 @@ from contextlib import asynccontextmanager
 
 from admin_store import AdminStore
 from fastapi import FastAPI
+from lead_store import LeadStore
 from readiness import CHECK_TIMEOUT_SECONDS, DependencyProbe, default_probes
 from routes.admin import router as admin_router
 from routes.health import router as health_router
+from routes.leads import router as leads_router
 from settings import Settings, load_settings
 
 from arohha_contracts.provider_gate import API_GATEWAY_APP, resolve_app_providers_or_exit
@@ -60,9 +62,15 @@ def create_app(
         else None
     )
 
+    # Leads arrive as the tenant-scoped runtime role, on a pool of their own.
+    lead_store = LeadStore(
+        resolved_settings.database_url.get_secret_value(), resolved_settings.database_pool_max_size
+    )
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        await lead_store.aclose()
         for probe in resolved_probes:
             await probe.aclose()
         if admin_store is not None:
@@ -78,6 +86,8 @@ def create_app(
     app.state.providers = providers
     app.state.check_timeout_seconds = check_timeout_seconds
     app.state.admin_store = admin_store
+    app.state.lead_store = lead_store
     app.include_router(health_router)
     app.include_router(admin_router)
+    app.include_router(leads_router)
     return app

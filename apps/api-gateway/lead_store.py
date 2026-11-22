@@ -1,0 +1,223 @@
+"""Leads a business sends in, and the API keys it sends them with (FR-47).
+
+A lead is one person who enquired with the business: a phone number, and optionally a name, where
+the lead came from and what they wrote. It is stored in the tenant's lead inbox, an always-on
+campaign created on the first lead, and the voice worker calls it as soon as it is due.
+
+Everything here runs as the tenant-scoped runtime role inside one tenant's row-level-security
+scope, so a key can only ever add leads to the business it belongs to.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+import secrets
+import uuid
+from dataclasses import dataclass
+from typing import Any, Final
+
+import asyncpg
+from asyncpg.pool import PoolConnectionProxy
+
+LEADS_SCOPE: Final = "leads:write"
+KEY_PREFIX: Final = "arohha_live_"
+# The same person is not rung again sooner than this, however often their lead is re-sent.
+REPEAT_GAP: Final = "2 minutes"
+_INDIA_MOBILE: Final = re.compile(r"^\+91[6-9]\d{9}$")
+_NAME_LIMIT: Final = 120
+_SOURCE_LIMIT: Final = 40
+_NOTE_LIMIT: Final = 500
+
+
+class LeadRejectedError(ValueError):
+    """The lead cannot be taken as sent. The message is safe to return to the sender."""
+
+
+class LeadsNotEnabledError(RuntimeError):
+    """This business cannot receive leads yet. The message says what is missing."""
+
+
+@dataclass(frozen=True, slots=True)
+class ApiKeyOwner:
+    tenant_id: uuid.UUID
+    key_id: uuid.UUID
+    scopes: tuple[str, ...]
+
+
+def normalise_phone(raw: object) -> str:
+    """An Indian mobile number in +91 form. Spaces, dashes and a leading 0 or 91 are accepted."""
+    if not isinstance(raw, str):
+        raise LeadRejectedError("phone is required")
+    digits = re.sub(r"[\s\-().]", "", raw.strip())
+    if digits.startswith("+"):
+        number = digits
+    elif len(digits) == 10:
+        number = f"+91{digits}"
+    elif len(digits) == 11 and digits.startswith("0"):
+        number = f"+91{digits[1:]}"
+    elif len(digits) == 12 and digits.startswith("91"):
+        number = f"+{digits}"
+    else:
+        number = digits
+    if not _INDIA_MOBILE.match(number):
+        raise LeadRejectedError("phone must be an Indian mobile number, for example +919876543210")
+    return number
+
+
+def _text(value: object, name: str, limit: int) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise LeadRejectedError(f"{name} must be text")
+    # One line, so nothing a sender writes can look like a second instruction further on.
+    cleaned = " ".join(value.split())
+    if len(cleaned) > limit:
+        raise LeadRejectedError(f"{name} is longer than {limit} characters")
+    return cleaned or None
+
+
+def hash_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+class LeadStore:
+    def __init__(self, database_url: str, max_size: int = 4) -> None:
+        self._url = database_url
+        self._max_size = max_size
+        self._pool: asyncpg.Pool | None = None
+        self._create_lock = asyncio.Lock()
+
+    async def _get_pool(self) -> asyncpg.Pool:
+        async with self._create_lock:
+            if self._pool is None:
+                self._pool = await asyncpg.create_pool(
+                    self._url, min_size=0, max_size=self._max_size, max_inactive_connection_lifetime=30.0
+                )
+            return self._pool
+
+    async def aclose(self) -> None:
+        if self._pool is not None:
+            await self._pool.close()
+            self._pool = None
+
+    async def key_owner(self, key: str) -> ApiKeyOwner | None:
+        """Who a key belongs to, or None when it is unknown, revoked or expired."""
+        if not key.startswith(KEY_PREFIX) or len(key) > 200:
+            return None
+        pool = await self._get_pool()
+        async with pool.acquire() as connection:
+            row = await connection.fetchrow("SELECT * FROM arohha_resolve_api_key($1)", hash_key(key))
+            if row is None:
+                return None
+            async with connection.transaction():
+                await connection.execute(
+                    "SELECT set_config('app.current_tenant_id', $1, true)", str(row["tenant_id"])
+                )
+                await connection.execute(
+                    "UPDATE api_keys SET last_used_at = NOW() WHERE key_id = $1", row["key_id"]
+                )
+        return ApiKeyOwner(row["tenant_id"], row["key_id"], tuple(row["scopes"]))
+
+    async def create_key(self, tenant_id: uuid.UUID, name: str) -> dict[str, str]:
+        """A new key that may send leads. The key itself is returned once and never stored."""
+        label = _text(name, "name", _NAME_LIMIT)
+        if label is None:
+            raise LeadRejectedError("name is required")
+        key = KEY_PREFIX + secrets.token_urlsafe(32)
+        pool = await self._get_pool()
+        async with pool.acquire() as connection, connection.transaction():
+            await connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
+            key_id = await connection.fetchval(
+                """
+                INSERT INTO api_keys (tenant_id, name, key_prefix, key_hash, scopes)
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING key_id
+                """,
+                tenant_id,
+                label,
+                key[:20],
+                hash_key(key),
+                [LEADS_SCOPE],
+            )
+        return {"key_id": str(key_id), "name": label, "key": key, "key_prefix": key[:20]}
+
+    async def _inbox(
+        self, connection: asyncpg.Connection | PoolConnectionProxy, tenant_id: uuid.UUID
+    ) -> uuid.UUID:
+        """The tenant's lead inbox, created on the first lead."""
+        found = await connection.fetchval("SELECT campaign_id FROM campaigns WHERE is_lead_inbox")
+        if found is not None:
+            return uuid.UUID(str(found))
+        declaration = await connection.fetchval("SELECT a2p_declaration_ref FROM tenants")
+        if not declaration:
+            raise LeadsNotEnabledError(
+                "This business has no declaration on file for outbound AI calls, so leads cannot be called."
+            )
+        fact_graph = await connection.fetchval(
+            "SELECT fact_graph_id FROM tenant_fact_graphs WHERE status = 'ACTIVE'"
+        )
+        if fact_graph is None:
+            raise LeadsNotEnabledError(
+                "This business has no active fact list, so its agent cannot make calls."
+            )
+        created = await connection.fetchval(
+            """
+            INSERT INTO campaigns (tenant_id, name, call_category, trai_route, a2p_declaration_ref,
+                                   fact_graph_id, status, is_lead_inbox)
+            VALUES ($1, 'Leads', 'SERVICE', 'A2P_DECLARED_NUMBER', $2, $3, 'RUNNING', TRUE)
+            ON CONFLICT (tenant_id) WHERE is_lead_inbox DO NOTHING
+            RETURNING campaign_id
+            """,
+            tenant_id,
+            declaration,
+            fact_graph,
+        )
+        if created is None:
+            created = await connection.fetchval("SELECT campaign_id FROM campaigns WHERE is_lead_inbox")
+        return uuid.UUID(str(created))
+
+    async def add_lead(self, tenant_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
+        """Queue one lead to be called. Sending the same number again queues it again."""
+        phone = normalise_phone(body.get("phone"))
+        name = _text(body.get("name"), "name", _NAME_LIMIT)
+        source = _text(body.get("source"), "source", _SOURCE_LIMIT)
+        note = _text(body.get("note"), "note", _NOTE_LIMIT)
+        facts = json.dumps({"note": note} if note else {}, ensure_ascii=False)
+        pool = await self._get_pool()
+        async with pool.acquire() as connection, connection.transaction():
+            await connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
+            inbox = await self._inbox(connection, tenant_id)
+            # A lead that is being rung right now is left as it is. Otherwise it becomes due again,
+            # but never sooner than REPEAT_GAP after the last ring.
+            row = await connection.fetchrow(
+                f"""
+                INSERT INTO campaign_leads AS l (tenant_id, campaign_id, phone_e164, customer_name,
+                                                 dynamic_session_facts, source)
+                VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+                ON CONFLICT (campaign_id, phone_e164) DO UPDATE SET
+                    customer_name = COALESCE(EXCLUDED.customer_name, l.customer_name),
+                    dynamic_session_facts = EXCLUDED.dynamic_session_facts,
+                    source = COALESCE(EXCLUDED.source, l.source),
+                    status = CASE WHEN l.status = 'DIALLED' THEN l.status ELSE 'PENDING' END,
+                    attempts = CASE WHEN l.status = 'DIALLED' THEN l.attempts ELSE 0 END,
+                    next_attempt_at = CASE WHEN l.status = 'DIALLED' THEN l.next_attempt_at
+                        ELSE GREATEST(NOW(), COALESCE(l.last_attempt_at + INTERVAL '{REPEAT_GAP}', NOW())) END
+                RETURNING lead_id, status, next_attempt_at, (xmax = 0) AS created
+                """,  # noqa: S608 - the interpolated text is the constant interval above
+                tenant_id,
+                inbox,
+                phone,
+                name,
+                facts,
+                source,
+            )
+        assert row is not None
+        return {
+            "lead_id": str(row["lead_id"]),
+            "status": row["status"],
+            "created": bool(row["created"]),
+            "next_attempt_at": row["next_attempt_at"].isoformat(),
+        }

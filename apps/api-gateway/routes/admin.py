@@ -13,8 +13,9 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from admin_store import CALL_STATUSES, ESCALATION_STATUSES, AdminStore, recording_file
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
+from lead_store import LeadRejectedError, LeadsNotEnabledError, LeadStore
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
 
@@ -82,6 +83,48 @@ async def close_escalation(store: Store, escalation_id: uuid.UUID) -> dict[str, 
     if not await store.close_escalation(escalation_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such open question")
     return {"status": "CLOSED"}
+
+
+@router.get("/leads")
+async def leads(
+    store: Store,
+    tenant: Annotated[str | None, Query(max_length=80)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> dict[str, Any]:
+    return {"leads": await store.leads(tenant, limit)}
+
+
+async def _tenant(store: AdminStore, slug: object) -> uuid.UUID:
+    tenant_id = await store.tenant_id(slug) if isinstance(slug, str) else None
+    if tenant_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such business")
+    return tenant_id
+
+
+@router.post("/leads", status_code=status.HTTP_202_ACCEPTED)
+async def add_lead(request: Request, store: Store, body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+    """A lead the operator types in, queued exactly as one from the webhook would be."""
+    tenant_id = await _tenant(store, body.get("tenant"))
+    lead_store: LeadStore = request.app.state.lead_store
+    try:
+        return await lead_store.add_lead(tenant_id, body)
+    except LeadRejectedError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+    except LeadsNotEnabledError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
+
+
+@router.post("/api-keys", status_code=status.HTTP_201_CREATED)
+async def create_api_key(
+    request: Request, store: Store, body: Annotated[dict[str, Any], Body()]
+) -> dict[str, Any]:
+    """A key a business's systems send leads with. The key is in this answer and nowhere else."""
+    tenant_id = await _tenant(store, body.get("tenant"))
+    lead_store: LeadStore = request.app.state.lead_store
+    try:
+        return await lead_store.create_key(tenant_id, str(body.get("name", "")))
+    except LeadRejectedError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
 
 
 @router.get("/calls/{call_id}/recording")

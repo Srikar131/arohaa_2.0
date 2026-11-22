@@ -189,6 +189,35 @@ class AdminStore:
         )
         return closed is not None
 
+    async def tenant_id(self, slug: str) -> uuid.UUID | None:
+        pool = await self._get_pool()
+        found = await pool.fetchval("SELECT tenant_id FROM tenants WHERE slug = $1", slug)
+        return None if found is None else uuid.UUID(str(found))
+
+    async def leads(self, tenant: str | None, limit: int) -> list[dict[str, Any]]:
+        """Leads newest first, with the call each led to and how long the person waited for it."""
+        pool = await self._get_pool()
+        records = await pool.fetch(
+            """
+            SELECT l.lead_id, t.slug AS tenant, t.spoken_brand_name AS tenant_name,
+                   l.customer_name, right(l.phone_e164, 4) AS phone_last4, l.source,
+                   l.dynamic_session_facts->>'note' AS note, l.status, l.attempts,
+                   l.created_at, l.last_attempt_at, l.next_attempt_at, l.call_id,
+                   c.call_status, c.duration_seconds, c.charged_amount_paise,
+                   round(extract(epoch FROM l.last_attempt_at - l.created_at))::int AS seconds_to_call
+            FROM campaign_leads AS l
+            JOIN tenants AS t USING (tenant_id)
+            JOIN campaigns AS g ON g.campaign_id = l.campaign_id AND g.is_lead_inbox
+            LEFT JOIN call_sessions AS c ON c.call_id = l.call_id
+            WHERE ($1::text IS NULL OR t.slug = $1)
+            ORDER BY l.created_at DESC
+            LIMIT $2
+            """,
+            tenant,
+            limit,
+        )
+        return [_row(record) for record in records]
+
     async def overview(self, hours: int) -> dict[str, Any]:
         """Totals over the last ``hours``, with the caller's wait measured turn by turn."""
         pool = await self._get_pool()

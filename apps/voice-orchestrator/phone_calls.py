@@ -17,16 +17,17 @@ import logging
 import re
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import asyncpg
 from aiohttp import web
 from call_log import CallLog, ensure_voice_model
 from call_services import CallServices
 from call_session import AGENT_IDENTITY, CallSession, CallSettings, EngineOptions
-from consent_record import PURPOSE_TEST
+from consent_record import PURPOSE_LEAD, PURPOSE_TEST
 from livekit import api as livekit_api
 from settings import Settings
 from tenant_facts import TenantFactsError, load_tenant_facts
@@ -111,6 +112,18 @@ class DialRefusedError(RuntimeError):
     """The call was not placed, with the reason in plain words."""
 
 
+@dataclass(frozen=True)
+class Lead:
+    """One person who enquired with a business and is due a call (lead_calls.py)."""
+
+    lead_id: uuid.UUID
+    tenant_id: uuid.UUID
+    phone_e164: str
+    name: str | None
+    source: str | None
+    note: str | None
+
+
 def within_calling_hours(now: datetime) -> bool:
     start, end = CALLING_HOURS
     return start <= now.astimezone(_IST).hour < end
@@ -130,7 +143,7 @@ class PhoneCalls:
                 settings.livekit_api_key.get_secret_value(), settings.livekit_api_secret.get_secret_value()
             )
         )
-        self._calls: dict[str, asyncio.Task[None]] = {}
+        self._calls: dict[str, asyncio.Task[Any]] = {}
         self._voice_model_ready = False
         self._outbound_trunk_id: str | None = None
 
@@ -249,6 +262,16 @@ class PhoneCalls:
                 "This business has no declaration on file for outbound AI calls. "
                 "The database refuses an outbound call without one."
             )
+        room = await self._ring(owner)
+        task = asyncio.create_task(
+            self._answer(room, owner, outbound_declaration=declaration, engine=engine, llm=llm, tts=tts)
+        )
+        self._calls[room] = task
+        task.add_done_callback(lambda _: self._calls.pop(room, None))
+        return {"room": room, "to_last4": owner[-4:]}
+
+    async def _ring(self, number: str) -> str:
+        """Ring a number through Plivo and return the room once the person has answered."""
         room = f"{OUTBOUND_ROOM_PREFIX}{secrets.token_hex(6)}"
         client = self._client()
         try:
@@ -256,7 +279,7 @@ class PhoneCalls:
             await client.sip.create_sip_participant(
                 livekit_api.CreateSIPParticipantRequest(
                     sip_trunk_id=trunk_id,
-                    sip_call_to=owner,
+                    sip_call_to=number,
                     room_name=room,
                     participant_identity=f"callee-{uuid.uuid4().hex[:8]}",
                     participant_name="Callee",
@@ -264,8 +287,6 @@ class PhoneCalls:
                     ringing_timeout={"seconds": _RING_SECONDS},
                 )
             )
-        except DialRefusedError:
-            raise
         except Exception as error:
             await self._hang_up(room)
             # The vendor's own words say why: busy, declined, no answer, or a trunk problem.
@@ -273,12 +294,56 @@ class PhoneCalls:
             raise DialRefusedError(f"The call was not answered: {detail}") from None
         finally:
             await client.aclose()
-        task = asyncio.create_task(
-            self._answer(room, owner, outbound_declaration=declaration, engine=engine, llm=llm, tts=tts)
-        )
-        self._calls[room] = task
-        task.add_done_callback(lambda _: self._calls.pop(room, None))
-        return {"room": room, "to_last4": owner[-4:]}
+        return room
+
+    @property
+    def busy(self) -> bool:
+        """The worker is already on as many calls as it takes at once."""
+        return len(self._calls) >= self._settings.max_concurrent_calls
+
+    async def _slug_and_declaration(self, tenant_id: uuid.UUID) -> tuple[str, str | None]:
+        settings = self._settings
+        assert settings.billing_database_url is not None
+        connection = await asyncpg.connect(settings.billing_database_url.get_secret_value(), timeout=10)
+        try:
+            row = await connection.fetchrow(
+                "SELECT slug, a2p_declaration_ref FROM tenants "
+                "WHERE tenant_id = $1 AND pii_erased_at IS NULL",
+                tenant_id,
+            )
+        finally:
+            await connection.close()
+        if row is None:
+            raise DialRefusedError("The business of this lead no longer exists.")
+        return row["slug"], row["a2p_declaration_ref"]
+
+    async def call_lead(self, lead: Lead) -> uuid.UUID | None:
+        """Ring one lead and hold the conversation. Returns the call's id once it is over.
+
+        Raises ``DialRefusedError`` when the person did not answer or the call could not be
+        placed. The caller (``lead_calls``) has already checked the calling hours and records
+        the outcome on the lead.
+        """
+        settings = self._settings
+        if not self.can_dial:
+            raise DialRefusedError("Outbound calling is not set up on this server yet.")
+        if settings.database_url is None or settings.billing_database_url is None:
+            raise DialRefusedError("The worker has no database settings.")
+        slug, declaration = await self._slug_and_declaration(lead.tenant_id)
+        if not declaration:
+            raise DialRefusedError("This business has no declaration on file for outbound AI calls.")
+        # The room is counted as a call from the moment the phone starts ringing.
+        ringing = f"ringing-{lead.lead_id}"
+        current = asyncio.current_task()
+        assert current is not None
+        self._calls[ringing] = current
+        try:
+            room = await self._ring(lead.phone_e164)
+            return await self._answer(
+                room, lead.phone_e164, outbound_declaration=declaration, slug=slug, lead=lead
+            )
+        finally:
+            self._calls.pop(ringing, None)
 
     async def _answer(
         self,
@@ -288,16 +353,20 @@ class PhoneCalls:
         engine: EngineOptions | None = None,
         llm: LlmStreamingProvider | None = None,
         tts: StreamingTtsProvider | None = None,
-    ) -> None:
+        slug: str | None = None,
+        lead: Lead | None = None,
+    ) -> uuid.UUID | None:
+        """Run one phone call to its end. Returns the id of its call row, when it has one."""
         settings = self._settings
         number = settings.phone_number_e164
         assert number is not None
         assert settings.database_url is not None
         assert settings.billing_database_url is not None
         outbound = outbound_declaration is not None
+        call_id: uuid.UUID | None = None
         try:
             facts = await load_tenant_facts(
-                settings.phone_tenant_slug,
+                slug or settings.phone_tenant_slug,
                 settings.database_url.get_secret_value(),
                 settings.billing_database_url.get_secret_value(),
             )
@@ -314,6 +383,9 @@ class PhoneCalls:
                     recordings,
                     caller_e164=caller,
                 )
+                call_id = log.call_id
+            if lead is not None:
+                facts = facts.for_lead(lead.name, lead.source, lead.note)
             session = CallSession(
                 CallSettings(
                     livekit_url=settings.livekit_url,
@@ -327,9 +399,9 @@ class PhoneCalls:
                     route="A2P_DECLARED_NUMBER" if outbound else "INBOUND_DEDICATED_DID",
                     line=number,
                     a2p_declaration_ref=outbound_declaration,
-                    # The only outbound call today is the owner ringing their own phone to try
-                    # the line. A call to a lead will name its own purpose.
-                    consent_purpose=PURPOSE_TEST if outbound else None,
+                    # An outbound call is either to a lead, or the owner ringing their own
+                    # phone from the Control Room to try the line.
+                    consent_purpose=None if not outbound else PURPOSE_LEAD if lead else PURPOSE_TEST,
                 ),
                 facts,
                 llm or self._providers.llm_streaming,
@@ -346,6 +418,7 @@ class PhoneCalls:
             logger.exception("the phone call in room %s failed", room)
         finally:
             await self._hang_up(room)
+        return call_id
 
     async def webhook(self, request: web.Request) -> web.Response:
         """LiveKit's notice that someone joined a room. Only LiveKit, holding the key, can send it."""

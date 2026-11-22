@@ -80,6 +80,19 @@ export function callStatus(status: string): { label: string; tone: Tone } {
   return STATUSES[status] ?? { label: status, tone: "neutral" };
 }
 
+const LEAD_STATUSES: Record<string, { label: string; tone: Tone }> = {
+  PENDING: { label: "Waiting to be rung", tone: "accent" },
+  DIALLED: { label: "Ringing now", tone: "accent" },
+  ANSWERED: { label: "Spoken to", tone: "ok" },
+  NOT_ANSWERED: { label: "No answer", tone: "warn" },
+  FAILED: { label: "Failed", tone: "bad" },
+  COMPLIANCE_BLOCKED: { label: "Blocked", tone: "bad" },
+};
+
+export function leadStatus(status: string): { label: string; tone: Tone } {
+  return LEAD_STATUSES[status] ?? { label: status, tone: "neutral" };
+}
+
 export function source(direction: string): string {
   if (direction === "WEBRTC_SIM") return "Browser test";
   return direction === "INBOUND" ? "Phone, inbound" : "Phone, outbound";

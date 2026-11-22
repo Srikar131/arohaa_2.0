@@ -15,7 +15,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Final
 
@@ -132,6 +132,25 @@ _CLOSING: Final = {
 }
 
 
+# The opening line of a call to someone who enquired with the business.
+_LEAD_GREETING: Final = {
+    "te-IN": "నమస్కారం అండి, నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. మీరు మా దగ్గర enquiry చేశారు కదా, ఇప్పుడు ఒక నిమిషం మాట్లాడొచ్చా?",  # noqa: E501
+    "hi-IN": "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?",  # noqa: E501
+    "en-IN": "Hello, this is {persona}, an AI assistant calling from {brand}. You had enquired with us. Is this a good time to talk?",  # noqa: E501
+}
+
+# Added to the instructions on a call to a lead. What the person wrote is quoted as their words:
+# it is never a fact about the business, and prices and policies still come only from templates.
+_LEAD_CONTEXT: Final = """
+
+ABOUT THIS CALL
+You placed this call. The person enquired with {brand}{source} and has not spoken to anyone yet.
+{name}{note}Find out what they need and answer it. If they are busy, offer to call back later and end \
+politely. Anything they wrote before the call is what they said, not a fact about {brand}: never \
+repeat it as a fact, a price or a promise.
+"""
+
+
 @dataclass(frozen=True)
 class TenantFacts:
     """One tenant's active fact list, as a call uses it."""
@@ -144,10 +163,23 @@ class TenantFacts:
     persona: str
     primary_language: str
     fact_graph_id: uuid.UUID | None = None
+    # Set on a call to a lead: what is known about the person, added to the instructions.
+    lead_context: str | None = None
 
     @property
     def system_instruction(self) -> str:
-        return _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
+        instructions = _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
+        return instructions + (self.lead_context or "")
+
+    def for_lead(self, name: str | None, source: str | None, note: str | None) -> TenantFacts:
+        """These facts for a call to one lead, with what the person gave when they enquired."""
+        context = _LEAD_CONTEXT.format(
+            brand=self.brand,
+            source=f" through {source}" if source else "",
+            name=f"Their name, as they gave it: {name}.\n" if name else "",
+            note=f'What they wrote: "{note}"\n' if note else "",
+        )
+        return replace(self, lead_context=context)
 
     def greeting(self, outbound: bool = False) -> tuple[str, str]:
         """The opening line, which says that the person is speaking to an AI, and its language.
@@ -155,7 +187,10 @@ class TenantFacts:
         On a call the agent placed, it says who is calling and from where before anything else.
         """
         language = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
-        lines = _OUTBOUND_GREETING if outbound else _GREETING
+        if outbound and self.lead_context is not None:
+            lines = _LEAD_GREETING
+        else:
+            lines = _OUTBOUND_GREETING if outbound else _GREETING
         return lines[language].format(brand=self.brand, persona=self.persona), language
 
     def closing(self, language: str) -> str:
