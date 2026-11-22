@@ -68,6 +68,7 @@ const STATUSES: Record<string, { label: string; tone: Tone }> = {
   NO_ANSWER: { label: "No answer", tone: "neutral" },
   RINGING: { label: "Ringing", tone: "accent" },
   REJECTED_INSUFFICIENT_FUNDS: { label: "No balance", tone: "bad" },
+  ENDED_LOW_BALANCE: { label: "Balance ran out", tone: "bad" },
   BLOCKED_BY_COMPLIANCE: { label: "Blocked", tone: "bad" },
   QUEUED_COMPLIANCE_VERIFIED: { label: "Queued", tone: "neutral" },
   MISSED_1601_WA_SENT: { label: "Missed", tone: "neutral" },

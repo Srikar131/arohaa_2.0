@@ -86,6 +86,10 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
                   <td>
                     {item.intent_category === "MODEL_DID_NOT_ANSWER" ? (
                       <Badge tone="bad">model did not answer</Badge>
+                    ) : item.intent_category === "CALL_REFUSED_NO_BALANCE" ? (
+                      <Badge tone="bad">not answered: no balance</Badge>
+                    ) : item.intent_category === "CALL_ENDED_LOW_BALANCE" ? (
+                      <Badge tone="bad">balance ran out mid-call</Badge>
                     ) : (
                       <Badge tone="warn">not in the facts</Badge>
                     )}

@@ -23,13 +23,19 @@ Not built yet:
 
 * Turn ends come from Sarvam's own silence window, not the Indic rules of FR-21.
 * A speech vendor failure ends the call. Forwarding to a person needs the phone leg.
-* No consent row or pulse reservation is written.
+
+Consent and money. The opening line tells the caller they are speaking to an AI; once it has been
+played, a consent row is written (``consent_record``). The call is metered in 30-second pulses
+(``call_billing``): the first is reserved before the opening line, and a call the balance cannot
+cover is not taken at all. When a later pulse cannot be reserved, the agent says one closing
+sentence and the call ends as ``ENDED_LOW_BALANCE``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime as dt
 import json
 import logging
 import time
@@ -37,8 +43,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from call_billing import LOW_BALANCE_CLOSE_SECONDS, BillingUnavailableError, CallMeter
 from call_log import CallLog
 from call_recorder import CallRecorder
+from consent_record import ConsentRecorder, purpose_for
 from engines import LLM_MODELS, TTS_ENGINES
 from livekit import rtc
 from pipeline.answer_templates import LANGUAGES
@@ -253,6 +261,8 @@ class CallSettings:
     line: str = "webrtc"
     # The declaration an outbound AI call is placed under. The database refuses one without it.
     a2p_declaration_ref: str | None = None
+    # What the caller's data is processed for, in the consent row. Unset: decided by the direction.
+    consent_purpose: str | None = None
 
 
 @dataclass
@@ -324,6 +334,8 @@ class CallSession:
         asr: StreamingAsrProvider,
         tts: StreamingTtsProvider,
         log: CallLog | None = None,
+        meter: CallMeter | None = None,
+        consent: ConsentRecorder | None = None,
     ) -> None:
         self._settings = settings
         self._engine = settings.engine
@@ -331,8 +343,18 @@ class CallSession:
         self._asr_provider = asr
         self._tts_provider = tts
         self._call_log = log
+        self._meter = meter
+        self._consent = consent
+        self._consent_written = False
+        self._consent_task: asyncio.Task[None] | None = None
         self._recorder = CallRecorder(TTS_SAMPLE_RATE)
         self._failed = False
+        # The outcome when it is not decided by the call's own turns.
+        self._final_status: str | None = None
+        self._refused = False
+        # Set when the call is being ended early: no new turn starts.
+        self._closing_call = False
+        self._current_turn: asyncio.Task[None] | None = None
         self._loop = VoiceLoop(facts, llm, settings.engine.llm_model)
         self._room = rtc.Room()
         self._source = rtc.AudioSource(TTS_SAMPLE_RATE, 1, queue_size_ms=_PLAYOUT_QUEUE_MS)
@@ -343,7 +365,7 @@ class CallSession:
         self._ended = asyncio.Event()
         self._end_reason = "caller left"
         self._speaking = False
-        self._greeting = False
+        self._uninterruptible = False
         self._audio_started = False
         # Cleared while the agent's voice is held because the caller started speaking.
         self._may_play = asyncio.Event()
@@ -393,6 +415,9 @@ class CallSession:
             self._asr = await self._open_asr()
             await self._tts_session(self._language)
             caller = await asyncio.wait_for(self._caller_track, _CALLER_WAIT_S)
+            # The call is answered. Reserve its first pulse before a word is said.
+            if not await self._admit():
+                return
             tasks = [
                 asyncio.create_task(self._pump_microphone(caller)),
                 asyncio.create_task(self._read_transcripts()),
@@ -400,7 +425,10 @@ class CallSession:
                 asyncio.create_task(self._keep_voices_open()),
                 asyncio.create_task(self._watch_hold()),
             ]
+            if self._meter is not None:
+                tasks.append(asyncio.create_task(self._meter.run(self._close_for_low_balance)))
             await self._greet()
+            self._consent_task = asyncio.create_task(self._record_consent(played=True))
             ended = asyncio.create_task(self._ended.wait())
             done, _ = await asyncio.wait(
                 [ended, *tasks], timeout=self._settings.max_seconds, return_when=asyncio.FIRST_COMPLETED
@@ -409,7 +437,7 @@ class CallSession:
             if not done:
                 self._end("the call reached its time limit")
             for task in done:
-                if task is not ended and task.exception() is not None:
+                if task is not ended and not task.cancelled() and task.exception() is not None:
                     self._end(f"{type(task.exception()).__name__}: {task.exception()}", failed=True)
         except TimeoutError:
             self._end("no caller audio arrived", failed=True)
@@ -430,6 +458,12 @@ class CallSession:
                 await room.disconnect()
             await self._source.aclose()
             await self._close_log()
+            if self._consent_task is not None:
+                await asyncio.gather(self._consent_task, return_exceptions=True)
+            # A caller who left before the opening line finished still gets a row, saying so.
+            await self._record_consent(played=False)
+            if self._meter is not None:
+                await self._meter.finish(dt.datetime.now(dt.UTC))
             self._log(
                 "call_ended",
                 reason=self._end_reason,
@@ -457,7 +491,91 @@ class CallSession:
             except OSError:
                 logger.exception("the recording of call %s could not be written", log.call_id)
         seconds = self._recorder.seconds() if self._recorder.started else 0.0
-        await log.close(seconds, self._failed, self._end_reason, recorded)
+        await log.close(
+            seconds,
+            self._failed,
+            self._end_reason,
+            recorded,
+            status=self._final_status,
+            keep_status=self._refused,
+        )
+
+    # -- consent and money ----------------------------------------------------
+
+    async def _admit(self) -> bool:
+        """Reserve the first pulse. False when the call must not be taken."""
+        meter = self._meter
+        if meter is None:
+            return True
+        try:
+            admitted = await meter.start()
+        except BillingUnavailableError as error:
+            self._log("not_metered", error=str(error))
+            self._end(f"the call could not be metered: {error}", failed=True)
+            return False
+        if admitted:
+            return True
+        # The balance cannot cover one pulse. Nothing is said, and the owner is told.
+        self._refused = True
+        self._log("refused_no_balance")
+        self._end("the account balance cannot cover a call")
+        if self._call_log is not None:
+            await self._call_log.alert(
+                "CALL_REFUSED_NO_BALANCE",
+                "A call was not answered because the account balance is too low.",
+                self._language,
+            )
+        return False
+
+    async def _record_consent(self, played: bool) -> None:
+        """Write the call's consent row once. ``played`` says the opening line was heard in full."""
+        log = self._call_log
+        if self._consent is None or log is None or not log.is_open or self._consent_written:
+            return
+        self._consent_written = True
+        settings = self._settings
+        written = await self._consent.record(
+            tenant_id=log.tenant_id,
+            call_id=log.call_id,
+            caller_e164=log.caller_e164,
+            direction=settings.direction,
+            route=settings.route,
+            purpose=settings.consent_purpose or purpose_for(settings.direction),
+            disclosure_played=played,
+            disclosure_ms=self._recorder.elapsed_ms() if self._recorder.started else 0,
+            a2p_declaration_ref=settings.a2p_declaration_ref,
+        )
+        self._log("consent_row", written=written, disclosure_played=played)
+
+    async def _close_for_low_balance(self) -> None:
+        """The next pulse could not be reserved: say one closing sentence and end the call."""
+        self._closing_call = True
+        turn = self._current_turn
+        if turn is not None and not turn.done():
+            turn.cancel()
+            await asyncio.gather(turn, return_exceptions=True)
+        self._stop_speaking()
+        language = self._language
+        self._uninterruptible = True
+        try:
+            # The pulse already paid for ends in five seconds, and five more are allowed so the
+            # sentence is not cut off.
+            async with asyncio.timeout(LOW_BALANCE_CLOSE_SECONDS - 1.0):
+                await self._say(self._facts.closing(language), language, kind="CLOSING", turn=self._turns)
+                await self._finish_speaking()
+        except (TimeoutError, ProviderError) as error:
+            self._log("closing_sentence_cut", error=type(error).__name__)
+        finally:
+            self._uninterruptible = False
+        self._final_status = "ENDED_LOW_BALANCE"
+        if self._call_log is not None:
+            await self._call_log.alert(
+                "CALL_ENDED_LOW_BALANCE",
+                "The call ended early because the account balance ran out. "
+                "The caller was told the team will call back.",
+                language,
+            )
+        self._end("the account balance ran out")
 
     async def _publish(self, payload: Mapping[str, Any]) -> None:
         with contextlib.suppress(Exception):
@@ -495,7 +613,7 @@ class CallSession:
                 pcm = event.frame.data.tobytes()
                 self._recorder.start()
                 self._recorder.caller(pcm)
-                if self._speaking and (self._greeting or not self._engine.barge_in):
+                if self._speaking and (self._uninterruptible or not self._engine.barge_in):
                     # Silence keeps Sarvam's clock running without hearing the agent's own voice.
                     pcm = bytes(len(pcm))
                 else:
@@ -518,7 +636,7 @@ class CallSession:
             async for event in asr.events():
                 if isinstance(event, AsrSpeechStarted):
                     self._log("caller_speech_started", utterance=event.utterance_id)
-                    if self._speaking and not self._greeting and self._engine.barge_in:
+                    if self._speaking and not self._uninterruptible and self._engine.barge_in:
                         self._hold()
                 elif isinstance(event, AsrFinalTranscript) and not event.text.strip():
                     self._release("nothing was said")
@@ -596,10 +714,20 @@ class CallSession:
         while True:
             heard = await self._heard.get()
             while True:
+                if self._closing_call:
+                    # The call is being ended: the closing sentence is the last thing said.
+                    await asyncio.Event().wait()
                 self._audio_started = False
                 turn = asyncio.create_task(self._answer(heard))
+                self._current_turn = turn
                 more = asyncio.create_task(self._heard.get())
-                await asyncio.wait([turn, more], return_when=asyncio.FIRST_COMPLETED)
+                try:
+                    await asyncio.wait([turn, more], return_when=asyncio.FIRST_COMPLETED)
+                except asyncio.CancelledError:
+                    # The call is over: do not leave an answer running behind it.
+                    turn.cancel()
+                    more.cancel()
+                    raise
                 if more.done() and not turn.done():
                     interrupted = self._audio_started
                     turn.cancel()
@@ -620,6 +748,11 @@ class CallSession:
                     continue
                 try:
                     await turn
+                except asyncio.CancelledError:
+                    # The turn was stopped to end the call early. Anything else is this task's
+                    # own cancellation.
+                    if not self._closing_call:
+                        raise
                 finally:
                     if not more.done():
                         more.cancel()
@@ -632,6 +765,8 @@ class CallSession:
         self._turns += 1
         self._first_audio_at = None
         number = self._turns
+        if self._meter is not None:
+            self._meter.turns(number)
         trace = TurnTrace()
         since_last_sound = _ms(time.perf_counter(), heard.last_loud_at) or 0
         await self._show(
@@ -650,7 +785,7 @@ class CallSession:
                     await self._say(clause, heard.language, kind=part.template or part.kind, turn=number)
         except asyncio.CancelledError:
             # The caller spoke. Stop at once; what was said so far stays in the conversation.
-            cut_short = self._audio_started
+            cut_short = self._audio_started and not self._closing_call
             self._stop_speaking()
             if cut_short:
                 self._loop.interrupted(heard.text, heard.language, trace)
@@ -701,12 +836,12 @@ class CallSession:
 
     async def _greet(self) -> None:
         text, language = self._facts.greeting(outbound=self._settings.direction == "OUTBOUND")
-        self._greeting = True
+        self._uninterruptible = True
         try:
             await self._say(text, language, kind="GREETING", turn=0)
         finally:
             await self._finish_speaking()
-            self._greeting = False
+            self._uninterruptible = False
         self._log("greeted", language=language, text=text)
         if self._call_log is not None:
             await self._call_log.save(self._recorder.seconds())
@@ -818,7 +953,7 @@ class CallSession:
             return
         try:
             await self._source.wait_for_playout()
-            if self._greeting or not self._engine.barge_in:
+            if self._uninterruptible or not self._engine.barge_in:
                 await asyncio.sleep(_LISTEN_AGAIN_DELAY_S)
         finally:
             self._speaking = False

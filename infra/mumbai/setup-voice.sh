@@ -38,6 +38,13 @@ done
 # LiveKit's API key and secret, created once.
 set_line LIVEKIT_API_KEY "API$(openssl rand -hex 6)"
 set_line LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
+# The three keys behind the consent rows, created once and never printed: the root key that
+# wraps each caller's own key, and the masters of the per-tenant lookup and chain keys. Losing
+# them makes every stored caller number unreadable and the consent chain unverifiable, so
+# .secrets/voice.env belongs in the server's backup.
+for name in CONSENT_ROOT_KEY CONSENT_LOOKUP_MASTER CONSENT_CHAIN_MASTER; do
+  set_line "$name" "$(openssl rand -hex 32)"
+done
 # The same database roles the fact loader uses.
 for name in DATABASE_URL BILLING_DATABASE_URL; do
   value="$(grep "^$name=" "$loader_env" | head -n 1 | cut -d= -f2-)"
@@ -49,8 +56,18 @@ compose() {
   sudo docker compose --env-file "$stack_env" --env-file "$voice_env" -f "$compose_file" "$@"
 }
 
+# Arohha's own line is a house account: metered at ₹6.00 a minute like any other, on credit up
+# to ₹10,000, so its calls need no top-up. Created once; an existing account is left alone.
+# shellcheck disable=SC1090
+platform_password="$(. "$stack_env" && echo "$AROHHA_PLATFORM_DB_PASSWORD")"
+compose exec -T -e PGPASSWORD="$platform_password" postgres \
+  psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U arohha_platform -d arohha -c \
+  "INSERT INTO billing_accounts (tenant_id, billing_mode, credit_limit_paise)
+   SELECT tenant_id, 'POSTPAID_ENTERPRISE', 1000000 FROM tenants WHERE slug = 'arohha'
+   ON CONFLICT (tenant_id) DO NOTHING"
+
 compose build voice-worker
-compose up -d --force-recreate livekit-server voice-worker
+compose up -d --force-recreate livekit-server voice-worker billing-settler billing-reconciler
 
 # Wait until the worker says it can reach LiveKit.
 for _ in $(seq 1 30); do

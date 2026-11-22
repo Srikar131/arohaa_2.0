@@ -29,7 +29,12 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin aroh
     && install -d -o arohha -m 0750 /var/lib/arohha/recordings
 COPY --from=builder /srv/venv /srv/venv
 COPY apps/voice-orchestrator /srv/app
+# Live billing (ADR-005): the worker reserves pulses with these, and the settler and the
+# reconciler run from this same image (`python -m billing.settler`).
+COPY packages/database/billing /srv/lib/billing
+COPY packages/database/redis_lua /srv/lib/redis_lua
 ENV PATH="/srv/venv/bin:$PATH" \
+    PYTHONPATH=/srv/lib \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 WORKDIR /srv/app
@@ -50,8 +55,13 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin aroh
     && install -d -o arohha -m 0750 /var/lib/arohha/recordings
 COPY --from=builder /srv/venv /srv/venv
 COPY --from=production-source /srv/app /srv/app
+# Live billing (ADR-005): the worker reserves pulses with these, and the settler and the
+# reconciler run from this same image (`python -m billing.settler`).
+COPY packages/database/billing /srv/lib/billing
+COPY packages/database/redis_lua /srv/lib/redis_lua
 # SC-117: the production signal, baked in. The provider gate refuses any mock with APP_ENV=production.
 ENV PATH="/srv/venv/bin:$PATH" \
+    PYTHONPATH=/srv/lib \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     APP_ENV=production \

@@ -46,6 +46,18 @@ class Settings(BaseSettings):
     plivo_outbound_username: str | None = None
     plivo_outbound_password: SecretStr | None = None
 
+    # Live billing (call_billing.py): the Redis Cluster that holds each tenant's spendable
+    # balance. Unset: calls are not metered, which production refuses.
+    redis_cluster_url: str | None = None
+    redis_cluster_remap_host: str | None = None
+
+    # Consent rows (consent_record.py). Three 256-bit keys as 64 hex characters each: the root
+    # key that wraps each caller's own key, and the masters the per-tenant lookup and chain keys
+    # are derived from. Unset: no consent row is written, which production refuses.
+    consent_root_key: SecretStr | None = None
+    consent_lookup_master: SecretStr | None = None
+    consent_chain_master: SecretStr | None = None
+
     # Where call recordings are written. Unset: calls are not recorded.
     recordings_dir: str | None = None
 
@@ -77,6 +89,40 @@ class Settings(BaseSettings):
         if value not in VERTEX_INDIA_MODELS:
             raise ValueError(f"must be one of {', '.join(sorted(VERTEX_INDIA_MODELS))} (SC-133)")
         return value
+
+    @field_validator("consent_root_key", "consent_lookup_master", "consent_chain_master")
+    @classmethod
+    def _consent_key_is_256_bits(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        text = value.get_secret_value().strip()
+        try:
+            valid = len(bytes.fromhex(text)) == 32
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("must be 64 hex characters (a 256-bit key)")
+        return SecretStr(text)
+
+    @model_validator(mode="after")
+    def _production_calls_are_metered_and_recorded(self) -> Settings:
+        # A production worker that takes calls (it has a database) must meter every one and
+        # write its consent row. Better to refuse to start than to find out on a call.
+        if self.app_env != "production" or self.database_url is None:
+            return self
+        missing = [
+            name.upper()
+            for name in (
+                "redis_cluster_url",
+                "consent_root_key",
+                "consent_lookup_master",
+                "consent_chain_master",
+            )
+            if not getattr(self, name)
+        ]
+        if missing:
+            raise ValueError(f"a production worker with a database also needs {', '.join(missing)}")
+        return self
 
     @model_validator(mode="after")
     def _production_never_allows_mocks(self) -> Settings:

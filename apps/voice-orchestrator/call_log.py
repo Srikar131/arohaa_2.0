@@ -94,6 +94,19 @@ class CallLog:
         self._open = False
 
     @property
+    def tenant_id(self) -> uuid.UUID:
+        return self._tenant_id
+
+    @property
+    def caller_e164(self) -> str | None:
+        return self._caller_e164
+
+    @property
+    def is_open(self) -> bool:
+        """The call row exists, so rows that point at it can be written."""
+        return self._open
+
+    @property
     def recording_path(self) -> Path | None:
         if self._recordings_dir is None:
             return None
@@ -188,6 +201,30 @@ class CallLog:
             self._caller_e164,
         )
 
+    async def alert(self, category: str, text: str, language: str) -> None:
+        """Tell the owner something about this call that needs them, in the Needs you list."""
+        if not self._open:
+            return
+        await self._run(
+            """
+            INSERT INTO needs_you_escalations (tenant_id, call_id, caller_language,
+                                               unverified_question_transcript,
+                                               unverified_question_summary, intent_category,
+                                               caller_phone)
+            VALUES ($1, $2, $3, $4, $4, $5, $6)
+            """,
+            self._tenant_id,
+            self.call_id,
+            language,
+            text,
+            category,
+            self._caller_e164,
+        )
+
+    def note(self, kind: str, at_ms: int, **fields: Any) -> None:
+        """Add a system line to the transcript. It reaches the database with the next save."""
+        self._entries.append({"speaker": "system", "kind": kind, "at_ms": at_ms, **fields})
+
     def interrupted(self, number: int, at_ms: int) -> None:
         """The caller spoke over the agent in this turn and the agent stopped."""
         self._entries.append({"speaker": "system", "kind": "INTERRUPTED", "turn": number, "at_ms": at_ms})
@@ -214,11 +251,27 @@ class CallLog:
             self._barge_ins,
         )
 
-    async def close(self, seconds: float, failed: bool, reason: str, recorded: bool) -> None:
+    async def close(
+        self,
+        seconds: float,
+        failed: bool,
+        reason: str,
+        recorded: bool,
+        status: str | None = None,
+        keep_status: bool = False,
+    ) -> None:
+        """Finish the row. ``status`` names the outcome when the call's own turns do not decide it.
+
+        ``keep_status`` leaves the status column alone: a call refused for want of balance gets
+        its status from the billing side, the only role allowed to record a call as never taken.
+        """
         if self._open:
-            status = (
-                "FAILED" if failed else "ESCALATED_NEEDS_YOU" if self._escalated else "COMPLETED_RESOLVED"
-            )
+            if keep_status:
+                status = None
+            elif status is None:
+                status = (
+                    "FAILED" if failed else "ESCALATED_NEEDS_YOU" if self._escalated else "COMPLETED_RESOLVED"
+                )
             self._entries.append(
                 {"speaker": "system", "kind": "ENDED", "at_ms": round(seconds * 1000), "reason": reason}
             )
@@ -228,7 +281,8 @@ class CallLog:
                 UPDATE call_sessions
                 SET transcript_redacted = $2::jsonb, detected_languages = $3, zero_guess_intercepts = $4,
                     p50_turn_latency_ms = $5, p95_turn_latency_ms = $6, duration_seconds = $7,
-                    call_status = $8, recording_s3_uri = $9, barge_in_count = $10, ended_at = NOW()
+                    call_status = COALESCE($8, call_status), recording_s3_uri = $9, barge_in_count = $10,
+                    ended_at = NOW()
                 WHERE call_id = $1
                 """,
                 self.call_id,

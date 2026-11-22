@@ -8,10 +8,12 @@ dependencies = [
   "arohha-contracts",
   "livekit-api==1.2.2",
   "asyncpg==0.32.0",
+  "cryptography==50.0.2",
   "pydantic==2.14.3",
   "pydantic-settings==2.16.2",
   "livekit==1.2.1",
   "google-auth==2.62.2",
+  "redis==8.1.0",
 ]
 
 [dependency-groups]

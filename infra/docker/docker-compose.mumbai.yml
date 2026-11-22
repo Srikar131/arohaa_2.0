@@ -243,6 +243,8 @@ services:
       PROVIDER_STREAMING_TTS: sarvam
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-vertex.json
       GEMINI_PRIMARY_MODEL: gemini-3.5-flash
+      # The live balance each call reserves its pulses from.
+      REDIS_CLUSTER_URL: redis://172.31.250.11:7001
       BROWSER_CALL_ENABLED: "true"
       BROWSER_LIVEKIT_URL: ws://localhost:7880
       RECORDINGS_DIR: /var/lib/arohha/recordings
@@ -252,6 +254,39 @@ services:
       - recordings:/var/lib/arohha/recordings
     restart: unless-stopped
     stop_grace_period: 15s
+
+  # Live billing, started by infra/mumbai/setup-voice.sh, from the worker's image. The settler
+  # turns each finished call into a journal entry. The reconciler settles a call whose worker
+  # died and keeps the Redis balance and the ledger in agreement (ADR-005).
+  billing-settler:
+    image: arohha-voice-worker:mumbai
+    network_mode: host
+    mem_limit: 192m
+    memswap_limit: 192m
+    env_file:
+      - ../../.secrets/voice.env
+    environment:
+      REDIS_CLUSTER_URL: redis://172.31.250.11:7001
+      TZ: Asia/Kolkata
+    working_dir: /srv/lib
+    command: ["python", "-m", "billing.settler"]
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+  billing-reconciler:
+    image: arohha-voice-worker:mumbai
+    network_mode: host
+    mem_limit: 192m
+    memswap_limit: 192m
+    env_file:
+      - ../../.secrets/voice.env
+    environment:
+      REDIS_CLUSTER_URL: redis://172.31.250.11:7001
+      TZ: Asia/Kolkata
+    working_dir: /srv/lib
+    command: ["python", "-m", "billing.reconciler"]
+    restart: unless-stopped
+    stop_grace_period: 10s
 
   # The API gateway, started by infra/mumbai/setup-console.sh. It serves the Control Room's
   # server on the loopback interface only. No route of it reaches a vendor yet, so it resolves

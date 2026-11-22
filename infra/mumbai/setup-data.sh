@@ -13,7 +13,8 @@ secrets="$root/.secrets"
 stack_env="$secrets/stack.env"
 loader_env="$secrets/loader.env"
 compose_file="$root/infra/docker/docker-compose.mumbai.yml"
-migration="$root/packages/database/migrations/001_init_arohha_schema.sql"
+migrations="$root/packages/database/migrations"
+migration="$migrations/001_init_arohha_schema.sql"
 
 # 1. Docker Engine and the Compose plugin, from Docker's own apt repository.
 if ! command -v docker >/dev/null 2>&1; then
@@ -64,6 +65,13 @@ if [ "$(psql_owner -tAc "SELECT to_regclass('public.tenants') IS NOT NULL")" = "
 else
   psql_owner -q -f - <"$migration"
   echo "applied the schema"
+fi
+# Later migrations, each applied once. The check is something only that migration creates.
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_calls_reserved_means_answered')")" = "t" ]; then
+  echo "migration 002 is already applied"
+else
+  psql_owner -q -f - <"$migrations/002_call_billing_guard.sql"
+  echo "applied migration 002 (calls that run out of balance)"
 fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.

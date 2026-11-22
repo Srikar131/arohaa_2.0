@@ -21,6 +21,8 @@ import pytest
 
 _VOICE_ORCHESTRATOR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_VOICE_ORCHESTRATOR))
+# The billing package is imported from its own directory, as in the worker's image.
+sys.path.insert(1, str(_VOICE_ORCHESTRATOR.parents[1] / "packages" / "database"))
 
 from pipeline.zero_guess_verifier import CompiledMaps, SessionFacts  # noqa: E402
 

@@ -14,6 +14,7 @@ import signal
 from collections.abc import Awaitable, Callable
 
 from aiohttp import web
+from call_services import build_call_services
 from control_api import ControlApi, add_control_routes
 from health_server import WorkerStatus, build_health_app
 from livekit_probe import LiveKitChecker, LiveKitProbe
@@ -95,13 +96,20 @@ async def run_worker(
     warm_up: asyncio.Task[None] | None = None
     phone: PhoneCalls | None = None
     register: asyncio.Task[None] | None = None
+    # Metering and consent rows, shared by phone calls and test calls.
+    services = build_call_services(settings)
+    logger.info(
+        "calls are %s and consent rows are %s",
+        "metered" if services.billing is not None else "not metered",
+        "written" if services.consent is not None else "not written",
+    )
     if settings.phone_number_e164 is not None and providers is not None:
-        phone = PhoneCalls(settings, providers)
+        phone = PhoneCalls(settings, providers, services)
         add_phone_routes(app, phone)
         register = asyncio.create_task(_register_phone_line(settings))
         logger.info("the phone line is enabled")
     if settings.browser_call_enabled and providers is not None:
-        calls = ControlApi(settings, providers, phone)
+        calls = ControlApi(settings, providers, phone, services)
         add_control_routes(app, calls)
         # Fetch the access token for the model now, so the first caller does not wait for it.
         warm = getattr(providers.llm_streaming, "warm_up", None)
@@ -138,6 +146,7 @@ async def run_worker(
             await phone.aclose()
         if calls is not None:
             await calls.aclose()
+        await services.aclose()
         await checker.aclose()
         await runner.cleanup()
         if providers is not None:

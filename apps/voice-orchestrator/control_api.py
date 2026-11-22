@@ -26,6 +26,7 @@ from typing import Any, Final
 
 from aiohttp import web
 from call_log import CallLog, ensure_voice_model
+from call_services import CallServices
 from call_session import (
     AGENT_IDENTITY,
     ASR_LANGUAGES,
@@ -105,11 +106,16 @@ class ControlApi:
     """Starts test calls, keeps count of the ones in progress, and serves the lab requests."""
 
     def __init__(
-        self, settings: Settings, providers: ResolvedProviders, phone: PhoneCalls | None = None
+        self,
+        settings: Settings,
+        providers: ResolvedProviders,
+        phone: PhoneCalls | None = None,
+        services: CallServices | None = None,
     ) -> None:
         self._settings = settings
         self._providers = providers
         self._phone = phone
+        self._services = services or CallServices()
         self._engines = Engines(providers)
         self._calls: set[asyncio.Task[None]] = set()
         self._lab = asyncio.Semaphore(_LAB_CONCURRENCY)
@@ -226,6 +232,8 @@ class ControlApi:
             self._providers.streaming_asr,
             tts,
             log,
+            self._services.meter(log),
+            self._services.consent,
         )
         task = asyncio.create_task(self._run(session, room))
         self._calls.add(task)

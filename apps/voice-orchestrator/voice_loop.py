@@ -123,6 +123,15 @@ _OUTBOUND_GREETING: Final = {
 }
 
 
+# Said when the call has to end because the business's balance ran out. It names no reason and
+# no fact, and the owner gets a Needs you item to call the person back.
+_CLOSING: Final = {
+    "te-IN": "క్షమించండి, ఈ call ని ఇప్పుడు ముగించాల్సి వస్తోంది. మా team మీకు త్వరలో call back చేస్తుంది.",
+    "hi-IN": "माफ़ कीजिए, मुझे यह call अभी ख़त्म करनी पड़ रही है. हमारी team आपको जल्दी call back करेगी.",
+    "en-IN": "I am sorry, I have to end this call now. Our team will call you back shortly.",
+}
+
+
 @dataclass(frozen=True)
 class TenantFacts:
     """One tenant's active fact list, as a call uses it."""
@@ -148,6 +157,10 @@ class TenantFacts:
         language = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
         lines = _OUTBOUND_GREETING if outbound else _GREETING
         return lines[language].format(brand=self.brand, persona=self.persona), language
+
+    def closing(self, language: str) -> str:
+        """The one sentence that ends a call early, in the language the call is in."""
+        return _CLOSING[language if language in _CLOSING else "en-IN"]
 
 
 @dataclass

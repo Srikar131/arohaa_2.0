@@ -31,6 +31,7 @@ CALL_STATUSES: Final = frozenset(
         "NO_ANSWER",
         "BYPASSED_TO_HUMAN",
         "REJECTED_INSUFFICIENT_FUNDS",
+        "ENDED_LOW_BALANCE",
         "FAILED",
     }
 )

@@ -24,7 +24,9 @@ from typing import Final
 import asyncpg
 from aiohttp import web
 from call_log import CallLog, ensure_voice_model
+from call_services import CallServices
 from call_session import AGENT_IDENTITY, CallSession, CallSettings, EngineOptions
+from consent_record import PURPOSE_TEST
 from livekit import api as livekit_api
 from settings import Settings
 from tenant_facts import TenantFactsError, load_tenant_facts
@@ -117,9 +119,12 @@ def within_calling_hours(now: datetime) -> bool:
 class PhoneCalls:
     """Answers calls that arrive on the phone number, and places calls through it."""
 
-    def __init__(self, settings: Settings, providers: ResolvedProviders) -> None:
+    def __init__(
+        self, settings: Settings, providers: ResolvedProviders, services: CallServices | None = None
+    ) -> None:
         self._settings = settings
         self._providers = providers
+        self._services = services or CallServices()
         self._receiver = livekit_api.WebhookReceiver(
             livekit_api.TokenVerifier(
                 settings.livekit_api_key.get_secret_value(), settings.livekit_api_secret.get_secret_value()
@@ -322,12 +327,17 @@ class PhoneCalls:
                     route="A2P_DECLARED_NUMBER" if outbound else "INBOUND_DEDICATED_DID",
                     line=number,
                     a2p_declaration_ref=outbound_declaration,
+                    # The only outbound call today is the owner ringing their own phone to try
+                    # the line. A call to a lead will name its own purpose.
+                    consent_purpose=PURPOSE_TEST if outbound else None,
                 ),
                 facts,
                 llm or self._providers.llm_streaming,
                 self._providers.streaming_asr,
                 tts or self._providers.streaming_tts,
                 log,
+                self._services.meter(log),
+                self._services.consent,
             )
             await session.run()
         except (TenantFactsError, OSError):
