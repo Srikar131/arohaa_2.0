@@ -1,7 +1,7 @@
 # Status
 
 **Scope:** on 2026-11-13 the founder asked for the whole product to be built end to end, all screens included, then handed to testing. The approved build order has seven steps; Milestone 1's rows are folded into steps 1 and 2. The seven founder decisions and the "ask first" list are unchanged.
-**Last updated:** 2026-11-13. **Test spending:** about ₹874 recorded so far, of ₹2,500 a month outside the GCP credit (FR-45).
+**Last updated:** 2026-11-22. **Test spending:** about ₹874 recorded so far, of ₹2,500 a month outside the GCP credit (FR-45).
 
 ## Build order
 Revised on 2026-11-14 after the founder explained speed-to-lead (FR-47). 1. Control Room and voice (done for now). 2. **Finish the call path** (in progress): consent, billing, turn-taking, the phone line in and out. 3. Logins and the real API, with a lead intake webhook. 4. Business dashboard built around leads: leads arriving, the outbound call within 30 seconds, outcomes, conversions and revenue, plus talk-to-teach onboarding and a guide agent. 5. Lead connectors, most-used first. 6. Numbers and call forwarding. 7. Personal assistant for individuals. 8. Remaining admin pages. 9. CSV campaigns (off until their permissions exist), ingestion, payments, WhatsApp. 10. Handover to testing, fixes, production hardening. Lead generation for businesses stays deferred.
@@ -15,13 +15,13 @@ Revised on 2026-11-14 after the founder explained speed-to-lead (FR-47). 1. Cont
 Step 2, the call path. Done on 2026-11-13: a question the agent cannot answer becomes a Needs you item in the Control Room. Next: the consent row at the start of a call, pulse billing wired into the call, then turn-taking rules and the filler. Email of leads waits on the founder choosing an email service. Voice state when tuning stopped: the founder's test calls sound good to him; on the server `sarvam-105b-conversations` with a Cartesia voice had waits of 1.11 s and 0.97 s, and Gemini follows the template rules a little more reliably.
 
 ## Blocked
-- **The first real phone call has not been made yet.** On 2026-11-14 the founder created the firewall rule `arohha-plivo-sip` and approved the switch; the Plivo trunk `Arohha-inbound-replacement-20261007` now sends the number's calls to the server (origination URI `Arohha-mumbai-server`). To switch back, set the trunk's primary URI to `Avishkar-inbound` again.
-- **Outbound needs one script from the founder:** `scripts\outbound-setup.ps1` asks for the Plivo outbound credential's password. The declaration the database requires is on file for Arohha as the founder's ruling FR-47. Until it is run, "Call my phone" stays hidden.
+- **Inbound calls do not reach the server (checked 2026-11-22).** Plivo's records show two attempts to deliver a call to `8.234.78.146:5060`, on 13 and 14 Nov, both ended `request_timeout_customer` (code 4170): Plivo got no reply. The first came before LiveKit SIP was started. For the second the service was up and correctly registered, yet no inbound packet reached it and nothing was logged, so the packet was most likely dropped by the firewall because Plivo sent it from an address outside the three allowed ranges. Firewall logging is now on for both the allow rule and the log-only deny rule; one more test call will show Plivo's real source address. To switch back, set the trunk's primary URI to `Avishkar-inbound` again.
+- **Outbound works:** "Call my phone" rang the founder's mobile on 2026-11-14 and the agent held a 90-second conversation.
 - **Other founder tasks:** 20 GB of free disk on the laptop. A key for ElevenLabs. An email service for sending leads and Needs you items.
 - **Laptop memory:** about 0.8 GB free, so the console is built on the server, not here.
 
 ## Next step
-The first real phone call, once the two items above are done: the founder dials the number from a mobile. Then the consent row, billing in the call, and the outbound side of the phone line for calls to leads.
+Fix inbound: the founder dials the number once while the firewall log records the attempt, then the allowed addresses are corrected. Then the consent row and billing in the call (designed on 2026-11-22, not yet written), and calls to leads.
 
 ## Known issues
 None blocks a pilot on Arohha's own number.
