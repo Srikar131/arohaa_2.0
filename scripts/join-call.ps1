@@ -33,12 +33,13 @@ try {
     if (-not $open) { throw "The tunnel did not open. Run 'gcloud auth login' and try again." }
 
     Start-Job -ScriptBlock { Start-Sleep -Seconds 4; Start-Process "http://localhost:3001" } | Out-Null
-    Write-Host "The Control Room opens in your browser in a few seconds: http://localhost:3001"
+    Write-Host "Control Room:    http://localhost:3001"
+    Write-Host "Customer Portal: http://localhost:3000"
     Write-Host "Keep this window open while you work. Press Ctrl+C here when you are done."
-    # 3001 is the Control Room, 7880 is LiveKit's signalling, 7881 carries the audio.
+    # 3001 is the Control Room, 3000 is the Customer Portal, 7880 is LiveKit's signalling, 7881 carries the audio.
     ssh -N -p 2222 -i $key -o "UserKnownHostsFile=$knownHosts" -o "HostKeyAlias=8.234.78.146" `
         -o "ExitOnForwardFailure=yes" -o "ServerAliveInterval=30" `
-        -L 3001:127.0.0.1:3001 -L 7880:127.0.0.1:7880 -L 7881:127.0.0.1:7881 `
+        -L 3000:127.0.0.1:3000 -L 3001:127.0.0.1:3001 -L 7880:127.0.0.1:7880 -L 7881:127.0.0.1:7881 `
         srikarvaka1_gmail_com@localhost
 }
 finally {

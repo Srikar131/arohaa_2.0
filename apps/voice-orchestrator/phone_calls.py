@@ -29,8 +29,16 @@ from call_services import CallServices
 from call_session import AGENT_IDENTITY, CallSession, CallSettings, EngineOptions
 from consent_record import PURPOSE_LEAD, PURPOSE_TEST
 from livekit import api as livekit_api
+from pipeline.sip_diversion_router import (
+    ATTR_CALLED_NUMBER,
+    forwarding_headers_from_livekit,
+    normalize_e164,
+    parse_diversion,
+    parse_history_info,
+)
 from settings import Settings
 from tenant_facts import TenantFactsError, load_tenant_facts
+from trunk_manager import TrunkManager, TrunkSpec
 
 from arohha_contracts.provider_gate import ResolvedProviders
 from arohha_contracts.providers import LlmStreamingProvider, StreamingTtsProvider
@@ -71,6 +79,11 @@ async def ensure_phone_line(settings: Settings) -> None:
     number = settings.phone_number_e164
     if number is None:
         return
+    allowed_cidrs = (
+        [c.strip() for c in settings.sip_inbound_allowed_cidrs.split(",") if c.strip()]
+        if settings.sip_inbound_allowed_cidrs
+        else list(PLIVO_INDIA_ADDRESSES)
+    )
     client = livekit_api.LiveKitAPI(
         _http_url(settings.livekit_url),
         settings.livekit_api_key.get_secret_value(),
@@ -85,7 +98,7 @@ async def ensure_phone_line(settings: Settings) -> None:
                     trunk=livekit_api.SIPInboundTrunkInfo(
                         name=TRUNK_NAME,
                         numbers=[number],
-                        allowed_addresses=list(PLIVO_INDIA_ADDRESSES),
+                        allowed_addresses=allowed_cidrs,
                     )
                 )
             )
@@ -138,6 +151,7 @@ class PhoneCalls:
         self._settings = settings
         self._providers = providers
         self._services = services or CallServices()
+        self._trunks = TrunkManager(settings)
         self._receiver = livekit_api.WebhookReceiver(
             livekit_api.TokenVerifier(
                 settings.livekit_api_key.get_secret_value(), settings.livekit_api_secret.get_secret_value()
@@ -145,7 +159,7 @@ class PhoneCalls:
         )
         self._calls: dict[str, asyncio.Task[Any]] = {}
         self._voice_model_ready = False
-        self._outbound_trunk_id: str | None = None
+        self._outbound_trunk_ids: dict[str, str] = {}
 
     def _agent_token(self, room: str, name: str) -> str:
         settings = self._settings
@@ -190,36 +204,62 @@ class PhoneCalls:
         settings = self._settings
         return bool(
             settings.phone_number_e164
-            and settings.plivo_outbound_address
-            and settings.plivo_outbound_username
-            and settings.plivo_outbound_password
+            and (
+                (
+                    settings.plivo_outbound_address
+                    and settings.plivo_outbound_username
+                    and settings.plivo_outbound_password
+                )
+                or self._trunks.candidates_for_outbound()
+            )
         )
 
-    async def _outbound_trunk(self, client: livekit_api.LiveKitAPI) -> str:
-        """The LiveKit SIP trunk that sends calls out through Plivo, created on first use."""
-        if self._outbound_trunk_id is not None:
-            return self._outbound_trunk_id
-        settings = self._settings
-        assert settings.phone_number_e164 is not None
-        assert settings.plivo_outbound_address is not None
-        assert settings.plivo_outbound_username is not None
-        assert settings.plivo_outbound_password is not None
+    async def _ensure_livekit_outbound_trunk(self, client: livekit_api.LiveKitAPI, spec: TrunkSpec) -> str:
+        """Return or create the LiveKit SIP outbound trunk id for ``spec``."""
+        if spec.livekit_trunk_id:
+            return spec.livekit_trunk_id
+        cached = self._outbound_trunk_ids.get(spec.trunk_id)
+        if cached is not None:
+            return cached
+        assert self._settings.phone_number_e164 is not None
         trunks = await client.sip.list_sip_outbound_trunk(livekit_api.ListSIPOutboundTrunkRequest())
-        trunk = next((item for item in trunks.items if item.name == OUTBOUND_TRUNK_NAME), None)
+        trunk = next((item for item in trunks.items if item.name == spec.name), None)
         if trunk is None:
             trunk = await client.sip.create_sip_outbound_trunk(
                 livekit_api.CreateSIPOutboundTrunkRequest(
                     trunk=livekit_api.SIPOutboundTrunkInfo(
-                        name=OUTBOUND_TRUNK_NAME,
-                        address=settings.plivo_outbound_address,
-                        numbers=[settings.phone_number_e164],
-                        auth_username=settings.plivo_outbound_username,
-                        auth_password=settings.plivo_outbound_password.get_secret_value(),
+                        name=spec.name,
+                        address=spec.sip_address,
+                        numbers=[self._settings.phone_number_e164],
+                        auth_username=spec.auth_username or "",
+                        auth_password=spec.auth_password or "",
                     )
                 )
             )
-        self._outbound_trunk_id = trunk.sip_trunk_id
+        self._outbound_trunk_ids[spec.trunk_id] = trunk.sip_trunk_id
         return trunk.sip_trunk_id
+
+    async def transfer_to_human(self, room: str, participant_identity: str, target_e164: str) -> bool:
+        """Warm/blind SIP REFER transfer of the caller participant to a human fallback number."""
+        normalized = normalize_e164(target_e164)
+        if normalized is None:
+            return False
+        client = self._client()
+        try:
+            await client.sip.transfer_sip_participant(
+                livekit_api.TransferSIPParticipantRequest(
+                    room_name=room,
+                    participant_identity=participant_identity,
+                    transfer_to=f"tel:{normalized}",
+                    play_dialtone=True,
+                )
+            )
+            return True
+        except Exception as error:
+            logger.warning("transfer in room %s failed: %s", room, type(error).__name__)
+            return False
+        finally:
+            await client.aclose()
 
     async def _owner_and_declaration(self, slug: str) -> tuple[str | None, str | None]:
         """The tenant owner's mobile and the declaration its outbound AI calls are placed under."""
@@ -262,39 +302,63 @@ class PhoneCalls:
                 "This business has no declaration on file for outbound AI calls. "
                 "The database refuses an outbound call without one."
             )
-        room = await self._ring(owner)
+        room, trunk = await self._ring(owner)
         task = asyncio.create_task(
-            self._answer(room, owner, outbound_declaration=declaration, engine=engine, llm=llm, tts=tts)
+            self._answer(
+                room,
+                owner,
+                outbound_declaration=declaration,
+                engine=engine,
+                llm=llm,
+                tts=tts,
+                telco_route_key=f"{trunk.provider}_OUTBOUND",
+            )
         )
         self._calls[room] = task
         task.add_done_callback(lambda _: self._calls.pop(room, None))
         return {"room": room, "to_last4": owner[-4:]}
 
-    async def _ring(self, number: str) -> str:
-        """Ring a number through Plivo and return the room once the person has answered."""
-        room = f"{OUTBOUND_ROOM_PREFIX}{secrets.token_hex(6)}"
-        client = self._client()
-        try:
-            trunk_id = await self._outbound_trunk(client)
-            await client.sip.create_sip_participant(
-                livekit_api.CreateSIPParticipantRequest(
-                    sip_trunk_id=trunk_id,
-                    sip_call_to=number,
-                    room_name=room,
-                    participant_identity=f"callee-{uuid.uuid4().hex[:8]}",
-                    participant_name="Callee",
-                    wait_until_answered=True,
-                    ringing_timeout={"seconds": _RING_SECONDS},
+    async def _ring(self, number: str, *, tenant_id: uuid.UUID | None = None) -> tuple[str, TrunkSpec]:
+        """Ring a number through the lowest-cost healthy outbound trunk, with automatic failover."""
+        await self._trunks.load_trunks()
+        candidates = self._trunks.candidates_for_outbound(tenant_id)
+        if not candidates:
+            raise DialRefusedError("No healthy outbound SIP trunk is available right now.")
+        last_detail = "No trunk answered"
+        for trunk in candidates:
+            room = f"{OUTBOUND_ROOM_PREFIX}{secrets.token_hex(6)}"
+            client = self._client()
+            acquired = False
+            try:
+                await self._trunks.acquire_outbound(trunk)
+                acquired = True
+                trunk_id = await self._ensure_livekit_outbound_trunk(client, trunk)
+                await client.sip.create_sip_participant(
+                    livekit_api.CreateSIPParticipantRequest(
+                        sip_trunk_id=trunk_id,
+                        sip_call_to=number,
+                        room_name=room,
+                        participant_identity=f"callee-{uuid.uuid4().hex[:8]}",
+                        participant_name="Callee",
+                        wait_until_answered=True,
+                        ringing_timeout={"seconds": _RING_SECONDS},
+                    )
                 )
-            )
-        except Exception as error:
-            await self._hang_up(room)
-            # The vendor's own words say why: busy, declined, no answer, or a trunk problem.
-            detail = getattr(error, "message", None) or type(error).__name__
-            raise DialRefusedError(f"The call was not answered: {detail}") from None
-        finally:
-            await client.aclose()
-        return room
+                return room, trunk
+            except Exception as error:
+                await self._hang_up(room)
+                last_detail = getattr(error, "message", None) or type(error).__name__
+                # Only mark trunk degraded on transport/carrier errors rather than normal busy/no-answer.
+                lowered = last_detail.lower()
+                if "timeout" in lowered or "unavailable" in lowered or "503" in lowered:
+                    self._trunks.mark_failed(trunk)
+                else:
+                    raise DialRefusedError(f"The call was not answered: {last_detail}") from None
+            finally:
+                if acquired:
+                    self._trunks.release_outbound(trunk)
+                await client.aclose()
+        raise DialRefusedError(f"The call was not answered: {last_detail}")
 
     @property
     def busy(self) -> bool:
@@ -338,12 +402,82 @@ class PhoneCalls:
         assert current is not None
         self._calls[ringing] = current
         try:
-            room = await self._ring(lead.phone_e164)
+            room, trunk = await self._ring(lead.phone_e164, tenant_id=lead.tenant_id)
             return await self._answer(
-                room, lead.phone_e164, outbound_declaration=declaration, slug=slug, lead=lead
+                room,
+                lead.phone_e164,
+                outbound_declaration=declaration,
+                slug=slug,
+                lead=lead,
+                telco_route_key=f"{trunk.provider}_OUTBOUND",
             )
         finally:
             self._calls.pop(ringing, None)
+
+    async def _resolve_inbound_route(
+        self, attributes: dict[str, str]
+    ) -> tuple[str, str, str, str | None]:
+        """Resolve an inbound SIP call to ``(tenant_slug, trai_route, telco_route_key, diversion_e164)``."""
+        settings = self._settings
+        called = normalize_e164(attributes.get(ATTR_CALLED_NUMBER))
+        headers = forwarding_headers_from_livekit(None, attributes)
+        diversion_hops = parse_diversion(headers.diversion).hops if headers.diversion else ()
+        history_hops = parse_history_info(headers.history_info).hops if headers.history_info else ()
+        diverted_from = (
+            diversion_hops[0].number if diversion_hops else history_hops[0].number if history_hops else None
+        )
+
+        raw_candidates = (called, *(h.number for h in diversion_hops), *(h.number for h in history_hops))
+        candidates = [n for n in raw_candidates if n]
+        if settings.billing_database_url is not None and candidates:
+            try:
+                conn = await asyncpg.connect(settings.billing_database_url.get_secret_value(), timeout=5)
+                try:
+                    rows = await conn.fetch(
+                        """
+                        SELECT n.e164_number, n.number_type, n.provider, t.slug
+                        FROM telecom_number_inventory AS n
+                        JOIN tenants AS t ON t.tenant_id = n.assigned_tenant_id
+                        WHERE n.e164_number = ANY($1::text[])
+                          AND n.status = 'ACTIVE'
+                          AND t.account_status = 'ACTIVE'
+                          AND t.pii_erased_at IS NULL
+                        """,
+                        candidates,
+                    )
+                finally:
+                    await conn.close()
+                by_number = {str(r["e164_number"]): r for r in rows}
+                if (
+                    called
+                    and called in by_number
+                    and by_number[called]["number_type"] != "SHARED_INGRESS_DID"
+                ):
+                    hit = by_number[called]
+                    return (
+                        str(hit["slug"]),
+                        "INBOUND_DEDICATED_DID",
+                        f"{hit['provider']}_INBOUND",
+                        diverted_from,
+                    )
+                for hop_num in candidates:
+                    if hop_num in by_number:
+                        hit = by_number[hop_num]
+                        return (
+                            str(hit["slug"]),
+                            "INBOUND_DIVERSION",
+                            f"{hit['provider']}_INBOUND",
+                            hop_num,
+                        )
+            except (asyncpg.PostgresError, OSError, TimeoutError) as error:
+                logger.warning("inbound number lookup failed; falling back: %s", type(error).__name__)
+
+        return (
+            settings.phone_tenant_slug,
+            "INBOUND_DIVERSION" if diverted_from else "INBOUND_DEDICATED_DID",
+            "PLIVO_INBOUND",
+            diverted_from,
+        )
 
     async def _answer(
         self,
@@ -355,6 +489,8 @@ class PhoneCalls:
         tts: StreamingTtsProvider | None = None,
         slug: str | None = None,
         lead: Lead | None = None,
+        inbound_route: str | None = None,
+        telco_route_key: str | None = None,
     ) -> uuid.UUID | None:
         """Run one phone call to its end. Returns the id of its call row, when it has one."""
         settings = self._settings
@@ -393,15 +529,19 @@ class PhoneCalls:
                     room_name=room,
                     # The server's own India-hosted engines. Only the owner's own test call
                     # from the Control Room arrives with a choice of its own (FR-46).
-                    engine=engine or EngineOptions(llm_model=settings.gemini_primary_model),
+                    engine=engine
+                    or EngineOptions(
+                        llm_model=settings.gemini_primary_model, asr_model=settings.default_asr_model
+                    ),
                     max_seconds=settings.max_call_seconds,
                     direction="OUTBOUND" if outbound else "INBOUND",
-                    route="A2P_DECLARED_NUMBER" if outbound else "INBOUND_DEDICATED_DID",
+                    route="A2P_DECLARED_NUMBER" if outbound else (inbound_route or "INBOUND_DEDICATED_DID"),
                     line=number,
                     a2p_declaration_ref=outbound_declaration,
                     # An outbound call is either to a lead, or the owner ringing their own
                     # phone from the Control Room to try the line.
                     consent_purpose=None if not outbound else PURPOSE_LEAD if lead else PURPOSE_TEST,
+                    telco_route_key=telco_route_key or ("PLIVO_OUTBOUND" if outbound else "PLIVO_INBOUND"),
                 ),
                 facts,
                 llm or self._providers.llm_streaming,
@@ -410,6 +550,9 @@ class PhoneCalls:
                 log,
                 self._services.meter(log),
                 self._services.consent,
+                self._services.cogs,
+                self._services.memory,
+                self._services.post_call,
             )
             await session.run()
         except (TenantFactsError, OSError):
@@ -443,16 +586,27 @@ class PhoneCalls:
             logger.warning("a phone call arrived while %d calls were in progress", len(self._calls))
             await self._hang_up(room)
             return web.json_response({"status": "busy"})
-        task = asyncio.create_task(self._answer(room, caller_number(dict(participant.attributes))))
+        attributes = dict(participant.attributes)
+        tenant_slug, inbound_route, telco_route_key, _ = await self._resolve_inbound_route(attributes)
+        task = asyncio.create_task(
+            self._answer(
+                room,
+                caller_number(attributes),
+                slug=tenant_slug,
+                inbound_route=inbound_route,
+                telco_route_key=telco_route_key,
+            )
+        )
         self._calls[room] = task
         task.add_done_callback(lambda _: self._calls.pop(room, None))
-        logger.info("answering a phone call in room %s", room)
-        return web.json_response({"status": "answering"})
+        logger.info("answering a phone call in room %s for tenant %s (%s)", room, tenant_slug, inbound_route)
+        return web.json_response({"status": "answering", "tenant": tenant_slug})
 
     async def aclose(self) -> None:
         for task in list(self._calls.values()):
             task.cancel()
         await asyncio.gather(*self._calls.values(), return_exceptions=True)
+        await self._trunks.aclose()
 
 
 def add_phone_routes(app: web.Application, calls: PhoneCalls) -> None:

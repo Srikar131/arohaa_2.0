@@ -304,12 +304,29 @@ services:
       - ../../.secrets/console.env
     environment:
       REDIS_CLUSTER_URL: redis://172.31.250.11:7001
-      GATEWAY_VENDOR_PORTS: none
+      GATEWAY_VENDOR_PORTS: ${GATEWAY_VENDOR_PORTS:-none}
       RECORDINGS_DIR: /var/lib/arohha/recordings
       TZ: Asia/Kolkata
     command: ["uvicorn", "main:create_app", "--factory", "--host", "127.0.0.1", "--port", "8000", "--no-server-header", "--timeout-graceful-shutdown", "5"]
     volumes:
       - recordings:/var/lib/arohha/recordings:ro
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+  outbox-relay:
+    image: arohha-api-gateway:mumbai
+    network_mode: host
+    mem_limit: 192m
+    memswap_limit: 192m
+    depends_on:
+      - api-gateway
+    env_file:
+      - ../../.secrets/console.env
+    environment:
+      GATEWAY_VENDOR_PORTS: ${GATEWAY_VENDOR_PORTS:-none}
+      OUTBOX_POLL_SECONDS: "5"
+      TZ: Asia/Kolkata
+    command: ["python", "outbox_worker.py"]
     restart: unless-stopped
     stop_grace_period: 10s
 
@@ -332,6 +349,26 @@ services:
       PORT: "3001"
       API_GATEWAY_URL: http://127.0.0.1:8000
       WORKER_URL: http://127.0.0.1:8088
+      TZ: Asia/Kolkata
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+  customer-web:
+    image: arohha-customer-web:mumbai
+    build:
+      context: ../..
+      dockerfile: infra/docker/customer-web.Dockerfile
+    network_mode: host
+    mem_limit: 384m
+    memswap_limit: 384m
+    depends_on:
+      - api-gateway
+    env_file:
+      - ../../.secrets/console.env
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: "3000"
+      API_GATEWAY_URL: http://127.0.0.1:8000
       TZ: Asia/Kolkata
     restart: unless-stopped
     stop_grace_period: 10s

@@ -10,10 +10,18 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from admin_store import AdminStore
+from crm_connectors import CrmWebhookService
+from customer_store import CustomerStore
+from escalation_service import EscalationService
 from fastapi import FastAPI
+from finops_store import FinOpsStore
 from lead_store import LeadStore
+from outbox_relay import OutboxRelay
 from readiness import CHECK_TIMEOUT_SECONDS, DependencyProbe, default_probes
 from routes.admin import router as admin_router
+from routes.crm import router as crm_router
+from routes.customer import router as customer_router
+from routes.finops import router as finops_router
 from routes.health import router as health_router
 from routes.leads import router as leads_router
 from settings import Settings, load_settings
@@ -64,12 +72,49 @@ def create_app(
 
     # Leads arrive as the tenant-scoped runtime role, on a pool of their own.
     lead_store = LeadStore(
-        resolved_settings.database_url.get_secret_value(), resolved_settings.database_pool_max_size
+        resolved_settings.database_url.get_secret_value(),
+        resolved_settings.database_pool_max_size,
+        redis_cluster_url=resolved_settings.redis_cluster_url.get_secret_value(),
+        redis_remap_host=resolved_settings.redis_cluster_remap_host,
     )
+    platform_db_str = (
+        resolved_settings.platform_database_url.get_secret_value()
+        if resolved_settings.platform_database_url is not None
+        else None
+    )
+    escalation_service = EscalationService(
+        resolved_settings.database_url.get_secret_value(),
+        platform_db_str,
+    )
+    customer_store = CustomerStore(
+        resolved_settings.database_url.get_secret_value(),
+        resolved_settings.database_pool_max_size,
+    )
+    finops_store = (
+        FinOpsStore(platform_db_str, resolved_settings.database_pool_max_size)
+        if platform_db_str is not None
+        else None
+    )
+    try:
+        kms_provider = providers.key_management
+    except LookupError:
+        kms_provider = None
+    crm_service = CrmWebhookService(
+        platform_db_str,
+        kms=kms_provider,
+    )
+    outbox_relay = OutboxRelay(platform_db_str) if platform_db_str is not None else None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        if outbox_relay is not None:
+            await outbox_relay.aclose()
+        await crm_service.aclose()
+        if finops_store is not None:
+            await finops_store.aclose()
+        await customer_store.aclose()
+        await escalation_service.aclose()
         await lead_store.aclose()
         for probe in resolved_probes:
             await probe.aclose()
@@ -87,7 +132,15 @@ def create_app(
     app.state.check_timeout_seconds = check_timeout_seconds
     app.state.admin_store = admin_store
     app.state.lead_store = lead_store
+    app.state.escalation_service = escalation_service
+    app.state.customer_store = customer_store
+    app.state.finops_store = finops_store
+    app.state.crm_service = crm_service
+    app.state.outbox_relay = outbox_relay
     app.include_router(health_router)
     app.include_router(admin_router)
+    app.include_router(finops_router)
+    app.include_router(customer_router)
+    app.include_router(crm_router)
     app.include_router(leads_router)
     return app

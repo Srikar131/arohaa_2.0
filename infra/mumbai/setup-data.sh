@@ -79,6 +79,12 @@ else
   psql_owner -q -f - <"$migrations/003_lead_intake.sql"
   echo "applied migration 003 (lead intake)"
 fi
+if [ "$(psql_owner -tAc "SELECT to_regclass('public.billing_plans') IS NOT NULL")" = "t" ]; then
+  echo "migration 004 is already applied"
+else
+  psql_owner -q -f - <"$migrations/004_plans_cogs_agents_trunks.sql"
+  echo "applied migration 004 (dynamic plans, rate cards, trunks, agents, memory)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

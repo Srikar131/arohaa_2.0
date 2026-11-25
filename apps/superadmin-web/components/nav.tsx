@@ -4,9 +4,12 @@ import {
   BellRinging,
   Buildings,
   ChartLineUp,
+  CurrencyInr,
   Microphone,
   PhoneCall,
   PhoneOutgoing,
+  PlugsConnected,
+  SlidersHorizontal,
   Waveform,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -20,6 +23,9 @@ const ITEMS = [
   { href: "/needs-you", label: "Needs you", icon: BellRinging },
   { href: "/voices", label: "Voices and models", icon: Waveform },
   { href: "/tenants", label: "Tenants", icon: Buildings },
+  { href: "/finops", label: "FinOps & COGS", icon: CurrencyInr },
+  { href: "/plans", label: "Plans & rates", icon: SlidersHorizontal },
+  { href: "/fleet", label: "Carrier fleet", icon: PlugsConnected },
 ] as const;
 
 export function Nav() {

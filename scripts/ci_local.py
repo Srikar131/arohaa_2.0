@@ -81,8 +81,14 @@ STACK_CONNECT_TIMEOUT_SECONDS = 1.0
 
 
 def _mypy_commands() -> tuple[Command, ...]:
+    db_path = str(REPO_ROOT / "packages" / "database")
+    db_needed = {"apps/api-gateway", "apps/voice-orchestrator"}
     commands = [
-        Command((*UV_RUN, "mypy", "--config-file", str(REPO_ROOT / "pyproject.toml"), "."), project)
+        Command(
+            (*UV_RUN, "mypy", "--config-file", str(REPO_ROOT / "pyproject.toml"), "."),
+            project,
+            env=(("MYPYPATH", db_path),) if project in db_needed else (),
+        )
         for project in PYTHON_PROJECTS
     ]
     commands.append(

@@ -4,6 +4,7 @@
 !pyproject.toml
 !uv.lock
 !apps/api-gateway
+!packages/database/billing
 !packages/shared-schemas/python
 **/__pycache__
 **/.pytest_cache

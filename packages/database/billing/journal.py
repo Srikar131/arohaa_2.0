@@ -14,7 +14,6 @@ from uuid import UUID, uuid4
 
 from arohha_contracts.generated.billing_v1 import CallSettlement
 from billing.money import (
-    PREPAID_PULSE_COST_PAISE,
     PULSE_SECONDS,
     RENEWAL_LEAD_SECONDS,
     billed_pulses,
@@ -51,9 +50,8 @@ class SettlementResult:
 
 def _validate(settlement: CallSettlement) -> None:
     """Checks the invariants of ADR-005 before any money moves."""
-    prepaid = settlement.billing_mode == "PREPAID_WALLET"
-    if prepaid and settlement.pulse_cost_paise != PREPAID_PULSE_COST_PAISE:
-        raise SettlementRejectedError(f"a prepaid pulse is not 300 paise for call {settlement.call_id}")
+    if settlement.pulse_cost_paise <= 0:
+        raise SettlementRejectedError(f"pulse cost must be positive paise for call {settlement.call_id}")
     if settlement.billed_pulses > settlement.reserved_pulses:
         raise SettlementRejectedError(f"billed exceeds reserved for call {settlement.call_id}")
     if settlement.charged_paise != charge_paise(settlement.billed_pulses, settlement.pulse_cost_paise):
@@ -106,11 +104,19 @@ async def post_call_settlement(conn: DbConnection, settlement: CallSettlement) -
 
     async with conn.transaction():
         account = await conn.fetchrow(
-            "SELECT tenant_id FROM billing_accounts WHERE tenant_id = $1 FOR UPDATE",
+            "SELECT tenant_id, pulse_cost_paise FROM billing_accounts WHERE tenant_id = $1 FOR UPDATE",
             tenant_id,
         )
         if account is None:
             raise MissingBillingAccountError(f"no billing account for tenant {tenant_id}")
+        if (
+            settlement.billing_mode == "PREPAID_WALLET"
+            and account["pulse_cost_paise"] != settlement.pulse_cost_paise
+        ):
+            raise SettlementRejectedError(
+                f"prepaid pulse cost {settlement.pulse_cost_paise} does not match account plan "
+                f"({account['pulse_cost_paise']}) for call {call_id}"
+            )
 
         entry_id: UUID | None = None
         balance_after: int | None = None

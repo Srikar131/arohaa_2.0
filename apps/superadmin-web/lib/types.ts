@@ -230,3 +230,133 @@ export interface StartedCall {
   tenant: string;
   engine: Engine;
 }
+
+export interface FinOpsPnl {
+  window_days: number;
+  summary: {
+    total_calls: number;
+    total_seconds: number;
+    total_pulses: number;
+    total_revenue_paise: number;
+    total_cogs_subpaise: number;
+    total_cogs_paise_approx: number;
+    gross_profit_paise_approx: number;
+    gross_margin_pct: number;
+    layers_subpaise: {
+      telco: number;
+      asr: number;
+      llm: number;
+      tts: number;
+      infra: number;
+      whatsapp: number;
+    };
+  };
+  by_tenant: Array<{
+    tenant_id: string;
+    legal_business_name: string;
+    spoken_brand_name: string;
+    plan_slug: string | null;
+    rate_per_minute_paise: number | null;
+    calls: number;
+    total_seconds: number;
+    revenue_paise: number;
+    cogs_subpaise: number;
+    gross_profit_paise: number;
+    gross_margin_pct: number;
+  }>;
+  by_llm_model: Array<{ llm_model_id: string; calls: number; llm_cost_subpaise: number }>;
+}
+
+export interface FinOpsCallCogs {
+  call_id: string;
+  tenant_id: string;
+  call_duration_seconds: number;
+  billed_pulses: number;
+  retail_revenue_paise: number;
+  telco_cost_subpaise: number;
+  asr_cost_subpaise: number;
+  llm_cost_subpaise: number;
+  tts_cost_subpaise: number;
+  infra_cost_subpaise: number;
+  whatsapp_cost_subpaise: number;
+  total_cogs_subpaise: number;
+  llm_model_id: string;
+  tts_provider: string;
+  rate_card_version: string;
+  gross_margin_percentage: number;
+  created_at: string;
+}
+
+export interface FinOpsAlert {
+  call_id: string;
+  tenant_id: string;
+  spoken_brand_name: string;
+  call_duration_seconds: number;
+  retail_revenue_paise: number;
+  total_cogs_subpaise: number;
+  gross_margin_percentage: number;
+  llm_model_id: string;
+  tts_provider: string;
+  created_at: string;
+}
+
+export interface VendorRateCard {
+  rate_card_version: string;
+  effective_from: string;
+  is_active: boolean;
+  telco_rates_subpaise: Record<string, number>;
+  asr_rates_subpaise_per_sec: Record<string, number>;
+  llm_rates_subpaise_per_1m: Record<string, Record<string, number>>;
+  tts_rates_subpaise_per_char: Record<string, number>;
+  infra_worker_subpaise_per_sec: number;
+  livekit_subpaise_per_min: number;
+  whatsapp_rates_subpaise: Record<string, number>;
+  storage_subpaise_per_mb_month: number;
+  notes: string | null;
+}
+
+export interface BillingPlan {
+  plan_id: string;
+  slug: string;
+  display_name: string;
+  billing_mode: "PREPAID_WALLET" | "POSTPAID_ENTERPRISE";
+  monthly_base_fee_paise: number;
+  rate_per_minute_paise: number;
+  pulse_cost_paise: number;
+  included_minutes: number;
+  max_concurrent_calls: number;
+  max_agents: number;
+  features: Record<string, unknown>;
+  is_active: boolean;
+}
+
+export interface SipTrunk {
+  trunk_id: string;
+  name: string;
+  provider: string;
+  direction: string;
+  sip_address: string;
+  livekit_trunk_id: string | null;
+  max_concurrent_channels: number;
+  max_cps: number;
+  cost_per_minute_subpaise: number;
+  priority: number;
+  tenant_id: string | null;
+  is_active: boolean;
+  health_status: string;
+}
+
+export interface DidNumber {
+  number_id: string;
+  e164_number: string;
+  number_type: string;
+  telecom_circle: string;
+  provider: string;
+  sip_trunk_uri: string;
+  max_concurrent_channels: number;
+  monthly_rental_cost_paise: number;
+  assigned_tenant_id: string | null;
+  assigned_tenant_name: string | null;
+  status: string;
+  a2p_declaration_ref: string | null;
+}

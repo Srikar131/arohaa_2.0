@@ -32,14 +32,16 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     billing_database_url: SecretStr | None = None
     gemini_primary_model: str = "gemini-3.5-flash"
+    default_asr_model: str = "saaras:v3-realtime"
     max_call_seconds: float = Field(default=600.0, gt=0, le=3600)
-    max_concurrent_calls: int = Field(default=2, ge=1, le=20)
+    max_concurrent_calls: int = Field(default=2, ge=1, le=200)
 
     # The phone line (phone_calls.py). Unset: the worker takes no phone calls. The number is
     # the one Plivo delivers, in +91 form, and every call to it is answered for this tenant
     # until numbers are mapped to tenants in the database.
     phone_number_e164: str | None = None
     phone_tenant_slug: str = "arohha"
+    sip_inbound_allowed_cidrs: str | None = None
     # Outbound calls go out through Plivo's outbound trunk. All three are needed, with the
     # phone number above, for the worker to be able to dial.
     plivo_outbound_address: str | None = None

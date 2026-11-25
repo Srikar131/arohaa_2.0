@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { appEnvironment } from "@/lib/environment";
 import { probeGateway } from "@/lib/gateway";
 
@@ -16,6 +18,9 @@ export default async function HomePage() {
     <main className={styles.main}>
       <section className={styles.card}>
         <h1 className={styles.title}>{APP_NAME}</h1>
+        <p className={styles.subtitle}>
+          AI Voice Revenue Agents — Zero-hallucination Telugu, Hindi & Indian English calling in under 500 ms.
+        </p>
         <dl className={styles.rows}>
           <dt>Environment</dt>
           <dd>{environment}</dd>
@@ -31,6 +36,14 @@ export default async function HomePage() {
             </span>
           </dd>
         </dl>
+        <div className={styles.actions}>
+          <Link className="btn btn-primary" href="/portal">
+            Open Business Portal
+          </Link>
+          <Link className="btn" href="/login">
+            Sign In with API Key
+          </Link>
+        </div>
       </section>
     </main>
   );

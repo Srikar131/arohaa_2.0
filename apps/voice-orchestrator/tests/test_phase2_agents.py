@@ -1,0 +1,169 @@
+"""Phase 2 end-to-end verification tests for agent presets, tool calling, memory, and post-call ROI."""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from agents.memory import CallerMemory
+from agents.post_call import extract_post_call_intelligence
+from agents.presets import VERTICALS, default_agent_for, presets_for_vertical
+from agents.tools import ToolExecutor, validate_external_tool_url
+from pipeline.fact_list import read_fact_list
+from tenant_facts import tenant_facts
+from voice_loop import TurnTrace, VoiceLoop
+
+from arohha_contracts.providers import (
+    LlmFunctionCall,
+    LlmStreamEvent,
+    LlmStreamFinished,
+    LlmStreamRequest,
+    LlmTextDelta,
+    LlmUsage,
+)
+
+FACTS_PATH = Path(__file__).resolve().parents[3] / "tenants" / "arohha" / "facts.toml"
+
+
+class _ToolFakeLlm:
+    """Fake streaming LLM that invokes tools on the first call and replies with text/template."""
+
+    def __init__(self) -> None:
+        self.requests: list[LlmStreamRequest] = []
+
+    async def stream_generate_content(self, request: LlmStreamRequest) -> AsyncIterator[LlmStreamEvent]:
+        self.requests.append(request)
+        if len(self.requests) == 1:
+            yield LlmFunctionCall(
+                name="capture_lead_details",
+                args={"customer_name": "Ramesh", "interest": "3BHK", "budget": "85L"},
+            )
+            yield LlmFunctionCall(
+                name="book_appointment",
+                args={
+                    "service_or_item": "Site Visit",
+                    "preferred_date": "Saturday",
+                    "preferred_time": "11 AM",
+                    "customer_name": "Ramesh",
+                },
+            )
+            yield LlmStreamFinished("STOP", LlmUsage(120, 40, 25, 0, 185), "gemini-3.5-flash", "r1")
+            return
+        # Follow-up turn uses verified template + friendly natural Telugu text (no date/time in free text)
+        yield LlmTextDelta('{"say": "మీ request note చేశాను అండి."}\n')
+        yield LlmTextDelta('{"template": "ADDRESS"}\n')
+        yield LlmStreamFinished("STOP", LlmUsage(140, 40, 30, 0, 210), "gemini-3.5-flash", "r2")
+
+
+def _facts() -> Any:
+    compiled = read_fact_list(FACTS_PATH)
+    return tenant_facts(
+        compiled.tenant.slug,
+        uuid.uuid4(),
+        compiled.maps_document(str(uuid.uuid4()), 1),
+        compiled.canonical_json,
+        compiled.prompt_prefix,
+    )
+
+
+def test_all_six_vertical_presets_and_memory_context() -> None:
+    assert len(VERTICALS) == 6
+    for vertical in VERTICALS:
+        team = presets_for_vertical(vertical)
+        assert len(team) >= 3
+        speed = default_agent_for(vertical, "SPEED_TO_LEAD")
+        assert speed.role == "SPEED_TO_LEAD"
+        assert speed.trigger_config.get("sla_seconds") == 30
+        assert "capture_lead_details" in speed.tools_enabled
+
+    mem = CallerMemory(
+        phone_e164="+919848012345",
+        preferred_language="te-IN",
+        customer_name="Ramesh",
+        profile_facts={"interest": "3BHK", "location": "Gachibowli"},
+        last_summary="Enquired about 3BHK pricing and asked for Saturday site visit.",
+    )
+    prompt_ctx = mem.as_prompt_context()
+    assert "Ramesh" in prompt_ctx
+    assert "Gachibowli" in prompt_ctx
+    assert "NEVER business prices or policies" in prompt_ctx
+
+
+def test_ssrf_guard_blocks_private_and_metadata_urls() -> None:
+    assert validate_external_tool_url("https://crm.example.com/hooks/arohha")
+    assert not validate_external_tool_url("http://crm.example.com/hooks/arohha")
+    assert not validate_external_tool_url("https://localhost/admin")
+    assert not validate_external_tool_url("https://127.0.0.1:8080/internal")
+    assert not validate_external_tool_url("https://169.254.169.254/latest/meta-data/")
+    assert not validate_external_tool_url("https://10.0.0.5/secret")
+    assert not validate_external_tool_url("https://metadata.google.internal/computeMetadata/v1/")
+
+
+async def test_voice_loop_executes_tools_while_keeping_zero_guess_verifier() -> None:
+    preset = default_agent_for("REAL_ESTATE", "SPEED_TO_LEAD")
+    base_facts = _facts()
+    facts = replace(
+        base_facts,
+        agent_instructions=preset.system_instructions,
+        tools_enabled=preset.tools_enabled,
+    )
+    transfer_reasons: list[str] = []
+
+    async def _transfer(reason: str) -> bool:
+        transfer_reasons.append(reason)
+        return True
+
+    executor = ToolExecutor(on_transfer=_transfer)
+    llm = _ToolFakeLlm()
+    loop = VoiceLoop(facts, llm, "gemini-3.5-flash", tool_executor=executor)  # type: ignore[arg-type]
+
+    trace = TurnTrace()
+    parts = [part async for part in loop.answer("Saturday morning 3BHK site visit book cheyandi", "te-IN", trace)]
+    assert len(llm.requests) == 2
+    assert len(llm.requests[0].tools) >= 4
+    assert len(trace.tool_calls) == 2
+    assert executor.state.captured_slots["customer_name"] == "Ramesh"
+    assert executor.state.bookings[0]["preferred_time"] == "11 AM"
+    assert not trace.escalated
+    assert any(p.template == "ADDRESS" for p in parts)
+
+    # Verify transfer & DNC tools deterministically
+    res_tx = await executor.execute(
+        LlmFunctionCall("request_human_transfer", {"reason": "wants custom payment schedule"})
+    )
+    assert res_tx.ok
+    assert transfer_reasons == ["wants custom payment schedule"]
+    res_dnc = await executor.execute(LlmFunctionCall("mark_do_not_call", {"reason": "caller opted out"}))
+    assert res_dnc.ok
+    assert executor.state.do_not_call
+
+    # Post-call intelligence reflects booking/DNC/objections
+    extraction = extract_post_call_intelligence(
+        [
+            {"speaker": "caller", "text": "Saturday morning site visit book cheyandi"},
+            {"speaker": "caller", "text": "price konchem ekkuva undi discount unda"},
+        ],
+        executor.state,
+        direction="OUTBOUND",
+        detected_languages=["te-IN"],
+        duration_seconds=72,
+    )
+    assert extraction.outcome == "DO_NOT_CALL"  # DNC takes top safety precedence
+    assert "PRICE" in extraction.objections
+
+    # Without DNC, booking outcome yields APPOINTMENT_BOOKED with score 95
+    executor.state.do_not_call = False
+    booked = extract_post_call_intelligence(
+        [{"speaker": "caller", "text": "Saturday 11 AM book cheyandi"}],
+        executor.state,
+        direction="OUTBOUND",
+        detected_languages=["te-IN"],
+        duration_seconds=65,
+    )
+    assert booked.outcome == "APPOINTMENT_BOOKED"
+    assert booked.qualification_score >= 95
+    assert dt.datetime.now(dt.UTC)

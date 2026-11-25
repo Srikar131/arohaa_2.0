@@ -256,6 +256,9 @@ services:
       APP_ENV: development
       ALLOW_MOCK_PROVIDERS: "true"
       DATABASE_URL: postgresql://arohha_app:${AROHHA_APP_DB_PASSWORD:?missing}@postgres:5432/arohha_local
+      PLATFORM_DATABASE_URL: postgresql://arohha_platform:${AROHHA_PLATFORM_DB_PASSWORD:?missing}@postgres:5432/arohha_local
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-localdev_admin_token_at_least_32_characters_long}
+      CUSTOMER_SESSION_SECRET: ${CUSTOMER_SESSION_SECRET:-localdev_customer_secret_at_least_32_characters_long}
       REDIS_CLUSTER_URL: redis://172.31.250.11:7001
     ports:
       - "127.0.0.1:8000:8000"

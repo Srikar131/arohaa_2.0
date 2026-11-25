@@ -23,26 +23,32 @@ import asyncio
 import datetime as dt
 import logging
 import math
-import time
+import sys
+import time as time
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Final
 
-import asyncpg
-from billing.journal import settle_direct
-from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS
-from billing.rebuild import rebuild_wallet
-from billing.runtime import RuntimeConfig, create_redis_cluster
-from billing.scripts import BillingScripts
-from billing.wallet import (
+_DB_DIR = Path(__file__).resolve().parents[2] / "packages" / "database"
+if _DB_DIR.is_dir() and str(_DB_DIR) not in sys.path:
+    sys.path.insert(0, str(_DB_DIR))
+
+import asyncpg  # noqa: E402
+from billing.journal import settle_direct  # noqa: E402
+from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS  # noqa: E402
+from billing.rebuild import rebuild_wallet  # noqa: E402
+from billing.runtime import RuntimeConfig, create_redis_cluster  # noqa: E402
+from billing.scripts import BillingScripts  # noqa: E402
+from billing.wallet import (  # noqa: E402
     BillingMode,
     heartbeat,
     register_tenant_activity,
     reserve_pulse,
     settle_call,
 )
-from redis.asyncio.cluster import RedisCluster
-from redis.exceptions import RedisError
+from redis.asyncio.cluster import RedisCluster  # noqa: E402
+from redis.exceptions import RedisError  # noqa: E402
 
 logger = logging.getLogger("billing")
 
@@ -120,6 +126,8 @@ class CallMeter:
         # reserved on a closed lease, and the call must not be settled twice.
         self._closed_elsewhere = False
         self._finished = False
+        self.billed_pulses = 0
+        self.charged_paise = 0
         self._writes: set[asyncio.Task[None]] = set()
 
     @property
@@ -314,6 +322,8 @@ class CallMeter:
             logger.warning("call %s could not be settled in Redis: %s", self._call_id, type(error).__name__)
         else:
             if outcome.code in ("SETTLED", "ALREADY_SETTLED"):
+                self.billed_pulses = outcome.billed_pulses
+                self.charged_paise = outcome.charged_paise
                 logger.info(
                     "call %s settled: %d s, %d of %d pulses billed, %d paise",
                     self._call_id,
@@ -344,6 +354,9 @@ class CallMeter:
                 answered_seconds=answered_seconds,
                 ended_at=ended_at,
             )
+        direct_pulses = min(pulses, max(1, (answered_seconds + PULSE_SECONDS - 1) // PULSE_SECONDS))
+        self.billed_pulses = direct_pulses
+        self.charged_paise = direct_pulses * self._pulse_cost_paise
         logger.info(
             "call %s settled through the database: %d s, %d pulses held, journal entry %s",
             self._call_id,

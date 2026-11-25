@@ -22,6 +22,9 @@ def tenant_facts(
     maps_document: Mapping[str, Any],
     canonical_json: Mapping[str, Any],
     prompt_prefix: str,
+    *,
+    industry_vertical: str = "GENERAL",
+    phoneme_lexicon: tuple[tuple[str, str, str], ...] = (),
 ) -> TenantFacts:
     """Build the call's view of a fact list from its stored columns."""
     identity = canonical_json["business_identity"]
@@ -34,6 +37,8 @@ def tenant_facts(
         persona=str(identity["ai_persona_name"]),
         primary_language=str(identity["primary_language"]),
         fact_graph_id=uuid.UUID(str(maps_document["fact_graph_id"])) if tenant_id is not None else None,
+        industry_vertical=str(identity.get("category") or industry_vertical),
+        phoneme_lexicon=phoneme_lexicon,
     )
 
 
@@ -45,14 +50,16 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
     """
     platform = await asyncpg.connect(billing_database_url, timeout=10)
     try:
-        found = await platform.fetchval(
-            "SELECT tenant_id FROM tenants WHERE slug = $1 AND pii_erased_at IS NULL", slug
+        tenant_row = await platform.fetchrow(
+            "SELECT tenant_id, industry_vertical FROM tenants WHERE slug = $1 AND pii_erased_at IS NULL",
+            slug,
         )
     finally:
         await platform.close()
-    if found is None:
+    if tenant_row is None:
         raise TenantFactsError(f"there is no tenant {slug!r}")
-    tenant_id = uuid.UUID(str(found))
+    tenant_id = uuid.UUID(str(tenant_row["tenant_id"]))
+    vertical = str(tenant_row["industry_vertical"] or "GENERAL")
 
     connection = await asyncpg.connect(database_url, timeout=10)
     try:
@@ -66,10 +73,25 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
                 FROM tenant_fact_graphs WHERE status = 'ACTIVE'
                 """
             )
+            lexicon_rows = await connection.fetch(
+                """
+                SELECT raw_word_or_phrase, language_code, ipa_or_phonetic_override
+                FROM tenant_phoneme_lexicons
+                WHERE is_active
+                """
+            )
     finally:
         await connection.close()
     if row is None:
         raise TenantFactsError(f"tenant {slug!r} has no active fact list")
+    phoneme_lexicon = tuple(
+        (
+            str(item["raw_word_or_phrase"]),
+            str(item["language_code"]),
+            str(item["ipa_or_phonetic_override"]),
+        )
+        for item in lexicon_rows
+    )
     document = {
         "fact_graph_id": str(row["fact_graph_id"]),
         "version_number": row["version_number"],
@@ -81,5 +103,11 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
         "item_lexicon": json.loads(row["item_lexicon"]),
     }
     return tenant_facts(
-        slug, tenant_id, document, json.loads(row["canonical_json"]), str(row["compiled_prompt_prefix"])
+        slug,
+        tenant_id,
+        document,
+        json.loads(row["canonical_json"]),
+        str(row["compiled_prompt_prefix"]),
+        industry_vertical=vertical,
+        phoneme_lexicon=phoneme_lexicon,
     )

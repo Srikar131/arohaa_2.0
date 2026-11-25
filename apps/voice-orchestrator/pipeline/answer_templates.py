@@ -130,17 +130,17 @@ _TEXT: dict[str, dict[str, str]] = {
     },
     "price_range": {
         "en-IN": "{name} is between {min} and {max} rupees, depending on what is needed.",
-        "te-IN": "{name} {min} నుండి {max} రూపాయల మధ్య ఉంటుంది అండి, అవసరాన్ని బట్టి.",
+        "te-IN": "{name} {min} నుంచి {max} రూపాయల మధ్య ఉంటుంది అండి, అవసరాన్ని బట్టి.",
         "hi-IN": "{name} {min} से {max} रुपये के बीच है, ज़रूरत के हिसाब से।",
     },
     "price_addon": {
         "en-IN": "{name} is {price} rupees extra.",
-        "te-IN": "{name} అదనంగా {price} రూపాయలు అండి.",
-        "hi-IN": "{name} के {price} रुपये अलग से लगते हैं।",
+        "te-IN": "{name} extra గా {price} రూపాయలు అవుతుంది అండి.",
+        "hi-IN": "{name} के {price} रुपये अलग से लगेंगे।",
     },
     "duration": {
         "en-IN": "{name} takes {duration}.",
-        "te-IN": "{name}కి {duration} పడుతుంది అండి.",
+        "te-IN": "{name} కి {duration} టైమ్ పడుతుంది అండి.",
         "hi-IN": "{name} में {duration} लगते हैं।",
     },
     "hours_closed": {
@@ -155,7 +155,7 @@ _TEXT: dict[str, dict[str, str]] = {
     },
     "window": {
         "en-IN": "from {open} to {close}",
-        "te-IN": "{open} నుండి {close} వరకు",
+        "te-IN": "{open} నుంచి {close} వరకు",
         "hi-IN": "{open} से {close} तक",
     },
     "window_join": {"en-IN": ", and ", "te-IN": ", మళ్ళీ ", "hi-IN": ", और "},
@@ -171,22 +171,26 @@ _TEXT: dict[str, dict[str, str]] = {
     },
     "address": {
         "en-IN": "Our address is {address}.",
-        "te-IN": "మా అడ్రస్: {address}.",
-        "hi-IN": "हमारा पता है: {address}।",
+        "te-IN": "మా address {address} అండి.",
+        "hi-IN": "हमारा address {address} है।",
     },
     "phone": {
         "en-IN": "You can reach us on {phone}.",
-        "te-IN": "మీరు {phone} నంబర్‌కి కాల్ చేయవచ్చు అండి.",
-        "hi-IN": "आप {phone} पर कॉल कर सकते हैं।",
+        "te-IN": "మీరు {phone} నంబర్ కి call చేయవచ్చు అండి.",
+        "hi-IN": "आप {phone} पर call कर सकते हैं।",
     },
     "escalation_sla": {
         "en-IN": (
             "I do not have a confirmed answer for that. I will note your question, "
             "and our team will call you back {within}."
         ),
-        "te-IN": ("దీనికి నా దగ్గర ఖచ్చితమైన సమాచారం లేదు అండి. మీ ప్రశ్న నోట్ చేసుకుంటాను, మా టీమ్ {within} మీకు కాల్ చేస్తారు."),
+        "te-IN": (
+            "దీని గురించి నా దగ్గర exact details లేవు అండి. మీ question note చేసుకున్నాను, "
+            "మా team {within} మీకు call చేస్తారు."
+        ),
         "hi-IN": (
-            "इसकी पक्की जानकारी मेरे पास नहीं है। मैं आपका सवाल नोट कर लेती हूँ, हमारी टीम {within} आपको कॉल करेगी।"
+            "इसकी confirm details मेरे पास नहीं हैं। मैंने आपका question note कर लिया है, "
+            "हमारी team {within} आपको call करेगी।"
         ),
     },
     # The safe script of last resort. It holds no number and no slot.
@@ -195,8 +199,14 @@ _TEXT: dict[str, dict[str, str]] = {
             "I do not have a confirmed answer for that. I will note your question, "
             "and our team will call you back."
         ),
-        "te-IN": ("దీనికి నా దగ్గర ఖచ్చితమైన సమాచారం లేదు అండి. మీ ప్రశ్న నోట్ చేసుకుంటాను, మా టీమ్ మీకు కాల్ చేస్తారు."),
-        "hi-IN": ("इसकी पक्की जानकारी मेरे पास नहीं है। मैं आपका सवाल नोट कर लेती हूँ, हमारी टीम आपको कॉल करेगी।"),
+        "te-IN": (
+            "దీని గురించి నా దగ్గర exact details లేవు అండి. మీ question note చేసుకున్నాను, "
+            "మా team మీకు call చేస్తారు."
+        ),
+        "hi-IN": (
+            "इसकी confirm details मेरे पास नहीं हैं। मैंने आपका question note कर लिया है, "
+            "हमारी team आपको call करेगी।"
+        ),
     },
     "minutes": {"en-IN": "{n} minutes", "te-IN": "{n} నిమిషాలు", "hi-IN": "{n} मिनट"},
     "one_hour": {"en-IN": "1 hour", "te-IN": "1 గంట", "hi-IN": "1 घंटा"},

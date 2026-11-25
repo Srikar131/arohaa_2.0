@@ -1,0 +1,375 @@
+"""Customer SaaS control-plane routes (/customer/v1/*) strictly scoped to session tenant_id."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated, Any, cast
+
+from auth import (
+    CustomerAuthError,
+    CustomerSession,
+    extract_bearer_token,
+    issue_customer_token,
+    verify_customer_token,
+)
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
+from pydantic import BaseModel, Field
+from website_ingestor import UnsafeIngestUrlError
+
+router = APIRouter(prefix="/customer/v1", tags=["customer"])
+
+
+def _session_secret(request: Request) -> str:
+    sec = request.app.state.settings.customer_session_secret
+    return sec.get_secret_value() if sec is not None else ""
+
+
+def require_customer_session(request: Request) -> CustomerSession:
+    secret = _session_secret(request)
+    if not secret:
+        raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    token = extract_bearer_token(request.headers.get("authorization"))
+    if token is None:
+        raise HTTPException(status_code=401, detail="missing customer bearer token")
+    try:
+        return verify_customer_token(token, secret=secret)
+    except CustomerAuthError as err:
+        raise HTTPException(status_code=401, detail=str(err)) from err
+
+
+SessionDep = Annotated[CustomerSession, Depends(require_customer_session)]
+
+
+def _store(request: Request) -> Any:
+    store = getattr(request.app.state, "customer_store", None)
+    if store is None:
+        raise HTTPException(status_code=503, detail="customer store unavailable")
+    return store
+
+
+class ApiKeyLoginRequest(BaseModel):
+    api_key: str = Field(min_length=8)
+
+
+class AgentUpsertRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    role: str = Field(default="SPEED_TO_LEAD")
+    vertical: str = Field(default="GENERAL")
+    persona_name: str = Field(min_length=2, max_length=80)
+    primary_language: str = Field(default="en-IN")
+    supported_languages: list[str] = Field(default_factory=lambda: ["en-IN", "hi-IN", "te-IN"])
+    voice_config: dict[str, Any] = Field(default_factory=dict)
+    llm_model: str = Field(default="gemini-3.5-flash")
+    system_instructions: str = Field(default="")
+    objective_schema: dict[str, Any] = Field(default_factory=dict)
+    trigger_config: dict[str, Any] = Field(default_factory=dict)
+    tools_enabled: list[str] = Field(default_factory=list)
+    is_active: bool = True
+
+
+class AgentPresetRequest(BaseModel):
+    vertical: str = Field(min_length=3, max_length=40)
+
+
+class IngestUrlRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=1000)
+
+
+class CampaignCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    call_category: str = Field(default="SERVICE")
+    trai_route: str = Field(default="1600")
+    a2p_declaration_ref: str | None = None
+    fact_graph_id: str | None = None
+    agent_id: str | None = None
+
+
+class EscalationReplyBody(BaseModel):
+    owner_response_text: str = Field(min_length=1, max_length=2000)
+    promote_to_fact_graph: bool = False
+
+
+class IntegrationConnectBody(BaseModel):
+    provider: str
+    webhook_secret: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class WebhookCreateBody(BaseModel):
+    url: str = Field(min_length=10, max_length=1000)
+    events: list[str] = Field(default_factory=lambda: ["CALL_COMPLETED", "LEAD_QUALIFIED"])
+    secret: str = Field(min_length=16, max_length=256)
+
+
+class ApiKeyCreateBody(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    scopes: list[str] = Field(default_factory=lambda: ["leads:write", "calls:write"])
+
+
+class TopupOrderBody(BaseModel):
+    amount_paise: int = Field(ge=100, strict=True)
+
+
+@router.post("/auth/session")
+async def exchange_api_key_for_session(body: ApiKeyLoginRequest, request: Request) -> dict[str, Any]:
+    secret = _session_secret(request)
+    if not secret:
+        raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    owner = await request.app.state.lead_store.key_owner(body.api_key)
+    if owner is None:
+        raise HTTPException(status_code=401, detail="invalid API key")
+    tenant_id: uuid.UUID = getattr(owner, "tenant_id", owner)
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=tenant_id,
+        user_id=tenant_id,
+        role="TENANT_OWNER",
+    )
+    return {"access_token": token, "token_type": "bearer", "tenant_id": str(tenant_id)}
+
+
+@router.get("/roi")
+async def get_roi(
+    request: Request,
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> dict[str, Any]:
+    return cast(dict[str, Any], await _store(request).get_roi_report(session.tenant_id, days=days))
+
+
+@router.get("/calls")
+async def list_calls(
+    request: Request,
+    session: SessionDep,
+    status: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> dict[str, Any]:
+    return {"calls": await _store(request).list_calls(session.tenant_id, status=status, limit=limit)}
+
+
+@router.get("/calls/{call_id}")
+async def get_call(
+    call_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    detail = await _store(request).get_call_detail(session.tenant_id, call_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="call not found")
+    return cast(dict[str, Any], detail)
+
+
+@router.get("/agents")
+async def list_agents(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"agents": await _store(request).list_agents(session.tenant_id)}
+
+
+@router.post("/agents", status_code=201)
+async def create_agent(body: AgentUpsertRequest, request: Request, session: SessionDep) -> dict[str, Any]:
+    return cast(dict[str, Any], await _store(request).create_agent(session.tenant_id, body.model_dump()))
+
+
+@router.post("/agents/preset", status_code=201)
+async def create_agent_from_preset(
+    body: AgentPresetRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any], await _store(request).create_preset_agent(session.tenant_id, body.vertical)
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.patch("/agents/{agent_id}")
+async def update_agent(
+    agent_id: uuid.UUID,
+    body: dict[str, Any],
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    updated = await _store(request).update_agent(session.tenant_id, agent_id, body)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="agent not found")
+    return cast(dict[str, Any], updated)
+
+
+@router.get("/fact-graphs")
+async def list_fact_graphs(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"fact_graphs": await _store(request).list_fact_graphs(session.tenant_id)}
+
+
+@router.post("/fact-graphs/ingest-url", status_code=201)
+async def ingest_fact_graph_url(
+    body: IngestUrlRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any], await _store(request).ingest_website_fact_graph(session.tenant_id, body.url)
+        )
+    except UnsafeIngestUrlError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/fact-graphs/{fact_graph_id}/activate")
+async def activate_fact_graph(
+    fact_graph_id: uuid.UUID, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    row = await _store(request).activate_fact_graph(session.tenant_id, fact_graph_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="fact graph not found")
+    return cast(dict[str, Any], row)
+
+
+@router.get("/campaigns")
+async def list_campaigns(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"campaigns": await _store(request).list_campaigns(session.tenant_id)}
+
+
+@router.post("/campaigns", status_code=201)
+async def create_campaign(
+    body: CampaignCreateRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any], await _store(request).create_campaign(session.tenant_id, body.model_dump())
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.get("/escalations")
+async def list_escalations(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"escalations": await _store(request).list_escalations(session.tenant_id)}
+
+
+@router.post("/escalations/{escalation_id}/reply")
+async def reply_escalation(
+    escalation_id: uuid.UUID,
+    body: EscalationReplyBody,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        res = await _store(request).reply_escalation(
+            session.tenant_id,
+            escalation_id,
+            owner_response_text=body.owner_response_text,
+            promote_to_fact_graph=body.promote_to_fact_graph,
+            escalation_service=getattr(request.app.state, "escalation_service", None),
+        )
+        return cast(dict[str, Any], res)
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from err
+
+
+@router.get("/integrations")
+async def list_integrations(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"integrations": await _store(request).list_integrations(session.tenant_id)}
+
+
+def _optional_kms(request: Request) -> Any:
+    providers = getattr(request.app.state, "providers", None)
+    if providers is None:
+        return None
+    try:
+        return providers.key_management
+    except LookupError:
+        return None
+
+
+@router.post("/integrations", status_code=201)
+async def connect_integration(
+    body: IntegrationConnectBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        kms = _optional_kms(request)
+        kms_key_id = getattr(request.app.state.settings, "crm_kms_key_id", None)
+        res = await _store(request).upsert_integration(
+            session.tenant_id,
+            provider=body.provider,
+            webhook_secret=body.webhook_secret,
+            config=body.config,
+            kms=kms if kms_key_id else None,
+            kms_key_id=kms_key_id,
+        )
+        return cast(dict[str, Any], res)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.get("/webhooks")
+async def list_webhooks(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"webhooks": await _store(request).list_webhooks(session.tenant_id)}
+
+
+@router.post("/webhooks", status_code=201)
+async def create_webhook(body: WebhookCreateBody, request: Request, session: SessionDep) -> dict[str, Any]:
+    try:
+        await validate_webhook_url_safe(body.url)
+    except UnsafeWebhookTargetError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    res = await _store(request).create_webhook(
+        session.tenant_id, url=body.url, events=body.events, secret=body.secret
+    )
+    return cast(dict[str, Any], res)
+
+
+@router.delete("/webhooks/{endpoint_id}")
+async def delete_webhook(endpoint_id: uuid.UUID, request: Request, session: SessionDep) -> dict[str, bool]:
+    ok = await _store(request).disable_webhook(session.tenant_id, endpoint_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="webhook endpoint not found")
+    return {"disabled": True}
+
+
+@router.get("/api-keys")
+async def list_api_keys(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"api_keys": await _store(request).list_api_keys(session.tenant_id)}
+
+
+@router.post("/api-keys", status_code=201)
+async def create_api_key(body: ApiKeyCreateBody, request: Request, session: SessionDep) -> dict[str, Any]:
+    res = await _store(request).create_api_key(
+        session.tenant_id, name=body.name, scopes=body.scopes, lead_store=request.app.state.lead_store
+    )
+    return cast(dict[str, Any], res)
+
+
+@router.post("/api-keys/{key_id}/revoke")
+async def revoke_api_key(key_id: uuid.UUID, request: Request, session: SessionDep) -> dict[str, bool]:
+    if not await _store(request).revoke_api_key(session.tenant_id, key_id):
+        raise HTTPException(status_code=404, detail="api key not found or already revoked")
+    return {"revoked": True}
+
+
+@router.get("/numbers")
+async def list_numbers(request: Request, session: SessionDep) -> dict[str, Any]:
+    return {"numbers": await _store(request).list_numbers(session.tenant_id)}
+
+
+@router.get("/billing")
+async def get_billing(request: Request, session: SessionDep) -> dict[str, Any]:
+    return cast(dict[str, Any], await _store(request).get_billing_summary(session.tenant_id))
+
+
+@router.post("/billing/topup-order", status_code=201)
+async def create_topup_order(body: TopupOrderBody, request: Request, session: SessionDep) -> dict[str, Any]:
+    providers = getattr(request.app.state, "providers", None)
+    if providers is None:
+        raise HTTPException(status_code=503, detail="payments provider unavailable")
+    try:
+        payments = providers.payments
+    except LookupError as err:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "payments port not enabled; configure PROVIDER_PAYMENTS and "
+                "remove GATEWAY_VENDOR_PORTS=none"
+            ),
+        ) from err
+    res = await _store(request).create_topup_order(
+        session.tenant_id, amount_paise=body.amount_paise, payments=payments
+    )
+    return cast(dict[str, Any], res)

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import Link from "next/link";
 
 import { attempt, Badge, Empty, PageHead, Problem } from "@/components/ui";
-import { closeEscalation, getEscalations } from "@/lib/backend";
+import { closeEscalation, getEscalations, replyToEscalation } from "@/lib/backend";
 import { dateTime, language, source } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Needs you" };
@@ -21,6 +21,20 @@ async function close(form: FormData) {
   if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) {
     // A question someone else closed a moment ago is already where it should be.
     await closeEscalation(id).catch(() => undefined);
+  }
+  revalidatePath("/needs-you");
+}
+
+async function replyAction(form: FormData) {
+  "use server";
+  const id = form.get("id");
+  const text = form.get("reply_text");
+  if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) && typeof text === "string" && text.trim()) {
+    await replyToEscalation(id, {
+      reply_text: text.trim(),
+      save_to_fact_graph: form.get("save_to_fact_graph") === "on",
+      schedule_callback: form.get("schedule_callback") === "on",
+    }).catch(() => undefined);
   }
   revalidatePath("/needs-you");
 }
@@ -98,18 +112,41 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
                     {item.caller_last4 ? <span className="mono">ending {item.caller_last4}</span> : source(item.direction)}
                   </td>
                   <td>
-                    <div className="row" style={{ flexWrap: "nowrap", justifyContent: "flex-end" }}>
+                    <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
                       <Link className="btn btn-small" href={`/calls/${item.call_id}`}>
                         Open call
                       </Link>
                       {open ? (
-                        <form action={close}>
-                          <input type="hidden" name="id" value={item.escalation_id} />
-                          <button className="btn btn-small" type="submit">
-                            <Check size={13} weight="bold" />
-                            Done
-                          </button>
-                        </form>
+                        <>
+                          <form action={replyAction} className="row" style={{ gap: 6 }}>
+                            <input type="hidden" name="id" value={item.escalation_id} />
+                            <input
+                              name="reply_text"
+                              className="input"
+                              placeholder="Verified reply..."
+                              style={{ minWidth: 160 }}
+                              required
+                            />
+                            <label className="row" style={{ fontSize: 12, gap: 4 }}>
+                              <input type="checkbox" name="save_to_fact_graph" defaultChecked />
+                              Fact
+                            </label>
+                            <label className="row" style={{ fontSize: 12, gap: 4 }}>
+                              <input type="checkbox" name="schedule_callback" />
+                              Callback
+                            </label>
+                            <button className="btn btn-small btn-primary" type="submit">
+                              Reply
+                            </button>
+                          </form>
+                          <form action={close}>
+                            <input type="hidden" name="id" value={item.escalation_id} />
+                            <button className="btn btn-small" type="submit">
+                              <Check size={13} weight="bold" />
+                              Done
+                            </button>
+                          </form>
+                        </>
                       ) : null}
                     </div>
                   </td>

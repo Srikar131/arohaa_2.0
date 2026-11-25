@@ -9,7 +9,10 @@ from __future__ import annotations
 import socket
 from dataclasses import dataclass
 
+from agents.memory import CustomerMemoryStore
+from agents.post_call import PostCallProcessor
 from call_billing import Billing, CallMeter
+from call_cogs import CallCogsWriter
 from call_log import CallLog
 from consent_record import ConsentRecorder
 from settings import Settings
@@ -19,6 +22,9 @@ from settings import Settings
 class CallServices:
     billing: Billing | None = None
     consent: ConsentRecorder | None = None
+    cogs: CallCogsWriter | None = None
+    memory: CustomerMemoryStore | None = None
+    post_call: PostCallProcessor | None = None
 
     def meter(self, log: CallLog | None) -> CallMeter | None:
         """The meter of one call. A call with no row cannot be metered, and has no tenant to bill."""
@@ -29,6 +35,8 @@ class CallServices:
     async def aclose(self) -> None:
         if self.billing is not None:
             await self.billing.aclose()
+        if self.cogs is not None:
+            await self.cogs.aclose()
 
 
 def build_call_services(settings: Settings) -> CallServices:
@@ -41,6 +49,12 @@ def build_call_services(settings: Settings) -> CallServices:
             settings.billing_database_url.get_secret_value(),
             f"{socket.gethostname()}:{settings.worker_health_port}",
         )
+    if settings.billing_database_url is not None:
+        services.cogs = CallCogsWriter(settings.billing_database_url.get_secret_value())
+    if settings.database_url is not None:
+        db_url = settings.database_url.get_secret_value()
+        services.memory = CustomerMemoryStore(db_url)
+        services.post_call = PostCallProcessor(db_url, services.memory)
     if (
         settings.database_url is not None
         and settings.consent_root_key is not None

@@ -21,9 +21,12 @@ from typing import Any, Final
 
 import asyncpg
 from asyncpg.pool import PoolConnectionProxy
+from redis.asyncio.cluster import RedisCluster
+from redis.exceptions import RedisError
 
 LEADS_SCOPE: Final = "leads:write"
 KEY_PREFIX: Final = "arohha_live_"
+LEAD_STREAM_KEY: Final = "{arohha:leads}:due"
 # The same person is not rung again sooner than this, however often their lead is re-sent.
 REPEAT_GAP: Final = "2 minutes"
 _INDIA_MOBILE: Final = re.compile(r"^\+91[6-9]\d{9}$")
@@ -84,10 +87,20 @@ def hash_key(key: str) -> str:
 
 
 class LeadStore:
-    def __init__(self, database_url: str, max_size: int = 4) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        max_size: int = 4,
+        *,
+        redis_cluster_url: str | None = None,
+        redis_remap_host: str | None = None,
+    ) -> None:
         self._url = database_url
         self._max_size = max_size
+        self._redis_url = redis_cluster_url
+        self._redis_remap_host = redis_remap_host
         self._pool: asyncpg.Pool | None = None
+        self._redis: RedisCluster | None = None
         self._create_lock = asyncio.Lock()
 
     async def _get_pool(self) -> asyncpg.Pool:
@@ -98,10 +111,31 @@ class LeadStore:
                 )
             return self._pool
 
+    async def _notify_dialer(self, lead_id: str, tenant_id: uuid.UUID) -> None:
+        if not self._redis_url:
+            return
+        try:
+            if self._redis is None:
+                client = RedisCluster.from_url(self._redis_url, decode_responses=True)
+                await client.initialize()
+                self._redis = client
+            await self._redis.xadd(
+                LEAD_STREAM_KEY,
+                {"lead_id": lead_id, "tenant_id": str(tenant_id)},
+                maxlen=1000,
+                approximate=True,
+            )
+        except (RedisError, OSError, TimeoutError):
+            # Best-effort wakeup; Postgres fallback poll picks up any missed signal within 0.5 s.
+            return
+
     async def aclose(self) -> None:
         if self._pool is not None:
             await self._pool.close()
             self._pool = None
+        if self._redis is not None:
+            await self._redis.aclose()
+            self._redis = None
 
     async def key_owner(self, key: str) -> ApiKeyOwner | None:
         """Who a key belongs to, or None when it is unknown, revoked or expired."""
@@ -215,8 +249,10 @@ class LeadStore:
                 source,
             )
         assert row is not None
+        lead_id = str(row["lead_id"])
+        await self._notify_dialer(lead_id, tenant_id)
         return {
-            "lead_id": str(row["lead_id"]),
+            "lead_id": lead_id,
             "status": row["status"],
             "created": bool(row["created"]),
             "next_attempt_at": row["next_attempt_at"].isoformat(),

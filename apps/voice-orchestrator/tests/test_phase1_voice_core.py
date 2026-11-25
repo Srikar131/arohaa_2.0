@@ -1,0 +1,256 @@
+"""Phase 1 end-to-end verification tests for the voice core, COGS, trunk routing, and lead dialer."""
+
+from __future__ import annotations
+
+import array
+import datetime as dt
+import math
+import uuid
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from billing.journal import SettlementRejectedError, _validate
+from call_cogs import DEFAULT_RATE_CARD, CallUsageMetrics, calculate_call_cogs
+from lead_calls import LeadDialer
+from phone_calls import PhoneCalls
+from pipeline.answer_templates import speak_turn
+from pipeline.asr_normalizer import AsrNormalizer, build_asr_biasing, clarification_prompt
+from pipeline.audio_frontend import SAMPLE_RATE_HZ, AudioFrontend
+from pipeline.fact_list import read_fact_list
+from pipeline.prosody_normalizer import ProsodyNormalizer, micro_filler
+from pipeline.turn_detector import EXTENDED_SILENCE_MS, MIN_SILENCE_MS, IndicTurnDetector, VoicemailDetector
+from pipeline.zero_guess_verifier import SessionFacts, VerifyContext
+from settings import Settings
+from tenant_facts import tenant_facts
+from trunk_manager import TrunkManager, TrunkSpec
+
+from arohha_contracts.generated.billing_v1 import CallSettlement
+
+FACTS_PATH = Path(__file__).resolve().parents[3] / "tenants" / "arohha" / "facts.toml"
+
+
+def _tenant_facts() -> Any:
+    compiled = read_fact_list(FACTS_PATH)
+    return tenant_facts(
+        compiled.tenant.slug,
+        uuid.uuid4(),
+        compiled.maps_document(str(uuid.uuid4()), 1),
+        compiled.canonical_json,
+        compiled.prompt_prefix,
+        industry_vertical=compiled.tenant.industry_vertical,
+        phoneme_lexicon=(
+            ("Arohha", "te-IN", "ఆరోహా"),
+            ("Hitech city", "en-IN", "Hi-Tech City"),
+        ),
+    )
+
+
+def _pcm_frame(amplitude: int, freq_hz: float = 320.0, noise: int = 0) -> bytes:
+    n = SAMPLE_RATE_HZ * 20 // 1000
+    buf = array.array("h", [0] * n)
+    for i in range(n):
+        sig = amplitude * math.sin(2.0 * math.pi * freq_hz * i / SAMPLE_RATE_HZ)
+        dc_rumble = noise * math.sin(2.0 * math.pi * 40.0 * i / SAMPLE_RATE_HZ)
+        buf[i] = int(max(-32767, min(32767, sig + dc_rumble)))
+    return buf.tobytes()
+
+
+def test_audio_frontend_cleans_rumble_and_detects_speech() -> None:
+    frontend = AudioFrontend()
+    # Quiet low-frequency ceiling-fan rumble should not trigger speech
+    rumble = _pcm_frame(amplitude=0, noise=450)
+    quiet_stats = frontend.process(rumble)
+    assert not quiet_stats.is_speech
+
+    # Quiet caller speech (1500 amplitude) should be detected and gently boosted toward target RMS
+    speech = _pcm_frame(amplitude=1500, freq_hz=420.0, noise=300)
+    speech_stats = frontend.process(speech)
+    assert speech_stats.is_speech
+    assert len(speech_stats.pcm) == len(speech)
+    assert speech_stats.rms > 800.0
+
+
+def test_asr_biasing_and_accent_repair_preserve_numbers_and_repair_terms() -> None:
+    facts = _tenant_facts()
+    biasing = build_asr_biasing(facts)
+    assert "Arohha" in biasing.keyterms
+    assert len(biasing.keyterms) <= 40
+    assert len(biasing.prompt) <= 240
+
+    normalizer = AsrNormalizer.from_facts(facts)
+    repaired = normalizer.normalize("What is the prise and diskaunt on watsap?", "en-IN")
+    assert "price" in repaired.text
+    assert "discount" in repaired.text
+    assert "WhatsApp" in repaired.text
+    assert not repaired.is_unclear
+    assert len(repaired.repairs) == 3
+
+    unclear = normalizer.normalize("...", "te-IN")
+    assert unclear.is_unclear
+    assert "clear" in clarification_prompt("te-IN").lower()
+
+
+def test_turn_detector_and_voicemail_amd() -> None:
+    eot = IndicTurnDetector()
+    # Incomplete Telugu/Hindi thoughts wait longer
+    assert eot.recommended_silence_ms("నాకు రేపు సాయంత్రం కానీ") == EXTENDED_SILENCE_MS
+    assert eot.recommended_silence_ms("मुझे एक appointment लेकिन") == EXTENDED_SILENCE_MS
+    # Clear questions commit quickly
+    assert eot.recommended_silence_ms("ఒక నిమిషానికి ఎంత అవుతుంది?") == MIN_SILENCE_MS
+    assert eot.recommended_silence_ms("What is the consultation price please") == MIN_SILENCE_MS
+
+    amd = VoicemailDetector()
+    assert amd.check("Hello?", elapsed_seconds=1.2) is None
+    hit = amd.check("The number you have dialled is currently switched off", elapsed_seconds=2.5)
+    assert hit is not None
+    assert "AMD_" in hit
+
+
+def test_prosody_normalizer_and_refreshed_templates_pass_verifier() -> None:
+    facts = _tenant_facts()
+    prosody = ProsodyNormalizer(facts.phoneme_lexicon)
+    prepared = prosody.prepare("Arohha price ₹600 and 18% GST", "te-IN")
+    assert "ఆరోహా" in prepared
+    assert "600 రూపాయలు" in prepared
+    assert "18 శాతం" in prepared
+    assert micro_filler("hi-IN")
+
+    # Verify refreshed templates in all 3 languages pass zero_guess_verifier
+    session = SessionFacts()
+    for lang in ("te-IN", "hi-IN", "en-IN"):
+        ctx = VerifyContext(
+            caller_last_turn="price and address please",
+            now_ist=dt.datetime(2026, 11, 25, 11, 0, tzinfo=dt.timezone(dt.timedelta(hours=5, minutes=30))),
+            language=lang,
+        )
+        turn = speak_turn(
+            [
+                {"template": "PRICE", "item_id": "CALL_PER_MINUTE"},
+                {"template": "ADDRESS"},
+                {"template": "ESCALATION"},
+            ],
+            facts.data,
+            session,
+            ctx,
+        )
+        assert len(turn.spoken) == 3
+        assert turn.spoken[0].template == "PRICE"
+        assert turn.spoken[1].template == "ADDRESS"
+        assert turn.spoken[2].escalated
+
+
+def test_dynamic_plan_validation_and_paisa_to_paisa_cogs() -> None:
+    # Dynamic prepaid rate (e.g. Starter plan = 275 paise/pulse = Rs 5.50/min) is accepted
+    valid_starter = CallSettlement(
+        event_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        call_id=uuid.uuid4(),
+        billing_mode="PREPAID_WALLET",
+        pulse_cost_paise=275,
+        reserved_pulses=2,
+        billed_pulses=2,
+        charged_paise=550,
+        refund_paise=0,
+        answered_seconds=45,
+        ended_at=dt.datetime(2026, 11, 25, 12, 0, tzinfo=dt.UTC),
+        settled_by="WORKER",
+    )
+    _validate(valid_starter)
+
+    # Tampered charge mismatch is still rejected
+    bad_charge = valid_starter.model_copy(update={"charged_paise": 500})
+    with pytest.raises(SettlementRejectedError):
+        _validate(bad_charge)
+
+    # Exact 6-layer COGS calculation
+    metrics = CallUsageMetrics(
+        call_id=valid_starter.call_id,
+        tenant_id=valid_starter.tenant_id,
+        call_duration_seconds=65,
+        billed_pulses=3,
+        retail_revenue_paise=825,
+        telco_route_key="PLIVO_OUTBOUND",
+        asr_model="saaras:v3-realtime",
+        asr_audio_seconds=65.0,
+        asr_speech_seconds=28.0,
+        llm_model_id="gemini-3.5-flash",
+        llm_input_tokens_uncached=4000,
+        llm_input_tokens_cached=12000,
+        llm_output_tokens=300,
+        tts_provider="sarvam",
+        tts_characters=240,
+        infra_worker_seconds=66.0,
+        whatsapp_templates_sent=1,
+    )
+    cogs = calculate_call_cogs(metrics, DEFAULT_RATE_CARD)
+    assert cogs.telco_pulses == 2  # ceil(65 / 60)
+    assert cogs.total_cogs_subpaise == (
+        cogs.telco_cost_subpaise
+        + cogs.asr_cost_subpaise
+        + cogs.llm_cost_subpaise
+        + cogs.tts_cost_subpaise
+        + cogs.infra_cost_subpaise
+        + cogs.whatsapp_cost_subpaise
+    )
+    assert Decimal("0.00") < cogs.gross_margin_percentage <= Decimal("100.00")
+
+
+async def test_trunk_manager_lcr_failover_and_dialer_capacity() -> None:
+    settings = Settings.model_validate(
+        {
+            "app_env": "development",
+            "allow_mock_providers": True,
+            "livekit_url": "ws://127.0.0.1:7880",
+            "livekit_api_key": "key",
+            "livekit_api_secret": "secret-secret-secret-secret-secret",
+            "max_concurrent_calls": 50,
+        }
+    )
+    assert settings.max_concurrent_calls == 50
+
+    trunks = TrunkManager(settings)
+    plivo = TrunkSpec(
+        trunk_id="t-plivo",
+        name="plivo",
+        provider="PLIVO",
+        direction="OUTBOUND",
+        sip_address="plivo.example",
+        livekit_trunk_id="lk-plivo",
+        auth_username=None,
+        auth_password=None,
+        max_concurrent_channels=100,
+        max_cps=10,
+        cost_per_minute_subpaise=420_000,
+        priority=100,
+    )
+    tata = TrunkSpec(
+        trunk_id="t-tata",
+        name="tata",
+        provider="TATA_TELE",
+        direction="OUTBOUND",
+        sip_address="tata.example",
+        livekit_trunk_id="lk-tata",
+        auth_username=None,
+        auth_password=None,
+        max_concurrent_channels=300,
+        max_cps=25,
+        cost_per_minute_subpaise=250_000,
+        priority=100,
+    )
+    trunks._trunks = [plivo, tata]
+
+    ordered = trunks.candidates_for_outbound()
+    assert [t.provider for t in ordered] == ["TATA_TELE", "PLIVO"]
+
+    await trunks.acquire_outbound(tata)
+    trunks.mark_failed(tata, cooldown_seconds=30.0)
+    trunks.release_outbound(tata)
+    failover = trunks.candidates_for_outbound()
+    assert [t.provider for t in failover] == ["PLIVO"]
+
+    phone = PhoneCalls(settings, providers=None)  # type: ignore[arg-type]
+    dialer = LeadDialer("postgresql://u:p@127.0.0.1:5432/db", phone, max_concurrent_calls=50)
+    assert dialer.available_slots() == 50
+    await trunks.aclose()

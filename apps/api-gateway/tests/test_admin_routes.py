@@ -153,3 +153,59 @@ def test_open_questions_are_listed_and_closed_once() -> None:
         }
         assert client.post(f"/admin/v1/escalations/{uuid.uuid4()}/close", headers=AUTH).status_code == 404
         assert client.post(f"/admin/v1/escalations/{CALL_ID}/close").status_code == 401
+
+
+def test_escalation_reply_records_owner_answer_and_callback() -> None:
+    class FakeEscalationService:
+        def __init__(self) -> None:
+            self.calls: list[tuple[uuid.UUID, Any]] = []
+
+        async def aclose(self) -> None:
+            return None
+
+        async def reply_to_escalation(self, escalation_id: uuid.UUID, req: Any) -> dict[str, Any] | None:
+            self.calls.append((escalation_id, req))
+            if escalation_id != CALL_ID:
+                return None
+            return {
+                "escalation_id": str(escalation_id),
+                "status": "OWNER_REPLIED",
+                "promoted_to_fact_graph": req.save_to_fact_graph,
+                "callback_scheduled": req.schedule_callback,
+            }
+
+    app = app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))
+    svc = FakeEscalationService()
+    app.state.escalation_service = svc
+    with TestClient(app) as client:
+        missing = client.post(
+            f"/admin/v1/escalations/{CALL_ID}/reply",
+            headers=AUTH,
+            json={"reply_text": "   "},
+        )
+        assert missing.status_code == 422
+
+        ok = client.post(
+            f"/admin/v1/escalations/{CALL_ID}/reply",
+            headers=AUTH,
+            json={
+                "reply_text": "Weekend parking is free for 2 hours.",
+                "save_to_fact_graph": True,
+                "schedule_callback": True,
+            },
+        )
+        assert ok.status_code == 200
+        assert ok.json() == {
+            "escalation_id": str(CALL_ID),
+            "status": "OWNER_REPLIED",
+            "promoted_to_fact_graph": True,
+            "callback_scheduled": True,
+        }
+        assert (
+            client.post(
+                f"/admin/v1/escalations/{uuid.uuid4()}/reply",
+                headers=AUTH,
+                json={"reply_text": "Answered"},
+            ).status_code
+            == 404
+        )

@@ -187,6 +187,12 @@ ADAPTER_CATALOG: Final[tuple[AdapterSpec, ...]] = (
         ProviderPort.OBJECT_STORAGE, DEFAULT_ADAPTER_NAME, "mocks.object_storage", "LocalObjectStorageMock"
     ),
     _mock(ProviderPort.KEY_MANAGEMENT, DEFAULT_ADAPTER_NAME, "mocks.key_management", "LocalKmsMock"),
+    # Production India-resident control-plane adapters (API_GATEWAY_APP).
+    _real(ProviderPort.WHATSAPP, "meta_cloud", "providers.whatsapp_cloud", "MetaWhatsappCloudProvider"),
+    _real(ProviderPort.PAYMENTS, "razorpay", "providers.razorpay", "RazorpayPaymentsProvider"),
+    _real(ProviderPort.DLT_DND_LOOKUP, "india_dlt", "providers.dlt_dnd", "IndiaDltDndLookupProvider"),
+    _real(ProviderPort.OBJECT_STORAGE, "gcp_gcs", "providers.gcp_storage", "GcsObjectStorageProvider"),
+    _real(ProviderPort.KEY_MANAGEMENT, "gcp_kms", "providers.gcp_kms", "GcpKmsProvider"),
 )
 
 
@@ -482,9 +488,7 @@ def resolve_ports(
     return ResolvedProviders(resolved)
 
 
-def resolve_named_adapter(
-    port: ProviderPort, name: str, *, environ: Mapping[str, str] | None = None
-) -> Any:
+def resolve_named_adapter(port: ProviderPort, name: str, *, environ: Mapping[str, str] | None = None) -> Any:
     """Build the catalog adapter called ``name`` for ``port``, whatever ``PROVIDER_<PORT>`` selects.
 
     For an app that offers a choice of engines beside its default one. The same rules hold: the

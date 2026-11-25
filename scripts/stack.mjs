@@ -114,6 +114,8 @@ function ensureLocalCredentials() {
     `AROHHA_OWNER_DB_PASSWORD=${secret()}`,
     `AROHHA_APP_DB_PASSWORD=${secret()}`,
     `AROHHA_PLATFORM_DB_PASSWORD=${secret()}`,
+    `ADMIN_API_TOKEN=${secret()}0000000000000000`,
+    `CUSTOMER_SESSION_SECRET=${secret()}0000000000000000`,
     `LIVEKIT_API_KEY=devkey${randomBytes(6).toString("hex")}`,
     `LIVEKIT_API_SECRET=${secret()}`,
     "",

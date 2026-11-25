@@ -112,6 +112,17 @@ export function rupees(paise: number): string {
   return `₹${(paise / 100).toFixed(2)}`;
 }
 
+/** 1 paisa = 10,000 subpaise (10^6 subpaise = ₹1). Shows 4 decimals for exact internal COGS. */
+export function rupeesFromSubpaise(subpaise: number): string {
+  const safe = Number.isFinite(subpaise) ? subpaise : 0;
+  return `₹${(safe / 1_000_000).toFixed(4)}`;
+}
+
+export function percent(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return `${safe.toFixed(2)}%`;
+}
+
 export function shortModel(model: string): string {
   return model.replace(/^gemini-/, "").replace(/^saaras:/, "");
 }

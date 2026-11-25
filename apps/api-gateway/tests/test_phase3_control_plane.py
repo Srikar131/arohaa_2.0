@@ -1,0 +1,696 @@
+"""Phase 3 end-to-end tests: real India-resident adapters, CRM webhooks, Customer SaaS & FinOps API."""
+
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import json
+import uuid
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+from auth import CustomerAuthError, issue_customer_token, verify_customer_token
+from crm_connectors import (
+    CRM_PROVIDERS,
+    CrmWebhookService,
+    normalize_crm_payload,
+    verify_crm_hmac,
+)
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
+from main import create_app
+from outbox_relay import UnsafeWebhookTargetError, sign_outbox_payload, validate_webhook_url_safe
+from providers.dlt_dnd import IndiaDltDndLookupProvider
+from providers.gcp_auth import GcpTokenSource, HttpJsonResponse
+from providers.gcp_kms import GcpKmsProvider
+from providers.gcp_storage import GcsObjectStorageProvider
+from providers.razorpay import RazorpayPaymentsProvider
+from providers.whatsapp_cloud import (
+    InMemoryCloudWhatsappStore,
+    MetaWhatsappCloudProvider,
+)
+from pydantic import SecretStr
+from settings import Settings
+from website_ingestor import UnsafeIngestUrlError, ingest_website_url, parse_html_to_fact_draft
+
+from arohha_contracts.generated.whatsapp_cards_v1 import (
+    MissedCallCard,
+    NeedsYouOwnerCard,
+    OwnerReply,
+    QuickReply,
+)
+from arohha_contracts.provider_gate import (
+    API_GATEWAY_APP,
+    get_provider,
+    provider_variable,
+)
+from arohha_contracts.providers import (
+    PORT_PROTOCOLS,
+    DataResidency,
+    KmsInvalidCiphertextError,
+    MandateDebitRequest,
+    PaymentOrderRequest,
+    PreferenceQuery,
+    ProviderDataResidencyError,
+    ProviderPort,
+    PutObjectRequest,
+    UpiMandateRequest,
+    WhatsappStatusUpdate,
+)
+
+
+def _rsa_private_key_pem() -> str:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+
+
+def _fake_sa_env(extra: Mapping[str, str] | None = None) -> dict[str, str]:
+    sa = json.dumps(
+        {
+            "type": "service_account",
+            "project_id": "arohha-india-prod",
+            "client_email": "arohha@arohha-india-prod.iam.gserviceaccount.com",
+            "private_key": _rsa_private_key_pem(),
+        }
+    )
+    env = {
+        "APP_ENV": "production",
+        "ALLOW_MOCK_PROVIDERS": "false",
+        "DATABASE_URL": "postgresql://arohha_app:pw@127.0.0.1:5432/arohha",
+        "GCP_REGION": "asia-south1",
+        "GCP_SERVICE_ACCOUNT_JSON": sa,
+        "RAZORPAY_KEY_ID": "rzp_live_123456",
+        "RAZORPAY_KEY_SECRET": "sec_123456",
+        "RAZORPAY_WEBHOOK_SECRET": "whsec_123456",
+        "WHATSAPP_PHONE_NUMBER_ID": "10987654321",
+        "WHATSAPP_ACCESS_TOKEN": "EAAB_live_token",
+        "WHATSAPP_APP_SECRET": "meta_app_secret",
+        "WHATSAPP_VERIFY_TOKEN": "arohha_verify_token",
+        "DLT_SCRUB_API_URL": "https://dlt.example.in",
+        "DLT_SCRUB_API_KEY": "dlt_key_123",
+    }
+    if extra:
+        env.update(extra)
+    return env
+
+
+def test_provider_gate_loads_all_five_real_adapters_in_production() -> None:
+    env = _fake_sa_env(
+        {
+            provider_variable(ProviderPort.WHATSAPP): "meta_cloud",
+            provider_variable(ProviderPort.PAYMENTS): "razorpay",
+            provider_variable(ProviderPort.DLT_DND_LOOKUP): "india_dlt",
+            provider_variable(ProviderPort.OBJECT_STORAGE): "gcp_gcs",
+            provider_variable(ProviderPort.KEY_MANAGEMENT): "gcp_kms",
+        }
+    )
+    assert API_GATEWAY_APP == "api-gateway"
+    for port in (
+        ProviderPort.WHATSAPP,
+        ProviderPort.PAYMENTS,
+        ProviderPort.DLT_DND_LOOKUP,
+        ProviderPort.OBJECT_STORAGE,
+        ProviderPort.KEY_MANAGEMENT,
+    ):
+        adapter = get_provider(port, environ=env)
+        assert isinstance(adapter, PORT_PROTOCOLS[port])
+        assert adapter.residency is DataResidency.INDIA
+        assert not getattr(adapter, "MOCK_PROVIDER_NOT_FOR_PROD", False)
+
+
+@pytest.mark.asyncio
+async def test_razorpay_provider_orders_mandates_and_webhook_hmac() -> None:
+    async def transport(
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout_seconds: float = 15.0,
+    ) -> HttpJsonResponse:
+        payload = json.loads(body.decode("utf-8")) if body else None
+        if url.endswith("/orders"):
+            amt = payload["amount"] if payload else 50000
+            return HttpJsonResponse(
+                status=200,
+                body=json.dumps(
+                    {
+                        "id": "order_Rzp001",
+                        "amount": amt,
+                        "amount_paid": 0,
+                        "amount_due": amt,
+                        "currency": "INR",
+                        "receipt": (payload or {}).get("receipt", "rcpt_1"),
+                        "status": "created",
+                        "attempts": 0,
+                        "created_at": 1760000000,
+                        "notes": (payload or {}).get("notes", {}),
+                    }
+                ).encode(),
+                headers={},
+            )
+        if url.endswith("/customers"):
+            return HttpJsonResponse(200, b'{"id":"cust_123"}', {})
+        if url.endswith("/payments/create/recurring"):
+            return HttpJsonResponse(200, b'{"razorpay_payment_id":"pay_rec1","status":"captured"}', {})
+        if url.endswith("/cancel"):
+            return HttpJsonResponse(200, b'{"id":"tok_1","customer_id":"cust_123","max_amount":50000}', {})
+        return HttpJsonResponse(404, b"{}", {})
+
+    rzp = RazorpayPaymentsProvider(
+        key_id="rzp_live_x",
+        key_secret="sec_y",
+        webhook_secret="wh_secret",
+        transport=transport,
+    )
+    order = await rzp.create_order(
+        PaymentOrderRequest(amount_paise=120000, receipt="rcpt_test_1", notes={"tenant_id": "t1"})
+    )
+    assert order.order_id == "order_Rzp001"
+    assert order.amount_paise == 120000
+
+    mandate = await rzp.create_upi_mandate(
+        UpiMandateRequest(customer_reference="Tenant A", max_amount_paise=2000000, receipt="m_1")
+    )
+    assert mandate.customer_id == "cust_123"
+
+    debit_hi = await rzp.charge_upi_mandate(
+        MandateDebitRequest(token_id="tok_1", amount_paise=1600000, receipt="deb_1")
+    )
+    assert debit_hi.requires_customer_approval is True
+    assert debit_hi.status == "pending_customer_approval"
+
+    cancelled = await rzp.cancel_upi_mandate("tok_1")
+    assert cancelled.status == "cancelled"
+
+    raw_wh = b'{"event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_1","amount":120000}}}}'
+    sig = hmac.new(b"wh_secret", raw_wh, hashlib.sha256).hexdigest()
+    assert rzp.verify_webhook_signature(raw_wh, sig) is True
+    assert rzp.verify_webhook_signature(raw_wh, "deadbeef") is False
+    ev = rzp.parse_webhook(raw_wh, "evt_001")
+    assert ev.event == "payment.captured"
+
+
+@pytest.mark.asyncio
+async def test_meta_whatsapp_cloud_provider_send_dedup_and_status() -> None:
+    store = InMemoryCloudWhatsappStore()
+    sent_count = 0
+
+    async def transport(
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout_seconds: float = 15.0,
+    ) -> HttpJsonResponse:
+        nonlocal sent_count
+        sent_count += 1
+        return HttpJsonResponse(200, f'{{"messages":[{{"id":"wamid.live-{sent_count}"}}]}}'.encode(), {})
+
+    wa = MetaWhatsappCloudProvider(
+        phone_number_id="1001",
+        access_token="tok",
+        app_secret="app_sec",
+        verify_token="verify_123",
+        store=store,
+        transport=transport,
+    )
+    tenant_id = uuid.uuid4()
+    esc_id = uuid.uuid4()
+    card = NeedsYouOwnerCard(
+        card_type="NEEDS_YOU_OWNER",
+        tenant_id=tenant_id,
+        call_id=uuid.uuid4(),
+        escalation_id=esc_id,
+        to_e164="+919876543210",
+        summary_line="Caller asked about Sunday morning dental cleanings",
+        caller_masked="+91 XXXXX XXX10",
+        caller_language="en-IN",
+        quick_replies=[
+            QuickReply(id="reply_yes", title="Yes available"),
+            QuickReply(id="reply_promote", title="Save to FAQ"),
+        ],
+        detail_url="https://app.arohha.in/escalations/1",
+    )
+    res1 = await wa.send_card(card, idempotency_key="idem-1")
+    res2 = await wa.send_card(card, idempotency_key="idem-1")
+    assert sent_count == 1
+    assert res1.provider_message_id == "wamid.live-1"
+    assert res2.duplicate is True
+
+    missed = MissedCallCard(
+        card_type="MISSED_SERVICE_CALL",
+        tenant_id=tenant_id,
+        call_id=uuid.uuid4(),
+        to_e164="+919876543211",
+        template_name="missed_call_followup",
+        business_name="Smile Clinic",
+        context_line="Sorry we missed your call.",
+        buttons=[
+            QuickReply(id="cb_now", title="Call me back"),
+            QuickReply(id="cb_later", title="Call tomorrow"),
+        ],
+    )
+    await wa.send_card(missed)
+    updated = await wa.apply_status_update(
+        tenant_id, WhatsappStatusUpdate(provider_message_id="wamid.live-1", status="DELIVERED")
+    )
+    assert updated is not None
+    assert updated.status == "DELIVERED"
+
+    inbound = await wa.record_owner_reply(
+        OwnerReply(
+            tenant_id=tenant_id,
+            escalation_id=esc_id,
+            reply_text="Yes, 9am to 1pm on Sundays",
+            save_to_fact_graph=True,
+            source="WHATSAPP",
+        ),
+        from_e164="+919876543210",
+    )
+    assert inbound.direction == "INBOUND"
+    assert wa.verify_subscription_challenge("subscribe", "verify_123", "ch_ok") == "ch_ok"
+    assert wa.verify_subscription_challenge("subscribe", "wrong", "ch_ok") is None
+
+    payload = b'{"entry":[]}'
+    sig = f"sha256={hmac.new(b'app_sec', payload, hashlib.sha256).hexdigest()}"
+    assert wa.verify_webhook_signature(payload, sig) is True
+
+
+@pytest.mark.asyncio
+async def test_gcp_storage_and_kms_enforce_asia_south1_and_crypto_envelope() -> None:
+    sa_pem = _rsa_private_key_pem()
+    tokens = GcpTokenSource(
+        client_email="arohha@arohha-india-prod.iam.gserviceaccount.com",
+        private_key_pem=sa_pem,
+        static_token="ya29.test-token",
+    )
+    with pytest.raises(ProviderDataResidencyError):
+        GcsObjectStorageProvider(token_source=tokens, location="us-central1")
+    with pytest.raises(ProviderDataResidencyError):
+        GcpKmsProvider(token_source=tokens, location="europe-west1")
+
+    objects: dict[str, bytes] = {}
+
+    async def gcs_transport(
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout_seconds: float = 15.0,
+    ) -> HttpJsonResponse:
+        if method == "POST" and "upload/storage/v1" in url:
+            objects["k"] = body or b""
+            return HttpJsonResponse(
+                200,
+                b'{"name":"calls/c1.wav","bucket":"arohha-audio-in","etag":"e1","generation":"42","size":"5"}',
+                {},
+            )
+        if method == "GET" and "alt=media" in url:
+            return HttpJsonResponse(200, objects["k"], {})
+        if method == "GET":
+            return HttpJsonResponse(
+                200,
+                (
+                    b'{"name":"calls/c1.wav","bucket":"arohha-audio-in","etag":"e1",'
+                    b'"generation":"42","size":"5","contentType":"audio/wav"}'
+                ),
+                {},
+            )
+        return HttpJsonResponse(200, b"{}", {})
+
+    gcs = GcsObjectStorageProvider(token_source=tokens, transport=gcs_transport)
+    india_key = "projects/p/locations/asia-south1/keyRings/r/cryptoKeys/k"
+    put_res = await gcs.put_object(
+        PutObjectRequest(bucket="arohha-audio-in", key="calls/c1.wav", body=b"hello", kms_key_id=india_key)
+    )
+    assert put_res.version_id == "42"
+    got = await gcs.get_object("arohha-audio-in", "calls/c1.wav")
+    assert got.body == b"hello"
+    signed = gcs.presign_get_url("arohha-audio-in", "calls/c1.wav", 600)
+    assert "X-Goog-Algorithm=GOOG4-RSA-SHA256" in signed
+    assert "X-Goog-Signature=" in signed
+
+    stored_aad: dict[bytes, str] = {}
+
+    async def kms_transport(
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout_seconds: float = 15.0,
+    ) -> HttpJsonResponse:
+        data = json.loads(body.decode()) if body else {}
+        if url.endswith(":encrypt"):
+            ct = base64.b64decode(data["plaintext"])[::-1]
+            stored_aad[ct] = str(data["additionalAuthenticatedData"])
+            return HttpJsonResponse(
+                200, json.dumps({"ciphertext": base64.b64encode(ct).decode()}).encode(), {}
+            )
+        if url.endswith(":decrypt"):
+            ct = base64.b64decode(data["ciphertext"])
+            if stored_aad.get(ct) != data["additionalAuthenticatedData"]:
+                return HttpJsonResponse(400, b'{"error":"INVALID_ARGUMENT"}', {})
+            return HttpJsonResponse(
+                200, json.dumps({"plaintext": base64.b64encode(ct[::-1]).decode()}).encode(), {}
+            )
+        if url.endswith("/cryptoKeyVersions"):
+            ver = {"name": f"{india_key}/cryptoKeyVersions/1", "state": "ENABLED"}
+            return HttpJsonResponse(200, json.dumps({"cryptoKeyVersions": [ver]}).encode(), {})
+        if url.endswith(":destroy"):
+            return HttpJsonResponse(200, b'{"destroyTime":"2026-12-25T00:00:00Z"}', {})
+        return HttpJsonResponse(404, b"{}", {})
+
+    kms = GcpKmsProvider(token_source=tokens, transport=kms_transport)
+    dek = await kms.generate_data_key(india_key, encryption_context={"tenant": "t1", "principal": "p1"})
+    plain = await kms.decrypt(dek.ciphertext_blob, encryption_context={"tenant": "t1", "principal": "p1"})
+    assert plain == dek.plaintext
+    with pytest.raises(KmsInvalidCiphertextError):
+        await kms.decrypt(dek.ciphertext_blob, encryption_context={"tenant": "t1", "principal": "WRONG"})
+    deleted = await kms.schedule_key_deletion(india_key, pending_window_days=14)
+    assert deleted.state == "PendingDeletion"
+
+
+@pytest.mark.asyncio
+async def test_india_dlt_provider_promotional_block_and_fail_closed_unknown() -> None:
+    async def transport(
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout_seconds: float = 15.0,
+    ) -> HttpJsonResponse:
+        if url.endswith("/v1/dnd/check"):
+            req = json.loads((body or b"{}").decode())
+            if req["recipient_e164"] == "+919999900001":
+                return HttpJsonResponse(
+                    200,
+                    b'{"outcome":"BLOCKED","blocked_categories":["REAL_ESTATE"],"block_all_promotional":false}',
+                    {},
+                )
+            return HttpJsonResponse(404, b"{}", {})
+        return HttpJsonResponse(
+            200,
+            (
+                b'{"status":"REGISTERED","telemarketer_id":"TM_1",'
+                b'"header_clis":["+914012345678"],"consent_template_ids":["C1"]}'
+            ),
+            {},
+        )
+
+    dlt = IndiaDltDndLookupProvider(api_base_url="https://dlt.in", api_key="k", transport=transport)
+    blocked = await dlt.check_recipient_preference(
+        PreferenceQuery(
+            recipient_e164="+919999900001",
+            category="REAL_ESTATE",
+            call_kind="PROMOTIONAL",
+            at=dt.datetime.now(dt.UTC),
+        )
+    )
+    assert blocked.outcome == "BLOCKED"
+    unknown = await dlt.check_recipient_preference(
+        PreferenceQuery(
+            recipient_e164="+919999900002",
+            category="REAL_ESTATE",
+            call_kind="PROMOTIONAL",
+            at=dt.datetime.now(dt.UTC),
+        )
+    )
+    assert unknown.outcome == "UNKNOWN"
+    reg = await dlt.lookup_sender_registration("PE_999")
+    assert reg.status == "REGISTERED"
+    assert reg.telemarketer_id == "TM_1"
+
+
+def test_all_seven_crm_payload_normalizers_and_hmac() -> None:
+    samples: dict[str, dict[str, Any]] = {
+        "SHOPIFY": {
+            "id": 991,
+            "name": "#1042",
+            "total_price": "2499.00",
+            "customer": {"first_name": "Kiran", "last_name": "Rao", "phone": "9876543210"},
+        },
+        "WOOCOMMERCE": {
+            "id": 55,
+            "number": "WC-55",
+            "total": "1499",
+            "billing": {"first_name": "Priya", "last_name": "Nair", "phone": "09876543211"},
+        },
+        "ZOHO_CRM": {
+            "data": [
+                {
+                    "id": "z1",
+                    "Full_Name": "Suresh Kumar",
+                    "Mobile": "+91 98765-43212",
+                    "Lead_Source": "Website",
+                }
+            ]
+        },
+        "LEADSQUARED": {
+            "ProspectID": "ls_7",
+            "FirstName": "Asha",
+            "LastName": "Verma",
+            "Phone": "919876543213",
+            "mx_Course_Interested": "NEET Crash Course",
+        },
+        "FRESHDESK": {
+            "freshdesk_webhook": {
+                "ticket_id": 88,
+                "ticket_requester_name": "Vikram",
+                "ticket_requester_phone": "+919876543214",
+                "ticket_subject": "Installation delay",
+            }
+        },
+        "PRACTO": {
+            "patient": {"name": "Meena", "mobile": "9876543215"},
+            "appointment": {"id": "ap1", "doctor_name": "Dr. Reddy", "slot_time": "11:00 AM"},
+        },
+        "HEALTHPLIX": {
+            "visit_id": "hp1",
+            "patient_name": "Ramesh",
+            "mobile": "9876543216",
+            "clinic_name": "Care Dental",
+            "followup_date": "Tomorrow 5 PM",
+        },
+    }
+    assert set(samples) == CRM_PROVIDERS
+    for provider, body in samples.items():
+        lead = normalize_crm_payload(provider, body)
+        assert lead.provider == provider
+        assert lead.phone_e164.startswith("+91")
+        assert len(lead.phone_e164) == 13
+        assert lead.customer_name
+
+    raw = b'{"hello":"world"}'
+    b64_sig = base64.b64encode(hmac.new(b"s3cr3t", raw, hashlib.sha256).digest()).decode()
+    assert verify_crm_hmac(raw, b64_sig, "s3cr3t", "SHOPIFY") is True
+    assert verify_crm_hmac(raw, "bad", "s3cr3t", "SHOPIFY") is False
+
+
+@pytest.mark.asyncio
+async def test_customer_auth_website_ingestor_and_ssrf_guards() -> None:
+    tid = uuid.uuid4()
+    tok = issue_customer_token(secret="cust_secret", tenant_id=tid, user_id=tid, ttl_seconds=600)
+    sess = verify_customer_token(tok, secret="cust_secret")
+    assert sess.tenant_id == tid
+    with pytest.raises(CustomerAuthError):
+        verify_customer_token(tok, secret="wrong_secret")
+
+    with pytest.raises(UnsafeIngestUrlError):
+        await ingest_website_url("http://127.0.0.1:8080/internal", business_name="X")
+    with pytest.raises(UnsafeWebhookTargetError):
+        await validate_webhook_url_safe("https://169.254.169.254/latest/meta-data")
+
+    draft = parse_html_to_fact_draft(
+        source_url="https://smileclinic.in",
+        html="""
+        <html><head><title>Smile Dental Clinic Hyderabad</title></head>
+        <body>
+          <h1>Root Canal Treatment</h1>
+          <p>Root Canal Specialist - Rs 3,500</p>
+          <p>Dental Scaling & Polishing - INR 999</p>
+          <p>Open Mon-Sat 9:00 AM to 8:00 PM</p>
+          <script>alert('ignore me')</script>
+        </body></html>
+        """,
+        business_name="Smile Dental",
+        rendered_with="test",
+    )
+    assert any("3,500" in v for v in draft.entity_price_map.values())
+    assert "business_hours" in draft.hours_map
+    assert "ignore me" not in draft.compiled_prompt_prefix
+    sig = sign_outbox_payload("wh_sec", 1700000000, b"{}")
+    assert sig.startswith("v1=")
+
+
+def test_phase3_http_routes_crm_customer_and_finops() -> None:
+    class StubLeadStore:
+        def __init__(self, tid: uuid.UUID) -> None:
+            self.tid = tid
+            self.dispatched: list[tuple[uuid.UUID, dict[str, Any]]] = []
+
+        async def key_owner(self, api_key: str) -> uuid.UUID | None:
+            return self.tid if api_key == "arohha_live_test_key" else None
+
+        async def add_lead(self, tenant_id: uuid.UUID, payload: dict[str, Any]) -> dict[str, Any]:
+            self.dispatched.append((tenant_id, payload))
+            return {"lead_id": str(uuid.uuid4()), "status": "PENDING"}
+
+        async def aclose(self) -> None:
+            return None
+
+    class StubCustomerStore:
+        def __init__(self, tid: uuid.UUID) -> None:
+            self.tid = tid
+
+        async def get_roi_report(self, tenant_id: uuid.UUID, *, days: int = 30) -> dict[str, Any]:
+            assert tenant_id == self.tid
+            return {
+                "tenant_id": str(tenant_id),
+                "kpis": {"total_calls": 42, "converted_outcomes": 11, "total_spend_paise": 25200},
+            }
+
+        async def create_preset_agent(self, tenant_id: uuid.UUID, vertical: str) -> dict[str, Any]:
+            return {
+                "agent_id": str(uuid.uuid4()),
+                "vertical": vertical.upper(),
+                "role": "SPEED_TO_LEAD",
+            }
+
+        async def ingest_website_fact_graph(self, tenant_id: uuid.UUID, url: str) -> dict[str, Any]:
+            raise UnsafeIngestUrlError("blocked localhost")
+
+        async def aclose(self) -> None:
+            return None
+
+    class StubFinOpsStore:
+        async def get_pnl_summary(self, *, days: int = 30) -> dict[str, Any]:
+            return {
+                "window_days": days,
+                "summary": {
+                    "total_calls": 42,
+                    "total_revenue_paise": 25200,
+                    "total_cogs_subpaise": 62000000,
+                    "gross_margin_pct": 75.4,
+                },
+            }
+
+        async def upsert_sip_trunk(self, body: dict[str, Any]) -> dict[str, Any]:
+            return {"trunk_id": str(uuid.uuid4()), **body}
+
+        async def aclose(self) -> None:
+            return None
+
+    tid = uuid.uuid4()
+    admin_token = "admin_tok_" + "x" * 32
+    settings = Settings(
+        app_env="development",
+        allow_mock_providers=True,
+        database_url=SecretStr("postgresql://arohha_app:pw@127.0.0.1:1/db"),
+        redis_cluster_url=SecretStr("redis://127.0.0.1:6379"),
+        admin_api_token=SecretStr(admin_token),
+        customer_session_secret=SecretStr("cust_secret_" + "x" * 32),
+    )
+    app = create_app(settings=settings, probes=())
+    stub_leads = StubLeadStore(tid)
+    app.state.lead_store = stub_leads
+    app.state.customer_store = StubCustomerStore(tid)
+    app.state.finops_store = StubFinOpsStore()
+    app.state.crm_service = CrmWebhookService(None)
+
+    with TestClient(app) as client:
+        auth_res = client.post("/customer/v1/auth/session", json={"api_key": "arohha_live_test_key"})
+        assert auth_res.status_code == 200
+        bearer = auth_res.json()["access_token"]
+
+        roi = client.get("/customer/v1/roi", headers={"Authorization": f"Bearer {bearer}"})
+        assert roi.status_code == 200
+        assert roi.json()["kpis"]["total_calls"] == 42
+        assert "total_cogs_subpaise" not in roi.text
+
+        preset = client.post(
+            "/customer/v1/agents/preset",
+            headers={"Authorization": f"Bearer {bearer}"},
+            json={"vertical": "REAL_ESTATE"},
+        )
+        assert preset.status_code == 201
+        assert preset.json()["vertical"] == "REAL_ESTATE"
+
+        bad_url = client.post(
+            "/customer/v1/fact-graphs/ingest-url",
+            headers={"Authorization": f"Bearer {bearer}"},
+            json={"url": "http://127.0.0.1/secret"},
+        )
+        assert bad_url.status_code == 422
+
+        crm_res = client.post(
+            "/v1/crm/ZOHO_CRM/webhook",
+            headers={"Authorization": "Bearer arohha_live_test_key"},
+            json={"Full_Name": "Anitha Rao", "Phone": "9876501234", "Lead_Source": "Meta Ads"},
+        )
+        assert crm_res.status_code == 202
+        body = crm_res.json()
+        assert body["accepted"] is True
+        assert body["sla_target_seconds"] == 30
+        assert len(stub_leads.dispatched) == 1
+        assert stub_leads.dispatched[0][1]["phone"] == "+919876501234"
+
+        assert client.get("/admin/v1/finops/pnl").status_code == 401
+        pnl = client.get("/admin/v1/finops/pnl", headers={"Authorization": f"Bearer {admin_token}"})
+        assert pnl.status_code == 200
+        assert pnl.json()["summary"]["gross_margin_pct"] == 75.4
+
+        trunk = client.post(
+            "/admin/v1/fleet/trunks",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={
+                "name": "plivo-mumbai-01",
+                "provider": "PLIVO",
+                "direction": "BOTH",
+                "sip_address": "12345.zt.plivo.com",
+                "max_concurrent_channels": 200,
+                "max_cps": 25,
+                "cost_per_minute_subpaise": 420000,
+            },
+        )
+        assert trunk.status_code == 201
+        assert trunk.json()["provider"] == "PLIVO"
+
+
+def test_production_boot_with_gateway_vendor_ports_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ALLOW_MOCK_PROVIDERS", "false")
+    monkeypatch.setenv("GATEWAY_VENDOR_PORTS", "none")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://arohha_app:pw@127.0.0.1:1/db")
+    monkeypatch.setenv("REDIS_CLUSTER_URL", "redis://127.0.0.1:6379")
+    monkeypatch.setenv("CUSTOMER_SESSION_SECRET", "cust_prod_" + "x" * 32)
+
+    app = create_app(probes=())
+    tok = issue_customer_token(
+        secret="cust_prod_" + "x" * 32,
+        tenant_id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        ttl_seconds=300,
+    )
+    with TestClient(app) as client:
+        assert client.get("/healthz").status_code == 200
+        assert client.post("/v1/webhooks/razorpay").status_code == 503
+        assert client.get("/v1/webhooks/whatsapp").status_code == 503
+        topup = client.post(
+            "/customer/v1/billing/topup-order",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"amount_paise": 50000},
+        )
+        assert topup.status_code == 503

@@ -76,6 +76,7 @@ class CallLog:
         fact_graph_id: uuid.UUID,
         recordings_dir: Path | None,
         caller_e164: str | None = None,
+        agent_id: uuid.UUID | None = None,
     ) -> None:
         self.call_id = uuid.uuid4()
         self._database_url = database_url
@@ -83,6 +84,7 @@ class CallLog:
         self._fact_graph_id = fact_graph_id
         self._recordings_dir = recordings_dir
         self._caller_e164 = caller_e164
+        self._agent_id = agent_id
         self._connection: asyncpg.Connection | None = None
         self._lock = asyncio.Lock()
         self._entries: list[dict[str, Any]] = []
@@ -105,6 +107,14 @@ class CallLog:
     def is_open(self) -> bool:
         """The call row exists, so rows that point at it can be written."""
         return self._open
+
+    @property
+    def entries(self) -> tuple[dict[str, Any], ...]:
+        return tuple(self._entries)
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        return tuple(self._languages)
 
     @property
     def recording_path(self) -> Path | None:
@@ -140,8 +150,8 @@ class CallLog:
             """
             INSERT INTO call_sessions (call_id, tenant_id, fact_graph_id, voice_model_id, direction,
                                        did_or_trunk_e164, trai_series_route, call_status,
-                                       transcript_redacted, caller_e164, a2p_declaration_ref)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, 'IN_PROGRESS', $8::jsonb, $9, $10)
+                                       transcript_redacted, caller_e164, a2p_declaration_ref, agent_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'IN_PROGRESS', $8::jsonb, $9, $10, $11)
             """,
             self.call_id,
             self._tenant_id,
@@ -153,6 +163,7 @@ class CallLog:
             json.dumps(self._entries, ensure_ascii=False),
             self._caller_e164,
             a2p_declaration_ref,
+            self._agent_id,
         )
 
     def said(self, speaker: str, text: str, at_ms: int, **fields: Any) -> None:

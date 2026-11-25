@@ -1,0 +1,14 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/customer-web
+!apps/superadmin-web/package.json
+!packages/shared-schemas/ts/package.json
+!packages/shared-schemas/tools/package.json
+**/node_modules
+**/.next
+**/.env*
+**/tests
+**/*.tsbuildinfo

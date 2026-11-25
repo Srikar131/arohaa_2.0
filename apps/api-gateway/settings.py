@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     platform_database_url: SecretStr | None = None
     admin_api_token: SecretStr | None = None
     recordings_dir: str | None = None
+    # Customer SaaS dashboard session signing secret + optional Cloud KMS resource for CRM secrets.
+    customer_session_secret: SecretStr | None = None
+    crm_kms_key_id: str | None = None
 
     @field_validator("database_url")
     @classmethod

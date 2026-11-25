@@ -234,6 +234,9 @@ class ControlApi:
             log,
             self._services.meter(log),
             self._services.consent,
+            self._services.cogs,
+            self._services.memory,
+            self._services.post_call,
         )
         task = asyncio.create_task(self._run(session, room))
         self._calls.add(task)

@@ -113,7 +113,13 @@ async def run_worker(
         logger.info("the phone line is enabled")
         if settings.billing_database_url is not None:
             # Leads sent in by a business are rung from here (lead_calls.py).
-            dialer = LeadDialer(settings.billing_database_url.get_secret_value(), phone)
+            dialer = LeadDialer(
+                settings.billing_database_url.get_secret_value(),
+                phone,
+                max_concurrent_calls=settings.max_concurrent_calls,
+                redis_cluster_url=settings.redis_cluster_url,
+                redis_remap_host=settings.redis_cluster_remap_host,
+            )
             dialing = asyncio.create_task(dialer.run())
     if settings.browser_call_enabled and providers is not None:
         calls = ControlApi(settings, providers, phone, services)

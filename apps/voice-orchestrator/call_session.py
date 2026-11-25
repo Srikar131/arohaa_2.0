@@ -39,23 +39,32 @@ import datetime as dt
 import json
 import logging
 import time
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
+from agents.memory import CustomerMemoryStore
+from agents.post_call import PostCallProcessor, extract_post_call_intelligence
+from agents.tools import ToolExecutor
 from call_billing import LOW_BALANCE_CLOSE_SECONDS, BillingUnavailableError, CallMeter
+from call_cogs import CallCogsWriter, CallUsageMetrics
 from call_log import CallLog
 from call_recorder import CallRecorder
 from consent_record import ConsentRecorder, purpose_for
 from engines import LLM_MODELS, TTS_ENGINES
 from livekit import rtc
 from pipeline.answer_templates import LANGUAGES
+from pipeline.asr_normalizer import AsrNormalizer, build_asr_biasing, clarification_prompt
+from pipeline.audio_frontend import AudioFrontend
+from pipeline.prosody_normalizer import ProsodyNormalizer
+from pipeline.turn_detector import IndicTurnDetector, VoicemailDetector
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.providers import (
     SARVAM_REALTIME_ASR_MODELS,
     AsrConfigUpdate,
     AsrFinalTranscript,
+    AsrPartialTranscript,
     AsrSessionClosed,
     AsrSessionConfig,
     AsrSpeechStarted,
@@ -263,6 +272,8 @@ class CallSettings:
     a2p_declaration_ref: str | None = None
     # What the caller's data is processed for, in the consent row. Unset: decided by the direction.
     consent_purpose: str | None = None
+    # Key into vendor_rate_cards.telco_rates_subpaise (e.g. PLIVO_INBOUND, TATA_TELE_OUTBOUND, WEBRTC).
+    telco_route_key: str = "WEBRTC"
 
 
 @dataclass
@@ -272,6 +283,7 @@ class _Heard:
     speech_ended_at: float | None
     final_at: float
     last_loud_at: float | None
+    unclear: bool = False
 
 
 def _script_language(text: str) -> str | None:
@@ -336,6 +348,11 @@ class CallSession:
         log: CallLog | None = None,
         meter: CallMeter | None = None,
         consent: ConsentRecorder | None = None,
+        cogs: CallCogsWriter | None = None,
+        memory: CustomerMemoryStore | None = None,
+        post_call: PostCallProcessor | None = None,
+        tool_executor: ToolExecutor | None = None,
+        on_transfer: Callable[[str, str], Awaitable[bool]] | None = None,
     ) -> None:
         self._settings = settings
         self._engine = settings.engine
@@ -345,6 +362,23 @@ class CallSession:
         self._call_log = log
         self._meter = meter
         self._consent = consent
+        self._cogs = cogs
+        self._memory = memory
+        self._post_call = post_call
+        self._on_transfer = on_transfer
+        self._tool_executor = tool_executor or ToolExecutor(
+            on_transfer=(
+                (lambda reason: on_transfer(settings.room_name, reason))
+                if on_transfer is not None
+                else None
+            )
+        )
+        self._frontend = AudioFrontend()
+        self._asr_biasing = build_asr_biasing(facts)
+        self._asr_normalizer = AsrNormalizer.from_facts(facts)
+        self._turn_detector = IndicTurnDetector(settings.engine.silence_ms)
+        self._amd = VoicemailDetector()
+        self._prosody = ProsodyNormalizer(facts.phoneme_lexicon)
         self._consent_written = False
         self._consent_task: asyncio.Task[None] | None = None
         self._recorder = CallRecorder(TTS_SAMPLE_RATE)
@@ -355,7 +389,13 @@ class CallSession:
         # Set when the call is being ended early: no new turn starts.
         self._closing_call = False
         self._current_turn: asyncio.Task[None] | None = None
-        self._loop = VoiceLoop(facts, llm, settings.engine.llm_model)
+        self._loop = VoiceLoop(
+            facts,
+            llm,
+            settings.engine.llm_model,
+            caller_e164=log.caller_e164 if log is not None else None,
+            tool_executor=self._tool_executor,
+        )
         self._room = rtc.Room()
         self._source = rtc.AudioSource(TTS_SAMPLE_RATE, 1, queue_size_ms=_PLAYOUT_QUEUE_MS)
         self._asr: StreamingAsrSession | None = None
@@ -377,6 +417,11 @@ class CallSession:
         self._language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
         self._turns = 0
         self._tts_characters = 0
+        self._asr_audio_seconds = 0.0
+        self._asr_speech_seconds = 0.0
+        self._llm_input_uncached = 0
+        self._llm_input_cached = 0
+        self._llm_output_tokens = 0
         self._started_at = time.perf_counter()
 
     # -- room -----------------------------------------------------------------
@@ -418,6 +463,15 @@ class CallSession:
             # The call is answered. Reserve its first pulse before a word is said.
             if not await self._admit():
                 return
+            if self._memory is not None and self._call_log is not None and self._call_log.caller_e164:
+                prior = await self._memory.load(self._call_log.tenant_id, self._call_log.caller_e164)
+                if prior is not None:
+                    ctx_text = prior.as_prompt_context()
+                    if ctx_text:
+                        self._facts = replace(self._facts, caller_memory_context=ctx_text)
+                        self._loop._facts = self._facts
+                    if prior.preferred_language in LANGUAGES:
+                        self._language = prior.preferred_language
             tasks = [
                 asyncio.create_task(self._pump_microphone(caller)),
                 asyncio.create_task(self._read_transcripts()),
@@ -464,10 +518,57 @@ class CallSession:
             await self._record_consent(played=False)
             if self._meter is not None:
                 await self._meter.finish(dt.datetime.now(dt.UTC))
+            worker_seconds = time.perf_counter() - self._started_at
+            if self._post_call is not None and self._call_log is not None and self._call_log.is_open:
+                call_secs = (
+                    round(self._recorder.seconds()) if self._recorder.started else round(worker_seconds)
+                )
+                extraction = extract_post_call_intelligence(
+                    self._call_log.entries,
+                    self._tool_executor.state,
+                    call_status=self._final_status or ("FAILED" if self._failed else "COMPLETED_RESOLVED"),
+                    direction=self._settings.direction,
+                    detected_languages=self._call_log.languages,
+                    duration_seconds=call_secs,
+                )
+                await self._post_call.process(
+                    tenant_id=self._call_log.tenant_id,
+                    call_id=self._call_log.call_id,
+                    agent_id=self._facts.agent_id,
+                    caller_e164=self._call_log.caller_e164,
+                    extraction=extraction,
+                    language=self._language,
+                )
+            if self._cogs is not None and self._call_log is not None and self._call_log.is_open:
+                call_seconds = (
+                    round(self._recorder.seconds()) if self._recorder.started else round(worker_seconds)
+                )
+                billed_pulses = self._meter.billed_pulses if self._meter is not None else 0
+                revenue_paise = self._meter.charged_paise if self._meter is not None else 0
+                await self._cogs.record(
+                    CallUsageMetrics(
+                        call_id=self._call_log.call_id,
+                        tenant_id=self._call_log.tenant_id,
+                        call_duration_seconds=call_seconds,
+                        billed_pulses=billed_pulses,
+                        retail_revenue_paise=revenue_paise,
+                        telco_route_key=self._settings.telco_route_key,
+                        asr_model=self._engine.asr_model,
+                        asr_audio_seconds=float(billed) if billed is not None else self._asr_audio_seconds,
+                        asr_speech_seconds=self._asr_speech_seconds,
+                        llm_model_id=self._engine.llm_model,
+                        llm_input_tokens_uncached=self._llm_input_uncached,
+                        llm_input_tokens_cached=self._llm_input_cached,
+                        llm_output_tokens=self._llm_output_tokens,
+                        tts_provider=self._engine.tts_engine,
+                        tts_characters=self._tts_characters,
+                        infra_worker_seconds=worker_seconds,
+                    )
+                )
             self._log(
                 "call_ended",
                 reason=self._end_reason,
-                seconds=round(time.perf_counter() - self._started_at, 1),
+                seconds=round(worker_seconds, 1),
                 turns=self._turns,
                 asr_billed_seconds=billed,
                 tts_characters=self._tts_characters,
@@ -603,6 +704,8 @@ class CallSession:
                 silence_duration_ms=self._engine.silence_ms,
                 # English words stay in English letters, which is how the fact list spells them.
                 mode="codemix",
+                prompt=self._asr_biasing.prompt,
+                keyterms=self._asr_biasing.keyterms,
             )
         )
 
@@ -613,18 +716,21 @@ class CallSession:
                 pcm = event.frame.data.tobytes()
                 self._recorder.start()
                 self._recorder.caller(pcm)
+                frame = self._frontend.process(pcm)
+                self._asr_audio_seconds += _FRAME_MS / 1000.0
                 if self._speaking and (self._uninterruptible or not self._engine.barge_in):
                     # Silence keeps Sarvam's clock running without hearing the agent's own voice.
-                    pcm = bytes(len(pcm))
+                    asr_pcm = bytes(len(pcm))
                 else:
-                    samples = memoryview(pcm).cast("h")
-                    if max(max(samples), -min(samples)) >= _LOUD_PEAK:
+                    asr_pcm = frame.pcm
+                    if frame.is_speech or frame.peak >= _LOUD_PEAK:
                         self._last_loud_at = time.perf_counter()
+                        self._asr_speech_seconds += _FRAME_MS / 1000.0
                 asr = self._asr
                 if asr is None:
                     continue
                 with contextlib.suppress(ProviderError):
-                    await asr.send_audio(pcm)
+                    await asr.send_audio(asr_pcm)
         finally:
             await stream.aclose()
 
@@ -635,9 +741,20 @@ class CallSession:
             assert asr is not None
             async for event in asr.events():
                 if isinstance(event, AsrSpeechStarted):
+                    self._turn_detector.on_speech_start()
                     self._log("caller_speech_started", utterance=event.utterance_id)
                     if self._speaking and not self._uninterruptible and self._engine.barge_in:
                         self._hold()
+                elif isinstance(event, AsrPartialTranscript):
+                    now = time.perf_counter()
+                    self._turn_detector.on_partial(event.text, now)
+                    if self._settings.direction == "OUTBOUND":
+                        amd_hit = self._amd.check(event.text, elapsed_seconds=now - self._started_at)
+                        if amd_hit is not None:
+                            self._log("voicemail_detected", reason=amd_hit)
+                            self._final_status = "NO_ANSWER"
+                            self._end("voicemail or carrier message")
+                            return
                 elif isinstance(event, AsrFinalTranscript) and not event.text.strip():
                     self._release("nothing was said")
                 elif (
@@ -649,17 +766,32 @@ class CallSession:
                     self._log("acknowledged", text=event.text.strip())
                     self._release("the caller only acknowledged")
                 elif isinstance(event, AsrFinalTranscript):
+                    now = time.perf_counter()
+                    if self._settings.direction == "OUTBOUND":
+                        amd_hit = self._amd.check(event.text, elapsed_seconds=now - self._started_at)
+                        if amd_hit is not None:
+                            self._log("voicemail_detected", reason=amd_hit)
+                            self._final_status = "NO_ANSWER"
+                            self._end("voicemail or carrier message")
+                            return
                     self._language = _call_language(event.text, self._language)
+                    normalized = self._asr_normalizer.normalize(event.text, self._language)
+                    if normalized.repairs:
+                        self._log("asr_repaired", repairs=list(normalized.repairs))
+                    if normalized.is_unclear and not normalized.text:
+                        self._release("nothing was said")
+                        continue
                     self._heard.put_nowait(
                         _Heard(
-                            event.text.strip(),
+                            normalized.text or event.text.strip(),
                             self._language,
                             getattr(asr, "speech_ended_at", None),
-                            getattr(asr, "final_arrived_at", None) or time.perf_counter(),
+                            getattr(asr, "final_arrived_at", None) or now,
                             self._last_loud_at,
+                            unclear=normalized.is_unclear,
                         )
                     )
-                    self._log("heard", text=event.text.strip(), sarvam_language=event.language)
+                    self._log("heard", text=normalized.text, sarvam_language=event.language)
                     if self._engine.asr_language == "auto" and self._engine.redetect_language:
                         # Detect the language afresh for the next thing the caller says.
                         with contextlib.suppress(ProviderError):
@@ -778,11 +910,17 @@ class CallSession:
         )
         kinds: list[str] = []
         try:
-            async for part in self._loop.answer(heard.text, heard.language, trace):
-                kinds.append(part.template or part.kind)
-                for clause in part.clauses:
-                    trace.spoken.append(clause)
-                    await self._say(clause, heard.language, kind=part.template or part.kind, turn=number)
+            if heard.unclear:
+                kinds.append("CLARIFY")
+                prompt = clarification_prompt(heard.language)
+                trace.spoken.append(prompt)
+                await self._say(prompt, heard.language, kind="CLARIFY", turn=number)
+            else:
+                async for part in self._loop.answer(heard.text, heard.language, trace):
+                    kinds.append(part.template or part.kind)
+                    for clause in part.clauses:
+                        trace.spoken.append(clause)
+                        await self._say(clause, heard.language, kind=part.template or part.kind, turn=number)
         except asyncio.CancelledError:
             # The caller spoke. Stop at once; what was said so far stays in the conversation.
             cut_short = self._audio_started and not self._closing_call
@@ -799,6 +937,12 @@ class CallSession:
         finally:
             await self._finish_speaking()
         usage = trace.usage
+        if usage is not None:
+            cached = usage.cached_content_token_count or 0
+            uncached = max(0, (usage.prompt_token_count or 0) - cached)
+            self._llm_input_uncached += uncached
+            self._llm_input_cached += cached
+            self._llm_output_tokens += usage.candidates_token_count or 0
         timings = {
             "speech_end_to_transcript": _ms(heard.final_at, heard.speech_ended_at),
             "transcript_to_llm_first_text": _ms(trace.llm_first_text_at, heard.final_at),
@@ -887,7 +1031,8 @@ class CallSession:
         """
         language = _voice_language(text, language)
         session = await self._tts_session(language)
-        await session.send_text(text)
+        tts_text = self._prosody.prepare(text, language)
+        await session.send_text(tts_text)
         await session.flush()
         leftover = b""
         started_ms: int | None = None

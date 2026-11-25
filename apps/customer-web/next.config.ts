@@ -1,7 +1,11 @@
+import path from "node:path";
+
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  outputFileTracingRoot: path.join(__dirname, "../.."),
   poweredByHeader: false,
   // FR-14: builds run on a machine with 8 GB of RAM. These are the options from the official
   // memory-usage guide (https://nextjs.org/docs/app/guides/memory-usage, checked 2026-11-08).

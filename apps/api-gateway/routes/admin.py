@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from admin_store import CALL_STATUSES, ESCALATION_STATUSES, AdminStore, recording_file
+from escalation_service import EscalationReplyRequest, EscalationService
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 from lead_store import LeadRejectedError, LeadsNotEnabledError, LeadStore
@@ -83,6 +84,32 @@ async def close_escalation(store: Store, escalation_id: uuid.UUID) -> dict[str, 
     if not await store.close_escalation(escalation_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such open question")
     return {"status": "CLOSED"}
+
+
+@router.post("/escalations/{escalation_id}/reply")
+async def reply_escalation(
+    request: Request,
+    store: Store,
+    escalation_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    """Record the owner's reply to an open question and optionally promote/schedule callback."""
+    del store  # Bearer auth + platform availability checked via dependency
+    raw_reply = body.get("reply_text")
+    if not isinstance(raw_reply, str) or not raw_reply.strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "reply_text is required")
+    service: EscalationService = request.app.state.escalation_service
+    result = await service.reply_to_escalation(
+        escalation_id,
+        EscalationReplyRequest(
+            reply_text=raw_reply.strip()[:1000],
+            save_to_fact_graph=bool(body.get("save_to_fact_graph", False)),
+            schedule_callback=bool(body.get("schedule_callback", False)),
+        ),
+    )
+    if result is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such open question")
+    return result
 
 
 @router.get("/leads")

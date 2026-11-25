@@ -5,7 +5,22 @@
  */
 
 import { gatewayBaseUrl } from "@/lib/gateway";
-import type { Call, CallDetail, Escalation, LabOptions, Lead, Overview, Tenant } from "@/lib/types";
+import type {
+  BillingPlan,
+  Call,
+  CallDetail,
+  DidNumber,
+  Escalation,
+  FinOpsAlert,
+  FinOpsCallCogs,
+  FinOpsPnl,
+  LabOptions,
+  Lead,
+  Overview,
+  SipTrunk,
+  Tenant,
+  VendorRateCard,
+} from "@/lib/types";
 
 export class BackendError extends Error {
   constructor(
@@ -151,3 +166,63 @@ export function checkServices(): Promise<ServiceCheck[]> {
     check("Voice worker", `${workerBaseUrl()}/readyz`, () => "LiveKit reachable"),
   ]);
 }
+
+async function gatewayJsonWrite<T>(path: string, body: unknown, method = "POST"): Promise<T> {
+  const response = await gatewayFetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const parsed = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail =
+      typeof parsed?.detail === "string"
+        ? parsed.detail
+        : `The API gateway answered with HTTP ${response.status}.`;
+    throw new BackendError(detail, response.status);
+  }
+  return (await response.json()) as T;
+}
+
+export const getFinOpsPnl = (days = 30) => gatewayJson<FinOpsPnl>(`/finops/pnl?days=${days}`);
+
+export const getFinOpsCalls = async (limit = 50) =>
+  (await gatewayJson<{ calls: FinOpsCallCogs[] }>(`/finops/calls?limit=${limit}`)).calls;
+
+export const getFinOpsAlerts = async (thresholdPct = 20) =>
+  (await gatewayJson<{ alerts: FinOpsAlert[] }>(`/finops/alerts?threshold_pct=${thresholdPct}`)).alerts;
+
+export const getRateCards = async () =>
+  (await gatewayJson<{ rate_cards: VendorRateCard[] }>("/finops/rate-cards")).rate_cards;
+
+export const createRateCard = (body: Record<string, unknown>) =>
+  gatewayJsonWrite<VendorRateCard>("/finops/rate-cards", body);
+
+export const getBillingPlans = async () =>
+  (await gatewayJson<{ plans: BillingPlan[] }>("/finops/plans")).plans;
+
+export const upsertBillingPlan = (body: Record<string, unknown>) =>
+  gatewayJsonWrite<BillingPlan>("/finops/plans", body);
+
+export const assignTenantPlan = (tenantId: string, planSlug: string) =>
+  gatewayJsonWrite<Record<string, unknown>>(
+    `/finops/tenants/${encodeURIComponent(tenantId)}/plan`,
+    { plan_slug: planSlug },
+  );
+
+export const getSipTrunks = async () =>
+  (await gatewayJson<{ trunks: SipTrunk[] }>("/fleet/trunks")).trunks;
+
+export const upsertSipTrunk = (body: Record<string, unknown>) =>
+  gatewayJsonWrite<SipTrunk>("/fleet/trunks", body);
+
+export const getDidNumbers = async () =>
+  (await gatewayJson<{ numbers: DidNumber[] }>("/fleet/numbers")).numbers;
+
+export const upsertDidNumber = (body: Record<string, unknown>) =>
+  gatewayJsonWrite<DidNumber>("/fleet/numbers", body);
+
+export const replyToEscalation = (
+  id: string,
+  body: { reply_text: string; save_to_fact_graph: boolean; schedule_callback: boolean },
+) => gatewayJsonWrite<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, body);

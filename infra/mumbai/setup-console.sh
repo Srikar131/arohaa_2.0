@@ -39,14 +39,21 @@ set_line PLATFORM_DATABASE_URL "$platform_url"
 set_line ADMIN_API_TOKEN "$(openssl rand -hex 32)"
 set_line CONSOLE_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=')"
 set_line CONSOLE_SESSION_SECRET "$(openssl rand -hex 32)"
+set_line CUSTOMER_SESSION_SECRET "$(openssl rand -hex 32)"
 
 compose() {
   sudo docker compose --env-file "$stack_env" --env-file "$voice_env" -f "$compose_file" "$@"
 }
 
 services=(api-gateway)
+if grep -q '^  outbox-relay:' "$compose_file"; then
+  services+=(outbox-relay)
+fi
 if grep -q '^  console:' "$compose_file"; then
   services+=(console)
+fi
+if grep -q '^  customer-web:' "$compose_file"; then
+  services+=(customer-web)
 fi
 compose build "${services[@]}"
 compose up -d --force-recreate "${services[@]}"
@@ -71,4 +78,12 @@ if [[ " ${services[*]} " == *" console "* ]]; then
     exit 1
   fi
   echo "the Control Room is up on 127.0.0.1:3001"
+fi
+if [[ " ${services[*]} " == *" customer-web "* ]]; then
+  if ! wait_for http://127.0.0.1:3000/api/health; then
+    echo "the customer portal is not ready; its last log lines:" >&2
+    compose logs --tail 40 customer-web >&2
+    exit 1
+  fi
+  echo "the Customer Portal is up on 127.0.0.1:3000"
 fi

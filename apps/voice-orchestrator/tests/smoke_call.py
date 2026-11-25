@@ -143,11 +143,14 @@ class Caller:
         for clip in self._clips:
             sent = await self._send(clip, started, sent)
             self._mark = time.perf_counter()
-            self._agent_first_loud_after = None
+            self._reset_first_loud_marker()
             sent = await self._silence_until_agent_done(started, sent, quiet_s=1.5, limit_s=30)
             assert self._agent_first_loud_after is not None
             self.waits_ms.append(round((self._agent_first_loud_after - self._mark) * 1000))
         await self.room.disconnect()
+
+    def _reset_first_loud_marker(self) -> None:
+        self._agent_first_loud_after = None
 
 
 def token(room: str, identity: str) -> str:

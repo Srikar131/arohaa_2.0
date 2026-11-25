@@ -1,0 +1,364 @@
+import { gatewayBaseUrl } from "@/lib/gateway";
+import { getCustomerToken } from "@/lib/session";
+
+export class CustomerApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+export interface RoiKpis {
+  total_calls: number;
+  resolved_calls: number;
+  escalated_calls: number;
+  missed_recovered_calls: number;
+  no_answer_calls: number;
+  compliance_blocked_calls: number;
+  converted_outcomes: number;
+  answer_rate_pct: number;
+  avg_duration_seconds: number;
+  median_turn_latency_ms: number;
+  p95_turn_latency_ms: number;
+  zero_guess_intercepts: number;
+  total_spend_paise: number;
+  cost_per_conversion_paise: number;
+  pending_escalations: number;
+  resolved_escalations: number;
+}
+
+export interface RoiReport {
+  tenant_id: string;
+  brand_name: string;
+  industry_vertical: string;
+  kyc_status: string;
+  wallet_balance_paise: number;
+  window_days: number;
+  kpis: RoiKpis;
+  daily_series: Array<{ day: string; calls: number; resolved: number; spend_paise: number }>;
+}
+
+export interface CustomerCallSummary {
+  call_id: string;
+  agent_id: string | null;
+  direction: string;
+  caller_e164: string | null;
+  call_status: string;
+  duration_seconds: number;
+  charged_amount_paise: number;
+  detected_languages: string[];
+  p50_turn_latency_ms: number | null;
+  p95_turn_latency_ms: number | null;
+  structured_extraction: Record<string, unknown>;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface CustomerCallDetail extends CustomerCallSummary {
+  fact_graph_id: string;
+  voice_model_id: string;
+  did_or_trunk_e164: string;
+  barge_in_count: number;
+  zero_guess_intercepts: number;
+  transcript_redacted: Array<{ speaker?: string; text?: string; at_ms?: number; language?: string }>;
+  recording_s3_uri: string | null;
+  call_objective: string | null;
+}
+
+export interface CustomerAgent {
+  agent_id: string;
+  name: string;
+  role: string;
+  vertical: string;
+  persona_name: string;
+  primary_language: string;
+  supported_languages: string[];
+  llm_model: string;
+  system_instructions: string;
+  tools_enabled: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface FactGraphVersion {
+  fact_graph_id: string;
+  version_number: number;
+  status: string;
+  entity_price_map: Record<string, string>;
+  hours_map: Record<string, string>;
+  fact_map: Record<string, string>;
+  strict_bargaining_policy?: string;
+  created_at: string;
+}
+
+export interface CampaignItem {
+  campaign_id: string;
+  name: string;
+  call_category: string;
+  trai_route: string;
+  status: string;
+  agent_id: string | null;
+  lead_count: number;
+  answered_count: number;
+  created_at: string;
+}
+
+export interface EscalationItem {
+  escalation_id: string;
+  call_id: string;
+  caller_phone: string | null;
+  caller_language: string;
+  unverified_question_summary: string | null;
+  intent_category: string;
+  status: string;
+  owner_response_text: string | null;
+  promoted_to_fact_graph: boolean;
+  created_at: string;
+}
+
+export interface IntegrationItem {
+  integration_id: string;
+  provider: string;
+  status: string;
+  config: Record<string, unknown>;
+  updated_at: string;
+}
+
+export interface WebhookEndpointItem {
+  webhook_endpoint_id: string;
+  url: string;
+  events: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ApiKeyItem {
+  key_id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface BillingSummary {
+  wallet_balance_paise: number;
+  account: {
+    billing_mode: string;
+    rate_per_minute_paise: number;
+    pulse_cost_paise: number;
+    auto_recharge_enabled: boolean;
+    gstin: string | null;
+  } | null;
+  available_plans: Array<{
+    plan_id: string;
+    slug: string;
+    display_name: string;
+    billing_mode: string;
+    monthly_base_fee_paise: number;
+    rate_per_minute_paise: number;
+    included_minutes: number;
+    max_concurrent_calls: number;
+    max_agents: number;
+  }>;
+  recent_payments: Array<{
+    payment_id: string;
+    provider_order_id: string | null;
+    amount_paise: number;
+    purpose: string;
+    status: string;
+    created_at: string;
+  }>;
+  gst_invoices: Array<{
+    invoice_id: string;
+    invoice_number: string;
+    period_start: string;
+    period_end: string;
+    total_paise: number;
+    status: string;
+  }>;
+}
+
+export async function exchangeApiKey(
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ access_token: string; tenant_id: string }> {
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/session`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ api_key: apiKey.trim() }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Authentication failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { access_token: string; tenant_id: string };
+}
+
+export async function customerFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { token?: string; fetchImpl?: typeof fetch } = {},
+): Promise<T> {
+  const token = options.token ?? (await getCustomerToken());
+  if (!token) {
+    throw new CustomerApiError("Not signed in to the business portal.", 401);
+  }
+  const fetchImpl = options.fetchImpl ?? fetch;
+  let response: Response;
+  try {
+    response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: `Bearer ${token}`,
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new CustomerApiError("Cannot reach API gateway.");
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `API gateway returned HTTP ${response.status}`, response.status);
+  }
+  return (await response.json()) as T;
+}
+
+export const getRoiReport = (days = 30) => customerFetch<RoiReport>(`/roi?days=${days}`);
+
+export const listCalls = async (status?: string, limit = 50) => {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (status) query.set("status", status);
+  return (await customerFetch<{ calls: CustomerCallSummary[] }>(`/calls?${query}`)).calls;
+};
+
+export const getCallDetail = (callId: string) =>
+  customerFetch<CustomerCallDetail>(`/calls/${encodeURIComponent(callId)}`);
+
+export const listAgents = async () =>
+  (await customerFetch<{ agents: CustomerAgent[] }>("/agents")).agents;
+
+export const createAgent = (body: Record<string, unknown>) =>
+  customerFetch<CustomerAgent>("/agents", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const createPresetAgent = (vertical: string) =>
+  customerFetch<CustomerAgent>("/agents/preset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ vertical }),
+  });
+
+export const updateAgent = (agentId: string, body: Record<string, unknown>) =>
+  customerFetch<CustomerAgent>(`/agents/${encodeURIComponent(agentId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const listFactGraphs = async () =>
+  (await customerFetch<{ fact_graphs: FactGraphVersion[] }>("/fact-graphs")).fact_graphs;
+
+export const ingestWebsiteUrl = (url: string) =>
+  customerFetch<FactGraphVersion>("/fact-graphs/ingest-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+
+export const activateFactGraph = (id: string) =>
+  customerFetch<{ fact_graph_id: string; status: string }>(`/fact-graphs/${encodeURIComponent(id)}/activate`, {
+    method: "POST",
+  });
+
+export const listCampaigns = async () =>
+  (await customerFetch<{ campaigns: CampaignItem[] }>("/campaigns")).campaigns;
+
+export const createCampaign = (body: Record<string, unknown>) =>
+  customerFetch<CampaignItem>("/campaigns", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const listNumbers = async () =>
+  (
+    await customerFetch<{
+      numbers: Array<{ number_id: string; e164_number: string; number_type: string; telecom_circle: string; status: string }>;
+    }>("/numbers")
+  ).numbers;
+
+export const listEscalations = async () =>
+  (await customerFetch<{ escalations: EscalationItem[] }>("/escalations")).escalations;
+
+export const replyEscalation = (
+  id: string,
+  body: { owner_response_text: string; promote_to_fact_graph: boolean },
+) =>
+  customerFetch<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const listIntegrations = async () =>
+  (await customerFetch<{ integrations: IntegrationItem[] }>("/integrations")).integrations;
+
+export const connectIntegration = (body: {
+  provider: string;
+  webhook_secret?: string;
+  config?: Record<string, unknown>;
+}) =>
+  customerFetch<IntegrationItem>("/integrations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const listWebhooks = async () =>
+  (await customerFetch<{ webhooks: WebhookEndpointItem[] }>("/webhooks")).webhooks;
+
+export const createWebhook = (body: { url: string; events: string[]; secret: string }) =>
+  customerFetch<WebhookEndpointItem>("/webhooks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const deleteWebhook = (endpointId: string) =>
+  customerFetch<{ disabled: boolean }>(`/webhooks/${encodeURIComponent(endpointId)}`, { method: "DELETE" });
+
+export const listApiKeys = async () =>
+  (await customerFetch<{ api_keys: ApiKeyItem[] }>("/api-keys")).api_keys;
+
+export const createApiKey = (body: { name: string; scopes: string[] }) =>
+  customerFetch<{ key_id: string; name: string; key: string; key_prefix: string }>("/api-keys", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const revokeApiKey = (keyId: string) =>
+  customerFetch<{ revoked: boolean }>(`/api-keys/${encodeURIComponent(keyId)}/revoke`, { method: "POST" });
+
+export const getBillingSummary = () => customerFetch<BillingSummary>("/billing");
+
+export const createTopupOrder = (amountPaise: number) =>
+  customerFetch<{ payment_id: string; order_id: string; amount_paise: number; receipt: string }>(
+    "/billing/topup-order",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount_paise: amountPaise }),
+    },
+  );
