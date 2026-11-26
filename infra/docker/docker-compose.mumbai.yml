@@ -306,6 +306,7 @@ services:
       REDIS_CLUSTER_URL: redis://172.31.250.11:7001
       GATEWAY_VENDOR_PORTS: ${GATEWAY_VENDOR_PORTS:-none}
       RECORDINGS_DIR: /var/lib/arohha/recordings
+      VOICE_WORKER_URL: http://127.0.0.1:8088
       TZ: Asia/Kolkata
     command: ["uvicorn", "main:create_app", "--factory", "--host", "127.0.0.1", "--port", "8000", "--no-server-header", "--timeout-graceful-shutdown", "5"]
     volumes:

@@ -798,6 +798,36 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         async def list_leads(self, tenant_id: uuid.UUID, *, limit: int = 100) -> list[dict[str, Any]]:
             return [{"lead_id": str(uuid.uuid4()), "phone_e164": "+919876543210", "status": "PENDING"}]
 
+        async def create_preset_agent(self, tenant_id: uuid.UUID, preset_key: str) -> dict[str, Any]:
+            return {
+                "agent_id": str(uuid.uuid4()),
+                "name": "Outbound Sales Specialist",
+                "role": preset_key.upper(),
+                "vertical": "GENERAL",
+                "persona_name": "Arjun",
+                "primary_language": "en-IN",
+                "is_active": True,
+            }
+
+        async def add_campaign_leads_bulk(
+            self,
+            tenant_id: uuid.UUID,
+            campaign_id: uuid.UUID,
+            leads_input: list[dict[str, Any]],
+            **_: Any,
+        ) -> dict[str, Any]:
+            return {"campaign_id": str(campaign_id), "added": len(leads_input), "updated": 0, "invalid": []}
+
+        async def list_campaign_leads(
+            self, tenant_id: uuid.UUID, campaign_id: uuid.UUID, *, limit: int = 100
+        ) -> list[dict[str, Any]]:
+            return [{"lead_id": str(uuid.uuid4()), "phone_e164": "+919876543210", "status": "PENDING"}]
+
+        async def update_campaign_status(
+            self, tenant_id: uuid.UUID, campaign_id: uuid.UUID, status: str, **_: Any
+        ) -> dict[str, Any]:
+            return {"campaign_id": str(campaign_id), "status": status}
+
         async def aclose(self) -> None:
             return None
 
@@ -917,3 +947,49 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         )
         assert plan.status_code == 201
         assert plan.json()["voice_profile"]["pace"] == 1.1
+
+        preset = client.post(
+            "/customer/v1/agents/preset",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"preset": "OUTBOUND_SALES"},
+        )
+        assert preset.status_code == 201
+        assert preset.json()["role"] == "OUTBOUND_SALES"
+
+        cid = str(uuid.uuid4())
+        bulk = client.post(
+            f"/customer/v1/campaigns/{cid}/leads/bulk",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"leads": [{"phone": "+919876543210", "name": "Ravi"}]},
+        )
+        assert bulk.status_code == 200
+        assert bulk.json()["added"] == 1
+
+        c_status = client.patch(
+            f"/customer/v1/campaigns/{cid}/status",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"status": "RUNNING"},
+        )
+        assert c_status.status_code == 200
+        assert c_status.json()["status"] == "RUNNING"
+
+        import routes.customer as customer_routes
+
+        def _fake_speak(worker_url: str, payload: dict[str, Any]) -> tuple[bytes, dict[str, str]]:
+            assert payload["language"] == "te-IN"
+            assert payload["speaker"] == "kavitha_te_conversation"
+            return b"RIFF0000WAVE", {"x-audio-seconds": "1.20"}
+
+        monkeypatch_orig = customer_routes._fetch_worker_speak
+        customer_routes._fetch_worker_speak = _fake_speak
+        try:
+            prev = client.post(
+                "/customer/v1/voice/preview",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={"text": "Hello customer", "language": "te-IN"},
+            )
+            assert prev.status_code == 200
+            assert prev.headers["content-type"].startswith("audio/wav")
+            assert prev.content == b"RIFF0000WAVE"
+        finally:
+            customer_routes._fetch_worker_speak = monkeypatch_orig

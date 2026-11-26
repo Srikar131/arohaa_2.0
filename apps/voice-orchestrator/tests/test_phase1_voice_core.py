@@ -351,3 +351,113 @@ def test_gateway_fact_builder_compiles_for_voice_worker_templates() -> None:
     )
     assert not turn.escalated
     assert len(turn.spoken) == 2
+
+
+async def test_sarvam_asr_keyterms_json_encoding_and_model_gate() -> None:
+    import json as py_json
+    from urllib.parse import parse_qs, urlsplit
+
+    from call_session import CallSession, CallSettings, EngineOptions
+    from phone_calls import Lead
+    from providers.sarvam import SarvamRealtimeAsr
+
+    from arohha_contracts.providers import AsrSessionConfig, ProviderError
+
+    captured_urls: list[str] = []
+
+    class FakeWs:
+        close_code = None
+
+        async def send_str(self, data: str) -> None:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+        def __aiter__(self) -> Any:
+            return self
+
+        async def __anext__(self) -> Any:
+            raise StopAsyncIteration
+
+    asr = SarvamRealtimeAsr("test-key")
+
+    async def fake_connect(what: str, url: str, header: str) -> Any:
+        captured_urls.append(url)
+        return FakeWs()
+
+    asr._connect = fake_connect  # type: ignore[method-assign]
+    with pytest.raises(ProviderError, match="Sarvam closed the socket"):
+        await asr.open_session(
+            AsrSessionConfig(
+                model="saaras:v4",
+                language_code="auto",
+                sample_rate_hz=16000,
+                keyterms=("Arohha", "Banjara Hills"),
+            )
+        )
+    assert len(captured_urls) == 1
+    qs = parse_qs(urlsplit(captured_urls[0]).query)
+    assert py_json.loads(qs["keyterms"][0]) == ["Arohha", "Banjara Hills"]
+
+    # CallSession._open_asr must omit keyterms on saaras:v3-realtime and include them on saaras:v4
+    seen_configs: list[Any] = []
+
+    class RecordingAsrProvider:
+        adapter_name = "recording_asr"
+
+        async def open_session(self, config: AsrSessionConfig) -> Any:
+            seen_configs.append(config)
+            return FakeWs()
+
+    compiled = read_fact_list(FACTS_PATH)
+    facts = tenant_facts(
+        compiled.tenant.slug,
+        uuid.uuid4(),
+        compiled.maps_document(str(uuid.uuid4()), 1),
+        compiled.canonical_json,
+        compiled.prompt_prefix,
+    )
+    sess_v3 = CallSession(
+        CallSettings(
+            livekit_url="ws://127.0.0.1:7880",
+            token="t",
+            room_name="r1",
+            engine=EngineOptions(llm_model="gemini-3.5-flash", asr_model="saaras:v3-realtime"),
+            max_seconds=60.0,
+        ),
+        facts,
+        llm=None,  # type: ignore[arg-type]
+        asr=RecordingAsrProvider(),  # type: ignore[arg-type]
+        tts=None,  # type: ignore[arg-type]
+    )
+    await sess_v3._open_asr()
+    assert len(seen_configs[-1].keyterms) == 0
+
+    sess_v4 = CallSession(
+        CallSettings(
+            livekit_url="ws://127.0.0.1:7880",
+            token="t",
+            room_name="r2",
+            engine=EngineOptions(llm_model="gemini-3.5-flash", asr_model="saaras:v4"),
+            max_seconds=60.0,
+        ),
+        facts,
+        llm=None,  # type: ignore[arg-type]
+        asr=RecordingAsrProvider(),  # type: ignore[arg-type]
+        tts=None,  # type: ignore[arg-type]
+    )
+    await sess_v4._open_asr()
+    assert len(seen_configs[-1].keyterms) > 0
+
+    aid = uuid.uuid4()
+    lead = Lead(
+        lead_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        phone_e164="+919876543210",
+        name="Ravi",
+        source="campaign",
+        note=None,
+        agent_id=aid,
+    )
+    assert lead.agent_id == aid

@@ -49,7 +49,7 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
     <>
       <PageHead
         title="Needs you"
-        lead="Questions the agent could not answer from the facts. The caller was told the team would call back, so each one is waiting on a person."
+        lead="Zero-guess safety queue: questions an AI agent refused to guess because the answer was missing from verified business facts (plus low-balance call alerts). Reply here to teach the business facts permanently and schedule a callback."
       >
         <div className="segmented" role="group" aria-label="Show">
           {VIEWS.map((view) => (

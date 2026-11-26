@@ -8,7 +8,7 @@ import re
 import secrets
 import sys
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,7 @@ from auth import hash_password, verify_password
 from crm_connectors import CRM_PROVIDERS
 from escalation_service import EscalationReplyRequest, EscalationService
 from fact_builder import build_manual_fact_graph, build_website_fact_graph
-from lead_store import LeadStore, normalise_phone
+from lead_store import LeadRejectedError, LeadStore, normalise_phone
 from website_ingestor import ingest_website_url
 
 from arohha_contracts.providers import KeyManagementProvider, PaymentOrderRequest, PaymentsProvider
@@ -38,6 +38,88 @@ async def _ledger_balance(conn: Any, tenant_id: uuid.UUID) -> int:
     return int(await ledger_balance_paise(conn, tenant_id))
 
 _DISALLOWED_AGENT_TOOLS: frozenset[str] = frozenset({"transfer_to_human", "request_human_transfer"})
+
+_ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
+    "OUTBOUND_SALES": {
+        "name": "Outbound Sales Specialist",
+        "role": "OUTBOUND_SALES",
+        "vertical": "GENERAL",
+        "persona_name": "Arjun",
+        "primary_language": "en-IN",
+        "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "system_instructions": (
+            "Call prospect lists politely, introduce the business clearly in 15 seconds, "
+            "share verified offerings and prices, handle questions strictly from facts, "
+            "and book an appointment or callback."
+        ),
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
+    },
+    "INBOUND_RECEPTIONIST": {
+        "name": "24/7 Inbound Receptionist",
+        "role": "INBOUND_RECEPTIONIST",
+        "vertical": "GENERAL",
+        "persona_name": "Divya",
+        "primary_language": "te-IN",
+        "supported_languages": ["te-IN", "hi-IN", "en-IN"],
+        "system_instructions": (
+            "Greet incoming callers warmly, answer timings, pricing, address, and policy questions "
+            "from verified facts, and capture booking or callback details."
+        ),
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
+    },
+    "SPEED_TO_LEAD": {
+        "name": "Instant Speed-to-Lead Caller",
+        "role": "SPEED_TO_LEAD",
+        "vertical": "GENERAL",
+        "persona_name": "Ananya",
+        "primary_language": "en-IN",
+        "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "system_instructions": (
+            "Call new web or ad enquiries within seconds, confirm what they asked for, "
+            "answer using verified business facts, and lock in a demo or visit slot."
+        ),
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
+    },
+    "FOLLOW_UP": {
+        "name": "Follow-Up & Quote Closer",
+        "role": "FOLLOW_UP",
+        "vertical": "GENERAL",
+        "persona_name": "Vikram",
+        "primary_language": "hi-IN",
+        "supported_languages": ["hi-IN", "en-IN", "te-IN"],
+        "system_instructions": (
+            "Follow up warmly with leads who previously enquired, address pending questions from "
+            "facts, and confirm their preferred next step."
+        ),
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
+    },
+    "APPOINTMENT_REMINDER": {
+        "name": "Appointment Reminder Desk",
+        "role": "APPOINTMENT_REMINDER",
+        "vertical": "GENERAL",
+        "persona_name": "Meera",
+        "primary_language": "en-IN",
+        "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "system_instructions": (
+            "Confirm upcoming appointments cleanly, share address/timings if asked, and help "
+            "reschedule when needed."
+        ),
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
+    },
+    "FEEDBACK_RECOVERY": {
+        "name": "Customer Feedback Caller",
+        "role": "FEEDBACK_RECOVERY",
+        "vertical": "GENERAL",
+        "persona_name": "Rohan",
+        "primary_language": "hi-IN",
+        "supported_languages": ["hi-IN", "en-IN", "te-IN"],
+        "system_instructions": (
+            "Thank recent customers, ask how their experience went, capture feedback cleanly, "
+            "and schedule a follow-up if anything needs attention."
+        ),
+        "tools_enabled": ["capture_lead_details", "schedule_callback"],
+    },
+}
 
 _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     "REAL_ESTATE": {
@@ -574,11 +656,13 @@ class CustomerStore:
             assert row is not None
             return _row_to_dict(row)
 
-    async def create_preset_agent(self, tenant_id: uuid.UUID, vertical: str) -> dict[str, Any]:
-        upper = vertical.upper()
+    async def create_preset_agent(self, tenant_id: uuid.UUID, preset_key: str) -> dict[str, Any]:
+        upper = preset_key.strip().upper()
+        if upper in _ROLE_PRESET_DEFAULTS:
+            return await self.create_agent(tenant_id, dict(_ROLE_PRESET_DEFAULTS[upper]))
         preset = _VERTICAL_PRESET_DEFAULTS.get(upper)
         if preset is None:
-            raise ValueError(f"unknown vertical preset: {vertical!r}")
+            raise ValueError(f"unknown agent preset: {preset_key!r}")
         return await self.create_agent(tenant_id, {**preset, "vertical": upper})
 
     async def update_agent(
@@ -801,21 +885,181 @@ class CustomerStore:
                 )
             if fg_id is None:
                 raise ValueError("tenant has no ACTIVE fact_graph_id")
+            declaration = body.get("a2p_declaration_ref")
+            if not declaration:
+                declaration = await conn.fetchval(
+                    "SELECT a2p_declaration_ref FROM tenants WHERE tenant_id = $1",
+                    tenant_id,
+                )
+            start_now = bool(body.get("start_immediately", False))
+            if start_now and not declaration:
+                raise ValueError(
+                    "Outbound campaigns cannot start until A2P compliance is approved in Control Room."
+                )
+            initial_status = "RUNNING" if start_now else "DRAFT"
             row = await conn.fetchrow(
                 "INSERT INTO campaigns (tenant_id, name, call_category, trai_route, "
                 "  a2p_declaration_ref, fact_graph_id, agent_id, status) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7, 'DRAFT') "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
                 "RETURNING campaign_id, name, call_category, trai_route, status, agent_id, created_at",
                 tenant_id,
                 str(body["name"]),
                 str(body.get("call_category", "SERVICE")),
                 str(body.get("trai_route", "1600")),
-                body.get("a2p_declaration_ref"),
+                declaration,
                 uuid.UUID(str(fg_id)),
                 uuid.UUID(str(body["agent_id"])) if body.get("agent_id") else None,
+                initial_status,
             )
             assert row is not None
             return _row_to_dict(row)
+
+    async def list_campaign_leads(
+        self, tenant_id: uuid.UUID, campaign_id: uuid.UUID, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        async with self._tenant_tx(tenant_id) as conn:
+            exists = await conn.fetchval(
+                "SELECT 1 FROM campaigns WHERE tenant_id = $1 AND campaign_id = $2",
+                tenant_id,
+                campaign_id,
+            )
+            if not exists:
+                raise LookupError("campaign not found")
+            rows = await conn.fetch(
+                "SELECT l.lead_id, l.phone_e164, l.customer_name, l.source, "
+                "  l.dynamic_session_facts->>'note' AS note, l.status, l.attempts, "
+                "  l.last_attempt_at, l.next_attempt_at, l.call_id, l.created_at, "
+                "  c.call_status, c.duration_seconds "
+                "FROM campaign_leads AS l "
+                "LEFT JOIN call_sessions AS c ON c.call_id = l.call_id "
+                "WHERE l.tenant_id = $1 AND l.campaign_id = $2 AND l.pii_erased_at IS NULL "
+                "ORDER BY l.created_at DESC LIMIT $3",
+                tenant_id,
+                campaign_id,
+                max(1, min(limit, 500)),
+            )
+            return [_row_to_dict(r) for r in rows]
+
+    async def add_campaign_leads_bulk(
+        self,
+        tenant_id: uuid.UUID,
+        campaign_id: uuid.UUID,
+        leads_input: Sequence[Mapping[str, Any]],
+        *,
+        lead_store: LeadStore | None = None,
+    ) -> dict[str, Any]:
+        if len(leads_input) > 1000:
+            raise ValueError("upload at most 1,000 numbers per batch")
+        added = 0
+        updated = 0
+        invalid: list[dict[str, Any]] = []
+        campaign_status = "DRAFT"
+        async with self._tenant_tx(tenant_id) as conn:
+            camp = await conn.fetchrow(
+                "SELECT campaign_id, status FROM campaigns WHERE tenant_id = $1 AND campaign_id = $2",
+                tenant_id,
+                campaign_id,
+            )
+            if camp is None:
+                raise LookupError("campaign not found")
+            campaign_status = str(camp["status"])
+            for idx, item in enumerate(leads_input, start=1):
+                raw_phone = item.get("phone")
+                try:
+                    phone = normalise_phone(raw_phone)
+                except LeadRejectedError as err:
+                    invalid.append({"row": idx, "phone": str(raw_phone or ""), "error": str(err)})
+                    continue
+                name_raw = item.get("name")
+                name = " ".join(str(name_raw).split())[:120] if name_raw else None
+                note_raw = item.get("note")
+                note = " ".join(str(note_raw).split())[:500] if note_raw else None
+                facts = json.dumps({"note": note} if note else {}, ensure_ascii=False)
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO campaign_leads AS l (
+                        tenant_id, campaign_id, phone_e164, customer_name,
+                        dynamic_session_facts, source
+                    )
+                    VALUES ($1, $2, $3, $4, $5::jsonb, 'bulk-csv')
+                    ON CONFLICT (campaign_id, phone_e164) DO UPDATE SET
+                        customer_name = COALESCE(EXCLUDED.customer_name, l.customer_name),
+                        dynamic_session_facts = EXCLUDED.dynamic_session_facts,
+                        status = CASE WHEN l.status = 'DIALLED' THEN l.status ELSE 'PENDING' END,
+                        attempts = CASE WHEN l.status = 'DIALLED' THEN l.attempts ELSE 0 END,
+                        next_attempt_at = CASE
+                            WHEN l.status = 'DIALLED' THEN l.next_attempt_at
+                            ELSE NOW()
+                        END
+                    RETURNING (xmax = 0) AS created
+                    """,
+                    tenant_id,
+                    campaign_id,
+                    phone,
+                    name,
+                    facts,
+                )
+                if row is not None and row["created"]:
+                    added += 1
+                else:
+                    updated += 1
+        if campaign_status == "RUNNING" and lead_store is not None and (added + updated) > 0:
+            await lead_store._notify_dialer(str(campaign_id), tenant_id)
+        return {
+            "campaign_id": str(campaign_id),
+            "added": added,
+            "updated": updated,
+            "invalid": invalid,
+        }
+
+    async def update_campaign_status(
+        self,
+        tenant_id: uuid.UUID,
+        campaign_id: uuid.UUID,
+        status: str,
+        *,
+        lead_store: LeadStore | None = None,
+    ) -> dict[str, Any]:
+        clean_status = status.strip().upper()
+        if clean_status not in {"DRAFT", "RUNNING", "PAUSED"}:
+            raise ValueError("status must be DRAFT, RUNNING, or PAUSED")
+        async with self._tenant_tx(tenant_id) as conn:
+            declaration: str | None = None
+            if clean_status == "RUNNING":
+                declaration = await conn.fetchval(
+                    "SELECT a2p_declaration_ref FROM tenants WHERE tenant_id = $1",
+                    tenant_id,
+                )
+                if not declaration:
+                    raise ValueError(
+                        "Approve Outbound A2P declaration in Control Room → Tenants before starting calls."
+                    )
+                fg_id = await conn.fetchval(
+                    "SELECT fact_graph_id FROM tenant_fact_graphs "
+                    "WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1",
+                    tenant_id,
+                )
+                if fg_id is None:
+                    raise ValueError("Activate a Business Fact-Graph first before starting calls.")
+            row = await conn.fetchrow(
+                """
+                UPDATE campaigns
+                SET status = $3,
+                    a2p_declaration_ref = COALESCE(a2p_declaration_ref, $4)
+                WHERE tenant_id = $1 AND campaign_id = $2
+                RETURNING campaign_id, name, status, agent_id, created_at
+                """,
+                tenant_id,
+                campaign_id,
+                clean_status,
+                declaration,
+            )
+            if row is None:
+                raise LookupError("campaign not found")
+            result = _row_to_dict(row)
+        if clean_status == "RUNNING" and lead_store is not None:
+            await lead_store._notify_dialer(str(campaign_id), tenant_id)
+        return result
 
     async def list_escalations(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:

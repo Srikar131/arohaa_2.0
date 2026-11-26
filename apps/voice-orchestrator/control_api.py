@@ -283,7 +283,13 @@ class ControlApi:
             engine = self._engine(body)
             llm = self._engines.llm(engine.llm_model)
             tts = self._engines.tts(engine.tts_engine)
-            placed = await self._phone.call_owner(engine, llm, tts)
+            raw_tenant = body.get("tenant")
+            tenant_slug = (
+                str(raw_tenant).strip()
+                if isinstance(raw_tenant, str) and raw_tenant.strip()
+                else None
+            )
+            placed = await self._phone.call_owner(engine, llm, tts, tenant_slug=tenant_slug)
         except (_BadRequest, DialRefusedError, EngineUnavailableError) as error:
             return _error(str(error), 400)
         return web.json_response({"status": "answered", **placed})

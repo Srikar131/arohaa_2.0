@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-import { EmptyState, ErrorNotice, KpiCard, PageHeader, tryLoad } from "@/components/portal-ui";
-import { getRoiReport } from "@/lib/customer-api";
+import { EmptyState, ErrorNotice, KpiCard, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
+import { getMe, getRoiReport, listAgents, listCampaigns } from "@/lib/customer-api";
 import { formatDuration, formatRupeesFromPaise } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,23 @@ export default async function CustomerRoiPage({
 }) {
   const rawDays = Number((await searchParams).days);
   const days = WINDOWS.includes(rawDays as (typeof WINDOWS)[number]) ? rawDays : 30;
-  const loaded = await tryLoad(() => getRoiReport(days));
+  const [loaded, meRes, agentsRes, campaignsRes] = await Promise.all([
+    tryLoad(() => getRoiReport(days)),
+    tryLoad(() => getMe()),
+    tryLoad(() => listAgents()),
+    tryLoad(() => listCampaigns()),
+  ]);
+
+  const me = meRes.data;
+  const agents = agentsRes.data ?? [];
+  const activeAgents = agents.filter((a) => a.is_active);
+  const campaigns = campaignsRes.data ?? [];
+  const runningCampaigns = campaigns.filter((c) => c.status === "RUNNING");
+
+  const hasFacts = Boolean(me && me.active_fact_version !== null);
+  const hasAgents = agents.length > 0;
+  const hasActiveAgent = activeAgents.length > 0;
+  const hasCampaignOrCalls = campaigns.length > 0 || (loaded.data?.kpis.total_calls ?? 0) > 0;
 
   const maxDailyCalls = loaded.data
     ? Math.max(1, ...loaded.data.daily_series.map((row) => row.calls))
@@ -24,8 +40,8 @@ export default async function CustomerRoiPage({
   return (
     <>
       <PageHeader
-        title="ROI & Performance Proofs"
-        subtitle="Verified call conversion outcomes, response latency, and billing transparency."
+        title="Business Dashboard & Launch Flow"
+        subtitle="Follow these 4 steps to set up your business facts, AI calling team, voice check, and outbound campaigns."
       >
         <div className="row">
           <div className="segmented" role="group" aria-label="Timeframe">
@@ -44,6 +60,82 @@ export default async function CustomerRoiPage({
           </a>
         </div>
       </PageHeader>
+
+      <section className="card" style={{ marginBottom: 20 }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 16 }}>4-Step Setup &amp; Calling Flow</h2>
+          {me ? (
+            <span className="muted" style={{ fontSize: 13 }}>
+              Plan: <strong>{me.plan.display_name}</strong> • KYC: <strong>{me.kyc_status}</strong> • A2P:{" "}
+              <strong>{me.a2p_declaration_ref ? "Approved" : "Pending in Control Room"}</strong>
+            </span>
+          ) : null}
+        </div>
+        <div className="kpi-grid">
+          <div className="card" style={{ marginBottom: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <strong>1. Business &amp; Facts</strong>
+              <StatusPill status={hasFacts ? "ACTIVE" : "PENDING"} />
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+              {hasFacts
+                ? `Fact-Graph v${me?.active_fact_version} is live. Add or speak prices, timings, and policies.`
+                : "Type or speak your services, prices, address, and policies so the AI never guesses."}
+            </p>
+            <Link className={hasFacts ? "btn" : "btn btn-primary"} href="/portal/knowledge">
+              {hasFacts ? "Edit Business Facts" : "Start Step 1 →"}
+            </Link>
+          </div>
+
+          <div className="card" style={{ marginBottom: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <strong>2. AI Agent Team</strong>
+              <StatusPill status={hasAgents ? "ACTIVE" : "PENDING"} />
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+              {hasAgents
+                ? `${agents.length} agent(s) configured (${activeAgents.length} active).`
+                : "Pick Outbound Sales, Receptionist, Follow-up, or create a custom AI agent."}
+            </p>
+            <Link className={hasFacts && !hasAgents ? "btn btn-primary" : "btn"} href="/portal/agents">
+              {hasAgents ? "Manage Agents" : "Configure Agents →"}
+            </Link>
+          </div>
+
+          <div className="card" style={{ marginBottom: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <strong>3. Listen &amp; Publish Voice</strong>
+              <StatusPill status={hasActiveAgent ? "ACTIVE" : "PENDING"} />
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+              Test and listen to any custom pitch or greeting in your plan&apos;s Sarvam voice, then publish the agent live.
+            </p>
+            <Link className="btn" href="/portal/voice-preview">
+              Listen &amp; Publish →
+            </Link>
+          </div>
+
+          <div className="card" style={{ marginBottom: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <strong>4. Bulk Calling &amp; Leads</strong>
+              <StatusPill status={hasCampaignOrCalls ? "ACTIVE" : "DRAFT"} />
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+              {campaigns.length > 0
+                ? `${campaigns.length} campaign(s) (${runningCampaigns.length} running). Upload CSV/lists or test a single call.`
+                : "Upload a phone number list for Outbound Sales or dial one test number now."}
+            </p>
+            <div className="row" style={{ gap: 8 }}>
+              <Link className="btn btn-primary" href="/portal/campaigns">
+                Bulk Campaigns
+              </Link>
+              <Link className="btn" href="/portal/leads">
+                Test Call
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
 
@@ -97,12 +189,12 @@ export default async function CustomerRoiPage({
 
           <section className="card">
             <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>
-              Daily Call Volume & Resolutions ({days} days)
+              Daily Call Volume &amp; Resolutions ({days} days)
             </h2>
             {loaded.data.daily_series.length === 0 ? (
               <EmptyState
                 title="No calls recorded in this window"
-                detail="Connect a CRM webhook or trigger an outbound campaign to start seeing live ROI data."
+                detail="Complete Steps 1–4 above to start placing real outbound calls or browser tests."
               />
             ) : (
               <div style={{ display: "grid", gap: 8 }}>

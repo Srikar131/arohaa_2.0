@@ -107,6 +107,10 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
       live.on(RoomEvent.DataReceived, (payload: Uint8Array) => {
         try {
           const entry = JSON.parse(new TextDecoder().decode(payload)) as TranscriptEntry;
+          if (entry.kind === "ERROR" && "text" in entry && typeof entry.text === "string") {
+            setProblem(entry.text);
+            return;
+          }
           setEntries((previous) => [...previous, entry]);
         } catch {
           // A line that is not JSON is not part of the transcript.
@@ -166,7 +170,9 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
         </div>
         <div className="panel-body stack">
           {tenants.length === 0 ? (
-            <Notice tone="warn">No business has a fact list yet. Load one with infra/mumbai/load-facts.sh.</Notice>
+            <Notice tone="warn">
+              No business has a fact list yet. Register a business and save Business & Facts in the Business Portal (port 3000).
+            </Notice>
           ) : (
             <EngineForm options={options} tenants={tenants} value={choice} onChange={setChoice} disabled={busy} />
           )}

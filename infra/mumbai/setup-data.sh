@@ -91,6 +91,12 @@ else
   psql_owner -q -f - <"$migrations/005_v1_auth_and_plan_voice.sql"
   echo "applied migration 005 (user password auth and plan voice profiles)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='tenant_agents'::regclass AND pg_get_constraintdef(oid) LIKE '%OUTBOUND_SALES%')")" = "t" ]; then
+  echo "migration 006 is already applied"
+else
+  psql_owner -q -f - <"$migrations/006_outbound_sales_role.sql"
+  echo "applied migration 006 (OUTBOUND_SALES agent role)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

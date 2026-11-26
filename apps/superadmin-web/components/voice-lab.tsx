@@ -186,6 +186,9 @@ export function VoiceLab({ options }: { options: LabOptions }) {
               {engine.india
                 ? "processed in India."
                 : "not processed in India. Allowed here and on your own test calls only."}
+              {engine.id === "sarvam_clone"
+                ? " Cloned voice reference audio in Sarvam must be under 15 seconds."
+                : ""}
             </small>
           ) : null}
           {engine && !engine.available ? (
@@ -287,7 +290,7 @@ export function VoiceLab({ options }: { options: LabOptions }) {
                         <audio className="inline" controls src={take.url} />
                       )}
                       {take.state === "failed" ? (
-                        <div className="muted" style={{ fontSize: 12, maxWidth: 360 }}>
+                        <div style={{ color: "var(--bad, #b91c1c)", fontSize: 12, maxWidth: 360, marginTop: 4 }}>
                           {take.error}
                         </div>
                       ) : null}

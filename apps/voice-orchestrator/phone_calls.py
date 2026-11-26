@@ -136,6 +136,7 @@ class Lead:
     name: str | None
     source: str | None
     note: str | None
+    agent_id: uuid.UUID | None = None
 
 
 def within_calling_hours(now: datetime) -> bool:
@@ -279,7 +280,12 @@ class PhoneCalls:
         return row["owner_mobile_e164"], row["a2p_declaration_ref"]
 
     async def call_owner(
-        self, engine: EngineOptions, llm: LlmStreamingProvider, tts: StreamingTtsProvider
+        self,
+        engine: EngineOptions,
+        llm: LlmStreamingProvider,
+        tts: StreamingTtsProvider,
+        *,
+        tenant_slug: str | None = None,
     ) -> dict[str, str | None]:
         """Ring the business owner's own mobile and, once they answer, run the call.
 
@@ -296,7 +302,8 @@ class PhoneCalls:
             raise DialRefusedError("The worker has no database settings.")
         if len(self._calls) >= settings.max_concurrent_calls:
             raise DialRefusedError("Other calls are in progress. Try again shortly.")
-        owner, declaration = await self._owner_and_declaration(settings.phone_tenant_slug)
+        target_slug = (tenant_slug or settings.phone_tenant_slug).strip()
+        owner, declaration = await self._owner_and_declaration(target_slug)
         if owner is None:
             raise DialRefusedError("This business has no owner mobile on record.")
         if not declaration:
@@ -313,6 +320,7 @@ class PhoneCalls:
                 engine=engine,
                 llm=llm,
                 tts=tts,
+                slug=target_slug,
                 telco_route_key=f"{trunk.provider}_OUTBOUND",
             )
         )
@@ -543,6 +551,7 @@ class PhoneCalls:
                 target_slug,
                 settings.database_url.get_secret_value(),
                 settings.billing_database_url.get_secret_value(),
+                agent_id=lead.agent_id if lead is not None else None,
             )
             resolved_engine = engine or await load_plan_voice_profile(
                 target_slug,

@@ -347,11 +347,11 @@ export const createAgent = (body: Record<string, unknown>) =>
     body: JSON.stringify(body),
   });
 
-export const createPresetAgent = (vertical: string) =>
+export const createPresetAgent = (preset: string) =>
   customerFetch<CustomerAgent>("/agents/preset", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ vertical }),
+    body: JSON.stringify({ preset }),
   });
 
 export const updateAgent = (agentId: string, body: Record<string, unknown>) =>
@@ -402,6 +402,34 @@ export const createCampaign = (body: Record<string, unknown>) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+
+export const listCampaignLeads = async (campaignId: string) =>
+  (await customerFetch<{ leads: LeadItem[] }>(`/campaigns/${encodeURIComponent(campaignId)}/leads`)).leads;
+
+export const bulkUploadCampaignLeads = (
+  campaignId: string,
+  leads: Array<{ phone: string; name?: string; note?: string }>,
+) =>
+  customerFetch<{
+    campaign_id: string;
+    added: number;
+    updated: number;
+    invalid: Array<{ row: number; phone: string; error: string }>;
+  }>(`/campaigns/${encodeURIComponent(campaignId)}/leads/bulk`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ leads }),
+  });
+
+export const updateCampaignStatus = (campaignId: string, status: "DRAFT" | "RUNNING" | "PAUSED") =>
+  customerFetch<{ campaign_id: string; status: string }>(
+    `/campaigns/${encodeURIComponent(campaignId)}/status`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    },
+  );
 
 export const listNumbers = async () =>
   (

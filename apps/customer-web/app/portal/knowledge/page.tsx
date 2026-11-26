@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { VoiceTextarea } from "@/components/mic-input";
 import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import {
   activateFactGraph,
@@ -164,9 +166,15 @@ export default async function KnowledgePage({
   return (
     <>
       <PageHeader
-        title="Business Profile & Verified Facts"
-        subtitle="Your AI agent only quotes prices, hours, address, and policies entered here—guaranteeing zero hallucination."
-      />
+        title="Step 1: Business Profile & Verified Facts"
+        subtitle="Type or dictate with your microphone. Your AI agent only quotes prices, hours, address, and policies saved here."
+      >
+        {me?.active_fact_version !== null ? (
+          <Link className="btn btn-primary" href="/portal/agents">
+            Next: Step 2 — AI Agent Team →
+          </Link>
+        ) : null}
+      </PageHeader>
 
       {welcome ? (
         <p className="notice">
@@ -255,24 +263,23 @@ export default async function KnowledgePage({
             </label>
           </div>
 
-          <label className="field">
-            <span>Services & Prices (one per line: Name | Price INR | Optional Duration Mins | Optional Synonyms)</span>
-            <textarea
-              name="items_text"
-              rows={4}
-              defaultValue={"General Consultation | 500 | 30 | checkup, consultation, doctor visit\nDental Scaling | 1200 | 45 | cleaning, scaling, polishing"}
-              required
-            />
-          </label>
+          <VoiceTextarea
+            label="Services & Prices (one per line: Name | Price INR | Optional Duration Mins | Optional Synonyms)"
+            name="items_text"
+            rows={4}
+            defaultValue={"General Consultation | 500 | 30 | checkup, consultation, doctor visit\nDental Scaling | 1200 | 45 | cleaning, scaling, polishing"}
+            required
+            appendSeparator={"\n"}
+            hint="Use Speak (Mic) to dictate offerings, then format as Name | Price INR."
+          />
 
-          <label className="field">
-            <span>Policies (one per line: key | yes/no/escalate | Optional spoken English sentence)</span>
-            <textarea
-              name="policies_text"
-              rows={3}
-              defaultValue={"parking_available | yes | Yes, free customer parking is available.\nhome_visit | no | No, home visit is not available right now.\nupi_accepted | yes | Yes, we accept UPI and card payments."}
-            />
-          </label>
+          <VoiceTextarea
+            label="Policies (one per line: key | yes/no/escalate | Optional spoken English sentence)"
+            name="policies_text"
+            rows={3}
+            defaultValue={"parking_available | yes | Yes, free customer parking is available.\nhome_visit | no | No, home visit is not available right now.\nupi_accepted | yes | Yes, we accept UPI and card payments."}
+            appendSeparator={"\n"}
+          />
 
           <div className="form-grid">
             <label className="field">
@@ -288,19 +295,24 @@ export default async function KnowledgePage({
             </label>
           </div>
 
-          <label className="field">
-            <span>About Your Business (plain sentences without digits, one per line)</span>
-            <textarea
-              name="about_text"
-              rows={3}
-              defaultValue={"We provide specialist care with transparent pricing and warm service.\nCallers can book appointments in Telugu, Hindi, or English."}
-            />
-          </label>
+          <VoiceTextarea
+            label="About Your Business (plain sentences without digits, one per line)"
+            name="about_text"
+            rows={3}
+            defaultValue={"We provide specialist care with transparent pricing and warm service.\nCallers can book appointments in Telugu, Hindi, or English."}
+            appendSeparator={"\n"}
+            hint="Click Speak (Mic) and describe your business naturally in English, Hindi, or Telugu."
+          />
 
-          <div>
+          <div className="row" style={{ gap: 10 }}>
             <button className="btn btn-primary" type="submit">
-              Save & Activate Business Facts
+              Save &amp; Activate Business Facts
             </button>
+            {me?.active_fact_version !== null ? (
+              <Link className="btn" href="/portal/agents">
+                Next: Step 2 — Configure AI Agent Team →
+              </Link>
+            ) : null}
           </div>
         </form>
       </section>

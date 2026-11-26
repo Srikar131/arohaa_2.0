@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const PORTAL_ITEMS = [
-  { href: "/portal", label: "ROI & Proofs" },
-  { href: "/portal/knowledge", label: "Business & Facts" },
-  { href: "/portal/agents", label: "AI Agent Team" },
-  { href: "/portal/leads", label: "Leads & Test Call" },
+  { href: "/portal", label: "Dashboard & Setup" },
+  { href: "/portal/knowledge", label: "1. Business & Facts" },
+  { href: "/portal/agents", label: "2. AI Agent Team" },
+  { href: "/portal/voice-preview", label: "3. Listen & Publish" },
+  { href: "/portal/campaigns", label: "4. Bulk Campaigns" },
+  { href: "/portal/leads", label: "Quick Test Call" },
   { href: "/portal/calls", label: "Calls & Transcripts" },
-  { href: "/portal/campaigns", label: "Campaigns & DIDs" },
   { href: "/portal/escalations", label: "Needs You" },
   { href: "/portal/integrations", label: "CRM & Webhooks" },
   { href: "/portal/billing", label: "Wallet & Billing" },

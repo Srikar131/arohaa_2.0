@@ -108,6 +108,11 @@ async def calls(
     return {"calls": rows, "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
 
 
+@router.get("/calls/summary")
+async def call_summary(store: Store) -> dict[str, Any]:
+    return {"businesses": await store.call_business_summary()}
+
+
 @router.get("/calls/{call_id}")
 async def call(store: Store, call_id: uuid.UUID) -> dict[str, Any]:
     row = await store.call(call_id)

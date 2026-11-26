@@ -531,11 +531,19 @@ class CallSession:
                 self._end("the call reached its time limit")
             for task in done:
                 if task is not ended and not task.cancelled() and task.exception() is not None:
-                    self._end(f"{type(task.exception()).__name__}: {task.exception()}", failed=True)
+                    exc = task.exception()
+                    self._end(f"{type(exc).__name__}: {exc}", failed=True)
+                    await self._publish(
+                        {"speaker": "system", "kind": "ERROR", "text": f"{type(exc).__name__}: {exc}"}
+                    )
         except TimeoutError:
             self._end("no caller audio arrived", failed=True)
+            await self._publish({"speaker": "system", "kind": "ERROR", "text": "No caller audio arrived."})
         except ProviderError as error:
             self._end(f"{type(error).__name__}: {error}", failed=True)
+            await self._publish(
+                {"speaker": "system", "kind": "ERROR", "text": f"{type(error).__name__}: {error}"}
+            )
         finally:
             for task in tasks:
                 task.cancel()
@@ -744,7 +752,7 @@ class CallSession:
                 # English words stay in English letters, which is how the fact list spells them.
                 mode="codemix",
                 prompt=self._asr_biasing.prompt,
-                keyterms=self._asr_biasing.keyterms,
+                keyterms=self._asr_biasing.keyterms if self._engine.asr_model == "saaras:v4" else (),
             )
         )
 

@@ -320,7 +320,7 @@ class SarvamRealtimeAsr(_Provider):
         if config.prompt:
             query["prompt"] = config.prompt
         if config.keyterms:
-            query["keyterms"] = ",".join(config.keyterms)
+            query["keyterms"] = json.dumps(list(config.keyterms), ensure_ascii=False)
         websocket = await self._connect(
             "speech-to-text", f"{SARVAM_ASR_URL}?{urlencode(query)}", "API-SUBSCRIPTION-KEY"
         )

@@ -7,6 +7,7 @@
 import { gatewayBaseUrl } from "@/lib/gateway";
 import type {
   BillingPlan,
+  BusinessCallSummary,
   Call,
   CallDetail,
   DidNumber,
@@ -85,6 +86,9 @@ export async function workerFetch(path: string, init: RequestInit = {}, timeoutM
 export const getOverview = (hours: number) => gatewayJson<Overview>(`/overview?hours=${hours}`);
 
 export const getTenants = async () => (await gatewayJson<{ tenants: Tenant[] }>("/tenants")).tenants;
+
+export const getCallsSummary = async () =>
+  (await gatewayJson<{ businesses: BusinessCallSummary[] }>("/calls/summary")).businesses;
 
 export function getCalls(filters: { tenant?: string; status?: string; before?: string; limit?: number }) {
   const query = new URLSearchParams();

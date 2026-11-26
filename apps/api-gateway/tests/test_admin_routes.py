@@ -34,6 +34,23 @@ class FakeStore:
     async def tenants(self) -> list[dict[str, Any]]:
         return [{"slug": "arohha"}]
 
+    async def call_business_summary(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "tenant_id": str(uuid.uuid4()),
+                "slug": "arohha",
+                "spoken_brand_name": "Arohha",
+                "plan_name": "Pilot Pay-As-You-Go",
+                "total_calls": 3,
+                "inbound_calls": 1,
+                "outbound_calls": 2,
+                "total_seconds": 180,
+                "resolved_calls": 2,
+                "failed_calls": 0,
+                "last_call_at": "2026-11-13T10:00:00+05:30",
+            }
+        ]
+
     async def calls(
         self, tenant: str | None, status: str | None, before: datetime | None, limit: int
     ) -> list[dict[str, Any]]:
@@ -117,6 +134,9 @@ def test_one_call_and_an_unknown_call() -> None:
         assert client.get(f"/admin/v1/calls/{uuid.uuid4()}", headers=AUTH).status_code == 404
         assert client.get("/admin/v1/calls/not-a-uuid", headers=AUTH).status_code == 422
         assert client.get("/admin/v1/overview?hours=168", headers=AUTH).json() == {"hours": 168, "calls": 3}
+        summary = client.get("/admin/v1/calls/summary", headers=AUTH)
+        assert summary.status_code == 200
+        assert summary.json()["businesses"][0]["outbound_calls"] == 2
 
 
 def test_recording_is_served_only_from_the_recordings_folder(tmp_path: Path) -> None:

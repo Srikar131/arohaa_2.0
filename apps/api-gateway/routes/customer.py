@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import json
+import urllib.error
+import urllib.request
 import uuid
 from typing import Annotated, Any, cast
 
@@ -14,7 +19,7 @@ from auth import (
 )
 from customer_store import DuplicateAccountError, InvalidCredentialsError
 from fact_builder import FactGraphBuildError
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from lead_store import LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
 from pydantic import BaseModel, Field
@@ -112,7 +117,8 @@ class AgentUpsertRequest(BaseModel):
 
 
 class AgentPresetRequest(BaseModel):
-    vertical: str = Field(min_length=3, max_length=40)
+    preset: str | None = Field(default=None, min_length=3, max_length=40)
+    vertical: str | None = Field(default=None, min_length=3, max_length=40)
 
 
 class IngestUrlRequest(BaseModel):
@@ -125,6 +131,27 @@ class CampaignCreateRequest(BaseModel):
     trai_route: str = Field(default="1600")
     a2p_declaration_ref: str | None = None
     fact_graph_id: str | None = None
+    agent_id: str | None = None
+    start_immediately: bool = False
+
+
+class BulkLeadRow(BaseModel):
+    phone: str = Field(min_length=8, max_length=30)
+    name: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class BulkLeadsRequest(BaseModel):
+    leads: list[BulkLeadRow] = Field(min_length=1, max_length=1000)
+
+
+class CampaignStatusBody(BaseModel):
+    status: str = Field(pattern="^(DRAFT|RUNNING|PAUSED)$")
+
+
+class VoicePreviewRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=400)
+    language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
     agent_id: str | None = None
 
 
@@ -281,9 +308,12 @@ async def create_agent(body: AgentUpsertRequest, request: Request, session: Sess
 async def create_agent_from_preset(
     body: AgentPresetRequest, request: Request, session: SessionDep
 ) -> dict[str, Any]:
+    preset_key = (body.preset or body.vertical or "").strip()
+    if not preset_key:
+        raise HTTPException(status_code=422, detail="preset or vertical is required")
     try:
         return cast(
-            dict[str, Any], await _store(request).create_preset_agent(session.tenant_id, body.vertical)
+            dict[str, Any], await _store(request).create_preset_agent(session.tenant_id, preset_key)
         )
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
@@ -396,6 +426,133 @@ async def create_campaign(
         )
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.get("/campaigns/{campaign_id}/leads")
+async def list_campaign_leads(
+    campaign_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> dict[str, Any]:
+    try:
+        rows = await _store(request).list_campaign_leads(session.tenant_id, campaign_id, limit=limit)
+        return {"leads": rows}
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from err
+
+
+@router.post("/campaigns/{campaign_id}/leads/bulk")
+async def bulk_upload_campaign_leads(
+    campaign_id: uuid.UUID,
+    body: BulkLeadsRequest,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).add_campaign_leads_bulk(
+                session.tenant_id,
+                campaign_id,
+                [row.model_dump() for row in body.leads],
+                lead_store=getattr(request.app.state, "lead_store", None),
+            ),
+        )
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from err
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.patch("/campaigns/{campaign_id}/status")
+async def patch_campaign_status(
+    campaign_id: uuid.UUID,
+    body: CampaignStatusBody,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).update_campaign_status(
+                session.tenant_id,
+                campaign_id,
+                body.status,
+                lead_store=getattr(request.app.state, "lead_store", None),
+            ),
+        )
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from err
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+def _fetch_worker_speak(worker_url: str, payload: dict[str, Any]) -> tuple[bytes, dict[str, str]]:
+    if not worker_url.startswith(("http://", "https://")):
+        raise ValueError("invalid voice worker URL scheme")
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(  # noqa: S310 - scheme validated above (http/https only)
+        f"{worker_url.rstrip('/')}/lab/speak",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:  # noqa: S310 - internal worker URL
+        audio = resp.read()
+        hdrs = {
+            name: resp.headers.get(name, "")
+            for name in ("x-first-audio-ms", "x-total-ms", "x-audio-seconds", "x-characters")
+            if resp.headers.get(name) is not None
+        }
+        return audio, hdrs
+
+
+@router.post("/voice/preview")
+async def preview_plan_voice(
+    body: VoicePreviewRequest, request: Request, session: SessionDep
+) -> Response:
+    profile = await _store(request).get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    vp = dict(profile.get("plan", {}).get("voice_profile") or {})
+    engine = str(vp.get("tts_engine") or "sarvam")
+    if engine not in {"sarvam", "sarvam_clone"}:
+        engine = "sarvam"
+    default_voices = {
+        "te-IN": "kavitha_te_conversation",
+        "hi-IN": "simran_hi_conversation",
+        "en-IN": "simran_en_conversation",
+    }
+    raw_voices = vp.get("voices")
+    voices: dict[str, Any] = raw_voices if isinstance(raw_voices, dict) else {}
+    speaker = str(voices.get(body.language) or default_voices[body.language])
+    try:
+        pace = max(0.75, min(1.35, round(float(vp.get("pace", 1.0)), 2)))
+    except (TypeError, ValueError):
+        pace = 1.0
+    worker_url = request.app.state.settings.voice_worker_url
+    try:
+        audio, headers = await asyncio.to_thread(
+            _fetch_worker_speak,
+            worker_url,
+            {
+                "text": body.text.strip(),
+                "language": body.language,
+                "speaker": speaker,
+                "engine": engine,
+                "pace": pace,
+            },
+        )
+    except urllib.error.HTTPError as err:
+        raw_err = err.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        with contextlib.suppress(ValueError):
+            detail = str(json.loads(raw_err).get("error") or raw_err)
+        raise HTTPException(status_code=502, detail=detail) from None
+    except urllib.error.URLError as err:
+        raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None
+    return Response(content=audio, media_type="audio/wav", headers=headers)
 
 
 @router.get("/escalations")

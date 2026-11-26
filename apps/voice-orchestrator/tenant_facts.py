@@ -66,7 +66,13 @@ def tenant_facts(
     )
 
 
-async def load_tenant_facts(slug: str, database_url: str, billing_database_url: str) -> TenantFacts:
+async def load_tenant_facts(
+    slug: str,
+    database_url: str,
+    billing_database_url: str,
+    *,
+    agent_id: uuid.UUID | None = None,
+) -> TenantFacts:
     """The active version for ``slug``.
 
     Only the platform role can look a tenant up by its slug. The fact list itself is read as
@@ -106,15 +112,26 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
             )
             agent_row = None
             try:
-                agent_row = await connection.fetchrow(
-                    """
-                    SELECT agent_id, persona_name, primary_language, system_instructions, tools_enabled
-                    FROM tenant_agents
-                    WHERE is_active
-                    ORDER BY created_at ASC
-                    LIMIT 1
-                    """
-                )
+                if agent_id is not None:
+                    agent_row = await connection.fetchrow(
+                        """
+                        SELECT agent_id, persona_name, primary_language, system_instructions, tools_enabled
+                        FROM tenant_agents
+                        WHERE agent_id = $1 AND is_active
+                        LIMIT 1
+                        """,
+                        agent_id,
+                    )
+                if agent_row is None:
+                    agent_row = await connection.fetchrow(
+                        """
+                        SELECT agent_id, persona_name, primary_language, system_instructions, tools_enabled
+                        FROM tenant_agents
+                        WHERE is_active
+                        ORDER BY created_at ASC
+                        LIMIT 1
+                        """
+                    )
             except asyncpg.UndefinedTableError:
                 agent_row = None
     finally:

@@ -1,10 +1,51 @@
+import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { VoiceTextarea } from "@/components/mic-input";
 import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import { createAgent, createPresetAgent, getMe, listAgents, updateAgent } from "@/lib/customer-api";
 
 export const dynamic = "force-dynamic";
+
+const ROLE_CARDS = [
+  {
+    key: "OUTBOUND_SALES",
+    title: "Outbound Sales / Bulk Caller",
+    description: "Calls uploaded phone number lists, pitches your offerings, answers verified FAQs, and books demos.",
+    badge: "Bulk Calling",
+  },
+  {
+    key: "INBOUND_RECEPTIONIST",
+    title: "24/7 Inbound Receptionist",
+    description: "Answers incoming calls warmly, quotes verified prices/timings, and captures bookings.",
+    badge: "Inbound",
+  },
+  {
+    key: "SPEED_TO_LEAD",
+    title: "Speed-to-Lead (<30s)",
+    description: "Instantly dials new website, WhatsApp, or ad enquiries within seconds.",
+    badge: "Fast Reply",
+  },
+  {
+    key: "FOLLOW_UP",
+    title: "Follow-Up Specialist",
+    description: "Reaches back out to pending enquiries, clarifies details, and closes next steps.",
+    badge: "Conversion",
+  },
+  {
+    key: "APPOINTMENT_REMINDER",
+    title: "Appointment Reminder",
+    description: "Confirms upcoming visits and helps customers reschedule slots smoothly.",
+    badge: "Retention",
+  },
+  {
+    key: "FEEDBACK_RECOVERY",
+    title: "Feedback & Recovery",
+    description: "Checks in after service/visits to collect customer feedback.",
+    badge: "Care",
+  },
+] as const;
 
 const VERTICAL_PRESETS = [
   { key: "REAL_ESTATE", label: "Real Estate Concierge" },
@@ -17,12 +58,12 @@ const VERTICAL_PRESETS = [
 
 async function deployPresetAction(form: FormData) {
   "use server";
-  const vertical = String(form.get("vertical") ?? "").trim();
+  const presetKey = String(form.get("preset") ?? form.get("vertical") ?? "").trim();
   let ok = false;
   let errMsg = "Could not add preset agent.";
   try {
-    if (vertical) {
-      await createPresetAgent(vertical);
+    if (presetKey) {
+      await createPresetAgent(presetKey);
       ok = true;
     }
   } catch (err) {
@@ -42,7 +83,7 @@ async function createAgentAction(form: FormData) {
   try {
     await createAgent({
       name: String(form.get("name") ?? "").trim(),
-      role: String(form.get("role") ?? "SPEED_TO_LEAD"),
+      role: String(form.get("role") ?? "OUTBOUND_SALES"),
       vertical: String(form.get("vertical") ?? "GENERAL"),
       persona_name: String(form.get("persona_name") ?? "Sri").trim(),
       primary_language: String(form.get("primary_language") ?? "te-IN"),
@@ -79,13 +120,20 @@ export default async function AgentsPage({
   const { error, saved } = await searchParams;
   const [loaded, meRes] = await Promise.all([tryLoad(() => listAgents()), tryLoad(() => getMe())]);
   const vp = meRes.data?.plan.voice_profile;
+  const agents = loaded.data ?? [];
 
   return (
     <>
       <PageHeader
-        title="AI Agent Team"
-        subtitle="Configure your business agent persona and conversation goals. Voice, speed, emotion, and AI model are managed globally by your plan."
-      />
+        title="Step 2: AI Agent Team"
+        subtitle="Pick a calling role card (including Outbound Sales / Bulk Caller) or customize instructions with your microphone."
+      >
+        {agents.length > 0 ? (
+          <Link className="btn btn-primary" href="/portal/voice-preview">
+            Next: Step 3 — Listen &amp; Publish →
+          </Link>
+        ) : null}
+      </PageHeader>
 
       {error ? (
         <p className="notice" role="alert">
@@ -93,31 +141,55 @@ export default async function AgentsPage({
         </p>
       ) : null}
       {saved ? (
-        <p className="notice">Agent team updated.</p>
+        <p className="notice">Agent added to your team. Next, preview the voice &amp; script under Step 3.</p>
       ) : null}
 
       {meRes.data ? (
         <section className="card">
           <strong style={{ fontSize: 14 }}>
-            Plan Voice & Model Profile ({meRes.data.plan.display_name})
+            Global Plan Voice &amp; Model Settings ({meRes.data.plan.display_name})
           </strong>
           <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
             Model: <span className="mono">{vp?.llm_model ?? "gemini-3.5-flash"}</span> • Speed:{" "}
             <span className="mono">{(vp?.pace ?? 1.0).toFixed(2)}x</span> • Tone:{" "}
             <span className="mono">{vp?.emotion ?? "WARM_FRIENDLY"}</span> • Voices:{" "}
             <span className="mono">
-              te={vp?.voices?.["te-IN"] ?? "default"}, hi={vp?.voices?.["hi-IN"] ?? "default"}, en={vp?.voices?.["en-IN"] ?? "default"}
+              te={vp?.voices?.["te-IN"] ?? "default"}, hi={vp?.voices?.["hi-IN"] ?? "default"}, en=
+              {vp?.voices?.["en-IN"] ?? "default"}
             </span>
           </p>
         </section>
       ) : null}
 
       <section className="card">
-        <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>One-Click Industry Presets</h2>
+        <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Quick-Add Agent Role Cards</h2>
+        <div className="kpi-grid">
+          {ROLE_CARDS.map((card) => (
+            <div key={card.key} className="card" style={{ marginBottom: 0 }}>
+              <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+                <strong style={{ fontSize: 14 }}>{card.title}</strong>
+                <span className="badge">{card.badge}</span>
+              </div>
+              <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>
+                {card.description}
+              </p>
+              <form action={deployPresetAction}>
+                <input type="hidden" name="preset" value={card.key} />
+                <button className="btn btn-primary" type="submit">
+                  + Add {card.title}
+                </button>
+              </form>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Industry Templates</h2>
         <div className="row">
           {VERTICAL_PRESETS.map((preset) => (
             <form key={preset.key} action={deployPresetAction}>
-              <input type="hidden" name="vertical" value={preset.key} />
+              <input type="hidden" name="preset" value={preset.key} />
               <button className="btn" type="submit">
                 + {preset.label}
               </button>
@@ -127,22 +199,23 @@ export default async function AgentsPage({
       </section>
 
       <section className="card">
-        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Create Custom Agent</h2>
+        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Create Custom AI Agent</h2>
         <form action={createAgentAction} style={{ display: "grid", gap: 12 }}>
           <div className="form-grid">
             <label className="field">
               <span>Agent Name</span>
-              <input name="name" placeholder="Inbound Lead Qualifier" required />
+              <input name="name" placeholder="Outbound Sales Executive" required />
             </label>
             <label className="field">
               <span>Voice Persona Name</span>
-              <input name="persona_name" defaultValue="Divya" required />
+              <input name="persona_name" defaultValue="Arjun" required />
             </label>
             <label className="field">
               <span>Role</span>
-              <select name="role" defaultValue="SPEED_TO_LEAD">
-                <option value="SPEED_TO_LEAD">Speed to Lead (&lt;30s)</option>
+              <select name="role" defaultValue="OUTBOUND_SALES">
+                <option value="OUTBOUND_SALES">Outbound Sales / Bulk Caller</option>
                 <option value="INBOUND_RECEPTIONIST">Inbound Receptionist</option>
+                <option value="SPEED_TO_LEAD">Speed to Lead (&lt;30s)</option>
                 <option value="FOLLOW_UP">Follow Up</option>
                 <option value="APPOINTMENT_REMINDER">Appointment Reminder</option>
                 <option value="FEEDBACK_RECOVERY">Feedback Recovery</option>
@@ -169,44 +242,48 @@ export default async function AgentsPage({
               </select>
             </label>
           </div>
-          <label className="field">
-            <span>Spoken Style & Instructions</span>
-            <textarea
-              name="system_instructions"
-              rows={2}
-              placeholder="Speak warmly in everyday Tenglish/Hinglish. Qualify needs and book a slot."
-            />
-          </label>
-          <div>
+          <VoiceTextarea
+            label="Spoken Style, Pitch & Instructions"
+            name="system_instructions"
+            rows={3}
+            placeholder="Introduce our business warmly in Tenglish/Hinglish, share key packages from facts, and confirm a visit/demo slot."
+            hint="Click Speak (Mic) to dictate your script or rules directly."
+          />
+          <div className="row" style={{ gap: 10 }}>
             <button className="btn btn-primary" type="submit">
               Add Agent to Team
             </button>
+            {agents.length > 0 ? (
+              <Link className="btn" href="/portal/voice-preview">
+                Next: Step 3 — Listen &amp; Publish Voice →
+              </Link>
+            ) : null}
           </div>
         </form>
       </section>
 
       {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
-      {loaded.data && loaded.data.length === 0 ? (
+      {agents.length === 0 ? (
         <EmptyState
           title="No AI agents configured yet"
-          detail="Click one of the industry presets above or create a custom agent."
+          detail="Click a role card above (such as Outbound Sales / Bulk Caller) or create a custom agent."
         />
       ) : null}
 
-      {loaded.data && loaded.data.length > 0 ? (
+      {agents.length > 0 ? (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
                 <th>Agent</th>
-                <th>Role & Vertical</th>
-                <th>Persona & Languages</th>
+                <th>Role &amp; Vertical</th>
+                <th>Persona &amp; Languages</th>
                 <th>Status</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {loaded.data.map((agent) => (
+              {agents.map((agent) => (
                 <tr key={agent.agent_id}>
                   <td>
                     <strong>{agent.name}</strong>
@@ -230,13 +307,21 @@ export default async function AgentsPage({
                     <StatusPill status={agent.is_active ? "ACTIVE" : "PAUSED"} />
                   </td>
                   <td>
-                    <form action={toggleAgentAction}>
-                      <input type="hidden" name="agent_id" value={agent.agent_id} />
-                      <input type="hidden" name="next_active" value={agent.is_active ? "false" : "true"} />
-                      <button className="btn" type="submit">
-                        {agent.is_active ? "Pause" : "Activate"}
-                      </button>
-                    </form>
+                    <div className="row" style={{ gap: 8 }}>
+                      <Link
+                        className="btn"
+                        href={`/portal/voice-preview?agent=${encodeURIComponent(agent.agent_id)}`}
+                      >
+                        Listen &amp; Publish
+                      </Link>
+                      <form action={toggleAgentAction}>
+                        <input type="hidden" name="agent_id" value={agent.agent_id} />
+                        <input type="hidden" name="next_active" value={agent.is_active ? "false" : "true"} />
+                        <button className="btn" type="submit">
+                          {agent.is_active ? "Pause" : "Activate"}
+                        </button>
+                      </form>
+                    </div>
                   </td>
                 </tr>
               ))}

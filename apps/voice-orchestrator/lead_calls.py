@@ -55,7 +55,7 @@ _BLOCK_DNC_SQL: Final = """
 
 _CLAIM_LANE_SQL: Final = """
     WITH picked AS (
-        SELECT d.lead_id
+        SELECT d.lead_id, c.agent_id
         FROM campaign_leads AS d
         JOIN campaigns AS c ON c.campaign_id = d.campaign_id
         WHERE d.status = 'PENDING'
@@ -79,7 +79,7 @@ _CLAIM_LANE_SQL: Final = """
     FROM picked
     WHERE l.lead_id = picked.lead_id
     RETURNING l.lead_id, l.tenant_id, l.phone_e164, l.customer_name, l.source,
-              l.dynamic_session_facts->>'note' AS note, l.attempts
+              l.dynamic_session_facts->>'note' AS note, l.attempts, picked.agent_id
 """
 
 
@@ -159,6 +159,7 @@ class LeadDialer:
                 name=row["customer_name"],
                 source=row["source"],
                 note=row["note"],
+                agent_id=uuid.UUID(str(row["agent_id"])) if row.get("agent_id") else None,
             )
             for row in rows
         ]

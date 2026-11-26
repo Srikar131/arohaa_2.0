@@ -176,7 +176,28 @@ export interface InterruptedEntry {
   at_ms: number;
 }
 
-export type TranscriptEntry = SpokenEntry | TurnEntry | EngineEntry | EndedEntry | InterruptedEntry;
+export interface ErrorEntry {
+  speaker: "system";
+  kind: "ERROR";
+  text: string;
+  at_ms?: number;
+}
+
+export type TranscriptEntry = SpokenEntry | TurnEntry | EngineEntry | EndedEntry | InterruptedEntry | ErrorEntry;
+
+export interface BusinessCallSummary {
+  tenant_id: string;
+  slug: string;
+  spoken_brand_name: string;
+  plan_name: string;
+  total_calls: number;
+  inbound_calls: number;
+  outbound_calls: number;
+  total_seconds: number;
+  resolved_calls: number;
+  failed_calls: number;
+  last_call_at: string | null;
+}
 
 export interface CallDetail extends Call {
   transcript: TranscriptEntry[];

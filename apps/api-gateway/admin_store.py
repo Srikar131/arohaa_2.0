@@ -259,6 +259,33 @@ class AdminStore:
         )
         return [_row(record, ("engine",)) for record in records]
 
+    async def call_business_summary(self) -> list[dict[str, Any]]:
+        pool = await self._get_pool()
+        records = await pool.fetch(
+            """
+            SELECT t.tenant_id,
+                   t.slug,
+                   t.spoken_brand_name,
+                   COALESCE(bp.display_name, 'Pilot Pay-As-You-Go') AS plan_name,
+                   COUNT(c.call_id)::int AS total_calls,
+                   COUNT(c.call_id) FILTER (WHERE c.direction = 'INBOUND')::int AS inbound_calls,
+                   COUNT(c.call_id) FILTER (WHERE c.direction = 'OUTBOUND')::int AS outbound_calls,
+                   COALESCE(SUM(c.duration_seconds), 0)::bigint AS total_seconds,
+                   COUNT(c.call_id) FILTER (WHERE c.call_status = 'COMPLETED_RESOLVED')::int
+                       AS resolved_calls,
+                   COUNT(c.call_id) FILTER (WHERE c.call_status = 'FAILED')::int AS failed_calls,
+                   MAX(c.started_at) AS last_call_at
+            FROM tenants AS t
+            LEFT JOIN billing_accounts AS ba ON ba.tenant_id = t.tenant_id
+            LEFT JOIN billing_plans AS bp ON bp.plan_id = ba.plan_id
+            LEFT JOIN call_sessions AS c ON c.tenant_id = t.tenant_id
+            WHERE t.pii_erased_at IS NULL
+            GROUP BY t.tenant_id, t.slug, t.spoken_brand_name, bp.display_name, t.created_at
+            ORDER BY total_calls DESC, t.created_at DESC
+            """
+        )
+        return [_row(record) for record in records]
+
     async def call(self, call_id: uuid.UUID) -> dict[str, Any] | None:
         pool = await self._get_pool()
         record = await pool.fetchrow(
