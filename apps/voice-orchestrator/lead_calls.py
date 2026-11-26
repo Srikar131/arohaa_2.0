@@ -63,6 +63,7 @@ _CLAIM_LANE_SQL: Final = """
           AND d.pii_erased_at IS NULL
           AND c.is_lead_inbox = $1
           AND c.status = 'RUNNING'
+          AND (c.calling_window = 'ANYTIME_24X7' OR $3::boolean)
           AND NOT EXISTS (
               SELECT 1 FROM customer_memory AS m
               WHERE m.tenant_id = d.tenant_id
@@ -147,10 +148,12 @@ class LeadDialer:
             MAX_ATTEMPTS,
         )
 
-    async def _claim_batch(self, *, inbox_only: bool, limit: int) -> list[Lead]:
+    async def _claim_batch(
+        self, *, inbox_only: bool, limit: int, in_trai_window: bool = True
+    ) -> list[Lead]:
         if limit <= 0:
             return []
-        rows = await (await self._database()).fetch(_CLAIM_LANE_SQL, inbox_only, limit)
+        rows = await (await self._database()).fetch(_CLAIM_LANE_SQL, inbox_only, limit, in_trai_window)
         return [
             Lead(
                 lead_id=uuid.UUID(str(row["lead_id"])),
@@ -263,18 +266,22 @@ class LeadDialer:
                         self._phone.can_dial
                         and not self._phone.busy
                         and self.available_slots() > 0
-                        and within_calling_hours(datetime.now(timezone.utc))  # noqa: UP017
                     )
                     if ready:
+                        in_trai_window = within_calling_hours(datetime.now(timezone.utc))  # noqa: UP017
                         # Lane 1: Priority <30s Speed-to-Lead Inbox
                         slots = self.available_slots()
-                        inbox_leads = await self._claim_batch(inbox_only=True, limit=slots)
+                        inbox_leads = await self._claim_batch(
+                            inbox_only=True, limit=slots, in_trai_window=in_trai_window
+                        )
                         if inbox_leads:
                             self._dispatch(inbox_leads)
                         # Lane 2: Bulk Campaign Pacer (uses remaining capacity)
                         remaining = self.available_slots()
                         if remaining > 0 and tick % BULK_POLL_EVERY == 0:
-                            bulk_leads = await self._claim_batch(inbox_only=False, limit=remaining)
+                            bulk_leads = await self._claim_batch(
+                                inbox_only=False, limit=remaining, in_trai_window=in_trai_window
+                            )
                             if bulk_leads:
                                 self._dispatch(bulk_leads)
                     tick += 1

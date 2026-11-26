@@ -865,7 +865,7 @@ class CustomerStore:
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
                 "SELECT c.campaign_id, c.name, c.call_category, c.trai_route, c.status, c.agent_id, "
-                "  c.scheduled_at, c.created_at, "
+                "  c.calling_window, c.scheduled_at, c.created_at, "
                 "  COUNT(l.lead_id)::int AS lead_count, "
                 "  COUNT(l.lead_id) FILTER (WHERE l.status = 'ANSWERED')::int AS answered_count "
                 "FROM campaigns c LEFT JOIN campaign_leads l ON l.campaign_id = c.campaign_id "
@@ -896,12 +896,16 @@ class CustomerStore:
                 raise ValueError(
                     "Outbound campaigns cannot start until A2P compliance is approved in Control Room."
                 )
+            calling_window = str(body.get("calling_window") or "TRAI_09_21_IST").strip().upper()
+            if calling_window not in {"TRAI_09_21_IST", "ANYTIME_24X7"}:
+                calling_window = "TRAI_09_21_IST"
             initial_status = "RUNNING" if start_now else "DRAFT"
             row = await conn.fetchrow(
                 "INSERT INTO campaigns (tenant_id, name, call_category, trai_route, "
-                "  a2p_declaration_ref, fact_graph_id, agent_id, status) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
-                "RETURNING campaign_id, name, call_category, trai_route, status, agent_id, created_at",
+                "  a2p_declaration_ref, fact_graph_id, agent_id, status, calling_window) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
+                "RETURNING campaign_id, name, call_category, trai_route, status, calling_window, "
+                "  agent_id, created_at",
                 tenant_id,
                 str(body["name"]),
                 str(body.get("call_category", "SERVICE")),
@@ -910,6 +914,7 @@ class CustomerStore:
                 uuid.UUID(str(fg_id)),
                 uuid.UUID(str(body["agent_id"])) if body.get("agent_id") else None,
                 initial_status,
+                calling_window,
             )
             assert row is not None
             return _row_to_dict(row)
@@ -1018,11 +1023,17 @@ class CustomerStore:
         campaign_id: uuid.UUID,
         status: str,
         *,
+        calling_window: str | None = None,
         lead_store: LeadStore | None = None,
     ) -> dict[str, Any]:
         clean_status = status.strip().upper()
         if clean_status not in {"DRAFT", "RUNNING", "PAUSED"}:
             raise ValueError("status must be DRAFT, RUNNING, or PAUSED")
+        clean_window: str | None = None
+        if calling_window is not None:
+            clean_window = calling_window.strip().upper()
+            if clean_window not in {"TRAI_09_21_IST", "ANYTIME_24X7"}:
+                raise ValueError("calling_window must be TRAI_09_21_IST or ANYTIME_24X7")
         async with self._tenant_tx(tenant_id) as conn:
             declaration: str | None = None
             if clean_status == "RUNNING":
@@ -1045,14 +1056,16 @@ class CustomerStore:
                 """
                 UPDATE campaigns
                 SET status = $3,
-                    a2p_declaration_ref = COALESCE(a2p_declaration_ref, $4)
+                    a2p_declaration_ref = COALESCE(a2p_declaration_ref, $4),
+                    calling_window = COALESCE($5, calling_window)
                 WHERE tenant_id = $1 AND campaign_id = $2
-                RETURNING campaign_id, name, status, agent_id, created_at
+                RETURNING campaign_id, name, status, calling_window, agent_id, created_at
                 """,
                 tenant_id,
                 campaign_id,
                 clean_status,
                 declaration,
+                clean_window,
             )
             if row is None:
                 raise LookupError("campaign not found")

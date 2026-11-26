@@ -99,6 +99,7 @@ export interface CampaignItem {
   call_category: string;
   trai_route: string;
   status: string;
+  calling_window?: "TRAI_09_21_IST" | "ANYTIME_24X7";
   agent_id: string | null;
   lead_count: number;
   answered_count: number;
@@ -421,13 +422,17 @@ export const bulkUploadCampaignLeads = (
     body: JSON.stringify({ leads }),
   });
 
-export const updateCampaignStatus = (campaignId: string, status: "DRAFT" | "RUNNING" | "PAUSED") =>
-  customerFetch<{ campaign_id: string; status: string }>(
+export const updateCampaignStatus = (
+  campaignId: string,
+  status: "DRAFT" | "RUNNING" | "PAUSED",
+  callingWindow?: "TRAI_09_21_IST" | "ANYTIME_24X7",
+) =>
+  customerFetch<{ campaign_id: string; status: string; calling_window?: string }>(
     `/campaigns/${encodeURIComponent(campaignId)}/status`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(callingWindow ? { status, calling_window: callingWindow } : { status }),
     },
   );
 

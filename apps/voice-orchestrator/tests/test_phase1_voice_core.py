@@ -461,3 +461,7 @@ async def test_sarvam_asr_keyterms_json_encoding_and_model_gate() -> None:
         agent_id=aid,
     )
     assert lead.agent_id == aid
+
+    from lead_calls import _CLAIM_LANE_SQL
+
+    assert "ANYTIME_24X7" in _CLAIM_LANE_SQL

@@ -97,6 +97,12 @@ else
   psql_owner -q -f - <"$migrations/006_outbound_sales_role.sql"
   echo "applied migration 006 (OUTBOUND_SALES agent role)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='campaigns' AND column_name='calling_window')")" = "t" ]; then
+  echo "migration 007 is already applied"
+else
+  psql_owner -q -f - <"$migrations/007_campaign_calling_window.sql"
+  echo "applied migration 007 (per-campaign calling_window)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

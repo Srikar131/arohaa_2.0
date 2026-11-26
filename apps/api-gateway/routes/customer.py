@@ -132,6 +132,7 @@ class CampaignCreateRequest(BaseModel):
     a2p_declaration_ref: str | None = None
     fact_graph_id: str | None = None
     agent_id: str | None = None
+    calling_window: str = Field(default="TRAI_09_21_IST", pattern="^(TRAI_09_21_IST|ANYTIME_24X7)$")
     start_immediately: bool = False
 
 
@@ -147,6 +148,7 @@ class BulkLeadsRequest(BaseModel):
 
 class CampaignStatusBody(BaseModel):
     status: str = Field(pattern="^(DRAFT|RUNNING|PAUSED)$")
+    calling_window: str | None = Field(default=None, pattern="^(TRAI_09_21_IST|ANYTIME_24X7)$")
 
 
 class VoicePreviewRequest(BaseModel):
@@ -479,6 +481,7 @@ async def patch_campaign_status(
                 session.tenant_id,
                 campaign_id,
                 body.status,
+                calling_window=body.calling_window,
                 lead_store=getattr(request.app.state, "lead_store", None),
             ),
         )

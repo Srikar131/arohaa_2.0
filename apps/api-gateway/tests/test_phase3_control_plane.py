@@ -824,9 +824,18 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             return [{"lead_id": str(uuid.uuid4()), "phone_e164": "+919876543210", "status": "PENDING"}]
 
         async def update_campaign_status(
-            self, tenant_id: uuid.UUID, campaign_id: uuid.UUID, status: str, **_: Any
+            self,
+            tenant_id: uuid.UUID,
+            campaign_id: uuid.UUID,
+            status: str,
+            calling_window: str | None = None,
+            **_: Any,
         ) -> dict[str, Any]:
-            return {"campaign_id": str(campaign_id), "status": status}
+            return {
+                "campaign_id": str(campaign_id),
+                "status": status,
+                "calling_window": calling_window or "TRAI_09_21_IST",
+            }
 
         async def aclose(self) -> None:
             return None
@@ -968,10 +977,11 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         c_status = client.patch(
             f"/customer/v1/campaigns/{cid}/status",
             headers={"Authorization": f"Bearer {tok}"},
-            json={"status": "RUNNING"},
+            json={"status": "RUNNING", "calling_window": "ANYTIME_24X7"},
         )
         assert c_status.status_code == 200
         assert c_status.json()["status"] == "RUNNING"
+        assert c_status.json()["calling_window"] == "ANYTIME_24X7"
 
         import routes.customer as customer_routes
 

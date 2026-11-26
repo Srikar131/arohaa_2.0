@@ -61,8 +61,17 @@ export default async function CustomerLeadsPage({
     <>
       <PageHeader
         title="Leads & Real-Time Test Calls"
-        subtitle="Add an Indian mobile number (+91...) to trigger an outbound AI call within seconds (09:00–21:00 IST)."
+        subtitle="Add an Indian mobile number (+91...) to trigger an immediate outbound AI call (runs 24/7 for enquiries & testing)."
       />
+
+      <section className="card" style={{ borderColor: "var(--warn, #d97706)" }}>
+        <strong>TRAI Calling Hours Notice:</strong>
+        <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+          Under TRAI guidelines, commercial outbound calls are recommended only between{" "}
+          <strong>09:00 and 21:00 IST</strong>. Instant lead callbacks and test calls here can still be
+          placed <strong>24/7</strong> at your discretion.
+        </p>
+      </section>
 
       {error ? (
         <p className="notice" role="alert">
@@ -71,7 +80,7 @@ export default async function CustomerLeadsPage({
       ) : null}
       {queued ? (
         <p className="notice">
-          Lead queued! The voice worker rings within seconds between 09:00 and 21:00 IST. Refresh in a moment to see call status and transcript.
+          Lead queued! The voice worker rings within seconds (24/7). Refresh in a moment to see call status and transcript.
         </p>
       ) : null}
 
@@ -125,7 +134,7 @@ export default async function CustomerLeadsPage({
       {leadsRes.data && leadsRes.data.length === 0 ? (
         <EmptyState
           title="No leads queued yet"
-          detail="Enter your own mobile number above between 09:00 and 21:00 IST to test a real phone call."
+          detail="Enter your own mobile number above to test a real phone call right away (24/7)."
         />
       ) : null}
 
