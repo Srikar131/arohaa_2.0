@@ -8,6 +8,8 @@ export interface Engine {
   silence_ms: number;
   /** Absent on calls made before interruption was built. */
   barge_in?: boolean;
+  pace?: number;
+  emotion?: string;
   /** Absent on calls made before other voice engines could be chosen: those used Sarvam. */
   tts_engine?: string;
   tts_model: string;
@@ -77,6 +79,13 @@ export interface Tenant {
   surface_tier: string;
   account_status: string;
   kyc_status: string;
+  a2p_declaration_ref?: string | null;
+  owner_last4?: string | null;
+  plan_slug?: string | null;
+  plan_name?: string | null;
+  billing_mode?: string | null;
+  rate_per_minute_paise?: number | null;
+  wallet_balance_paise?: number;
   created_at: string;
   active_fact_version: number | null;
   calls: number;
@@ -198,6 +207,12 @@ export interface LlmOption {
   reason: string | null;
 }
 
+export interface EmotionOption {
+  id: string;
+  label: string;
+  description: string;
+}
+
 export interface LabOptions {
   defaults: Engine;
   llm: LlmOption[];
@@ -205,6 +220,8 @@ export interface LabOptions {
   asr_models: string[];
   asr_languages: string[];
   languages: string[];
+  emotions?: EmotionOption[];
+  pace_range?: { min: number; max: number; step: number; default: number };
   /** True when the server can place a call to the business owner's mobile. */
   can_call_owner?: boolean;
   calls_in_progress: number;
@@ -315,6 +332,19 @@ export interface VendorRateCard {
   notes: string | null;
 }
 
+export interface PlanVoiceProfile {
+  tts_engine: string;
+  voices: Record<string, string>;
+  pace: number;
+  emotion: string;
+  llm_model: string;
+  asr_model: string;
+  asr_language: string;
+  redetect_language?: boolean;
+  silence_ms: number;
+  barge_in: boolean;
+}
+
 export interface BillingPlan {
   plan_id: string;
   slug: string;
@@ -327,6 +357,7 @@ export interface BillingPlan {
   max_concurrent_calls: number;
   max_agents: number;
   features: Record<string, unknown>;
+  voice_profile?: PlanVoiceProfile;
   is_active: boolean;
 }
 

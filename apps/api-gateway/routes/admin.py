@@ -46,6 +46,54 @@ async def tenants(store: Store) -> dict[str, Any]:
     return {"tenants": await store.tenants()}
 
 
+@router.post("/tenants/{tenant_id}/credit")
+async def credit_tenant(
+    request: Request,
+    store: Store,
+    tenant_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    raw_amount = body.get("amount_paise")
+    if not isinstance(raw_amount, int) or isinstance(raw_amount, bool) or raw_amount <= 0:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "amount_paise must be a positive whole number"
+        )
+    settings = request.app.state.settings
+    try:
+        return await store.credit_tenant_wallet(
+            tenant_id,
+            raw_amount,
+            redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
+            redis_remap_host=settings.redis_cluster_remap_host,
+        )
+    except LookupError as err:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(err)) from None
+    except ValueError as err:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(err)) from None
+
+
+@router.patch("/tenants/{tenant_id}/compliance")
+async def update_tenant_compliance(
+    store: Store,
+    tenant_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    kyc_status = str(body.get("kyc_status", "")).strip().upper()
+    if kyc_status not in {"PENDING", "VERIFIED", "SUSPENDED"}:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "kyc_status must be PENDING, VERIFIED, or SUSPENDED"
+        )
+    declaration = body.get("a2p_declaration_ref")
+    if declaration is not None and not isinstance(declaration, str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a2p_declaration_ref must be text")
+    updated = await store.update_tenant_compliance(
+        tenant_id, kyc_status=kyc_status, a2p_declaration_ref=declaration
+    )
+    if updated is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such business")
+    return updated
+
+
 @router.get("/calls")
 async def calls(
     store: Store,

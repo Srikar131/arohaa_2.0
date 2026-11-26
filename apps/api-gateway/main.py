@@ -89,6 +89,7 @@ def create_app(
     customer_store = CustomerStore(
         resolved_settings.database_url.get_secret_value(),
         resolved_settings.database_pool_max_size,
+        platform_database_url=platform_db_str,
     )
     finops_store = (
         FinOpsStore(platform_db_str, resolved_settings.database_pool_max_size)

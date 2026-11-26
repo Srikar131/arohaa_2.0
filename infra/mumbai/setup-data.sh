@@ -85,6 +85,12 @@ else
   psql_owner -q -f - <"$migrations/004_plans_cogs_agents_trunks.sql"
   echo "applied migration 004 (dynamic plans, rate cards, trunks, agents, memory)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users_rbac' AND column_name='password_hash')")" = "t" ]; then
+  echo "migration 005 is already applied"
+else
+  psql_owner -q -f - <"$migrations/005_v1_auth_and_plan_voice.sql"
+  echo "applied migration 005 (user password auth and plan voice profiles)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

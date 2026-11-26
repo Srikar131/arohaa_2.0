@@ -3,13 +3,30 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from collections.abc import Mapping
 from typing import Any
 
 import asyncpg
-from pipeline.answer_templates import TemplateData
+from call_session import (
+    ASR_LANGUAGES,
+    ASR_MODEL,
+    EMOTION_STYLES,
+    PACE_MAX,
+    PACE_MIN,
+    VOICES,
+    EngineOptions,
+)
+from engines import LLM_MODELS
+from pipeline.answer_templates import LANGUAGES, TemplateData
 from voice_loop import TenantFacts
+
+from arohha_contracts.providers import SARVAM_REALTIME_ASR_MODELS
+
+logger = logging.getLogger("tenant-facts")
+_DISALLOWED_TOOLS = frozenset({"request_human_transfer", "transfer_to_human"})
+_INDIA_TTS_ENGINES = frozenset({"sarvam", "sarvam_clone"})
 
 
 class TenantFactsError(RuntimeError):
@@ -25,9 +42,13 @@ def tenant_facts(
     *,
     industry_vertical: str = "GENERAL",
     phoneme_lexicon: tuple[tuple[str, str, str], ...] = (),
+    agent_id: uuid.UUID | None = None,
+    agent_instructions: str | None = None,
+    tools_enabled: tuple[str, ...] = (),
 ) -> TenantFacts:
     """Build the call's view of a fact list from its stored columns."""
     identity = canonical_json["business_identity"]
+    safe_tools = tuple(t for t in tools_enabled if t not in _DISALLOWED_TOOLS)
     return TenantFacts(
         slug=slug,
         tenant_id=tenant_id,
@@ -39,6 +60,9 @@ def tenant_facts(
         fact_graph_id=uuid.UUID(str(maps_document["fact_graph_id"])) if tenant_id is not None else None,
         industry_vertical=str(identity.get("category") or industry_vertical),
         phoneme_lexicon=phoneme_lexicon,
+        agent_id=agent_id,
+        agent_instructions=agent_instructions,
+        tools_enabled=safe_tools,
     )
 
 
@@ -80,6 +104,19 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
                 WHERE is_active
                 """
             )
+            agent_row = None
+            try:
+                agent_row = await connection.fetchrow(
+                    """
+                    SELECT agent_id, persona_name, primary_language, system_instructions, tools_enabled
+                    FROM tenant_agents
+                    WHERE is_active
+                    ORDER BY created_at ASC
+                    LIMIT 1
+                    """
+                )
+            except asyncpg.UndefinedTableError:
+                agent_row = None
     finally:
         await connection.close()
     if row is None:
@@ -92,6 +129,14 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
         )
         for item in lexicon_rows
     )
+    canonical = json.loads(row["canonical_json"])
+    if agent_row is not None:
+        identity = canonical.get("business_identity")
+        if isinstance(identity, dict):
+            if agent_row["persona_name"]:
+                identity["ai_persona_name"] = str(agent_row["persona_name"])
+            if agent_row["primary_language"] in LANGUAGES:
+                identity["primary_language"] = str(agent_row["primary_language"])
     document = {
         "fact_graph_id": str(row["fact_graph_id"]),
         "version_number": row["version_number"],
@@ -106,8 +151,114 @@ async def load_tenant_facts(slug: str, database_url: str, billing_database_url: 
         slug,
         tenant_id,
         document,
-        json.loads(row["canonical_json"]),
+        canonical,
         str(row["compiled_prompt_prefix"]),
         industry_vertical=vertical,
         phoneme_lexicon=phoneme_lexicon,
+        agent_id=uuid.UUID(str(agent_row["agent_id"])) if agent_row is not None else None,
+        agent_instructions=(
+            str(agent_row["system_instructions"]).strip()
+            if agent_row is not None and agent_row["system_instructions"]
+            else None
+        ),
+        tools_enabled=tuple(agent_row["tools_enabled"] or ()) if agent_row is not None else (),
+    )
+
+
+def engine_options_from_profile(
+    profile: Mapping[str, Any] | None,
+    *,
+    default_llm_model: str,
+    default_asr_model: str = ASR_MODEL,
+) -> EngineOptions:
+    """Build India-compliant ``EngineOptions`` from a commercial plan's ``voice_profile`` JSON."""
+    raw = dict(profile or {})
+    llm_model = str(raw.get("llm_model") or default_llm_model)
+    if llm_model not in LLM_MODELS:
+        llm_model = default_llm_model
+    tts_engine = str(raw.get("tts_engine") or "sarvam")
+    if tts_engine not in _INDIA_TTS_ENGINES:
+        tts_engine = "sarvam"
+    asr_model = str(raw.get("asr_model") or default_asr_model)
+    if asr_model not in SARVAM_REALTIME_ASR_MODELS:
+        asr_model = default_asr_model
+    asr_language = str(raw.get("asr_language") or "auto")
+    if asr_language not in ASR_LANGUAGES:
+        asr_language = "auto"
+    redetect_language = raw.get("redetect_language", True) is not False
+    try:
+        silence_ms = max(200, min(2000, int(raw.get("silence_ms", 500))))
+    except (TypeError, ValueError):
+        silence_ms = 500
+    barge_in = raw.get("barge_in", True) is not False
+    try:
+        pace = max(PACE_MIN, min(PACE_MAX, round(float(raw.get("pace", 1.0)), 2)))
+    except (TypeError, ValueError):
+        pace = 1.0
+    emotion = str(raw.get("emotion") or "WARM_FRIENDLY")
+    if emotion not in EMOTION_STYLES:
+        emotion = "WARM_FRIENDLY"
+    voices = dict(VOICES)
+    raw_voices = raw.get("voices")
+    if isinstance(raw_voices, Mapping):
+        for lang in VOICES:
+            candidate = raw_voices.get(lang)
+            if isinstance(candidate, str) and candidate.strip():
+                voices[lang] = candidate.strip()
+    return EngineOptions(
+        llm_model=llm_model,
+        tts_engine=tts_engine,
+        asr_model=asr_model,
+        asr_language=asr_language,
+        redetect_language=redetect_language,
+        silence_ms=silence_ms,
+        barge_in=barge_in,
+        pace=pace,
+        emotion=emotion,
+        voices=voices,
+    )
+
+
+async def load_plan_voice_profile(
+    slug: str,
+    billing_database_url: str,
+    *,
+    default_llm_model: str,
+    default_asr_model: str = ASR_MODEL,
+) -> EngineOptions:
+    """Resolve the tenant's global plan-level voice & model settings (v1 single-setting-per-plan)."""
+    try:
+        conn = await asyncpg.connect(billing_database_url, timeout=10)
+        try:
+            row = await conn.fetchrow(
+                """
+                SELECT bp.voice_profile
+                FROM tenants AS t
+                LEFT JOIN billing_accounts AS ba ON ba.tenant_id = t.tenant_id
+                LEFT JOIN billing_plans AS bp ON bp.plan_id = ba.plan_id
+                WHERE t.slug = $1 AND t.pii_erased_at IS NULL
+                """,
+                slug,
+            )
+            profile_raw = row["voice_profile"] if row is not None else None
+            if profile_raw is None:
+                fallback_row = await conn.fetchrow(
+                    "SELECT voice_profile FROM billing_plans WHERE slug = 'pilot-payg' AND is_active LIMIT 1"
+                )
+                profile_raw = fallback_row["voice_profile"] if fallback_row is not None else None
+        finally:
+            await conn.close()
+    except (asyncpg.PostgresError, OSError, TimeoutError) as error:
+        logger.warning("using default voice profile; plan lookup failed: %s", type(error).__name__)
+        profile_raw = None
+
+    parsed: Mapping[str, Any] | None = None
+    if isinstance(profile_raw, str):
+        parsed = json.loads(profile_raw)
+    elif isinstance(profile_raw, Mapping):
+        parsed = profile_raw
+    return engine_options_from_profile(
+        parsed,
+        default_llm_model=default_llm_model,
+        default_asr_model=default_asr_model,
     )

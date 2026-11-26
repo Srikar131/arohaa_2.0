@@ -37,11 +37,14 @@ export default async function HomePage() {
           </dd>
         </dl>
         <div className={styles.actions}>
-          <Link className="btn btn-primary" href="/portal">
-            Open Business Portal
+          <Link className="btn btn-primary" href="/login">
+            Business Sign In
           </Link>
-          <Link className="btn" href="/login">
-            Sign In with API Key
+          <Link className="btn" href="/register">
+            Create Business Account
+          </Link>
+          <Link className="btn" href="/portal">
+            Open Portal
           </Link>
         </div>
       </section>

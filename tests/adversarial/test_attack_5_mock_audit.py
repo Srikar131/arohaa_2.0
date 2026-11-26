@@ -67,6 +67,12 @@ EXPECTED_REAL = {
     ("voice-orchestrator", "llm_streaming", "sarvam_chat", "SarvamChatLlm"),
     ("voice-orchestrator", "streaming_tts", "sarvam_clone", "SarvamCloneTts"),
     ("voice-orchestrator", "streaming_tts", "cartesia", "CartesiaSonicTts"),
+    # Phases 1-5 India-resident gateway adapters.
+    ("api-gateway", "whatsapp", "meta_cloud", "MetaWhatsappCloudProvider"),
+    ("api-gateway", "payments", "razorpay", "RazorpayPaymentsProvider"),
+    ("api-gateway", "dlt_dnd_lookup", "india_dlt", "IndiaDltDndLookupProvider"),
+    ("api-gateway", "object_storage", "gcp_gcs", "GcsObjectStorageProvider"),
+    ("api-gateway", "key_management", "gcp_kms", "GcpKmsProvider"),
 }
 
 

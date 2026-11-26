@@ -209,6 +209,27 @@ _ACKNOWLEDGEMENTS: Final = frozenset(
 
 ASR_LANGUAGES: Final = ("auto", *LANGUAGES)
 
+EMOTION_STYLES: Final[dict[str, tuple[str, str]]] = {
+    "WARM_FRIENDLY": (
+        "Warm & Friendly",
+        "Keep a warm, approachable, everyday Indian phone conversation tone.",
+    ),
+    "ENERGETIC_SALES": (
+        "Energetic Sales",
+        "Sound upbeat, confident, proactive, and engaging without sounding pushy.",
+    ),
+    "CALM_PROFESSIONAL": (
+        "Calm & Professional",
+        "Keep a composed, crisp, polite, and reassuring professional tone.",
+    ),
+    "EMPATHETIC_SUPPORT": (
+        "Empathetic Support",
+        "Sound patient, gentle, attentive, and focused on reassuring clarity.",
+    ),
+}
+PACE_MIN: Final = 0.75
+PACE_MAX: Final = 1.35
+
 
 @dataclass(frozen=True)
 class EngineOptions:
@@ -225,6 +246,8 @@ class EngineOptions:
     silence_ms: int = 500
     # Let the caller interrupt the agent while it is speaking.
     barge_in: bool = True
+    pace: float = 1.0
+    emotion: str = "WARM_FRIENDLY"
     voices: Mapping[str, str] = field(default_factory=lambda: dict(VOICES))
 
     def __post_init__(self) -> None:
@@ -238,6 +261,10 @@ class EngineOptions:
             raise ValueError(f"the listening language must be one of {', '.join(ASR_LANGUAGES)}")
         if not 200 <= self.silence_ms <= 2000:
             raise ValueError("the silence window must be between 200 and 2000 ms")
+        if not PACE_MIN <= float(self.pace) <= PACE_MAX:
+            raise ValueError(f"the speaking pace must be between {PACE_MIN} and {PACE_MAX}")
+        if self.emotion not in EMOTION_STYLES:
+            raise ValueError(f"the voice emotion must be one of {', '.join(EMOTION_STYLES)}")
         if set(self.voices) != set(VOICES) or not all(
             isinstance(voice, str) and voice.strip() for voice in self.voices.values()
         ):
@@ -251,10 +278,15 @@ class EngineOptions:
             "redetect_language": self.redetect_language,
             "silence_ms": self.silence_ms,
             "barge_in": self.barge_in,
+            "pace": float(self._round_pace()),
+            "emotion": self.emotion,
             "tts_engine": self.tts_engine,
             "tts_model": TTS_ENGINES[self.tts_engine].model,
             "voices": dict(self.voices),
         }
+
+    def _round_pace(self) -> float:
+        return round(float(self.pace), 2)
 
 
 @dataclass(frozen=True)
@@ -389,8 +421,15 @@ class CallSession:
         # Set when the call is being ended early: no new turn starts.
         self._closing_call = False
         self._current_turn: asyncio.Task[None] | None = None
+        emotion_text = EMOTION_STYLES.get(settings.engine.emotion, ("", ""))[1]
+        effective_facts = (
+            replace(facts, emotion_instruction=emotion_text)
+            if emotion_text and not facts.emotion_instruction
+            else facts
+        )
+        self._facts = effective_facts
         self._loop = VoiceLoop(
-            facts,
+            effective_facts,
             llm,
             settings.engine.llm_model,
             caller_e164=log.caller_e164 if log is not None else None,
@@ -1006,6 +1045,7 @@ class CallSession:
                 speaker=self._engine.voices[language],
                 sample_rate_hz=TTS_SAMPLE_RATE,
                 codec="linear16",
+                pace=float(self._engine.pace),
             )
         )
         self._tts[language] = session

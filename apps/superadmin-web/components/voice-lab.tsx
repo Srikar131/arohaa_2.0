@@ -36,6 +36,7 @@ export function VoiceLab({ options }: { options: LabOptions }) {
   const [code, setCode] = useState(options.languages[0] ?? "te-IN");
   const [engineId, setEngineId] = useState(engines.find((engine) => engine.available)?.id ?? "sarvam");
   const [text, setText] = useState(SAMPLE[code] ?? "");
+  const [pace, setPace] = useState(options.pace_range?.default ?? 1.0);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Pick[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
@@ -79,7 +80,7 @@ export function VoiceLab({ options }: { options: LabOptions }) {
         const response = await fetch("/api/lab/speak", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text, language: code, speaker: pick.id, engine: pick.engine }),
+          body: JSON.stringify({ text, language: code, speaker: pick.id, engine: pick.engine, pace }),
         });
         if (!response.ok) {
           const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -130,6 +131,25 @@ export function VoiceLab({ options }: { options: LabOptions }) {
             <span className="mono">{text.length}</span> of 400 characters. Each vendor bills every character, for every
             voice you play.
           </small>
+        </div>
+
+        <div className="field">
+          <label htmlFor="voice-pace">Speaking speed (pace)</label>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input
+              id="voice-pace"
+              type="range"
+              min={options.pace_range?.min ?? 0.75}
+              max={options.pace_range?.max ?? 1.35}
+              step={options.pace_range?.step ?? 0.05}
+              value={pace}
+              onChange={(event) => setPace(Number(event.target.value))}
+              style={{ flex: 1, accentColor: "var(--accent)" }}
+            />
+            <span className="mono" style={{ width: 62, textAlign: "right" }}>
+              {pace.toFixed(2)}x
+            </span>
+          </div>
         </div>
 
         <div className="field">

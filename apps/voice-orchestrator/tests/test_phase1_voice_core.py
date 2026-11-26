@@ -254,3 +254,100 @@ async def test_trunk_manager_lcr_failover_and_dialer_capacity() -> None:
     dialer = LeadDialer("postgresql://u:p@127.0.0.1:5432/db", phone, max_concurrent_calls=50)
     assert dialer.available_slots() == 50
     await trunks.aclose()
+
+
+def test_plan_voice_profile_pace_emotion_and_no_human_transfer() -> None:
+    from agents.presets import VERTICAL_PRESETS
+    from call_session import EngineOptions
+    from tenant_facts import engine_options_from_profile, tenant_facts
+
+    # Every vertical preset must exclude human transfer tools
+    for team in VERTICAL_PRESETS.values():
+        for member in team:
+            assert "request_human_transfer" not in member.tools_enabled
+            assert "transfer_to_human" not in member.tools_enabled
+
+    # tenant_facts strips any legacy transfer tools and builds system_instruction cleanly
+    compiled = read_fact_list(FACTS_PATH)
+    loaded = tenant_facts(
+        compiled.tenant.slug,
+        uuid.uuid4(),
+        compiled.maps_document(str(uuid.uuid4()), 1),
+        compiled.canonical_json,
+        compiled.prompt_prefix,
+        tools_enabled=("capture_lead_details", "request_human_transfer", "transfer_to_human"),
+    )
+    assert loaded.tools_enabled == ("capture_lead_details",)
+
+    # Plan voice profile enforces India-only TTS engines and valid pace/emotion
+    opts = engine_options_from_profile(
+        {
+            "tts_engine": "cartesia",
+            "pace": 1.15,
+            "emotion": "ENERGETIC_SALES",
+            "llm_model": "gemini-3.5-flash",
+            "voices": {"te-IN": "anushka", "hi-IN": "manisha", "en-IN": "vidya"},
+        },
+        default_llm_model="gemini-3.5-flash",
+    )
+    assert opts.tts_engine == "sarvam"
+    assert opts.pace == 1.15
+    assert opts.emotion == "ENERGETIC_SALES"
+    assert opts.as_json()["pace"] == 1.15
+    assert opts.as_json()["emotion"] == "ENERGETIC_SALES"
+
+    with pytest.raises(ValueError, match="speaking pace"):
+        EngineOptions(llm_model="gemini-3.5-flash", pace=2.5)
+
+
+def test_gateway_fact_builder_compiles_for_voice_worker_templates() -> None:
+    import sys
+
+    gw_dir = str(Path(__file__).resolve().parents[3] / "apps" / "api-gateway")
+    if gw_dir not in sys.path:
+        sys.path.insert(0, gw_dir)
+    from fact_builder import build_manual_fact_graph  # type: ignore[import-not-found]
+
+    bundle = build_manual_fact_graph(
+        {
+            "brand_name": "Fresh Clinic",
+            "legal_name": "Fresh Clinic LLP",
+            "persona_name": "Kavya",
+            "primary_language": "te-IN",
+            "business_phone": "+919876543210",
+            "address": {"line1": "Main Rd", "city": "Hyderabad", "state": "Telangana", "pincode": "500034"},
+            "items": [{"name": "Consultation", "price_inr": 500, "duration_mins": 30}],
+            "policies": [{"key": "parking_available", "value": True}, {"key": "home_visit", "value": False}],
+            "about_lines": ["Fresh Clinic serves patients in Hyderabad."],
+        }
+    )
+    doc = {
+        "fact_graph_id": str(uuid.uuid4()),
+        "version_number": 1,
+        "bargaining_policy": bundle.bargaining_policy,
+        "entity_price_map": bundle.entity_price_map,
+        "policy_claim_map": bundle.policy_claim_map,
+        "hours_map": bundle.hours_map,
+        "fact_map": bundle.fact_map,
+        "item_lexicon": bundle.item_lexicon,
+    }
+    loaded = tenant_facts(
+        "fresh-clinic",
+        uuid.uuid4(),
+        doc,
+        bundle.canonical_json,
+        bundle.compiled_prompt_prefix,
+    )
+    ctx = VerifyContext(
+        caller_last_turn="consultation price and parking available?",
+        now_ist=dt.datetime(2026, 11, 27, 11, 0, tzinfo=dt.timezone(dt.timedelta(hours=5, minutes=30))),
+        language="te-IN",
+    )
+    turn = speak_turn(
+        [{"template": "PRICE", "item_id": "CONSULTATION"}, {"template": "POLICY", "policy_key": "parking_available"}],
+        loaded.data,
+        SessionFacts(),
+        ctx,
+    )
+    assert not turn.escalated
+    assert len(turn.spoken) == 2

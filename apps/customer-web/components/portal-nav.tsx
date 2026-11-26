@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 
 const PORTAL_ITEMS = [
   { href: "/portal", label: "ROI & Proofs" },
+  { href: "/portal/knowledge", label: "Business & Facts" },
   { href: "/portal/agents", label: "AI Agent Team" },
+  { href: "/portal/leads", label: "Leads & Test Call" },
   { href: "/portal/calls", label: "Calls & Transcripts" },
-  { href: "/portal/knowledge", label: "Knowledge & URL" },
   { href: "/portal/campaigns", label: "Campaigns & DIDs" },
   { href: "/portal/escalations", label: "Needs You" },
   { href: "/portal/integrations", label: "CRM & Webhooks" },

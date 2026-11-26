@@ -226,3 +226,19 @@ export const replyToEscalation = (
   id: string,
   body: { reply_text: string; save_to_fact_graph: boolean; schedule_callback: boolean },
 ) => gatewayJsonWrite<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, body);
+
+export const creditTenantWallet = (tenantId: string, amountPaise: number) =>
+  gatewayJsonWrite<{ tenant_id: string; credited_paise: number; wallet_balance_paise: number }>(
+    `/tenants/${encodeURIComponent(tenantId)}/credit`,
+    { amount_paise: amountPaise },
+  );
+
+export const updateTenantCompliance = (
+  tenantId: string,
+  body: { kyc_status: string; a2p_declaration_ref: string | null },
+) =>
+  gatewayJsonWrite<{ tenant_id: string; kyc_status: string; a2p_declaration_ref: string | null }>(
+    `/tenants/${encodeURIComponent(tenantId)}/compliance`,
+    body,
+    "PATCH",
+  );

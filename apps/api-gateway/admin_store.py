@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +20,15 @@ from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 import asyncpg
+
+logger = logging.getLogger("admin-store")
+
+_DB_PKG = Path(__file__).resolve().parents[2] / "packages" / "database"
+
+
+def _ensure_db_on_path() -> None:
+    if _DB_PKG.is_dir() and str(_DB_PKG) not in sys.path:
+        sys.path.insert(0, str(_DB_PKG))
 
 CALL_STATUSES: Final = frozenset(
     {
@@ -105,17 +116,127 @@ class AdminStore:
         records = await pool.fetch(
             """
             SELECT t.tenant_id, t.slug, t.spoken_brand_name, t.legal_business_name,
-                   t.industry_vertical, t.surface_tier, t.account_status, t.kyc_status, t.created_at,
+                   t.industry_vertical, t.surface_tier, t.account_status, t.kyc_status,
+                   t.a2p_declaration_ref, right(t.owner_mobile_e164, 4) AS owner_last4,
+                   t.created_at,
+                   bp.slug AS plan_slug, bp.display_name AS plan_name,
+                   ba.billing_mode, ba.rate_per_minute_paise,
+                   COALESCE((
+                       SELECT COALESCE(SUM(
+                                  CASE WHEN credit_account = 'CUSTOMER_WALLET' THEN amount_paise ELSE 0 END
+                              ), 0)::bigint
+                            - COALESCE(SUM(
+                                  CASE WHEN debit_account = 'CUSTOMER_WALLET' THEN amount_paise ELSE 0 END
+                              ), 0)::bigint
+                       FROM ledger_journal_entries AS j WHERE j.tenant_id = t.tenant_id
+                   ), 0) AS wallet_balance_paise,
                    (SELECT f.version_number FROM tenant_fact_graphs AS f
                      WHERE f.tenant_id = t.tenant_id AND f.status = 'ACTIVE') AS active_fact_version,
                    (SELECT count(*) FROM call_sessions AS c WHERE c.tenant_id = t.tenant_id) AS calls,
                    (SELECT max(c.started_at) FROM call_sessions AS c
                      WHERE c.tenant_id = t.tenant_id) AS last_call_at
             FROM tenants AS t
+            LEFT JOIN billing_accounts AS ba ON ba.tenant_id = t.tenant_id
+            LEFT JOIN billing_plans AS bp ON bp.plan_id = ba.plan_id
             ORDER BY t.created_at
             """
         )
         return [_row(record) for record in records]
+
+    async def credit_tenant_wallet(
+        self,
+        tenant_id: uuid.UUID,
+        amount_paise: int,
+        *,
+        redis_cluster_url: str | None = None,
+        redis_remap_host: str | None = None,
+    ) -> dict[str, Any]:
+        if amount_paise <= 0:
+            raise ValueError("amount_paise must be a positive whole number of paise")
+        _ensure_db_on_path()
+        from billing.journal import (
+            MissingBillingAccountError,
+            ledger_balance_paise,
+            post_wallet_topup,
+        )
+
+        pool = await self._get_pool()
+        payment_id = uuid.uuid4()
+        async with pool.acquire() as conn:
+            try:
+                event_id = await post_wallet_topup(
+                    conn,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    amount_paise=amount_paise,
+                    provider="ADMIN_TEST_CREDIT",
+                    provider_payment_id=f"admin_{payment_id.hex[:16]}",
+                )
+            except MissingBillingAccountError as err:
+                raise LookupError(str(err)) from err
+            new_balance = int(await ledger_balance_paise(conn, tenant_id))
+
+            if event_id is not None and redis_cluster_url:
+                try:
+                    from billing.runtime import RuntimeConfig, create_redis_cluster
+                    from billing.scripts import BillingScripts
+                    from billing.wallet import credit_wallet
+
+                    cfg = RuntimeConfig(
+                        database_url=self._url,
+                        redis_url=redis_cluster_url,
+                        remap_host=redis_remap_host,
+                    )
+                    client = create_redis_cluster(cfg)
+                    await client.initialize()
+                    try:
+                        scripts = BillingScripts(client)
+                        outcome = await credit_wallet(
+                            scripts,
+                            tenant_id=str(tenant_id),
+                            event_id=str(event_id),
+                            amount_paise=amount_paise,
+                        )
+                        if outcome.code in ("CREDIT_APPLIED", "CREDIT_ALREADY_APPLIED"):
+                            await conn.execute(
+                                "UPDATE outbox_events SET status = 'DELIVERED', delivered_at = NOW() "
+                                "WHERE event_id = $1",
+                                event_id,
+                            )
+                    finally:
+                        await client.aclose()
+                except Exception as err:
+                    # Ledger is already updated; if Redis is cold or unreachable, rebuild_wallet
+                    # will load the exact ledger balance on the tenant's next call.
+                    logger.warning("redis credit sync skipped for %s: %s", tenant_id, type(err).__name__)
+        return {
+            "tenant_id": str(tenant_id),
+            "payment_id": str(payment_id),
+            "credited_paise": amount_paise,
+            "wallet_balance_paise": new_balance,
+        }
+
+    async def update_tenant_compliance(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        kyc_status: str,
+        a2p_declaration_ref: str | None,
+    ) -> dict[str, Any] | None:
+        pool = await self._get_pool()
+        row = await pool.fetchrow(
+            """
+            UPDATE tenants
+            SET kyc_status = $2,
+                a2p_declaration_ref = $3
+            WHERE tenant_id = $1 AND pii_erased_at IS NULL
+            RETURNING tenant_id, slug, kyc_status, a2p_declaration_ref
+            """,
+            tenant_id,
+            kyc_status,
+            a2p_declaration_ref.strip() if a2p_declaration_ref and a2p_declaration_ref.strip() else None,
+        )
+        return None if row is None else _row(row)
 
     async def calls(
         self, tenant: str | None, status: str | None, before: datetime | None, limit: int

@@ -17,11 +17,10 @@ export async function getCustomerTenantId(): Promise<string | null> {
 
 export async function setCustomerSession(token: string, tenantId: string): Promise<void> {
   const jar = await cookies();
-  const isProd = process.env.NODE_ENV === "production";
   const opts = {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: isProd,
+    secure: process.env.CUSTOMER_COOKIE_SECURE === "true",
     path: "/",
     maxAge: 8 * 3600,
   };

@@ -12,7 +12,13 @@ from collections.abc import Mapping
 from typing import Any
 
 import pytest
-from auth import CustomerAuthError, issue_customer_token, verify_customer_token
+from auth import (
+    CustomerAuthError,
+    hash_password,
+    issue_customer_token,
+    verify_customer_token,
+    verify_password,
+)
 from crm_connectors import (
     CRM_PROVIDERS,
     CrmWebhookService,
@@ -21,6 +27,7 @@ from crm_connectors import (
 )
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fact_builder import build_manual_fact_graph, build_website_fact_graph
 from fastapi.testclient import TestClient
 from main import create_app
 from outbox_relay import UnsafeWebhookTargetError, sign_outbox_payload, validate_webhook_url_safe
@@ -694,3 +701,219 @@ def test_production_boot_with_gateway_vendor_ports_none(monkeypatch: pytest.Monk
             json={"amount_paise": 50000},
         )
         assert topup.status_code == 503
+
+
+def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
+    pw_hash = hash_password("StrongPass123!")
+    assert verify_password("StrongPass123!", pw_hash) is True
+    assert verify_password("WrongPass!", pw_hash) is False
+
+    bundle = build_manual_fact_graph(
+        {
+            "brand_name": "Care Dental",
+            "legal_name": "Care Dental Pvt Ltd",
+            "persona_name": "Kavya",
+            "primary_language": "te-IN",
+            "business_phone": "9876543210",
+            "address": {
+                "line1": "Road No 12, Banjara Hills",
+                "city": "Hyderabad",
+                "state": "Telangana",
+                "pincode": "500034",
+            },
+            "items": [
+                {"name": "Consultation", "price_inr": 500, "duration_mins": 30, "synonyms": ["checkup"]},
+                {"name": "Dental Scaling", "price_inr": 1200},
+            ],
+            "policies": [
+                {"key": "parking_available", "value": True},
+                {"key": "home_visit", "value": False},
+            ],
+            "about_lines": ["We offer specialist dental care in Hyderabad."],
+        }
+    )
+    assert bundle.canonical_json["business_identity"]["spoken_brand_name"] == "Care Dental"
+    assert bundle.entity_price_map["CONSULTATION"]["exact"] == 500
+    assert bundle.policy_claim_map["parking_available"] is True
+    assert "FACT.say_home_visit_te" in bundle.fact_map
+    assert "ITEMS" in bundle.compiled_prompt_prefix
+
+    draft = parse_html_to_fact_draft(
+        source_url="https://smileclinic.in",
+        html="<p>Root Canal - Rs 3,500</p><p>Open Mon-Sat 9:00 AM to 8:00 PM</p>",
+        business_name="Smile Clinic",
+        rendered_with="test",
+    )
+    web_bundle = build_website_fact_graph(
+        draft,
+        legal_name="Smile Clinic LLP",
+        brand_name="Smile Clinic",
+        industry_vertical="CLINICS_HOSPITALS",
+    )
+    assert "business_identity" in web_bundle.canonical_json
+    assert any(v["exact"] == 3500 for v in web_bundle.entity_price_map.values())
+
+    tid = uuid.uuid4()
+    uid = uuid.uuid4()
+    admin_tok = "admin_" + "a" * 32
+
+    class _FakeCustomerStore:
+        async def register_business(self, **kwargs: Any) -> dict[str, Any]:
+            return {
+                "tenant_id": str(tid),
+                "user_id": str(uid),
+                "role": "TENANT_OWNER",
+                "slug": "care-dental",
+                "brand_name": kwargs["business_name"],
+                "email": kwargs["email"],
+                "full_name": kwargs["owner_name"],
+                "plan_slug": "pilot-payg",
+                "api_key": "arohha_live_new",
+            }
+
+        async def login_user(self, *, email: str, password: str) -> dict[str, Any]:
+            return {
+                "tenant_id": str(tid),
+                "user_id": str(uid),
+                "role": "TENANT_OWNER",
+                "slug": "care-dental",
+                "brand_name": "Care Dental",
+                "email": email,
+                "full_name": "Srikar",
+            }
+
+        async def get_session_profile(self, tenant_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any]:
+            return {
+                "tenant_id": str(tenant_id),
+                "slug": "care-dental",
+                "spoken_brand_name": "Care Dental",
+                "plan": {"slug": "pilot-payg", "voice_profile": {"pace": 1.05}},
+            }
+
+        async def create_manual_fact_graph(
+            self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
+        ) -> dict[str, Any]:
+            return {"fact_graph_id": str(uuid.uuid4()), "version_number": 1, "status": "ACTIVE"}
+
+        async def list_leads(self, tenant_id: uuid.UUID, *, limit: int = 100) -> list[dict[str, Any]]:
+            return [{"lead_id": str(uuid.uuid4()), "phone_e164": "+919876543210", "status": "PENDING"}]
+
+        async def aclose(self) -> None:
+            return None
+
+    class _FakeAdminStore:
+        async def credit_tenant_wallet(
+            self, tenant_id: uuid.UUID, amount_paise: int, **_: Any
+        ) -> dict[str, Any]:
+            return {
+                "tenant_id": str(tenant_id),
+                "credited_paise": amount_paise,
+                "wallet_balance_paise": amount_paise,
+            }
+
+        async def update_tenant_compliance(
+            self, tenant_id: uuid.UUID, *, kyc_status: str, a2p_declaration_ref: str | None
+        ) -> dict[str, Any]:
+            return {
+                "tenant_id": str(tenant_id),
+                "kyc_status": kyc_status,
+                "a2p_declaration_ref": a2p_declaration_ref,
+            }
+
+        async def aclose(self) -> None:
+            return None
+
+    class _FakeFinOpsStore:
+        async def upsert_billing_plan(self, body: dict[str, Any]) -> dict[str, Any]:
+            return {"plan_id": str(uuid.uuid4()), **body}
+
+        async def aclose(self) -> None:
+            return None
+
+    class _FakeLeadStore:
+        async def create_key(self, tenant_id: uuid.UUID, name: str) -> dict[str, str]:
+            return {"key_id": str(uuid.uuid4()), "name": name, "key": "arohha_live_1", "key_prefix": "arohha_live_"}
+
+        async def add_lead(self, tenant_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
+            return {"lead_id": str(uuid.uuid4()), "status": "PENDING", "created": True}
+
+        async def aclose(self) -> None:
+            return None
+
+    settings = Settings(
+        app_env="development",
+        allow_mock_providers=True,
+        database_url=SecretStr("postgresql://arohha_app:pw@127.0.0.1:1/db"),
+        redis_cluster_url=SecretStr("redis://127.0.0.1:6379"),
+        admin_api_token=SecretStr(admin_tok),
+        customer_session_secret=SecretStr("cust_secret_" + "y" * 32),
+    )
+    app = create_app(settings=settings, probes=())
+    app.state.customer_store = _FakeCustomerStore()
+    app.state.admin_store = _FakeAdminStore()
+    app.state.finops_store = _FakeFinOpsStore()
+    app.state.lead_store = _FakeLeadStore()
+
+    with TestClient(app) as client:
+        reg = client.post(
+            "/customer/v1/auth/register",
+            json={
+                "business_name": "Care Dental",
+                "owner_name": "Srikar",
+                "email": "srikar@caredental.in",
+                "password": "StrongPass123!",
+                "owner_mobile_e164": "+919876543210",
+            },
+        )
+        assert reg.status_code == 201
+        tok = reg.json()["access_token"]
+
+        me = client.get("/customer/v1/auth/me", headers={"Authorization": f"Bearer {tok}"})
+        assert me.status_code == 200
+        assert me.json()["plan"]["voice_profile"]["pace"] == 1.05
+
+        fg = client.post(
+            "/customer/v1/fact-graphs/manual",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"items": [{"name": "Consultation", "price_inr": 500}]},
+        )
+        assert fg.status_code == 201
+        assert fg.json()["status"] == "ACTIVE"
+
+        lead = client.post(
+            "/customer/v1/leads",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"phone": "+919876543210", "name": "Ravi"},
+        )
+        assert lead.status_code == 202
+        assert client.get("/customer/v1/leads", headers={"Authorization": f"Bearer {tok}"}).status_code == 200
+
+        cred = client.post(
+            f"/admin/v1/tenants/{tid}/credit",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+            json={"amount_paise": 50000},
+        )
+        assert cred.status_code == 200
+        assert cred.json()["wallet_balance_paise"] == 50000
+
+        comp = client.patch(
+            f"/admin/v1/tenants/{tid}/compliance",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+            json={"kyc_status": "VERIFIED", "a2p_declaration_ref": "FOUNDER-PILOT-TEST"},
+        )
+        assert comp.status_code == 200
+        assert comp.json()["kyc_status"] == "VERIFIED"
+
+        plan = client.post(
+            "/admin/v1/finops/plans",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+            json={
+                "slug": "pilot-payg",
+                "display_name": "Pilot Pay-As-You-Go",
+                "billing_mode": "PREPAID_WALLET",
+                "rate_per_minute_paise": 600,
+                "voice_profile": {"pace": 1.1, "emotion": "ENERGETIC_SALES"},
+            },
+        )
+        assert plan.status_code == 201
+        assert plan.json()["voice_profile"]["pace"] == 1.1

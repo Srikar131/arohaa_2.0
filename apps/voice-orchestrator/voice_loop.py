@@ -170,6 +170,7 @@ class TenantFacts:
     phoneme_lexicon: tuple[tuple[str, str, str], ...] = ()
     agent_id: uuid.UUID | None = None
     agent_instructions: str | None = None
+    emotion_instruction: str | None = None
     caller_memory_context: str | None = None
     tools_enabled: tuple[str, ...] = ()
     # Set on a call to a lead: what is known about the person, added to the instructions.
@@ -178,6 +179,8 @@ class TenantFacts:
     @property
     def system_instruction(self) -> str:
         instructions = _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
+        if self.emotion_instruction:
+            instructions += f"\n\nVOICE TONE & STYLE\n{self.emotion_instruction}\n"
         if self.agent_instructions:
             instructions += f"\n\nAGENT ROLE INSTRUCTIONS\n{self.agent_instructions}\n"
         if self.lead_context:

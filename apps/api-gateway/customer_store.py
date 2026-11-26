@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
+import secrets
 import sys
 import uuid
 from collections.abc import AsyncIterator, Mapping
@@ -12,9 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import asyncpg
+from auth import hash_password, verify_password
 from crm_connectors import CRM_PROVIDERS
 from escalation_service import EscalationReplyRequest, EscalationService
-from lead_store import LeadStore
+from fact_builder import build_manual_fact_graph, build_website_fact_graph
+from lead_store import LeadStore, normalise_phone
 from website_ingestor import ingest_website_url
 
 from arohha_contracts.providers import KeyManagementProvider, PaymentOrderRequest, PaymentsProvider
@@ -33,6 +37,8 @@ async def _ledger_balance(conn: Any, tenant_id: uuid.UUID) -> int:
 
     return int(await ledger_balance_paise(conn, tenant_id))
 
+_DISALLOWED_AGENT_TOOLS: frozenset[str] = frozenset({"transfer_to_human", "request_human_transfer"})
+
 _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     "REAL_ESTATE": {
         "name": "Site Visit & Lead Concierge",
@@ -44,7 +50,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
             "Qualify property buyers warmly, check 2BHK/3BHK configuration, preferred budget, "
             "and book a weekend or weekday site visit slot."
         ),
-        "tools_enabled": ["book_appointment", "transfer_to_human", "escalate_to_owner"],
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
     "CLINICS_HOSPITALS": {
         "name": "Clinic Reception & Slot Coordinator",
@@ -54,9 +60,9 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "supported_languages": ["te-IN", "en-IN", "hi-IN"],
         "system_instructions": (
             "Help patients book or reschedule OP consultations, check doctor availability, "
-            "and transfer urgent symptom calls immediately to the clinic nurse desk."
+            "and capture patient details cleanly."
         ),
-        "tools_enabled": ["book_appointment", "transfer_to_human", "escalate_to_owner"],
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
     "EDTECH_COACHING": {
         "name": "Admissions Counsellor",
@@ -68,7 +74,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
             "Call prospective students within 30 seconds of inquiry, share batch timings & "
             "verified fee plans, and schedule a free demo session."
         ),
-        "tools_enabled": ["book_appointment", "schedule_callback", "escalate_to_owner"],
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
     "AUTOMOTIVE_DEALERSHIPS": {
         "name": "Test Drive & Service Desk",
@@ -80,7 +86,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
             "Confirm test drive bookings, quote verified on-road showroom pricing, and remind customers "
             "about upcoming periodic car/bike service slots."
         ),
-        "tools_enabled": ["book_appointment", "schedule_callback", "escalate_to_owner"],
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
     "SALONS_LOCAL_SERVICES": {
         "name": "Booking & Reminder Assistant",
@@ -92,7 +98,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
             "Handle salon/spa bookings, confirm timings, remind repeat guests warmly, "
             "and answer service menu pricing from verified facts."
         ),
-        "tools_enabled": ["book_appointment", "schedule_callback", "escalate_to_owner"],
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
     "B2B_SAAS_AGENCIES": {
         "name": "Discovery & Demo Qualifier",
@@ -104,7 +110,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
             "Qualify inbound B2B leads on team size, current workflow pain points, and timeline, "
             "then book a 20-minute product walkthrough."
         ),
-        "tools_enabled": ["book_appointment", "schedule_callback", "escalate_to_owner"],
+        "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
 }
 
@@ -121,18 +127,279 @@ def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
     return out
 
 
+class DuplicateAccountError(ValueError):
+    """Raised when email or mobile number is already registered."""
+
+
+class InvalidCredentialsError(ValueError):
+    """Raised when email/password sign-in fails."""
+
+
+def _slugify(name: str) -> str:
+    stem = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:50]
+    if len(stem) < 3:
+        stem = f"biz-{stem}" if stem else f"biz-{secrets.token_hex(2)}"
+    if not stem[0].isalpha():
+        stem = f"b-{stem}"
+    return stem
+
+
+def _clean_tools(raw: Any) -> list[str]:
+    return [str(t) for t in (raw or ()) if str(t) not in _DISALLOWED_AGENT_TOOLS]
+
+
 class CustomerStore:
     """Business dashboard & API store executed exclusively under ``arohha_app`` RLS."""
 
-    def __init__(self, database_url: str, max_size: int = 8) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        max_size: int = 8,
+        *,
+        platform_database_url: str | None = None,
+    ) -> None:
         self._database_url = database_url
+        self._platform_database_url = platform_database_url
         self._max_size = max_size
         self._pool: asyncpg.Pool | None = None
+        self._platform_pool: asyncpg.Pool | None = None
 
     async def _get_pool(self) -> asyncpg.Pool:
         if self._pool is None:
             self._pool = await asyncpg.create_pool(self._database_url, min_size=1, max_size=self._max_size)
         return self._pool
+
+    async def _get_platform_pool(self) -> asyncpg.Pool:
+        if not self._platform_database_url:
+            raise RuntimeError("platform database URL is not configured for account registration/login")
+        if self._platform_pool is None:
+            self._platform_pool = await asyncpg.create_pool(
+                self._platform_database_url, min_size=0, max_size=4
+            )
+        return self._platform_pool
+
+    async def register_business(
+        self,
+        *,
+        business_name: str,
+        legal_name: str | None,
+        owner_name: str,
+        email: str,
+        password: str,
+        owner_mobile_e164: str,
+        industry_vertical: str = "GENERAL",
+        plan_slug: str = "pilot-payg",
+        lead_store: LeadStore | None = None,
+    ) -> dict[str, Any]:
+        clean_email = email.strip().lower()
+        clean_phone = normalise_phone(owner_mobile_e164)
+        clean_brand = " ".join(business_name.split())[:120]
+        clean_legal = " ".join((legal_name or business_name).split())[:200]
+        clean_owner = " ".join(owner_name.split())[:120]
+        clean_vertical = " ".join(industry_vertical.split()).upper()[:50] or "GENERAL"
+        pw_hash = hash_password(password)
+
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            existing_user = await conn.fetchval(
+                "SELECT 1 FROM users_rbac WHERE LOWER(email) = $1 OR phone_e164 = $2 LIMIT 1",
+                clean_email,
+                clean_phone,
+            )
+            if existing_user:
+                raise DuplicateAccountError("An account with this email or mobile number already exists.")
+            existing_tenant = await conn.fetchval(
+                "SELECT 1 FROM tenants WHERE owner_mobile_e164 = $1 LIMIT 1",
+                clean_phone,
+            )
+            if existing_tenant:
+                raise DuplicateAccountError("A business with this owner mobile number already exists.")
+
+            slug = _slugify(clean_brand)
+            if await conn.fetchval("SELECT 1 FROM tenants WHERE slug = $1", slug):
+                slug = f"{slug[:45]}-{secrets.token_hex(2)}"
+
+            tenant_row = await conn.fetchrow(
+                """
+                INSERT INTO tenants (
+                    slug, legal_business_name, spoken_brand_name, industry_vertical,
+                    owner_mobile_e164, fallback_human_e164, active_voice_model_id
+                )
+                VALUES ($1, $2, $3, $4, $5, $5, NULL)
+                RETURNING tenant_id, slug, spoken_brand_name
+                """,
+                slug,
+                clean_legal,
+                clean_brand,
+                clean_vertical,
+                clean_phone,
+            )
+            assert tenant_row is not None
+            tenant_id = uuid.UUID(str(tenant_row["tenant_id"]))
+
+            user_row = await conn.fetchrow(
+                """
+                INSERT INTO users_rbac (
+                    tenant_id, email, phone_e164, full_name, role,
+                    password_hash, password_updated_at, last_login_at
+                )
+                VALUES ($1, $2, $3, $4, 'TENANT_OWNER', $5, NOW(), NOW())
+                RETURNING user_id, role
+                """,
+                tenant_id,
+                clean_email,
+                clean_phone,
+                clean_owner,
+                pw_hash,
+            )
+            assert user_row is not None
+
+            plan = await conn.fetchrow(
+                """
+                SELECT plan_id, slug, display_name, billing_mode, rate_per_minute_paise
+                FROM billing_plans
+                WHERE (slug = $1 OR is_active)
+                ORDER BY (slug = $1) DESC, rate_per_minute_paise DESC
+                LIMIT 1
+                """,
+                plan_slug,
+            )
+            if plan is not None:
+                await conn.execute(
+                    """
+                    INSERT INTO billing_accounts (tenant_id, plan_id, billing_mode, rate_per_minute_paise)
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    tenant_id,
+                    plan["plan_id"],
+                    plan["billing_mode"],
+                    plan["rate_per_minute_paise"],
+                )
+            else:
+                await conn.execute(
+                    """
+                    INSERT INTO billing_accounts (tenant_id, billing_mode, rate_per_minute_paise)
+                    VALUES ($1, 'PREPAID_WALLET', 600)
+                    """,
+                    tenant_id,
+                )
+
+        default_key: str | None = None
+        if lead_store is not None:
+            created_key = await lead_store.create_key(tenant_id, name="Business Portal Default")
+            default_key = created_key.get("key")
+
+        return {
+            "tenant_id": str(tenant_id),
+            "user_id": str(user_row["user_id"]),
+            "role": str(user_row["role"]),
+            "slug": str(tenant_row["slug"]),
+            "brand_name": str(tenant_row["spoken_brand_name"]),
+            "email": clean_email,
+            "full_name": clean_owner,
+            "plan_slug": str(plan["slug"]) if plan is not None else "pilot-payg",
+            "api_key": default_key,
+        }
+
+    async def login_user(self, *, email: str, password: str) -> dict[str, Any]:
+        clean_email = email.strip().lower()
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT u.user_id, u.tenant_id, u.email, u.full_name, u.role, u.password_hash,
+                       t.slug, t.spoken_brand_name
+                FROM users_rbac AS u
+                JOIN tenants AS t ON t.tenant_id = u.tenant_id
+                WHERE LOWER(u.email) = $1
+                  AND u.pii_erased_at IS NULL
+                  AND t.account_status = 'ACTIVE'
+                  AND t.pii_erased_at IS NULL
+                """,
+                clean_email,
+            )
+            if row is None or not verify_password(password, row["password_hash"]):
+                raise InvalidCredentialsError("Invalid email or password.")
+            await conn.execute(
+                "UPDATE users_rbac SET last_login_at = NOW() WHERE user_id = $1",
+                row["user_id"],
+            )
+        return {
+            "tenant_id": str(row["tenant_id"]),
+            "user_id": str(row["user_id"]),
+            "role": str(row["role"]),
+            "email": str(row["email"]),
+            "full_name": str(row["full_name"] or ""),
+            "slug": str(row["slug"]),
+            "brand_name": str(row["spoken_brand_name"]),
+        }
+
+    async def get_session_profile(self, tenant_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any] | None:
+        async with self._tenant_tx(tenant_id) as conn:
+            tenant_row = await conn.fetchrow(
+                """
+                SELECT tenant_id, slug, spoken_brand_name, legal_business_name,
+                       industry_vertical, owner_mobile_e164, kyc_status, a2p_declaration_ref
+                FROM tenants WHERE tenant_id = $1
+                """,
+                tenant_id,
+            )
+            if tenant_row is None:
+                return None
+            acct_row = await conn.fetchrow(
+                """
+                SELECT ba.billing_mode, ba.rate_per_minute_paise, ba.pulse_cost_paise,
+                       bp.slug AS plan_slug, bp.display_name AS plan_name, bp.voice_profile
+                FROM billing_accounts AS ba
+                LEFT JOIN billing_plans AS bp ON bp.plan_id = ba.plan_id
+                WHERE ba.tenant_id = $1
+                """,
+                tenant_id,
+            )
+            fg_version = await conn.fetchval(
+                "SELECT version_number FROM tenant_fact_graphs WHERE tenant_id = $1 AND status = 'ACTIVE'",
+                tenant_id,
+            )
+            user_row = None
+            if user_id != tenant_id:
+                user_row = await conn.fetchrow(
+                    "SELECT email, full_name, role FROM users_rbac WHERE tenant_id = $1 AND user_id = $2",
+                    tenant_id,
+                    user_id,
+                )
+            balance_paise = await _ledger_balance(conn, tenant_id)
+        voice_profile: Any = {}
+        if acct_row is not None and acct_row["voice_profile"] is not None:
+            raw_vp = acct_row["voice_profile"]
+            voice_profile = json.loads(raw_vp) if isinstance(raw_vp, str) else dict(raw_vp)
+        return {
+            "tenant_id": str(tenant_row["tenant_id"]),
+            "slug": str(tenant_row["slug"]),
+            "spoken_brand_name": str(tenant_row["spoken_brand_name"]),
+            "legal_business_name": str(tenant_row["legal_business_name"]),
+            "industry_vertical": str(tenant_row["industry_vertical"]),
+            "owner_mobile_e164": str(tenant_row["owner_mobile_e164"] or ""),
+            "kyc_status": str(tenant_row["kyc_status"]),
+            "a2p_declaration_ref": tenant_row["a2p_declaration_ref"],
+            "active_fact_version": fg_version,
+            "wallet_balance_paise": balance_paise,
+            "user": {
+                "email": str(user_row["email"]) if user_row else None,
+                "full_name": str(user_row["full_name"]) if user_row else None,
+                "role": str(user_row["role"]) if user_row else "TENANT_OWNER",
+            },
+            "plan": {
+                "slug": str(acct_row["plan_slug"]) if acct_row and acct_row["plan_slug"] else "pilot-payg",
+                "display_name": (
+                    str(acct_row["plan_name"])
+                    if acct_row and acct_row["plan_name"]
+                    else "Pilot Pay-As-You-Go"
+                ),
+                "billing_mode": str(acct_row["billing_mode"]) if acct_row else "PREPAID_WALLET",
+                "rate_per_minute_paise": int(acct_row["rate_per_minute_paise"]) if acct_row else 600,
+                "voice_profile": voice_profile,
+            },
+        }
 
     @asynccontextmanager
     async def _tenant_tx(self, tenant_id: uuid.UUID) -> AsyncIterator[Any]:
@@ -301,7 +568,7 @@ class CustomerStore:
                 str(body.get("system_instructions", "")),
                 json.dumps(body.get("objective_schema") or {}),
                 json.dumps(body.get("trigger_config") or {}),
-                list(body.get("tools_enabled") or []),
+                _clean_tools(body.get("tools_enabled")),
                 bool(body.get("is_active", True)),
             )
             assert row is not None
@@ -350,7 +617,9 @@ class CustomerStore:
                 if "objective_schema" in body
                 else current["objective_schema"],
                 json.dumps(body["trigger_config"]) if "trigger_config" in body else current["trigger_config"],
-                list(body.get("tools_enabled", current["tools_enabled"])),
+                _clean_tools(body["tools_enabled"])
+                if "tools_enabled" in body
+                else _clean_tools(current["tools_enabled"]),
                 bool(body.get("is_active", current["is_active"])),
             )
             return _row_to_dict(row) if row is not None else None
@@ -365,13 +634,81 @@ class CustomerStore:
             )
             return [_row_to_dict(r) for r in rows]
 
+    async def create_manual_fact_graph(
+        self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
+    ) -> dict[str, Any]:
+        async with self._tenant_tx(tenant_id) as conn:
+            tenant_row = await conn.fetchrow(
+                "SELECT legal_business_name, spoken_brand_name, industry_vertical, owner_mobile_e164 "
+                "FROM tenants WHERE tenant_id = $1",
+                tenant_id,
+            )
+            enriched = dict(payload)
+            if tenant_row is not None:
+                enriched.setdefault("legal_name", tenant_row["legal_business_name"])
+                enriched.setdefault("brand_name", tenant_row["spoken_brand_name"])
+                enriched.setdefault("industry_vertical", tenant_row["industry_vertical"])
+                if not enriched.get("business_phone") and tenant_row["owner_mobile_e164"]:
+                    enriched["business_phone"] = str(tenant_row["owner_mobile_e164"])
+            bundle = build_manual_fact_graph(enriched)
+            if activate:
+                await conn.execute(
+                    "UPDATE tenant_fact_graphs SET status = 'ARCHIVED' "
+                    "WHERE tenant_id = $1 AND status = 'ACTIVE'",
+                    tenant_id,
+                )
+            next_ver = await conn.fetchval(
+                "SELECT COALESCE(MAX(version_number), 0) + 1 FROM tenant_fact_graphs WHERE tenant_id = $1",
+                tenant_id,
+            )
+            status = "ACTIVE" if activate else "PREFLIGHT_VERIFIED"
+            row = await conn.fetchrow(
+                "INSERT INTO tenant_fact_graphs (tenant_id, version_number, status, canonical_json, "
+                "  compiled_prompt_prefix, entity_price_map, policy_claim_map, hours_map, "
+                "  fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct) "
+                "VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7::jsonb, $8::jsonb, "
+                "  $9::jsonb, $10::jsonb, $11, $12) "
+                "RETURNING fact_graph_id, version_number, status, entity_price_map, "
+                "  hours_map, fact_map, strict_bargaining_policy, max_discount_pct, created_at",
+                tenant_id,
+                int(next_ver),
+                status,
+                json.dumps(bundle.canonical_json),
+                bundle.compiled_prompt_prefix,
+                json.dumps(bundle.entity_price_map),
+                json.dumps(bundle.policy_claim_map),
+                json.dumps(bundle.hours_map),
+                json.dumps(bundle.fact_map),
+                json.dumps(bundle.item_lexicon),
+                bundle.bargaining_policy,
+                bundle.max_discount_pct,
+            )
+            assert row is not None
+            return _row_to_dict(row)
+
     async def ingest_website_fact_graph(self, tenant_id: uuid.UUID, url: str) -> dict[str, Any]:
         async with self._tenant_tx(tenant_id) as conn:
             tenant_row = await conn.fetchrow(
-                "SELECT spoken_brand_name FROM tenants WHERE tenant_id = $1", tenant_id
+                "SELECT legal_business_name, spoken_brand_name, industry_vertical, owner_mobile_e164 "
+                "FROM tenants WHERE tenant_id = $1",
+                tenant_id,
             )
             brand = str(tenant_row["spoken_brand_name"]) if tenant_row else "Business"
+            legal = str(tenant_row["legal_business_name"]) if tenant_row else brand
+            vertical = str(tenant_row["industry_vertical"]) if tenant_row else "GENERAL"
+            owner_phone = (
+                str(tenant_row["owner_mobile_e164"])
+                if tenant_row and tenant_row["owner_mobile_e164"]
+                else None
+            )
         draft = await ingest_website_url(url, business_name=brand)
+        bundle = build_website_fact_graph(
+            draft,
+            legal_name=legal,
+            brand_name=brand,
+            industry_vertical=vertical,
+            owner_mobile_e164=owner_phone,
+        )
         async with self._tenant_tx(tenant_id) as conn:
             await conn.execute(
                 "INSERT INTO uploads (tenant_id, upload_kind, source_url, status) "
@@ -386,23 +723,41 @@ class CustomerStore:
             row = await conn.fetchrow(
                 "INSERT INTO tenant_fact_graphs (tenant_id, version_number, status, canonical_json, "
                 "  compiled_prompt_prefix, entity_price_map, policy_claim_map, hours_map, "
-                "  fact_map, item_lexicon) "
+                "  fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct) "
                 "VALUES ($1, $2, 'PREFLIGHT_VERIFIED', $3::jsonb, $4, $5::jsonb, "
-                "  $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb) "
+                "  $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11) "
                 "RETURNING fact_graph_id, version_number, status, entity_price_map, "
                 "  hours_map, fact_map, created_at",
                 tenant_id,
                 int(next_ver),
-                json.dumps(draft.canonical_json),
-                draft.compiled_prompt_prefix,
-                json.dumps(draft.entity_price_map),
-                json.dumps(draft.policy_claim_map),
-                json.dumps(draft.hours_map),
-                json.dumps(draft.fact_map),
-                json.dumps(draft.item_lexicon),
+                json.dumps(bundle.canonical_json),
+                bundle.compiled_prompt_prefix,
+                json.dumps(bundle.entity_price_map),
+                json.dumps(bundle.policy_claim_map),
+                json.dumps(bundle.hours_map),
+                json.dumps(bundle.fact_map),
+                json.dumps(bundle.item_lexicon),
+                bundle.bargaining_policy,
+                bundle.max_discount_pct,
             )
             assert row is not None
             return {**_row_to_dict(row), "rendered_with": draft.rendered_with, "title": draft.title}
+
+    async def list_leads(self, tenant_id: uuid.UUID, *, limit: int = 100) -> list[dict[str, Any]]:
+        async with self._tenant_tx(tenant_id) as conn:
+            rows = await conn.fetch(
+                "SELECT l.lead_id, l.phone_e164, l.customer_name, l.source, "
+                "  l.dynamic_session_facts->>'note' AS note, l.status, l.attempts, "
+                "  l.last_attempt_at, l.next_attempt_at, l.call_id, l.created_at, "
+                "  c.call_status, c.duration_seconds "
+                "FROM campaign_leads AS l "
+                "LEFT JOIN call_sessions AS c ON c.call_id = l.call_id "
+                "WHERE l.tenant_id = $1 AND l.pii_erased_at IS NULL "
+                "ORDER BY l.created_at DESC LIMIT $2",
+                tenant_id,
+                max(1, min(limit, 200)),
+            )
+            return [_row_to_dict(r) for r in rows]
 
     async def activate_fact_graph(
         self, tenant_id: uuid.UUID, fact_graph_id: uuid.UUID
@@ -692,3 +1047,6 @@ class CustomerStore:
         pool, self._pool = self._pool, None
         if pool is not None:
             await pool.close()
+        plat, self._platform_pool = self._platform_pool, None
+        if plat is not None:
+            await plat.close()

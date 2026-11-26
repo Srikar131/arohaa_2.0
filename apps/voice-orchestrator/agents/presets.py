@@ -92,7 +92,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "book_appointment",
                 "schedule_callback",
                 "send_whatsapp_info",
-                "request_human_transfer",
                 "mark_do_not_call",
             ),
             trigger=_SPEED_TRIGGER,
@@ -111,7 +110,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "capture_lead_details",
                 "book_appointment",
                 "send_whatsapp_info",
-                "request_human_transfer",
             ),
         ),
         _preset(
@@ -145,7 +143,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "book_appointment",
                 "schedule_callback",
                 "send_whatsapp_info",
-                "request_human_transfer",
                 "mark_do_not_call",
             ),
             trigger=_SPEED_TRIGGER,
@@ -164,7 +161,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "capture_lead_details",
                 "book_appointment",
                 "send_whatsapp_info",
-                "request_human_transfer",
             ),
         ),
         _preset(
@@ -196,7 +192,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "book_appointment",
                 "schedule_callback",
                 "send_whatsapp_info",
-                "request_human_transfer",
                 "mark_do_not_call",
             ),
             trigger=_SPEED_TRIGGER,
@@ -242,7 +237,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "book_appointment",
                 "schedule_callback",
                 "send_whatsapp_info",
-                "request_human_transfer",
                 "mark_do_not_call",
             ),
             trigger=_SPEED_TRIGGER,
@@ -257,7 +251,7 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "templates and book test drives or periodic service slots."
             ),
             slots=("customer_name", "interest", "timeline"),
-            tools=("capture_lead_details", "book_appointment", "request_human_transfer"),
+            tools=("capture_lead_details", "book_appointment"),
         ),
         _preset(
             vertical="AUTOMOTIVE_DEALERSHIPS",
@@ -324,8 +318,7 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
             persona="Sri",
             instructions=(
                 "Call inbound B2B leads within seconds. Understand their company use case, monthly "
-                "volume/team size, current workflow, and book a live product demo or warm-transfer "
-                "hot buyers directly to an account executive."
+                "volume/team size, current workflow, and book a live product demo."
             ),
             slots=("customer_name", "interest", "budget", "timeline"),
             tools=(
@@ -333,7 +326,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "book_appointment",
                 "schedule_callback",
                 "send_whatsapp_info",
-                "request_human_transfer",
                 "mark_do_not_call",
             ),
             trigger=_SPEED_TRIGGER,
@@ -351,7 +343,6 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
                 "capture_lead_details",
                 "book_appointment",
                 "send_whatsapp_info",
-                "request_human_transfer",
             ),
         ),
         _preset(

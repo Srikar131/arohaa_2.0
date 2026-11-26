@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
-import { createAgent, createPresetAgent, listAgents, updateAgent } from "@/lib/customer-api";
+import { createAgent, createPresetAgent, getMe, listAgents, updateAgent } from "@/lib/customer-api";
 
 export const dynamic = "force-dynamic";
 
@@ -17,26 +18,47 @@ const VERTICAL_PRESETS = [
 async function deployPresetAction(form: FormData) {
   "use server";
   const vertical = String(form.get("vertical") ?? "").trim();
-  if (vertical) {
-    await createPresetAgent(vertical).catch(() => undefined);
+  let ok = false;
+  let errMsg = "Could not add preset agent.";
+  try {
+    if (vertical) {
+      await createPresetAgent(vertical);
+      ok = true;
+    }
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/portal/agents?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/agents");
+  redirect("/portal/agents?saved=preset");
 }
 
 async function createAgentAction(form: FormData) {
   "use server";
-  await createAgent({
-    name: String(form.get("name") ?? "").trim(),
-    role: String(form.get("role") ?? "SPEED_TO_LEAD"),
-    vertical: String(form.get("vertical") ?? "GENERAL"),
-    persona_name: String(form.get("persona_name") ?? "Ananya").trim(),
-    primary_language: String(form.get("primary_language") ?? "en-IN"),
-    supported_languages: ["en-IN", "hi-IN", "te-IN"],
-    llm_model: String(form.get("llm_model") ?? "gemini-3.5-flash"),
-    system_instructions: String(form.get("system_instructions") ?? "").trim(),
-    tools_enabled: ["book_appointment", "schedule_callback", "escalate_to_owner"],
-  }).catch(() => undefined);
+  let ok = false;
+  let errMsg = "Could not create agent.";
+  try {
+    await createAgent({
+      name: String(form.get("name") ?? "").trim(),
+      role: String(form.get("role") ?? "SPEED_TO_LEAD"),
+      vertical: String(form.get("vertical") ?? "GENERAL"),
+      persona_name: String(form.get("persona_name") ?? "Sri").trim(),
+      primary_language: String(form.get("primary_language") ?? "te-IN"),
+      supported_languages: ["en-IN", "hi-IN", "te-IN"],
+      system_instructions: String(form.get("system_instructions") ?? "").trim(),
+      tools_enabled: ["capture_lead_details", "book_appointment", "schedule_callback"],
+    });
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/portal/agents?error=${encodeURIComponent(errMsg)}`);
+  }
   revalidatePath("/portal/agents");
+  redirect("/portal/agents?saved=created");
 }
 
 async function toggleAgentAction(form: FormData) {
@@ -44,20 +66,51 @@ async function toggleAgentAction(form: FormData) {
   const agentId = String(form.get("agent_id") ?? "");
   const nextActive = form.get("next_active") === "true";
   if (agentId) {
-    await updateAgent(agentId, { is_active: nextActive }).catch(() => undefined);
+    await updateAgent(agentId, { is_active: nextActive });
   }
   revalidatePath("/portal/agents");
 }
 
-export default async function AgentsPage() {
-  const loaded = await tryLoad(() => listAgents());
+export default async function AgentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; saved?: string }>;
+}) {
+  const { error, saved } = await searchParams;
+  const [loaded, meRes] = await Promise.all([tryLoad(() => listAgents()), tryLoad(() => getMe())]);
+  const vp = meRes.data?.plan.voice_profile;
 
   return (
     <>
       <PageHeader
         title="AI Agent Team"
-        subtitle="Deploy pre-trained vertical specialists or configure custom multilingual agents that share caller memory."
+        subtitle="Configure your business agent persona and conversation goals. Voice, speed, emotion, and AI model are managed globally by your plan."
       />
+
+      {error ? (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {saved ? (
+        <p className="notice">Agent team updated.</p>
+      ) : null}
+
+      {meRes.data ? (
+        <section className="card">
+          <strong style={{ fontSize: 14 }}>
+            Plan Voice & Model Profile ({meRes.data.plan.display_name})
+          </strong>
+          <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+            Model: <span className="mono">{vp?.llm_model ?? "gemini-3.5-flash"}</span> • Speed:{" "}
+            <span className="mono">{(vp?.pace ?? 1.0).toFixed(2)}x</span> • Tone:{" "}
+            <span className="mono">{vp?.emotion ?? "WARM_FRIENDLY"}</span> • Voices:{" "}
+            <span className="mono">
+              te={vp?.voices?.["te-IN"] ?? "default"}, hi={vp?.voices?.["hi-IN"] ?? "default"}, en={vp?.voices?.["en-IN"] ?? "default"}
+            </span>
+          </p>
+        </section>
+      ) : null}
 
       <section className="card">
         <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>One-Click Industry Presets</h2>
@@ -82,7 +135,7 @@ export default async function AgentsPage() {
               <input name="name" placeholder="Inbound Lead Qualifier" required />
             </label>
             <label className="field">
-              <span>Voice Persona</span>
+              <span>Voice Persona Name</span>
               <input name="persona_name" defaultValue="Divya" required />
             </label>
             <label className="field">
@@ -115,21 +168,13 @@ export default async function AgentsPage() {
                 <option value="GENERAL">General Business</option>
               </select>
             </label>
-            <label className="field">
-              <span>LLM Engine</span>
-              <select name="llm_model" defaultValue="gemini-3.5-flash">
-                <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
-                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-                <option value="sarvam-m">Sarvam-M (India Hosted)</option>
-              </select>
-            </label>
           </div>
           <label className="field">
             <span>Spoken Style & Instructions</span>
             <textarea
               name="system_instructions"
               rows={2}
-              placeholder="Speak warmly in everyday Tenglish/Hinglish. Qualify budget and book a slot."
+              placeholder="Speak warmly in everyday Tenglish/Hinglish. Qualify needs and book a slot."
             />
           </label>
           <div>
@@ -156,7 +201,6 @@ export default async function AgentsPage() {
                 <th>Agent</th>
                 <th>Role & Vertical</th>
                 <th>Persona & Languages</th>
-                <th>Model</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -182,7 +226,6 @@ export default async function AgentsPage() {
                       {agent.primary_language}
                     </div>
                   </td>
-                  <td className="mono">{agent.llm_model}</td>
                   <td>
                     <StatusPill status={agent.is_active ? "ACTIVE" : "PAUSED"} />
                   </td>

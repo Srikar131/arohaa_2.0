@@ -99,15 +99,18 @@ def test_no_global_vertex_endpoint_in_product_code() -> None:
 
 
 def test_vendor_api_hosts_for_mocked_vendors_are_not_called_from_product_code() -> None:
-    """FR-09 and FR-10: WhatsApp, Razorpay and S3 stay behind local mocks in Phase 0.
-
-    Comment text that cites vendor documentation is fine; a real call would import a client
-    or name the API host, so the host names are what is searched for.
-    """
-    banned = re.compile(
-        r"graph\.facebook\.com|api\.razorpay\.com|s3\.amazonaws\.com|s3[.-]ap-south-1\.amazonaws\.com"
-    )
-    hits = [f"{rel}:{number}: {line.strip()}" for rel, number, line in PRODUCT_LINES if banned.search(line)]
+    """FR-09 and FR-10: real Razorpay and Meta WhatsApp hosts are allowed only inside their adapters."""
+    allowed_razorpay = {"apps/api-gateway/providers/razorpay.py"}
+    allowed_meta = {"apps/api-gateway/providers/whatsapp_cloud.py"}
+    banned_s3 = re.compile(r"s3\.amazonaws\.com|s3[.-]ap-south-1\.amazonaws\.com")
+    hits = []
+    for rel, number, line in PRODUCT_LINES:
+        if banned_s3.search(line):
+            hits.append(f"{rel}:{number}: {line.strip()}")
+        elif "api.razorpay.com" in line and rel not in allowed_razorpay:
+            hits.append(f"{rel}:{number}: {line.strip()}")
+        elif "graph.facebook.com" in line and rel not in allowed_meta:
+            hits.append(f"{rel}:{number}: {line.strip()}")
     assert not hits, "\n".join(hits)
 
 
@@ -141,6 +144,7 @@ def test_cartesia_appears_only_inside_the_scoped_exception() -> None:
         "apps/voice-orchestrator/mocks/streaming_tts.py",
         "apps/voice-orchestrator/providers/cartesia.py",
         "apps/voice-orchestrator/engines.py",
+        "apps/voice-orchestrator/call_cogs.py",
         "apps/voice-orchestrator/worker.py",
         "packages/shared-schemas/python/arohha_contracts/provider_gate.py",
         "packages/shared-schemas/python/arohha_contracts/providers.py",
@@ -184,6 +188,11 @@ def test_only_one_foreign_residency_adapter_exists() -> None:
         "SarvamChatLlm",
         "SarvamCloneTts",
         "CartesiaSonicTts",
+        "MetaWhatsappCloudProvider",
+        "RazorpayPaymentsProvider",
+        "IndiaDltDndLookupProvider",
+        "GcsObjectStorageProvider",
+        "GcpKmsProvider",
     }
     from providers.cartesia import CartesiaSonicTts
     from providers.sarvam import SarvamBulbulTts, SarvamCloneTts, SarvamRealtimeAsr
@@ -233,7 +242,7 @@ def test_env_example_pins_india_regions_and_has_no_llm_fallback_location() -> No
 
 def test_production_env_template_region() -> None:
     text = (REPO_ROOT / "infra" / "docker" / "production.env.template").read_text(encoding="utf-8")
-    assert "AWS_REGION=ap-south-1" in text
+    assert "GCP_REGION=asia-south1" in text
 
 
 def test_terraform_has_no_network_rules_yet() -> None:

@@ -6,12 +6,56 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 import time
 import uuid
 from dataclasses import dataclass
 
 CUSTOMER_ROLES: frozenset[str] = frozenset({"TENANT_OWNER", "TENANT_OPERATOR", "TENANT_DEVELOPER"})
 _DEFAULT_TTL_SECONDS = 8 * 3600
+_SCRYPT_N = 16384
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SCRYPT_DKLEN = 32
+
+
+def hash_password(password: str) -> str:
+    """Hash a user password with a random 16-byte salt using scrypt."""
+    if len(password) < 8:
+        raise ValueError("password must be at least 8 characters")
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=_SCRYPT_DKLEN,
+    )
+    return f"scrypt${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored_hash: str | None) -> bool:
+    """Verify a plaintext password against a stored ``scrypt$...`` hash in constant time."""
+    if not stored_hash or not password:
+        return False
+    parts = stored_hash.split("$")
+    if len(parts) != 3 or parts[0] != "scrypt":
+        return False
+    try:
+        salt = bytes.fromhex(parts[1])
+        expected = bytes.fromhex(parts[2])
+    except ValueError:
+        return False
+    computed = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=len(expected),
+    )
+    return hmac.compare_digest(computed, expected)
 
 
 class CustomerAuthError(ValueError):

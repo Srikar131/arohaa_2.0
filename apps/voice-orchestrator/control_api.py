@@ -30,6 +30,9 @@ from call_services import CallServices
 from call_session import (
     AGENT_IDENTITY,
     ASR_LANGUAGES,
+    EMOTION_STYLES,
+    PACE_MAX,
+    PACE_MIN,
     TTS_SAMPLE_RATE,
     VOICES,
     CallSession,
@@ -41,7 +44,7 @@ from livekit import api as livekit_api
 from phone_calls import DialRefusedError, PhoneCalls
 from pipeline.answer_templates import LANGUAGES
 from settings import Settings
-from tenant_facts import TenantFactsError, load_tenant_facts
+from tenant_facts import TenantFactsError, load_plan_voice_profile, load_tenant_facts
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.provider_gate import ResolvedProviders
@@ -141,6 +144,8 @@ class ControlApi:
                 redetect_language=body.get("redetect_language", True) is not False,
                 silence_ms=int(body.get("silence_ms", 500)),
                 barge_in=body.get("barge_in", True) is not False,
+                pace=float(body.get("pace", 1.0)),
+                emotion=str(body.get("emotion", "WARM_FRIENDLY")),
                 voices=voices,
             )
         except (TypeError, ValueError) as error:
@@ -196,7 +201,11 @@ class ControlApi:
             self._voice_model_ready = True
         recordings = Path(settings.recordings_dir) if settings.recordings_dir else None
         return CallLog(
-            settings.database_url.get_secret_value(), facts.tenant_id, facts.fact_graph_id, recordings
+            settings.database_url.get_secret_value(),
+            facts.tenant_id,
+            facts.fact_graph_id,
+            recordings,
+            agent_id=facts.agent_id,
         )
 
     async def start_call(self, request: web.Request) -> web.Response:
@@ -205,10 +214,18 @@ class ControlApi:
             return _error("Another test call is in progress. Try again shortly.", 429)
         try:
             body = await _body(request)
-            engine = self._engine(body)
+            facts = await self._facts(body)
+            if body.get("use_plan_profile") and settings.billing_database_url is not None:
+                engine = await load_plan_voice_profile(
+                    facts.slug,
+                    settings.billing_database_url.get_secret_value(),
+                    default_llm_model=settings.gemini_primary_model,
+                    default_asr_model=settings.default_asr_model,
+                )
+            else:
+                engine = self._engine(body)
             llm = self._engines.llm(engine.llm_model)
             tts = self._engines.tts(engine.tts_engine)
-            facts = await self._facts(body)
             log = await self._call_log(facts)
         except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
@@ -283,6 +300,11 @@ class ControlApi:
                 "asr_models": sorted(SARVAM_REALTIME_ASR_MODELS),
                 "asr_languages": list(ASR_LANGUAGES),
                 "languages": list(LANGUAGES),
+                "emotions": [
+                    {"id": key, "label": label, "description": desc}
+                    for key, (label, desc) in EMOTION_STYLES.items()
+                ],
+                "pace_range": {"min": PACE_MIN, "max": PACE_MAX, "step": 0.05, "default": 1.0},
                 "can_call_owner": self._phone is not None and self._phone.can_dial,
                 "calls_in_progress": len(self._calls),
                 "max_concurrent_calls": self._settings.max_concurrent_calls,
@@ -296,6 +318,13 @@ class ControlApi:
             language = _language(body)
             speaker = _text(body, "speaker")
             engine = str(body.get("engine", "sarvam"))
+            raw_pace = body.get("pace", 1.0)
+            try:
+                pace = round(float(raw_pace), 2)
+            except (TypeError, ValueError):
+                raise _BadRequest("pace must be a number") from None
+            if not PACE_MIN <= pace <= PACE_MAX:
+                raise _BadRequest(f"pace must be between {PACE_MIN} and {PACE_MAX}")
             provider = self._engines.tts(engine)
         except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
@@ -312,6 +341,7 @@ class ControlApi:
                         speaker=speaker,
                         sample_rate_hz=TTS_SAMPLE_RATE,
                         codec="linear16",
+                        pace=pace,
                     )
                 )
                 try:

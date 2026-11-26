@@ -125,6 +125,42 @@ export function EngineForm({
         Let the caller interrupt the agent
       </label>
 
+      <div className="grid-2" style={{ gap: 10 }}>
+        <div className="field">
+          <label htmlFor="call-pace">Speaking speed</label>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input
+              id="call-pace"
+              type="range"
+              min={options.pace_range?.min ?? 0.75}
+              max={options.pace_range?.max ?? 1.35}
+              step={options.pace_range?.step ?? 0.05}
+              value={engine.pace ?? 1.0}
+              onChange={(event) => set({ pace: Number(event.target.value) })}
+              style={{ flex: 1, accentColor: "var(--accent)" }}
+            />
+            <span className="mono" style={{ width: 48, textAlign: "right" }}>
+              {(engine.pace ?? 1.0).toFixed(2)}x
+            </span>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="call-emotion">Tone / emotion</label>
+          <select
+            id="call-emotion"
+            className="select"
+            value={engine.emotion ?? "WARM_FRIENDLY"}
+            onChange={(event) => set({ emotion: event.target.value })}
+          >
+            {(options.emotions ?? [{ id: "WARM_FRIENDLY", label: "Warm & Friendly", description: "" }]).map((em) => (
+              <option key={em.id} value={em.id}>
+                {em.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       <div className="field">
         <label htmlFor="call-tts">Voice engine</label>
         <select

@@ -10,6 +10,68 @@ from typing import Any
 import asyncpg
 
 _SUBPAISE_PER_PAISA = 10_000
+_INDIA_TTS_ENGINES = frozenset({"sarvam", "sarvam_clone"})
+_EMOTIONS = frozenset({"WARM_FRIENDLY", "ENERGETIC_SALES", "CALM_PROFESSIONAL", "EMPATHETIC_SUPPORT"})
+_VOICE_LANGS = ("te-IN", "hi-IN", "en-IN")
+_DEFAULT_VOICE_PROFILE: dict[str, Any] = {
+    "tts_engine": "sarvam",
+    "voices": {
+        "te-IN": "kavitha_te_conversation",
+        "hi-IN": "simran_hi_conversation",
+        "en-IN": "simran_en_conversation",
+    },
+    "pace": 1.0,
+    "emotion": "WARM_FRIENDLY",
+    "llm_model": "gemini-3.5-flash",
+    "asr_model": "saaras:v3-realtime",
+    "asr_language": "auto",
+    "redetect_language": True,
+    "silence_ms": 500,
+    "barge_in": True,
+}
+
+
+def _normalize_voice_profile(raw: Any) -> dict[str, Any]:
+    base = {
+        **_DEFAULT_VOICE_PROFILE,
+        "voices": dict(_DEFAULT_VOICE_PROFILE["voices"]),
+    }
+    if not isinstance(raw, dict):
+        return base
+    tts_engine = str(raw.get("tts_engine") or base["tts_engine"]).strip()
+    if tts_engine not in _INDIA_TTS_ENGINES:
+        raise ValueError("tts_engine for plans must be an India-hosted engine (sarvam or sarvam_clone)")
+    base["tts_engine"] = tts_engine
+    if raw.get("llm_model"):
+        base["llm_model"] = str(raw["llm_model"]).strip()
+    if raw.get("asr_model"):
+        base["asr_model"] = str(raw["asr_model"]).strip()
+    if raw.get("asr_language"):
+        base["asr_language"] = str(raw["asr_language"]).strip()
+    base["redetect_language"] = raw.get("redetect_language", True) is not False
+    base["barge_in"] = raw.get("barge_in", True) is not False
+    if raw.get("silence_ms") is not None:
+        silence = int(raw["silence_ms"])
+        if not 200 <= silence <= 2000:
+            raise ValueError("silence_ms must be between 200 and 2000")
+        base["silence_ms"] = silence
+    if raw.get("pace") is not None:
+        pace = round(float(raw["pace"]), 2)
+        if not 0.75 <= pace <= 1.35:
+            raise ValueError("pace must be between 0.75 and 1.35")
+        base["pace"] = pace
+    if raw.get("emotion"):
+        emotion = str(raw["emotion"]).strip().upper()
+        if emotion not in _EMOTIONS:
+            raise ValueError(f"emotion must be one of {', '.join(sorted(_EMOTIONS))}")
+        base["emotion"] = emotion
+    raw_voices = raw.get("voices")
+    if isinstance(raw_voices, dict):
+        for lang in _VOICE_LANGS:
+            val = raw_voices.get(lang)
+            if isinstance(val, str) and val.strip():
+                base["voices"][lang] = val.strip()
+    return base
 
 
 def _to_json(row: asyncpg.Record) -> dict[str, Any]:
@@ -21,6 +83,8 @@ def _to_json(row: asyncpg.Record) -> dict[str, Any]:
             out[k] = v.isoformat()
         elif hasattr(v, "quantize"):
             out[k] = float(v)
+        elif k == "voice_profile" and isinstance(v, str):
+            out[k] = json.loads(v)
         else:
             out[k] = v
     return out
@@ -206,7 +270,8 @@ class FinOpsStore:
             rows = await conn.fetch(
                 "SELECT plan_id, slug, display_name, billing_mode, monthly_base_fee_paise, "
                 "  rate_per_minute_paise, pulse_cost_paise, included_minutes, "
-                "  max_concurrent_calls, max_agents, features, is_active, created_at, updated_at "
+                "  max_concurrent_calls, max_agents, features, voice_profile, "
+                "  is_active, created_at, updated_at "
                 "FROM billing_plans ORDER BY rate_per_minute_paise DESC"
             )
             return [_to_json(r) for r in rows]
@@ -217,13 +282,14 @@ class FinOpsStore:
             raise ValueError(
                 "rate_per_minute_paise must be a positive even integer (whole paise per 30s pulse)"
             )
+        voice_profile = _normalize_voice_profile(body.get("voice_profile"))
         pool = await self._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "INSERT INTO billing_plans ("
                 "  slug, display_name, billing_mode, monthly_base_fee_paise, rate_per_minute_paise, "
-                "  included_minutes, max_concurrent_calls, max_agents, features, is_active"
-                ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10) "
+                "  included_minutes, max_concurrent_calls, max_agents, features, voice_profile, is_active"
+                ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11) "
                 "ON CONFLICT (slug) DO UPDATE SET "
                 "  display_name = EXCLUDED.display_name, "
                 "  billing_mode = EXCLUDED.billing_mode, "
@@ -233,10 +299,11 @@ class FinOpsStore:
                 "  max_concurrent_calls = EXCLUDED.max_concurrent_calls, "
                 "  max_agents = EXCLUDED.max_agents, "
                 "  features = EXCLUDED.features, "
+                "  voice_profile = COALESCE($12::jsonb, billing_plans.voice_profile), "
                 "  is_active = EXCLUDED.is_active "
                 "RETURNING plan_id, slug, display_name, billing_mode, monthly_base_fee_paise, "
                 "  rate_per_minute_paise, pulse_cost_paise, included_minutes, "
-                "  max_concurrent_calls, max_agents, is_active",
+                "  max_concurrent_calls, max_agents, voice_profile, is_active",
                 str(body["slug"]),
                 str(body["display_name"]),
                 str(body["billing_mode"]),
@@ -246,7 +313,9 @@ class FinOpsStore:
                 int(body.get("max_concurrent_calls", 5)),
                 int(body.get("max_agents", 3)),
                 json.dumps(body.get("features") or {}),
+                json.dumps(voice_profile),
                 bool(body.get("is_active", True)),
+                json.dumps(voice_profile) if body.get("voice_profile") is not None else None,
             )
             assert row is not None
             return _to_json(row)

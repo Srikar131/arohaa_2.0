@@ -28,6 +28,7 @@ from call_log import CallLog, ensure_voice_model
 from call_services import CallServices
 from call_session import AGENT_IDENTITY, CallSession, CallSettings, EngineOptions
 from consent_record import PURPOSE_LEAD, PURPOSE_TEST
+from engines import Engines, EngineUnavailableError
 from livekit import api as livekit_api
 from pipeline.sip_diversion_router import (
     ATTR_CALLED_NUMBER,
@@ -37,11 +38,11 @@ from pipeline.sip_diversion_router import (
     parse_history_info,
 )
 from settings import Settings
-from tenant_facts import TenantFactsError, load_tenant_facts
+from tenant_facts import TenantFactsError, load_plan_voice_profile, load_tenant_facts
 from trunk_manager import TrunkManager, TrunkSpec
 
 from arohha_contracts.provider_gate import ResolvedProviders
-from arohha_contracts.providers import LlmStreamingProvider, StreamingTtsProvider
+from arohha_contracts.providers import DataResidency, LlmStreamingProvider, StreamingTtsProvider
 
 logger = logging.getLogger("phone")
 
@@ -150,6 +151,7 @@ class PhoneCalls:
     ) -> None:
         self._settings = settings
         self._providers = providers
+        self._engines = Engines(providers) if providers is not None else None
         self._services = services or CallServices()
         self._trunks = TrunkManager(settings)
         self._receiver = livekit_api.WebhookReceiver(
@@ -381,6 +383,40 @@ class PhoneCalls:
             raise DialRefusedError("The business of this lead no longer exists.")
         return row["slug"], row["a2p_declaration_ref"]
 
+    async def _check_outbound_balance(self, tenant_id: uuid.UUID) -> None:
+        """Refuse to ring a lead when the tenant's wallet cannot cover the first 30s pulse."""
+        settings = self._settings
+        assert settings.billing_database_url is not None
+        conn = await asyncpg.connect(settings.billing_database_url.get_secret_value(), timeout=10)
+        try:
+            acct = await conn.fetchrow(
+                "SELECT billing_mode, pulse_cost_paise, credit_limit_paise "
+                "FROM billing_accounts WHERE tenant_id = $1",
+                tenant_id,
+            )
+            if acct is None:
+                raise DialRefusedError("This business has no billing account yet.")
+            pulse_cost = int(acct["pulse_cost_paise"])
+            credit_limit = int(acct["credit_limit_paise"])
+            balance = int(
+                await conn.fetchval(
+                    "SELECT COALESCE(SUM(CASE WHEN credit_account = 'CUSTOMER_WALLET' "
+                    "THEN amount_paise ELSE 0 END), 0)::bigint "
+                    "- COALESCE(SUM(CASE WHEN debit_account = 'CUSTOMER_WALLET' "
+                    "THEN amount_paise ELSE 0 END), 0)::bigint "
+                    "FROM ledger_journal_entries WHERE tenant_id = $1",
+                    tenant_id,
+                )
+                or 0
+            )
+        finally:
+            await conn.close()
+        if acct["billing_mode"] == "PREPAID_WALLET":
+            if balance < pulse_cost:
+                raise DialRefusedError("Insufficient wallet balance to place this call.")
+        elif balance + credit_limit < pulse_cost:
+            raise DialRefusedError("Credit limit exceeded for this business.")
+
     async def call_lead(self, lead: Lead) -> uuid.UUID | None:
         """Ring one lead and hold the conversation. Returns the call's id once it is over.
 
@@ -396,6 +432,7 @@ class PhoneCalls:
         slug, declaration = await self._slug_and_declaration(lead.tenant_id)
         if not declaration:
             raise DialRefusedError("This business has no declaration on file for outbound AI calls.")
+        await self._check_outbound_balance(lead.tenant_id)
         # The room is counted as a call from the moment the phone starts ringing.
         ringing = f"ringing-{lead.lead_id}"
         current = asyncio.current_task()
@@ -500,12 +537,35 @@ class PhoneCalls:
         assert settings.billing_database_url is not None
         outbound = outbound_declaration is not None
         call_id: uuid.UUID | None = None
+        target_slug = slug or settings.phone_tenant_slug
         try:
             facts = await load_tenant_facts(
-                slug or settings.phone_tenant_slug,
+                target_slug,
                 settings.database_url.get_secret_value(),
                 settings.billing_database_url.get_secret_value(),
             )
+            resolved_engine = engine or await load_plan_voice_profile(
+                target_slug,
+                settings.billing_database_url.get_secret_value(),
+                default_llm_model=settings.gemini_primary_model,
+                default_asr_model=settings.default_asr_model,
+            )
+            resolved_llm = llm or self._providers.llm_streaming
+            resolved_tts = tts or self._providers.streaming_tts
+            if llm is None and self._engines is not None:
+                try:
+                    candidate_llm = self._engines.llm(resolved_engine.llm_model)
+                    if getattr(candidate_llm, "residency", None) is DataResidency.INDIA:
+                        resolved_llm = candidate_llm
+                except EngineUnavailableError:
+                    pass
+            if tts is None and self._engines is not None:
+                try:
+                    candidate_tts = self._engines.tts(resolved_engine.tts_engine)
+                    if getattr(candidate_tts, "residency", None) is DataResidency.INDIA:
+                        resolved_tts = candidate_tts
+                except EngineUnavailableError:
+                    pass
             log: CallLog | None = None
             if facts.tenant_id is not None and facts.fact_graph_id is not None:
                 if not self._voice_model_ready:
@@ -518,6 +578,7 @@ class PhoneCalls:
                     facts.fact_graph_id,
                     recordings,
                     caller_e164=caller,
+                    agent_id=facts.agent_id,
                 )
                 call_id = log.call_id
             if lead is not None:
@@ -527,12 +588,7 @@ class PhoneCalls:
                     livekit_url=settings.livekit_url,
                     token=self._agent_token(room, facts.persona),
                     room_name=room,
-                    # The server's own India-hosted engines. Only the owner's own test call
-                    # from the Control Room arrives with a choice of its own (FR-46).
-                    engine=engine
-                    or EngineOptions(
-                        llm_model=settings.gemini_primary_model, asr_model=settings.default_asr_model
-                    ),
+                    engine=resolved_engine,
                     max_seconds=settings.max_call_seconds,
                     direction="OUTBOUND" if outbound else "INBOUND",
                     route="A2P_DECLARED_NUMBER" if outbound else (inbound_route or "INBOUND_DEDICATED_DID"),
@@ -544,9 +600,9 @@ class PhoneCalls:
                     telco_route_key=telco_route_key or ("PLIVO_OUTBOUND" if outbound else "PLIVO_INBOUND"),
                 ),
                 facts,
-                llm or self._providers.llm_streaming,
+                resolved_llm,
                 self._providers.streaming_asr,
-                tts or self._providers.streaming_tts,
+                resolved_tts,
                 log,
                 self._services.meter(log),
                 self._services.consent,
@@ -607,6 +663,8 @@ class PhoneCalls:
             task.cancel()
         await asyncio.gather(*self._calls.values(), return_exceptions=True)
         await self._trunks.aclose()
+        if self._engines is not None:
+            await self._engines.aclose()
 
 
 def add_phone_routes(app: web.Application, calls: PhoneCalls) -> None:

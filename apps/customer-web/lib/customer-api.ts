@@ -182,6 +182,99 @@ export interface BillingSummary {
   }>;
 }
 
+export interface SessionProfile {
+  tenant_id: string;
+  slug: string;
+  spoken_brand_name: string;
+  legal_business_name: string;
+  industry_vertical: string;
+  owner_mobile_e164: string;
+  kyc_status: string;
+  a2p_declaration_ref: string | null;
+  active_fact_version: number | null;
+  wallet_balance_paise: number;
+  user: {
+    email: string | null;
+    full_name: string | null;
+    role: string;
+  };
+  plan: {
+    slug: string;
+    display_name: string;
+    billing_mode: string;
+    rate_per_minute_paise: number;
+    voice_profile: {
+      tts_engine?: string;
+      voices?: Record<string, string>;
+      pace?: number;
+      emotion?: string;
+      llm_model?: string;
+      asr_model?: string;
+    };
+  };
+}
+
+export interface LeadItem {
+  lead_id: string;
+  phone_e164: string;
+  customer_name: string | null;
+  source: string | null;
+  note: string | null;
+  status: string;
+  attempts: number;
+  last_attempt_at: string | null;
+  next_attempt_at: string;
+  call_id: string | null;
+  call_status: string | null;
+  duration_seconds: number | null;
+  created_at: string;
+}
+
+export async function registerBusiness(
+  payload: {
+    business_name: string;
+    legal_name?: string;
+    owner_name: string;
+    email: string;
+    password: string;
+    owner_mobile_e164: string;
+    industry_vertical?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ access_token: string; tenant_id: string; slug: string; api_key?: string | null }> {
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/register`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Registration failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
+}
+
+export async function loginWithPassword(
+  email: string,
+  password: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ access_token: string; tenant_id: string }> {
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/login`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.trim(), password }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Sign-in failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { access_token: string; tenant_id: string };
+}
+
 export async function exchangeApiKey(
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
@@ -231,6 +324,8 @@ export async function customerFetch<T>(
   return (await response.json()) as T;
 }
 
+export const getMe = () => customerFetch<SessionProfile>("/auth/me");
+
 export const getRoiReport = (days = 30) => customerFetch<RoiReport>(`/roi?days=${days}`);
 
 export const listCalls = async (status?: string, limit = 50) => {
@@ -269,11 +364,28 @@ export const updateAgent = (agentId: string, body: Record<string, unknown>) =>
 export const listFactGraphs = async () =>
   (await customerFetch<{ fact_graphs: FactGraphVersion[] }>("/fact-graphs")).fact_graphs;
 
+export const createManualFactGraph = (body: Record<string, unknown>) =>
+  customerFetch<FactGraphVersion>("/fact-graphs/manual", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 export const ingestWebsiteUrl = (url: string) =>
   customerFetch<FactGraphVersion>("/fact-graphs/ingest-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url }),
+  });
+
+export const listLeads = async () =>
+  (await customerFetch<{ leads: LeadItem[] }>("/leads")).leads;
+
+export const createLead = (body: { phone: string; name?: string; source?: string; note?: string }) =>
+  customerFetch<{ lead_id: string; status: string; created: boolean; next_attempt_at: string }>("/leads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 
 export const activateFactGraph = (id: string) =>

@@ -51,6 +51,7 @@ class PlanUpsertBody(BaseModel):
     max_concurrent_calls: int = Field(default=5, gt=0, strict=True)
     max_agents: int = Field(default=3, gt=0, strict=True)
     features: dict[str, Any] = Field(default_factory=dict)
+    voice_profile: dict[str, Any] | None = None
     is_active: bool = True
 
 

@@ -12,7 +12,10 @@ from auth import (
     issue_customer_token,
     verify_customer_token,
 )
+from customer_store import DuplicateAccountError, InvalidCredentialsError
+from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from lead_store import LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
 from pydantic import BaseModel, Field
 from website_ingestor import UnsafeIngestUrlError
@@ -50,6 +53,46 @@ def _store(request: Request) -> Any:
 
 class ApiKeyLoginRequest(BaseModel):
     api_key: str = Field(min_length=8)
+
+
+class RegisterRequest(BaseModel):
+    business_name: str = Field(min_length=2, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=200)
+    owner_name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=8, max_length=128)
+    owner_mobile_e164: str = Field(min_length=10, max_length=20)
+    industry_vertical: str = Field(default="GENERAL", max_length=50)
+    plan_slug: str = Field(default="pilot-payg", max_length=64)
+
+
+class PasswordLoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ManualFactGraphRequest(BaseModel):
+    brand_name: str | None = Field(default=None, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=200)
+    persona_name: str = Field(default="Sri", min_length=1, max_length=40)
+    primary_language: str = Field(default="en-IN")
+    business_phone: str | None = Field(default=None, max_length=20)
+    address: dict[str, Any] = Field(default_factory=dict)
+    schedule: dict[str, Any] | None = None
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    policies: list[dict[str, Any]] = Field(default_factory=list)
+    bargaining_policy: str = Field(default="ZERO_DISCOUNT")
+    max_discount_pct: int = Field(default=0, ge=0, le=50)
+    callback_sla_minutes: int = Field(default=60, ge=1, le=1440)
+    about_lines: list[str] = Field(default_factory=list)
+    activate: bool = True
+
+
+class CustomerLeadCreateBody(BaseModel):
+    phone: str = Field(min_length=8, max_length=24)
+    name: str | None = Field(default=None, max_length=120)
+    source: str | None = Field(default="portal", max_length=40)
+    note: str | None = Field(default=None, max_length=500)
 
 
 class AgentUpsertRequest(BaseModel):
@@ -109,6 +152,70 @@ class ApiKeyCreateBody(BaseModel):
 
 class TopupOrderBody(BaseModel):
     amount_paise: int = Field(ge=100, strict=True)
+
+
+@router.post("/auth/register", status_code=201)
+async def register_business(body: RegisterRequest, request: Request) -> dict[str, Any]:
+    secret = _session_secret(request)
+    if not secret:
+        raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    try:
+        account = await _store(request).register_business(
+            business_name=body.business_name,
+            legal_name=body.legal_name,
+            owner_name=body.owner_name,
+            email=body.email,
+            password=body.password,
+            owner_mobile_e164=body.owner_mobile_e164,
+            industry_vertical=body.industry_vertical,
+            plan_slug=body.plan_slug,
+            lead_store=getattr(request.app.state, "lead_store", None),
+        )
+    except DuplicateAccountError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    except (LeadRejectedError, ValueError) as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=uuid.UUID(account["tenant_id"]),
+        user_id=uuid.UUID(account["user_id"]),
+        role=account["role"],
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        **account,
+    }
+
+
+@router.post("/auth/login")
+async def login_business(body: PasswordLoginRequest, request: Request) -> dict[str, Any]:
+    secret = _session_secret(request)
+    if not secret:
+        raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    try:
+        account = await _store(request).login_user(email=body.email, password=body.password)
+    except InvalidCredentialsError as err:
+        raise HTTPException(status_code=401, detail=str(err)) from err
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=uuid.UUID(account["tenant_id"]),
+        user_id=uuid.UUID(account["user_id"]),
+        role=account["role"],
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        **account,
+    }
+
+
+@router.get("/auth/me")
+async def get_me(request: Request, session: SessionDep) -> dict[str, Any]:
+    profile = await _store(request).get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    return cast(dict[str, Any], profile)
 
 
 @router.post("/auth/session")
@@ -200,6 +307,23 @@ async def list_fact_graphs(request: Request, session: SessionDep) -> dict[str, A
     return {"fact_graphs": await _store(request).list_fact_graphs(session.tenant_id)}
 
 
+@router.post("/fact-graphs/manual", status_code=201)
+async def create_manual_fact_graph(
+    body: ManualFactGraphRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).create_manual_fact_graph(
+                session.tenant_id,
+                body.model_dump(exclude={"activate"}),
+                activate=body.activate,
+            ),
+        )
+    except FactGraphBuildError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
 @router.post("/fact-graphs/ingest-url", status_code=201)
 async def ingest_fact_graph_url(
     body: IngestUrlRequest, request: Request, session: SessionDep
@@ -208,8 +332,43 @@ async def ingest_fact_graph_url(
         return cast(
             dict[str, Any], await _store(request).ingest_website_fact_graph(session.tenant_id, body.url)
         )
-    except UnsafeIngestUrlError as err:
+    except (UnsafeIngestUrlError, FactGraphBuildError) as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.get("/leads")
+async def list_customer_leads(
+    request: Request,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> dict[str, Any]:
+    return {"leads": await _store(request).list_leads(session.tenant_id, limit=limit)}
+
+
+@router.post("/leads", status_code=202)
+async def create_customer_lead(
+    body: CustomerLeadCreateBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    lead_store = getattr(request.app.state, "lead_store", None)
+    if lead_store is None:
+        raise HTTPException(status_code=503, detail="lead store unavailable")
+    try:
+        return cast(
+            dict[str, Any],
+            await lead_store.add_lead(
+                session.tenant_id,
+                {
+                    "phone": body.phone,
+                    "name": body.name,
+                    "source": body.source or "portal",
+                    "note": body.note,
+                },
+            ),
+        )
+    except LeadRejectedError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except LeadsNotEnabledError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
 
 
 @router.post("/fact-graphs/{fact_graph_id}/activate")
