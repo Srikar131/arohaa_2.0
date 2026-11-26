@@ -837,6 +837,12 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "calling_window": calling_window or "TRAI_09_21_IST",
             }
 
+        async def delete_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
+            return {"agent_id": str(agent_id), "deleted": True, "mode": "hard"}
+
+        async def get_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
+            return None
+
         async def aclose(self) -> None:
             return None
 
@@ -986,20 +992,31 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         import routes.customer as customer_routes
 
         def _fake_speak(worker_url: str, payload: dict[str, Any]) -> tuple[bytes, dict[str, str]]:
-            assert payload["language"] == "te-IN"
-            assert payload["speaker"] == "kavitha_te_conversation"
+            assert payload["language"] == "en-IN"
+            assert payload["speaker"] == "dev_en_conversational"
             return b"RIFF0000WAVE", {"x-audio-seconds": "1.20"}
 
         monkeypatch_orig = customer_routes._fetch_worker_speak
         customer_routes._fetch_worker_speak = _fake_speak
         try:
+            voices_res = client.get("/customer/v1/voices", headers={"Authorization": f"Bearer {tok}"})
+            assert voices_res.status_code == 200
+            assert "te-IN" in voices_res.json()["voices"]
+
             prev = client.post(
                 "/customer/v1/voice/preview",
                 headers={"Authorization": f"Bearer {tok}"},
-                json={"text": "Hello customer", "language": "te-IN"},
+                json={"text": "Hello customer", "language": "en-IN", "speaker": "dev_en_conversational"},
             )
             assert prev.status_code == 200
             assert prev.headers["content-type"].startswith("audio/wav")
             assert prev.content == b"RIFF0000WAVE"
+
+            del_res = client.delete(
+                f"/customer/v1/agents/{uuid.uuid4()}",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            assert del_res.status_code == 200
+            assert del_res.json()["deleted"] is True
         finally:
             customer_routes._fetch_worker_speak = monkeypatch_orig

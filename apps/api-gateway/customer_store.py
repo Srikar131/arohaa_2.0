@@ -39,6 +39,59 @@ async def _ledger_balance(conn: Any, tenant_id: uuid.UUID) -> int:
 
 _DISALLOWED_AGENT_TOOLS: frozenset[str] = frozenset({"transfer_to_human", "request_human_transfer"})
 
+VOICE_GENDER_PRESETS: Mapping[str, dict[str, Any]] = {
+    "male": {
+        "gender": "male",
+        "voices": {
+            "te-IN": "tarun_te_narration",
+            "hi-IN": "aditya_hi_sales",
+            "en-IN": "dev_en_conversational",
+        },
+    },
+    "female": {
+        "gender": "female",
+        "voices": {
+            "te-IN": "kavitha_te_conversation",
+            "hi-IN": "simran_hi_conversation",
+            "en-IN": "simran_en_conversation",
+        },
+    },
+}
+
+CUSTOMER_VOICE_CATALOG: Mapping[str, list[dict[str, str]]] = {
+    "te-IN": [
+        {"id": "tarun_te_narration", "name": "Tarun", "gender": "male", "style": "Clear Narration"},
+        {"id": "kavitha_te_conversation", "name": "Kavitha", "gender": "female", "style": "Conversational"},
+        {"id": "pooja_te_conversation", "name": "Pooja", "gender": "female", "style": "Conversational"},
+        {"id": "kavitha_te_narration", "name": "Kavitha", "gender": "female", "style": "Narration"},
+    ],
+    "hi-IN": [
+        {"id": "aditya_hi_sales", "name": "Aditya", "gender": "male", "style": "Sales & Pitch"},
+        {"id": "aditya_hi_conversational", "name": "Aditya", "gender": "male", "style": "Conversational"},
+        {"id": "tarun_hi_sales", "name": "Tarun", "gender": "male", "style": "Sales"},
+        {"id": "sunny_hi_ads", "name": "Sunny", "gender": "male", "style": "Energetic"},
+        {"id": "rahul_hi_conversational", "name": "Rahul", "gender": "male", "style": "Conversational"},
+        {"id": "kabir_hi_conversational", "name": "Kabir", "gender": "male", "style": "Conversational"},
+        {"id": "simran_hi_conversation", "name": "Simran", "gender": "female", "style": "Conversational"},
+        {"id": "simran_hi_sales", "name": "Simran", "gender": "female", "style": "Sales"},
+        {"id": "ritu_hi_conversation", "name": "Ritu", "gender": "female", "style": "Warm Conversation"},
+        {"id": "kavya_hi_conversational", "name": "Kavya", "gender": "female", "style": "Conversational"},
+        {"id": "aarti_hi_customer", "name": "Aarti", "gender": "female", "style": "Customer Care"},
+    ],
+    "en-IN": [
+        {"id": "dev_en_conversational", "name": "Dev", "gender": "male", "style": "Conversational"},
+        {"id": "deven_en_conversation", "name": "Deven", "gender": "male", "style": "Warm Conversation"},
+        {"id": "sunny_en_social", "name": "Sunny", "gender": "male", "style": "Friendly Social"},
+        {"id": "rohan_en_recovery", "name": "Rohan", "gender": "male", "style": "Calm Recovery"},
+        {"id": "shubh_en_ads", "name": "Shubh", "gender": "male", "style": "Energetic"},
+        {"id": "simran_en_conversation", "name": "Simran", "gender": "female", "style": "Conversational"},
+        {"id": "simran_en_sales", "name": "Simran", "gender": "female", "style": "Sales"},
+        {"id": "ishita_en_customer", "name": "Ishita", "gender": "female", "style": "Customer Care"},
+        {"id": "neha_en_customer", "name": "Neha", "gender": "female", "style": "Customer Care"},
+        {"id": "sophia_en_conversational", "name": "Sophia", "gender": "female", "style": "Conversational"},
+    ],
+}
+
 _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     "OUTBOUND_SALES": {
         "name": "Outbound Sales Specialist",
@@ -47,6 +100,7 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Arjun",
         "primary_language": "en-IN",
         "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["male"]),
         "system_instructions": (
             "Call prospect lists politely, introduce the business clearly in 15 seconds, "
             "share verified offerings and prices, handle questions strictly from facts, "
@@ -61,6 +115,7 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Divya",
         "primary_language": "te-IN",
         "supported_languages": ["te-IN", "hi-IN", "en-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["female"]),
         "system_instructions": (
             "Greet incoming callers warmly, answer timings, pricing, address, and policy questions "
             "from verified facts, and capture booking or callback details."
@@ -74,6 +129,7 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Ananya",
         "primary_language": "en-IN",
         "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["female"]),
         "system_instructions": (
             "Call new web or ad enquiries within seconds, confirm what they asked for, "
             "answer using verified business facts, and lock in a demo or visit slot."
@@ -87,6 +143,7 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Vikram",
         "primary_language": "hi-IN",
         "supported_languages": ["hi-IN", "en-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["male"]),
         "system_instructions": (
             "Follow up warmly with leads who previously enquired, address pending questions from "
             "facts, and confirm their preferred next step."
@@ -100,6 +157,7 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Meera",
         "primary_language": "en-IN",
         "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["female"]),
         "system_instructions": (
             "Confirm upcoming appointments cleanly, share address/timings if asked, and help "
             "reschedule when needed."
@@ -113,6 +171,7 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Rohan",
         "primary_language": "hi-IN",
         "supported_languages": ["hi-IN", "en-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["male"]),
         "system_instructions": (
             "Thank recent customers, ask how their experience went, capture feedback cleanly, "
             "and schedule a follow-up if anything needs attention."
@@ -128,6 +187,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Ananya",
         "primary_language": "en-IN",
         "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["female"]),
         "system_instructions": (
             "Qualify property buyers warmly, check 2BHK/3BHK configuration, preferred budget, "
             "and book a weekend or weekday site visit slot."
@@ -140,6 +200,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Divya",
         "primary_language": "te-IN",
         "supported_languages": ["te-IN", "en-IN", "hi-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["female"]),
         "system_instructions": (
             "Help patients book or reschedule OP consultations, check doctor availability, "
             "and capture patient details cleanly."
@@ -152,6 +213,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Rohan",
         "primary_language": "hi-IN",
         "supported_languages": ["hi-IN", "en-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["male"]),
         "system_instructions": (
             "Call prospective students within 30 seconds of inquiry, share batch timings & "
             "verified fee plans, and schedule a free demo session."
@@ -164,6 +226,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Vikram",
         "primary_language": "hi-IN",
         "supported_languages": ["hi-IN", "en-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["male"]),
         "system_instructions": (
             "Confirm test drive bookings, quote verified on-road showroom pricing, and remind customers "
             "about upcoming periodic car/bike service slots."
@@ -176,6 +239,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Meera",
         "primary_language": "en-IN",
         "supported_languages": ["en-IN", "hi-IN", "te-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["female"]),
         "system_instructions": (
             "Handle salon/spa bookings, confirm timings, remind repeat guests warmly, "
             "and answer service menu pricing from verified facts."
@@ -188,6 +252,7 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "persona_name": "Arjun",
         "primary_language": "en-IN",
         "supported_languages": ["en-IN", "hi-IN"],
+        "voice_config": dict(VOICE_GENDER_PRESETS["male"]),
         "system_instructions": (
             "Qualify inbound B2B leads on team size, current workflow pain points, and timeline, "
             "then book a 20-minute product walkthrough."
@@ -195,6 +260,17 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
         "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
     },
 }
+
+
+def _agent_dict(row: asyncpg.Record) -> dict[str, Any]:
+    out = _row_to_dict(row)
+    vc = out.get("voice_config")
+    if isinstance(vc, str):
+        try:
+            out["voice_config"] = json.loads(vc)
+        except ValueError:
+            out["voice_config"] = {}
+    return out
 
 
 def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
@@ -623,10 +699,23 @@ class CustomerStore:
                 "SELECT agent_id, name, role, vertical, persona_name, primary_language, "
                 "  supported_languages, voice_config, llm_model, system_instructions, "
                 "  objective_schema, trigger_config, tools_enabled, is_active, created_at, updated_at "
-                "FROM tenant_agents WHERE tenant_id = $1 ORDER BY created_at ASC",
+                "FROM tenant_agents WHERE tenant_id = $1 AND deleted_at IS NULL "
+                "ORDER BY created_at ASC",
                 tenant_id,
             )
-            return [_row_to_dict(r) for r in rows]
+            return [_agent_dict(r) for r in rows]
+
+    async def get_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
+        async with self._tenant_tx(tenant_id) as conn:
+            row = await conn.fetchrow(
+                "SELECT agent_id, name, role, vertical, persona_name, primary_language, "
+                "  supported_languages, voice_config, llm_model, system_instructions, "
+                "  objective_schema, trigger_config, tools_enabled, is_active, created_at, updated_at "
+                "FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                tenant_id,
+                agent_id,
+            )
+            return _agent_dict(row) if row is not None else None
 
     async def create_agent(self, tenant_id: uuid.UUID, body: Mapping[str, Any]) -> dict[str, Any]:
         async with self._tenant_tx(tenant_id) as conn:
@@ -654,7 +743,7 @@ class CustomerStore:
                 bool(body.get("is_active", True)),
             )
             assert row is not None
-            return _row_to_dict(row)
+            return _agent_dict(row)
 
     async def create_preset_agent(self, tenant_id: uuid.UUID, preset_key: str) -> dict[str, Any]:
         upper = preset_key.strip().upper()
@@ -670,7 +759,7 @@ class CustomerStore:
     ) -> dict[str, Any] | None:
         async with self._tenant_tx(tenant_id) as conn:
             current = await conn.fetchrow(
-                "SELECT * FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2",
+                "SELECT * FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
                 tenant_id,
                 agent_id,
             )
@@ -706,7 +795,47 @@ class CustomerStore:
                 else _clean_tools(current["tools_enabled"]),
                 bool(body.get("is_active", current["is_active"])),
             )
-            return _row_to_dict(row) if row is not None else None
+            return _agent_dict(row) if row is not None else None
+
+    async def delete_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
+        async with self._tenant_tx(tenant_id) as conn:
+            exists = await conn.fetchval(
+                "SELECT 1 FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                tenant_id,
+                agent_id,
+            )
+            if not exists:
+                return None
+            await conn.execute(
+                "UPDATE campaigns SET agent_id = NULL WHERE tenant_id = $1 AND agent_id = $2",
+                tenant_id,
+                agent_id,
+            )
+            has_history = await conn.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM call_sessions WHERE tenant_id = $1 AND agent_id = $2
+                ) OR EXISTS (
+                    SELECT 1 FROM customer_memory WHERE tenant_id = $1 AND last_agent_id = $2
+                )
+                """,
+                tenant_id,
+                agent_id,
+            )
+            if has_history:
+                await conn.execute(
+                    "UPDATE tenant_agents SET is_active = FALSE, deleted_at = NOW() "
+                    "WHERE tenant_id = $1 AND agent_id = $2",
+                    tenant_id,
+                    agent_id,
+                )
+                return {"agent_id": str(agent_id), "deleted": True, "mode": "soft"}
+            await conn.execute(
+                "DELETE FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2",
+                tenant_id,
+                agent_id,
+            )
+            return {"agent_id": str(agent_id), "deleted": True, "mode": "hard"}
 
     async def list_fact_graphs(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:

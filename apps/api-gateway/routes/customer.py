@@ -17,7 +17,12 @@ from auth import (
     issue_customer_token,
     verify_customer_token,
 )
-from customer_store import DuplicateAccountError, InvalidCredentialsError
+from customer_store import (
+    CUSTOMER_VOICE_CATALOG,
+    VOICE_GENDER_PRESETS,
+    DuplicateAccountError,
+    InvalidCredentialsError,
+)
 from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from lead_store import LeadRejectedError, LeadsNotEnabledError
@@ -155,6 +160,7 @@ class VoicePreviewRequest(BaseModel):
     text: str = Field(min_length=1, max_length=400)
     language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
     agent_id: str | None = None
+    speaker: str | None = Field(default=None, max_length=120)
 
 
 class EscalationReplyBody(BaseModel):
@@ -296,6 +302,12 @@ async def get_call(
     return cast(dict[str, Any], detail)
 
 
+@router.get("/voices")
+async def list_voice_catalog(session: SessionDep) -> dict[str, Any]:
+    del session
+    return {"voices": CUSTOMER_VOICE_CATALOG, "presets": VOICE_GENDER_PRESETS}
+
+
 @router.get("/agents")
 async def list_agents(request: Request, session: SessionDep) -> dict[str, Any]:
     return {"agents": await _store(request).list_agents(session.tenant_id)}
@@ -332,6 +344,18 @@ async def update_agent(
     if updated is None:
         raise HTTPException(status_code=404, detail="agent not found")
     return cast(dict[str, Any], updated)
+
+
+@router.delete("/agents/{agent_id}")
+async def delete_agent(
+    agent_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    deleted = await _store(request).delete_agent(session.tenant_id, agent_id)
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="agent not found")
+    return cast(dict[str, Any], deleted)
 
 
 @router.get("/fact-graphs")
@@ -515,21 +539,34 @@ def _fetch_worker_speak(worker_url: str, payload: dict[str, Any]) -> tuple[bytes
 async def preview_plan_voice(
     body: VoicePreviewRequest, request: Request, session: SessionDep
 ) -> Response:
-    profile = await _store(request).get_session_profile(session.tenant_id, session.user_id)
+    store = _store(request)
+    profile = await store.get_session_profile(session.tenant_id, session.user_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="business account not found")
     vp = dict(profile.get("plan", {}).get("voice_profile") or {})
-    engine = str(vp.get("tts_engine") or "sarvam")
-    if engine not in {"sarvam", "sarvam_clone"}:
-        engine = "sarvam"
     default_voices = {
         "te-IN": "kavitha_te_conversation",
         "hi-IN": "simran_hi_conversation",
         "en-IN": "simran_en_conversation",
     }
     raw_voices = vp.get("voices")
-    voices: dict[str, Any] = raw_voices if isinstance(raw_voices, dict) else {}
-    speaker = str(voices.get(body.language) or default_voices[body.language])
+    plan_voices: dict[str, Any] = raw_voices if isinstance(raw_voices, dict) else {}
+
+    speaker: str | None = body.speaker.strip() if body.speaker and body.speaker.strip() else None
+    if not speaker and body.agent_id:
+        with contextlib.suppress(ValueError):
+            agent = await store.get_agent(session.tenant_id, uuid.UUID(body.agent_id))
+            if agent and isinstance(agent.get("voice_config"), dict):
+                av = agent["voice_config"].get("voices")
+                lang_voice = av.get(body.language) if isinstance(av, dict) else None
+                if isinstance(lang_voice, str) and lang_voice.strip():
+                    speaker = lang_voice.strip()
+    if not speaker:
+        speaker = str(plan_voices.get(body.language) or default_voices[body.language])
+
+    engine = "sarvam_clone" if speaker.startswith("svc-") else str(vp.get("tts_engine") or "sarvam")
+    if engine not in {"sarvam", "sarvam_clone"}:
+        engine = "sarvam"
     try:
         pace = max(0.75, min(1.35, round(float(vp.get("pace", 1.0)), 2)))
     except (TypeError, ValueError):

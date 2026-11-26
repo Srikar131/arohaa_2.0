@@ -67,6 +67,11 @@ export interface CustomerCallDetail extends CustomerCallSummary {
   call_objective: string | null;
 }
 
+export interface AgentVoiceConfig {
+  gender?: "male" | "female";
+  voices?: Record<string, string>;
+}
+
 export interface CustomerAgent {
   agent_id: string;
   name: string;
@@ -75,11 +80,24 @@ export interface CustomerAgent {
   persona_name: string;
   primary_language: string;
   supported_languages: string[];
+  voice_config?: AgentVoiceConfig;
   llm_model: string;
   system_instructions: string;
   tools_enabled: string[];
   is_active: boolean;
   created_at: string;
+}
+
+export interface VoiceCatalogEntry {
+  id: string;
+  name: string;
+  gender: "male" | "female";
+  style: string;
+}
+
+export interface VoiceCatalogResponse {
+  voices: Record<string, VoiceCatalogEntry[]>;
+  presets: Record<"male" | "female", { gender: "male" | "female"; voices: Record<string, string> }>;
 }
 
 export interface FactGraphVersion {
@@ -338,6 +356,8 @@ export const listCalls = async (status?: string, limit = 50) => {
 export const getCallDetail = (callId: string) =>
   customerFetch<CustomerCallDetail>(`/calls/${encodeURIComponent(callId)}`);
 
+export const getVoiceCatalog = () => customerFetch<VoiceCatalogResponse>("/voices");
+
 export const listAgents = async () =>
   (await customerFetch<{ agents: CustomerAgent[] }>("/agents")).agents;
 
@@ -361,6 +381,12 @@ export const updateAgent = (agentId: string, body: Record<string, unknown>) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+
+export const deleteAgent = (agentId: string) =>
+  customerFetch<{ agent_id: string; deleted: boolean; mode: string }>(
+    `/agents/${encodeURIComponent(agentId)}`,
+    { method: "DELETE" },
+  );
 
 export const listFactGraphs = async () =>
   (await customerFetch<{ fact_graphs: FactGraphVersion[] }>("/fact-graphs")).fact_graphs;

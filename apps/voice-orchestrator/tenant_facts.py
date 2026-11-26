@@ -33,6 +33,30 @@ class TenantFactsError(RuntimeError):
     """The tenant cannot take a call: it does not exist or has no active fact list."""
 
 
+def _parse_agent_voice_config(raw_vc: Any) -> tuple[dict[str, str], str | None]:
+    if isinstance(raw_vc, str):
+        try:
+            raw_vc = json.loads(raw_vc)
+        except ValueError:
+            raw_vc = None
+    if not isinstance(raw_vc, Mapping):
+        return {}, None
+    gender_raw = raw_vc.get("gender")
+    gender = (
+        str(gender_raw).strip().lower()
+        if isinstance(gender_raw, str) and str(gender_raw).strip().lower() in {"male", "female"}
+        else None
+    )
+    voices: dict[str, str] = {}
+    raw_voices = raw_vc.get("voices")
+    if isinstance(raw_voices, Mapping):
+        for lang in VOICES:
+            cand = raw_voices.get(lang)
+            if isinstance(cand, str) and cand.strip():
+                voices[lang] = cand.strip()
+    return voices, gender
+
+
 def tenant_facts(
     slug: str,
     tenant_id: uuid.UUID | None,
@@ -44,6 +68,8 @@ def tenant_facts(
     phoneme_lexicon: tuple[tuple[str, str, str], ...] = (),
     agent_id: uuid.UUID | None = None,
     agent_instructions: str | None = None,
+    agent_voices: Mapping[str, str] | None = None,
+    agent_gender: str | None = None,
     tools_enabled: tuple[str, ...] = (),
 ) -> TenantFacts:
     """Build the call's view of a fact list from its stored columns."""
@@ -62,6 +88,8 @@ def tenant_facts(
         phoneme_lexicon=phoneme_lexicon,
         agent_id=agent_id,
         agent_instructions=agent_instructions,
+        agent_voices=dict(agent_voices or {}),
+        agent_gender=agent_gender,
         tools_enabled=safe_tools,
     )
 
@@ -115,9 +143,10 @@ async def load_tenant_facts(
                 if agent_id is not None:
                     agent_row = await connection.fetchrow(
                         """
-                        SELECT agent_id, persona_name, primary_language, system_instructions, tools_enabled
+                        SELECT agent_id, persona_name, primary_language, voice_config,
+                               system_instructions, tools_enabled
                         FROM tenant_agents
-                        WHERE agent_id = $1 AND is_active
+                        WHERE agent_id = $1 AND is_active AND deleted_at IS NULL
                         LIMIT 1
                         """,
                         agent_id,
@@ -125,14 +154,15 @@ async def load_tenant_facts(
                 if agent_row is None:
                     agent_row = await connection.fetchrow(
                         """
-                        SELECT agent_id, persona_name, primary_language, system_instructions, tools_enabled
+                        SELECT agent_id, persona_name, primary_language, voice_config,
+                               system_instructions, tools_enabled
                         FROM tenant_agents
-                        WHERE is_active
+                        WHERE is_active AND deleted_at IS NULL
                         ORDER BY created_at ASC
                         LIMIT 1
                         """
                     )
-            except asyncpg.UndefinedTableError:
+            except (asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError):
                 agent_row = None
     finally:
         await connection.close()
@@ -164,6 +194,10 @@ async def load_tenant_facts(
         "fact_map": json.loads(row["fact_map"]),
         "item_lexicon": json.loads(row["item_lexicon"]),
     }
+    agent_voices: dict[str, str] = {}
+    agent_gender: str | None = None
+    if agent_row is not None:
+        agent_voices, agent_gender = _parse_agent_voice_config(agent_row["voice_config"])
     return tenant_facts(
         slug,
         tenant_id,
@@ -178,6 +212,8 @@ async def load_tenant_facts(
             if agent_row is not None and agent_row["system_instructions"]
             else None
         ),
+        agent_voices=agent_voices,
+        agent_gender=agent_gender,
         tools_enabled=tuple(agent_row["tools_enabled"] or ()) if agent_row is not None else (),
     )
 
@@ -187,6 +223,7 @@ def engine_options_from_profile(
     *,
     default_llm_model: str,
     default_asr_model: str = ASR_MODEL,
+    voice_overrides: Mapping[str, str] | None = None,
 ) -> EngineOptions:
     """Build India-compliant ``EngineOptions`` from a commercial plan's ``voice_profile`` JSON."""
     raw = dict(profile or {})
@@ -222,6 +259,11 @@ def engine_options_from_profile(
             candidate = raw_voices.get(lang)
             if isinstance(candidate, str) and candidate.strip():
                 voices[lang] = candidate.strip()
+    if voice_overrides:
+        for lang in VOICES:
+            override = voice_overrides.get(lang)
+            if isinstance(override, str) and override.strip():
+                voices[lang] = override.strip()
     return EngineOptions(
         llm_model=llm_model,
         tts_engine=tts_engine,
@@ -242,6 +284,7 @@ async def load_plan_voice_profile(
     *,
     default_llm_model: str,
     default_asr_model: str = ASR_MODEL,
+    voice_overrides: Mapping[str, str] | None = None,
 ) -> EngineOptions:
     """Resolve the tenant's global plan-level voice & model settings (v1 single-setting-per-plan)."""
     try:
@@ -278,4 +321,5 @@ async def load_plan_voice_profile(
         parsed,
         default_llm_model=default_llm_model,
         default_asr_model=default_asr_model,
+        voice_overrides=voice_overrides,
     )

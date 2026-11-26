@@ -152,8 +152,8 @@ export default async function CampaignsPage({
   return (
     <>
       <PageHeader
-        title="Step 4: Bulk Outbound Campaigns & Numbers"
-        subtitle="Assign your AI sales agent to a campaign, upload bulk customer phone lists (CSV or paste), choose your calling schedule (09:00–21:00 IST or 24/7), and start calling."
+        title="Step 3: Bulk Outbound Campaigns & Numbers"
+        subtitle="Assign any AI agent to a campaign, upload bulk customer phone lists (CSV or paste), choose your calling schedule (09:00–21:00 IST or 24/7), and start calling."
       >
         <Link className="btn" href="/portal/leads">
           Quick Single Test Call →

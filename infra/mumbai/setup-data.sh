@@ -103,6 +103,12 @@ else
   psql_owner -q -f - <"$migrations/007_campaign_calling_window.sql"
   echo "applied migration 007 (per-campaign calling_window)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='tenant_agents' AND column_name='deleted_at')")" = "t" ]; then
+  echo "migration 008 is already applied"
+else
+  psql_owner -q -f - <"$migrations/008_agent_delete_support.sql"
+  echo "applied migration 008 (agent delete support)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

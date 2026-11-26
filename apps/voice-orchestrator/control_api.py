@@ -221,6 +221,7 @@ class ControlApi:
                     settings.billing_database_url.get_secret_value(),
                     default_llm_model=settings.gemini_primary_model,
                     default_asr_model=settings.default_asr_model,
+                    voice_overrides=facts.agent_voices,
                 )
             else:
                 engine = self._engine(body)

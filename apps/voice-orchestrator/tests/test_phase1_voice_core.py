@@ -279,22 +279,46 @@ def test_plan_voice_profile_pace_emotion_and_no_human_transfer() -> None:
     )
     assert loaded.tools_enabled == ("capture_lead_details",)
 
-    # Plan voice profile enforces India-only TTS engines and valid pace/emotion
+    # Plan voice profile enforces India-only TTS engines, valid pace/emotion, and per-agent voice overrides
     opts = engine_options_from_profile(
         {
             "tts_engine": "cartesia",
             "pace": 1.15,
             "emotion": "ENERGETIC_SALES",
             "llm_model": "gemini-3.5-flash",
-            "voices": {"te-IN": "anushka", "hi-IN": "manisha", "en-IN": "vidya"},
+            "voices": {"te-IN": "kavitha_te_conversation", "hi-IN": "simran_hi_conversation", "en-IN": "simran_en_conversation"},
         },
         default_llm_model="gemini-3.5-flash",
+        voice_overrides={
+            "te-IN": "tarun_te_narration",
+            "hi-IN": "aditya_hi_sales",
+            "en-IN": "dev_en_conversational",
+        },
     )
     assert opts.tts_engine == "sarvam"
     assert opts.pace == 1.15
     assert opts.emotion == "ENERGETIC_SALES"
+    assert opts.voices["en-IN"] == "dev_en_conversational"
+    assert opts.voices["hi-IN"] == "aditya_hi_sales"
+    assert opts.voices["te-IN"] == "tarun_te_narration"
     assert opts.as_json()["pace"] == 1.15
     assert opts.as_json()["emotion"] == "ENERGETIC_SALES"
+
+    male_facts = tenant_facts(
+        compiled.tenant.slug,
+        uuid.uuid4(),
+        compiled.maps_document(str(uuid.uuid4()), 1),
+        compiled.canonical_json,
+        compiled.prompt_prefix,
+        agent_gender="male",
+        agent_voices={"hi-IN": "sunny_hi_ads"},
+    )
+    from dataclasses import replace
+
+    male_hi = replace(male_facts, primary_language="hi-IN", persona="Sunny")
+    line_hi, lang_hi = male_hi.greeting(outbound=True)
+    assert lang_hi == "hi-IN"
+    assert "बोल रहा हूँ" in line_hi
 
     with pytest.raises(ValueError, match="speaking pace"):
         EngineOptions(llm_model="gemini-3.5-flash", pace=2.5)

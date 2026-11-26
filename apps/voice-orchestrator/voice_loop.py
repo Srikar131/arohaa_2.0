@@ -119,9 +119,29 @@ _GREETING: Final = {
 }
 
 
+_OUTBOUND_GREETING_MALE_HI: Final = (
+    "नमस्ते, मैं {persona} बोल रहा हूँ, {brand} का AI assistant. क्या अभी एक minute बात हो सकती है?"
+)
+_OUTBOUND_GREETING_FEMALE_HI: Final = (
+    "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. क्या अभी एक minute बात हो सकती है?"
+)
+_OUTBOUND_GREETING_NEUTRAL_HI: Final = (
+    "नमस्ते, मैं {persona} हूँ, {brand} से AI assistant. क्या अभी एक minute बात हो सकती है?"
+)
+
+_LEAD_GREETING_MALE_HI: Final = (
+    "नमस्ते, मैं {persona} बोल रहा हूँ, {brand} का AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+)
+_LEAD_GREETING_FEMALE_HI: Final = (
+    "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+)
+_LEAD_GREETING_NEUTRAL_HI: Final = (
+    "नमस्ते, मैं {persona} हूँ, {brand} से AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+)
+
 _OUTBOUND_GREETING: Final = {
     "te-IN": "నమస్కారం అండి, నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. ఇప్పుడు ఒక నిమిషం మాట్లాడొచ్చా?",
-    "hi-IN": "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. क्या अभी एक minute बात हो सकती है?",
+    "hi-IN": _OUTBOUND_GREETING_FEMALE_HI,
     "en-IN": "Hello, this is {persona}, an AI assistant calling from {brand}. Is this a good time to talk?",
 }
 
@@ -170,6 +190,8 @@ class TenantFacts:
     phoneme_lexicon: tuple[tuple[str, str, str], ...] = ()
     agent_id: uuid.UUID | None = None
     agent_instructions: str | None = None
+    agent_voices: Mapping[str, str] = field(default_factory=dict)
+    agent_gender: str | None = None
     emotion_instruction: str | None = None
     caller_memory_context: str | None = None
     tools_enabled: tuple[str, ...] = ()
@@ -205,10 +227,26 @@ class TenantFacts:
         On a call the agent placed, it says who is calling and from where before anything else.
         """
         language = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
-        if outbound and self.lead_context is not None:
-            lines = _LEAD_GREETING
-        else:
-            lines = _OUTBOUND_GREETING if outbound else _GREETING
+        is_lead = outbound and self.lead_context is not None
+        if language == "hi-IN" and outbound:
+            if is_lead:
+                template = (
+                    _LEAD_GREETING_MALE_HI
+                    if self.agent_gender == "male"
+                    else _LEAD_GREETING_FEMALE_HI
+                    if self.agent_gender == "female"
+                    else _LEAD_GREETING_NEUTRAL_HI
+                )
+            else:
+                template = (
+                    _OUTBOUND_GREETING_MALE_HI
+                    if self.agent_gender == "male"
+                    else _OUTBOUND_GREETING_FEMALE_HI
+                    if self.agent_gender == "female"
+                    else _OUTBOUND_GREETING_NEUTRAL_HI
+                )
+            return template.format(brand=self.brand, persona=self.persona), language
+        lines = _LEAD_GREETING if is_lead else _OUTBOUND_GREETING if outbound else _GREETING
         return lines[language].format(brand=self.brand, persona=self.persona), language
 
     def closing(self, language: str) -> str:

@@ -41,7 +41,7 @@ export default async function CustomerRoiPage({
     <>
       <PageHeader
         title="Business Dashboard & Launch Flow"
-        subtitle="Follow these 4 steps to set up your business facts, AI calling team, voice check, and outbound campaigns."
+        subtitle="Complete these 3 steps: add your business facts, configure & listen to your AI calling team, then launch outbound campaigns or test calls."
       >
         <div className="row">
           <div className="segmented" role="group" aria-label="Timeframe">
@@ -63,7 +63,7 @@ export default async function CustomerRoiPage({
 
       <section className="card" style={{ marginBottom: 20 }}>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>4-Step Setup &amp; Calling Flow</h2>
+          <h2 style={{ margin: 0, fontSize: 16 }}>3-Step Setup &amp; Calling Flow</h2>
           {me ? (
             <span className="muted" style={{ fontSize: 13 }}>
               Plan: <strong>{me.plan.display_name}</strong> • KYC: <strong>{me.kyc_status}</strong> • A2P:{" "}
@@ -89,35 +89,22 @@ export default async function CustomerRoiPage({
 
           <div className="card" style={{ marginBottom: 0 }}>
             <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>2. AI Agent Team</strong>
-              <StatusPill status={hasAgents ? "ACTIVE" : "PENDING"} />
+              <strong>2. AI Agent Team &amp; Voices</strong>
+              <StatusPill status={hasAgents && hasActiveAgent ? "ACTIVE" : "PENDING"} />
             </div>
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
               {hasAgents
-                ? `${agents.length} agent(s) configured (${activeAgents.length} active).`
-                : "Pick Outbound Sales, Receptionist, Follow-up, or create a custom AI agent."}
+                ? `${agents.length} agent(s) configured (${activeAgents.length} active). Pick voices, preview audio, or edit.`
+                : "Choose Outbound Sales or Receptionist, pick Male/Female voices, listen live, and publish."}
             </p>
             <Link className={hasFacts && !hasAgents ? "btn btn-primary" : "btn"} href="/portal/agents">
-              {hasAgents ? "Manage Agents" : "Configure Agents →"}
+              {hasAgents ? "Manage Team & Voices" : "Configure Agents →"}
             </Link>
           </div>
 
           <div className="card" style={{ marginBottom: 0 }}>
             <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>3. Listen &amp; Publish Voice</strong>
-              <StatusPill status={hasActiveAgent ? "ACTIVE" : "PENDING"} />
-            </div>
-            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              Test and listen to any custom pitch or greeting in your plan&apos;s Sarvam voice, then publish the agent live.
-            </p>
-            <Link className="btn" href="/portal/voice-preview">
-              Listen &amp; Publish →
-            </Link>
-          </div>
-
-          <div className="card" style={{ marginBottom: 0 }}>
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>4. Bulk Calling &amp; Leads</strong>
+              <strong>3. Bulk Calling &amp; Test Calls</strong>
               <StatusPill status={hasCampaignOrCalls ? "ACTIVE" : "DRAFT"} />
             </div>
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>

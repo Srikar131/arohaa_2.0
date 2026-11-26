@@ -558,6 +558,7 @@ class PhoneCalls:
                 settings.billing_database_url.get_secret_value(),
                 default_llm_model=settings.gemini_primary_model,
                 default_asr_model=settings.default_asr_model,
+                voice_overrides=facts.agent_voices,
             )
             resolved_llm = llm or self._providers.llm_streaming
             resolved_tts = tts or self._providers.streaming_tts
