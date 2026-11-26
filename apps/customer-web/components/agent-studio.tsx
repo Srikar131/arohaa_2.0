@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { VoiceTextarea } from "@/components/mic-input";
-import { StatusPill } from "@/components/portal-ui";
 import type { CustomerAgent, SessionProfile, VoiceCatalogResponse } from "@/lib/customer-api";
+import { humanizeStatus, statusTone } from "@/lib/format";
 
 const ROLE_CARDS = [
   {
@@ -612,7 +612,9 @@ export function AgentStudio({
                       </div>
                     </td>
                     <td>
-                      <StatusPill status={agent.is_active ? "ACTIVE" : "PAUSED"} />
+                      <span className="badge" data-tone={statusTone(agent.is_active ? "ACTIVE" : "PAUSED")}>
+                        {humanizeStatus(agent.is_active ? "ACTIVE" : "PAUSED")}
+                      </span>
                     </td>
                     <td>
                       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
