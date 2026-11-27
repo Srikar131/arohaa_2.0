@@ -39,6 +39,29 @@ class FakeStore:
             return None
         return [{"agent_id": str(CALL_ID), "name": "Receptionist", "primary_language": "te-IN"}]
 
+    async def tenant_detail(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
+        if tenant_id != CALL_ID:
+            return None
+        return {"tenant": {"tenant_id": str(tenant_id), "slug": "arohha"}, "agents": []}
+
+    async def update_tenant_agent(
+        self, tenant_id: uuid.UUID, agent_id: uuid.UUID, body: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        if tenant_id != CALL_ID or agent_id != CALL_ID:
+            return None
+        return {"agent_id": str(agent_id), "is_active": bool(body.get("is_active", True))}
+
+    async def assign_tenant_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> dict[str, Any]:
+        return {"number_id": str(number_id), "assigned_tenant_id": str(tenant_id)}
+
+    async def release_tenant_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> bool:
+        return tenant_id == CALL_ID and number_id == CALL_ID
+
+    async def tenant_impersonation_target(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
+        if tenant_id != CALL_ID:
+            return None
+        return {"tenant_id": str(tenant_id), "slug": "arohha", "user_id": str(CALL_ID)}
+
     async def call_business_summary(self) -> list[dict[str, Any]]:
         return [
             {
@@ -269,6 +292,47 @@ def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
         / "api-gateway.Dockerfile.dockerignore"
     ).read_text(encoding="utf-8")
     assert "!packages/database/redis_lua" in dockerignore
+
+
+def test_tenant_360_and_impersonation_routes() -> None:
+    app = app_with(
+        FakeStore(),
+        admin_api_token=SecretStr(TOKEN),
+        customer_session_secret=SecretStr("cust_secret_" + "z" * 32),
+    )
+    with TestClient(app) as client:
+        detail = client.get(f"/admin/v1/tenants/{CALL_ID}", headers=AUTH)
+        assert detail.status_code == 200
+        assert detail.json()["tenant"]["slug"] == "arohha"
+        assert client.get(f"/admin/v1/tenants/{uuid.uuid4()}", headers=AUTH).status_code == 404
+
+        agent_upd = client.patch(
+            f"/admin/v1/tenants/{CALL_ID}/agents/{CALL_ID}",
+            headers=AUTH,
+            json={"is_active": False},
+        )
+        assert agent_upd.status_code == 200
+        assert agent_upd.json()["is_active"] is False
+
+        assigned = client.post(
+            f"/admin/v1/tenants/{CALL_ID}/numbers/assign",
+            headers=AUTH,
+            json={"number_id": str(CALL_ID)},
+        )
+        assert assigned.status_code == 200
+        assert assigned.json()["assigned_tenant_id"] == str(CALL_ID)
+
+        released = client.post(
+            f"/admin/v1/tenants/{CALL_ID}/numbers/{CALL_ID}/release",
+            headers=AUTH,
+        )
+        assert released.status_code == 200
+        assert released.json()["released"] is True
+
+        imp = client.post(f"/admin/v1/tenants/{CALL_ID}/impersonate", headers=AUTH)
+        assert imp.status_code == 200
+        assert imp.json()["slug"] == "arohha"
+        assert imp.json()["access_token"]
 
 
 @pytest.mark.asyncio

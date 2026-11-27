@@ -152,11 +152,11 @@ export default async function CampaignsPage({
   return (
     <>
       <PageHeader
-        title="Step 3: Bulk Outbound Campaigns & Numbers"
-        subtitle="Assign any AI agent to a campaign, upload bulk customer phone lists (CSV or paste), choose your calling schedule (09:00–21:00 IST or 24/7), and start calling."
+        title="Outbound Campaigns"
+        subtitle="Assign an AI employee to a campaign, upload phone lists (CSV or paste), choose your calling schedule, and start calling."
       >
         <Link className="btn" href="/portal/leads">
-          Quick Single Test Call →
+          View Leads →
         </Link>
       </PageHeader>
 
@@ -193,14 +193,26 @@ export default async function CampaignsPage({
       ) : null}
 
       {me && (!me.a2p_declaration_ref || me.active_fact_version === null) ? (
-        <section className="card" style={{ borderColor: "var(--warn, #d97706)" }}>
-          <strong>Checklist before clicking Start Calling:</strong>
+        <section className="card" style={{ borderColor: "var(--warn)" }}>
+          <strong>Before starting a live bulk campaign:</strong>
           <ul style={{ margin: "6px 0 0", paddingLeft: 20, fontSize: 14 }}>
             {me.active_fact_version === null ? (
-              <li>Complete Step 1 (Business &amp; Facts) first.</li>
+              <li>
+                Add your services &amp; prices under{" "}
+                <Link href="/portal/knowledge" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                  Business Knowledge
+                </Link>
+                .
+              </li>
             ) : null}
             {!me.a2p_declaration_ref ? (
-              <li>Approve A2P &amp; KYC in Control Room → Tenants before starting live outbound calls.</li>
+              <li>
+                Complete{" "}
+                <Link href="/portal/numbers?tab=buy" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                  Business KYC &amp; Verification
+                </Link>{" "}
+                to unlock outbound dialing to customer lists.
+              </li>
             ) : null}
           </ul>
         </section>

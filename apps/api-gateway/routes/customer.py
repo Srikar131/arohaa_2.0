@@ -225,11 +225,37 @@ class TopupOrderBody(BaseModel):
     amount_paise: int = Field(ge=100, strict=True)
 
 
+class QuickSetupRequest(BaseModel):
+    job_mode: str = Field(default="INSTANT", pattern="^(INSTANT|INBOUND|BULK)$")
+    employee_name: str = Field(default="Kavya", min_length=2, max_length=80)
+    role_title: str = Field(default="AI Voice Assistant", min_length=2, max_length=120)
+    primary_language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
+    gender: str = Field(default="female", pattern="^(male|female)$")
+    prompt_summary: str = Field(default="", max_length=2000)
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    city: str = Field(default="Hyderabad", max_length=80)
+    state: str = Field(default="Telangana", max_length=80)
+    pincode: str = Field(default="500001", max_length=10)
+    open_time: str = Field(default="09:30", max_length=10)
+    close_time: str = Field(default="20:00", max_length=10)
+    website_url: str | None = Field(default=None, max_length=1000)
+    update_facts: bool = True
+
+
+class KycSubmitRequest(BaseModel):
+    entity_type: str = Field(default="BUSINESS", pattern="^(INDIVIDUAL|BUSINESS)$")
+    legal_business_name: str = Field(min_length=2, max_length=200)
+    tax_id: str = Field(min_length=5, max_length=40)
+    dlt_entity_id: str | None = Field(default=None, max_length=64)
+    acceptable_use_accepted: bool = False
+
+
 @router.post("/auth/register", status_code=201)
 async def register_business(body: RegisterRequest, request: Request) -> dict[str, Any]:
     secret = _session_secret(request)
     if not secret:
         raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    settings = request.app.state.settings
     try:
         account = await _store(request).register_business(
             business_name=body.business_name,
@@ -241,6 +267,9 @@ async def register_business(body: RegisterRequest, request: Request) -> dict[str
             industry_vertical=body.industry_vertical,
             plan_slug=body.plan_slug,
             lead_store=getattr(request.app.state, "lead_store", None),
+            default_starter_credits_paise=settings.signup_starter_credits_paise,
+            redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
+            redis_remap_host=settings.redis_cluster_remap_host,
         )
     except DuplicateAccountError as err:
         raise HTTPException(status_code=409, detail=str(err)) from err
@@ -367,6 +396,18 @@ async def create_agent_from_preset(
         )
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.get("/agents/{agent_id}")
+async def get_agent(
+    agent_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    agent = await _store(request).get_agent(session.tenant_id, agent_id)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="agent not found")
+    return cast(dict[str, Any], agent)
 
 
 @router.patch("/agents/{agent_id}")
@@ -943,3 +984,80 @@ async def create_topup_order(body: TopupOrderBody, request: Request, session: Se
         session.tenant_id, amount_paise=body.amount_paise, payments=payments
     )
     return cast(dict[str, Any], res)
+
+
+@router.post("/onboarding/quick-setup", status_code=201)
+async def quick_setup_employee(
+    body: QuickSetupRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).quick_setup_employee(session.tenant_id, body.model_dump()),
+        )
+    except FactGraphBuildError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/compliance/kyc")
+async def submit_kyc(
+    body: KycSubmitRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    if not body.acceptable_use_accepted:
+        raise HTTPException(
+            status_code=422, detail="Please accept the Acceptable Use Policy before submitting."
+        )
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).submit_kyc_request(
+                session.tenant_id,
+                session.user_id,
+                entity_type=body.entity_type,
+                legal_business_name=body.legal_business_name,
+                tax_id=body.tax_id,
+                dlt_entity_id=body.dlt_entity_id,
+            ),
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/playground/call-owner")
+async def call_owner_playground(
+    body: PlaygroundCallBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    store = _store(request)
+    profile = await store.get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    if profile.get("active_fact_version") is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Complete your AI employee setup before placing a test phone call.",
+        )
+    billing_mode = str((profile.get("plan") or {}).get("billing_mode") or "PREPAID_WALLET")
+    wallet_paise = int(profile.get("wallet_balance_paise") or 0)
+    if billing_mode == "PREPAID_WALLET" and wallet_paise < 300:
+        raise HTTPException(
+            status_code=402,
+            detail="Add credits to place a test phone call, or use free Browser Rehearsal.",
+        )
+    worker_url = request.app.state.settings.voice_worker_url
+    payload: dict[str, Any] = {
+        "tenant": profile["slug"],
+        "meter_billing": True,
+    }
+    if body.agent_id is not None:
+        payload["agent_id"] = str(body.agent_id)
+    try:
+        _, result = await asyncio.to_thread(_post_worker_json, worker_url, "/call/owner", payload)
+        return result
+    except urllib.error.HTTPError as err:
+        raw_err = err.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        with contextlib.suppress(ValueError):
+            detail = str(json.loads(raw_err).get("error") or raw_err)
+        raise HTTPException(status_code=err.code if 400 <= err.code < 500 else 502, detail=detail) from None
+    except urllib.error.URLError as err:
+        raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None

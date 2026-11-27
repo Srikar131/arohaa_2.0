@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
+import { LabTabs } from "@/components/lab-tabs";
 import { ModelLab } from "@/components/model-lab";
 import { attempt, PageHead, Problem } from "@/components/ui";
 import { VoiceLab } from "@/components/voice-lab";
@@ -14,13 +14,10 @@ export default async function VoicesPage() {
   return (
     <>
       <PageHead
-        title="Voices and models"
-        lead="Hear voices from every engine read the same sentence, your cloned voices included, and put the same question to every model. Both run on the Mumbai server against the live vendors."
-      >
-        <Link className="btn btn-primary" href="/playground">
-          Open Live Product Playground →
-        </Link>
-      </PageHead>
+        title="Voice & Agent R&D Lab"
+        lead="Hear voices from every engine read the same sentence, your cloned voices included, and compare models on the Mumbai server."
+      />
+      <LabTabs />
       {options.error ? <Problem error={options.error} /> : null}
       {tenants.error ? <Problem error={tenants.error} /> : null}
       {options.data ? (

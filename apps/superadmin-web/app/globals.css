@@ -199,6 +199,47 @@ textarea {
   gap: 1px;
 }
 
+.nav-group {
+  margin-top: 12px;
+  padding: 4px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+
+.nav-group:first-child {
+  margin-top: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs a {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.tabs a:hover {
+  background: var(--sunken);
+  color: var(--text);
+}
+
+.tabs a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .nav a {
   display: flex;
   align-items: center;

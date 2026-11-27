@@ -283,8 +283,25 @@ class FinOpsStore:
                 "rate_per_minute_paise must be a positive even integer (whole paise per 30s pulse)"
             )
         voice_profile = _normalize_voice_profile(body.get("voice_profile"))
+        raw_features = body.get("features")
+        incoming_features: dict[str, Any] = dict(raw_features) if isinstance(raw_features, dict) else {}
+        if "signup_bonus_paise" in incoming_features:
+            bonus = int(incoming_features["signup_bonus_paise"])
+            if bonus < 0:
+                raise ValueError("signup_bonus_paise must be 0 or greater")
+            incoming_features["signup_bonus_paise"] = bonus
         pool = await self._get_pool()
         async with pool.acquire() as conn:
+            existing_features = await conn.fetchval(
+                "SELECT features FROM billing_plans WHERE slug = $1",
+                str(body["slug"]),
+            )
+            merged_features: dict[str, Any] = {}
+            if isinstance(existing_features, str):
+                merged_features = json.loads(existing_features)
+            elif isinstance(existing_features, dict):
+                merged_features = dict(existing_features)
+            merged_features.update(incoming_features)
             row = await conn.fetchrow(
                 "INSERT INTO billing_plans ("
                 "  slug, display_name, billing_mode, monthly_base_fee_paise, rate_per_minute_paise, "
@@ -303,7 +320,7 @@ class FinOpsStore:
                 "  is_active = EXCLUDED.is_active "
                 "RETURNING plan_id, slug, display_name, billing_mode, monthly_base_fee_paise, "
                 "  rate_per_minute_paise, pulse_cost_paise, included_minutes, "
-                "  max_concurrent_calls, max_agents, voice_profile, is_active",
+                "  max_concurrent_calls, max_agents, features, voice_profile, is_active",
                 str(body["slug"]),
                 str(body["display_name"]),
                 str(body["billing_mode"]),
@@ -312,7 +329,7 @@ class FinOpsStore:
                 int(body.get("included_minutes", 0)),
                 int(body.get("max_concurrent_calls", 5)),
                 int(body.get("max_agents", 3)),
-                json.dumps(body.get("features") or {}),
+                json.dumps(merged_features),
                 json.dumps(voice_profile),
                 bool(body.get("is_active", True)),
                 json.dumps(voice_profile) if body.get("voice_profile") is not None else None,

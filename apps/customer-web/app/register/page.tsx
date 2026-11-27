@@ -50,7 +50,7 @@ async function registerAction(form: FormData) {
   if (!ok) {
     redirect(`/register?error=${encodeURIComponent(errMsg)}`);
   }
-  redirect("/portal/knowledge?welcome=1");
+  redirect("/portal/onboarding?welcome=1");
 }
 
 export default async function CustomerRegisterPage({
@@ -65,7 +65,7 @@ export default async function CustomerRegisterPage({
       <section className="card" style={{ maxWidth: 520, width: "100%" }}>
         <h1 style={{ margin: "0 0 6px", fontSize: 22 }}>Create Your Business Account</h1>
         <p className="muted" style={{ margin: "0 0 18px", fontSize: 14 }}>
-          Start fresh with your business profile. Next, add your services, prices, and policies so your AI voice agent can answer and place test calls.
+          Includes free starter credits to build and test your first AI voice employee in under 2 minutes.
         </p>
 
         {error ? (

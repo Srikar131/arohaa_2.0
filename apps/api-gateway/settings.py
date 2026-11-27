@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     # Customer SaaS dashboard session signing secret + optional Cloud KMS resource for CRM secrets.
     customer_session_secret: SecretStr | None = None
     crm_kms_key_id: str | None = None
+    signup_starter_credits_paise: int = Field(default=5000, ge=0, le=500_000)
 
     @field_validator("database_url")
     @classmethod

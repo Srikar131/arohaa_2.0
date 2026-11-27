@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import re
 import secrets
 import sys
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +18,13 @@ import asyncpg
 from auth import hash_password, verify_password
 from crm_connectors import CRM_PROVIDERS
 from escalation_service import EscalationReplyRequest, EscalationService
-from fact_builder import build_manual_fact_graph, build_website_fact_graph
+from fact_builder import FactGraphBuildError, build_manual_fact_graph, build_website_fact_graph
 from lead_store import LeadRejectedError, LeadStore, normalise_phone
-from website_ingestor import ingest_website_url
+from website_ingestor import UnsafeIngestUrlError, ingest_website_url
 
 from arohha_contracts.providers import KeyManagementProvider, PaymentOrderRequest, PaymentsProvider
+
+logger = logging.getLogger("customer-store")
 
 _DB_PKG = Path(__file__).resolve().parents[2] / "packages" / "database"
 
@@ -348,6 +351,9 @@ class CustomerStore:
         industry_vertical: str = "GENERAL",
         plan_slug: str = "pilot-payg",
         lead_store: LeadStore | None = None,
+        default_starter_credits_paise: int = 5000,
+        redis_cluster_url: str | None = None,
+        redis_remap_host: str | None = None,
     ) -> dict[str, Any]:
         clean_email = email.strip().lower()
         clean_phone = normalise_phone(owner_mobile_e164)
@@ -358,89 +364,152 @@ class CustomerStore:
         pw_hash = hash_password(password)
 
         pool = await self._get_platform_pool()
-        async with pool.acquire() as conn, conn.transaction():
-            existing_user = await conn.fetchval(
-                "SELECT 1 FROM users_rbac WHERE LOWER(email) = $1 OR phone_e164 = $2 LIMIT 1",
-                clean_email,
-                clean_phone,
-            )
-            if existing_user:
-                raise DuplicateAccountError("An account with this email or mobile number already exists.")
-            existing_tenant = await conn.fetchval(
-                "SELECT 1 FROM tenants WHERE owner_mobile_e164 = $1 LIMIT 1",
-                clean_phone,
-            )
-            if existing_tenant:
-                raise DuplicateAccountError("A business with this owner mobile number already exists.")
-
-            slug = _slugify(clean_brand)
-            if await conn.fetchval("SELECT 1 FROM tenants WHERE slug = $1", slug):
-                slug = f"{slug[:45]}-{secrets.token_hex(2)}"
-
-            tenant_row = await conn.fetchrow(
-                """
-                INSERT INTO tenants (
-                    slug, legal_business_name, spoken_brand_name, industry_vertical,
-                    owner_mobile_e164, fallback_human_e164, active_voice_model_id
+        bonus_paise = max(0, int(default_starter_credits_paise))
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                existing_user = await conn.fetchval(
+                    "SELECT 1 FROM users_rbac WHERE LOWER(email) = $1 OR phone_e164 = $2 LIMIT 1",
+                    clean_email,
+                    clean_phone,
                 )
-                VALUES ($1, $2, $3, $4, $5, $5, NULL)
-                RETURNING tenant_id, slug, spoken_brand_name
-                """,
-                slug,
-                clean_legal,
-                clean_brand,
-                clean_vertical,
-                clean_phone,
-            )
-            assert tenant_row is not None
-            tenant_id = uuid.UUID(str(tenant_row["tenant_id"]))
-
-            user_row = await conn.fetchrow(
-                """
-                INSERT INTO users_rbac (
-                    tenant_id, email, phone_e164, full_name, role,
-                    password_hash, password_updated_at, last_login_at
+                if existing_user:
+                    raise DuplicateAccountError("An account with this email or mobile number already exists.")
+                existing_tenant = await conn.fetchval(
+                    "SELECT 1 FROM tenants WHERE owner_mobile_e164 = $1 LIMIT 1",
+                    clean_phone,
                 )
-                VALUES ($1, $2, $3, $4, 'TENANT_OWNER', $5, NOW(), NOW())
-                RETURNING user_id, role
-                """,
-                tenant_id,
-                clean_email,
-                clean_phone,
-                clean_owner,
-                pw_hash,
-            )
-            assert user_row is not None
+                if existing_tenant:
+                    raise DuplicateAccountError("A business with this owner mobile number already exists.")
 
-            plan = await conn.fetchrow(
-                """
-                SELECT plan_id, slug, display_name, billing_mode, rate_per_minute_paise
-                FROM billing_plans
-                WHERE (slug = $1 OR is_active)
-                ORDER BY (slug = $1) DESC, rate_per_minute_paise DESC
-                LIMIT 1
-                """,
-                plan_slug,
-            )
-            if plan is not None:
-                await conn.execute(
+                slug = _slugify(clean_brand)
+                if await conn.fetchval("SELECT 1 FROM tenants WHERE slug = $1", slug):
+                    slug = f"{slug[:45]}-{secrets.token_hex(2)}"
+
+                tenant_row = await conn.fetchrow(
                     """
-                    INSERT INTO billing_accounts (tenant_id, plan_id, billing_mode, rate_per_minute_paise)
-                    VALUES ($1, $2, $3, $4)
+                    INSERT INTO tenants (
+                        slug, legal_business_name, spoken_brand_name, industry_vertical,
+                        owner_mobile_e164, fallback_human_e164, active_voice_model_id
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $5, NULL)
+                    RETURNING tenant_id, slug, spoken_brand_name
+                    """,
+                    slug,
+                    clean_legal,
+                    clean_brand,
+                    clean_vertical,
+                    clean_phone,
+                )
+                assert tenant_row is not None
+                tenant_id = uuid.UUID(str(tenant_row["tenant_id"]))
+
+                user_row = await conn.fetchrow(
+                    """
+                    INSERT INTO users_rbac (
+                        tenant_id, email, phone_e164, full_name, role,
+                        password_hash, password_updated_at, last_login_at
+                    )
+                    VALUES ($1, $2, $3, $4, 'TENANT_OWNER', $5, NOW(), NOW())
+                    RETURNING user_id, role
                     """,
                     tenant_id,
-                    plan["plan_id"],
-                    plan["billing_mode"],
-                    plan["rate_per_minute_paise"],
+                    clean_email,
+                    clean_phone,
+                    clean_owner,
+                    pw_hash,
                 )
-            else:
-                await conn.execute(
+                assert user_row is not None
+
+                plan = await conn.fetchrow(
                     """
-                    INSERT INTO billing_accounts (tenant_id, billing_mode, rate_per_minute_paise)
-                    VALUES ($1, 'PREPAID_WALLET', 600)
+                    SELECT plan_id, slug, display_name, billing_mode, rate_per_minute_paise, features
+                    FROM billing_plans
+                    WHERE (slug = $1 OR is_active)
+                    ORDER BY (slug = $1) DESC, rate_per_minute_paise DESC
+                    LIMIT 1
                     """,
-                    tenant_id,
+                    plan_slug,
                 )
+                if plan is not None:
+                    await conn.execute(
+                        """
+                        INSERT INTO billing_accounts (tenant_id, plan_id, billing_mode, rate_per_minute_paise)
+                        VALUES ($1, $2, $3, $4)
+                        """,
+                        tenant_id,
+                        plan["plan_id"],
+                        plan["billing_mode"],
+                        plan["rate_per_minute_paise"],
+                    )
+                    raw_features = plan["features"]
+                    parsed_features = (
+                        json.loads(raw_features)
+                        if isinstance(raw_features, str)
+                        else (dict(raw_features) if isinstance(raw_features, Mapping) else {})
+                    )
+                    if "signup_bonus_paise" in parsed_features:
+                        with suppress(TypeError, ValueError):
+                            bonus_paise = max(0, int(parsed_features["signup_bonus_paise"]))
+                else:
+                    await conn.execute(
+                        """
+                        INSERT INTO billing_accounts (tenant_id, billing_mode, rate_per_minute_paise)
+                        VALUES ($1, 'PREPAID_WALLET', 600)
+                        """,
+                        tenant_id,
+                    )
+
+            if bonus_paise > 0:
+                _ensure_db_on_path()
+                from billing.journal import post_manual_wallet_credit
+
+                event_id = await post_manual_wallet_credit(
+                    conn,
+                    tenant_id=tenant_id,
+                    adjustment_id=uuid.uuid4(),
+                    amount_paise=bonus_paise,
+                    reason="signup_starter_credits",
+                )
+                if event_id is not None and redis_cluster_url:
+                    try:
+                        from billing.rebuild import rebuild_wallet
+                        from billing.runtime import RuntimeConfig, create_redis_cluster
+                        from billing.scripts import BillingScripts
+                        from billing.wallet import credit_wallet
+
+                        cfg = RuntimeConfig(
+                            database_url=self._platform_database_url or self._database_url,
+                            redis_url=redis_cluster_url,
+                            remap_host=redis_remap_host,
+                        )
+                        client = create_redis_cluster(cfg)
+                        await client.initialize()
+                        try:
+                            scripts = BillingScripts(client)
+                            outcome = await credit_wallet(
+                                scripts,
+                                tenant_id=str(tenant_id),
+                                event_id=str(event_id),
+                                amount_paise=bonus_paise,
+                            )
+                            synced = outcome.code in ("CREDIT_APPLIED", "CREDIT_ALREADY_APPLIED")
+                            if outcome.code == "WALLET_NOT_LOADED":
+                                rebuilt = await rebuild_wallet(client, scripts, conn, tenant_id)
+                                synced = rebuilt.status in ("LOADED", "ALREADY_LOADED")
+                            if synced:
+                                await conn.execute(
+                                    "UPDATE outbox_events SET status = 'DELIVERED', delivered_at = NOW() "
+                                    "WHERE event_id = $1",
+                                    event_id,
+                                )
+                        finally:
+                            await client.aclose()
+                    except Exception as err:
+                        logger.warning(
+                            "redis starter credit sync skipped for %s: %s",
+                            tenant_id,
+                            type(err).__name__,
+                        )
 
         default_key: str | None = None
         if lead_store is not None:
@@ -456,6 +525,7 @@ class CustomerStore:
             "email": clean_email,
             "full_name": clean_owner,
             "plan_slug": str(plan["slug"]) if plan is not None else "pilot-payg",
+            "starter_credits_paise": bonus_paise,
             "api_key": default_key,
         }
 
@@ -497,7 +567,8 @@ class CustomerStore:
             tenant_row = await conn.fetchrow(
                 """
                 SELECT tenant_id, slug, spoken_brand_name, legal_business_name,
-                       industry_vertical, owner_mobile_e164, kyc_status, a2p_declaration_ref
+                       industry_vertical, owner_mobile_e164, kyc_status, a2p_declaration_ref,
+                       dlt_entity_id
                 FROM tenants WHERE tenant_id = $1
                 """,
                 tenant_id,
@@ -518,6 +589,10 @@ class CustomerStore:
                 "SELECT version_number FROM tenant_fact_graphs WHERE tenant_id = $1 AND status = 'ACTIVE'",
                 tenant_id,
             )
+            kyc_audit = await conn.fetchval(
+                "SELECT 1 FROM audit_logs WHERE tenant_id = $1 AND action = 'KYC_SUBMITTED' LIMIT 1",
+                tenant_id,
+            )
             user_row = None
             if user_id != tenant_id:
                 user_row = await conn.fetchrow(
@@ -530,6 +605,8 @@ class CustomerStore:
         if acct_row is not None and acct_row["voice_profile"] is not None:
             raw_vp = acct_row["voice_profile"]
             voice_profile = json.loads(raw_vp) if isinstance(raw_vp, str) else dict(raw_vp)
+        kyc_status = str(tenant_row["kyc_status"])
+        dlt_id = tenant_row["dlt_entity_id"]
         return {
             "tenant_id": str(tenant_row["tenant_id"]),
             "slug": str(tenant_row["slug"]),
@@ -537,7 +614,9 @@ class CustomerStore:
             "legal_business_name": str(tenant_row["legal_business_name"]),
             "industry_vertical": str(tenant_row["industry_vertical"]),
             "owner_mobile_e164": str(tenant_row["owner_mobile_e164"] or ""),
-            "kyc_status": str(tenant_row["kyc_status"]),
+            "kyc_status": kyc_status,
+            "kyc_submitted": bool(kyc_status == "VERIFIED" or dlt_id or kyc_audit),
+            "dlt_entity_id": dlt_id,
             "a2p_declaration_ref": tenant_row["a2p_declaration_ref"],
             "active_fact_version": fg_version,
             "wallet_balance_paise": balance_paise,
@@ -1677,6 +1756,193 @@ class CustomerStore:
             "currency": order.currency,
             "receipt": order.receipt,
             "status": order.status,
+        }
+
+    async def quick_setup_employee(
+        self, tenant_id: uuid.UUID, payload: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """One-screen employee setup: compiles verified facts if needed and creates the AI employee."""
+        job_mode = str(payload.get("job_mode") or "INSTANT").strip().upper()
+        role_map = {
+            "INSTANT": "SPEED_TO_LEAD",
+            "INBOUND": "INBOUND_RECEPTIONIST",
+            "BULK": "OUTBOUND_SALES",
+        }
+        mapped_role = role_map.get(job_mode, "SPEED_TO_LEAD")
+        employee_name = " ".join(str(payload.get("employee_name") or "Kavya").split())[:80] or "Kavya"
+        role_title = (
+            " ".join(str(payload.get("role_title") or "AI Voice Assistant").split())[:120]
+            or "AI Voice Assistant"
+        )
+        primary_language = str(payload.get("primary_language") or "te-IN").strip()
+        if primary_language not in ("te-IN", "hi-IN", "en-IN"):
+            primary_language = "en-IN"
+        gender = "male" if str(payload.get("gender") or "female").strip().lower() == "male" else "female"
+        prompt_summary = str(payload.get("prompt_summary") or "").strip()
+        website_url = str(payload.get("website_url") or "").strip()
+
+        async with self._tenant_tx(tenant_id) as conn:
+            tenant_row = await conn.fetchrow(
+                "SELECT spoken_brand_name, industry_vertical FROM tenants WHERE tenant_id = $1",
+                tenant_id,
+            )
+            active_fg = await conn.fetchrow(
+                "SELECT fact_graph_id, version_number, status FROM tenant_fact_graphs "
+                "WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1",
+                tenant_id,
+            )
+
+        vertical = str(tenant_row["industry_vertical"]) if tenant_row else "GENERAL"
+        brand_name = str(tenant_row["spoken_brand_name"]) if tenant_row else "Business"
+
+        fg_result: dict[str, Any] | None = _row_to_dict(active_fg) if active_fg is not None else None
+        raw_items = list(payload.get("items") or ())
+        update_facts = bool(payload.get("update_facts", True))
+
+        if website_url:
+            with suppress(UnsafeIngestUrlError, FactGraphBuildError):
+                draft_fg = await self.ingest_website_fact_graph(tenant_id, website_url)
+                activated = await self.activate_fact_graph(
+                    tenant_id, uuid.UUID(str(draft_fg["fact_graph_id"]))
+                )
+                fg_result = activated or draft_fg
+
+        if fg_result is None or (raw_items and update_facts):
+            clean_items = [
+                it
+                for it in raw_items
+                if isinstance(it, Mapping) and str(it.get("name") or "").strip()
+            ]
+            if not clean_items:
+                clean_items = [
+                    {
+                        "name": "General Consultation",
+                        "price_inr": 0,
+                        "duration_mins": 30,
+                        "synonyms": ["consultation", "enquiry", "service", "details"],
+                    }
+                ]
+            open_time = str(payload.get("open_time") or "09:30").strip()
+            close_time = str(payload.get("close_time") or "20:00").strip()
+            day_win = [{"open": open_time, "close": close_time}]
+            pincode = str(payload.get("pincode") or "500001").strip()
+            if not re.match(r"^[1-9]\d{5}$", pincode):
+                pincode = "500001"
+            about_lines = [line.strip() for line in prompt_summary.splitlines() if line.strip()][:6]
+            if not about_lines:
+                about_lines = [
+                    f"{brand_name} assists callers politely and answers strictly from verified facts."
+                ]
+            fg_result = await self.create_manual_fact_graph(
+                tenant_id,
+                {
+                    "brand_name": brand_name,
+                    "persona_name": employee_name,
+                    "primary_language": primary_language,
+                    "address": {
+                        "line1": str(payload.get("address_line1") or "Main Office").strip() or "Main Office",
+                        "city": str(payload.get("city") or "Hyderabad").strip() or "Hyderabad",
+                        "state": str(payload.get("state") or "Telangana").strip() or "Telangana",
+                        "pincode": pincode,
+                    },
+                    "schedule": {
+                        "mon": day_win,
+                        "tue": day_win,
+                        "wed": day_win,
+                        "thu": day_win,
+                        "fri": day_win,
+                        "sat": day_win,
+                        "sun": [],
+                    },
+                    "items": clean_items,
+                    "about_lines": about_lines,
+                },
+                activate=True,
+            )
+
+        preset_voices = dict(VOICE_GENDER_PRESETS[gender]["voices"])
+        default_instr = prompt_summary or (
+            f"Represent {brand_name} warmly as {employee_name}, answer strictly from verified facts, "
+            "and help callers book an appointment or callback."
+        )
+        agent = await self.create_agent(
+            tenant_id,
+            {
+                "name": role_title,
+                "role": mapped_role,
+                "vertical": vertical,
+                "persona_name": employee_name,
+                "primary_language": primary_language,
+                "supported_languages": ["te-IN", "hi-IN", "en-IN"],
+                "voice_config": {
+                    "gender": gender,
+                    "voices": preset_voices,
+                    "language_mode": "STRICT",
+                    "asr_language": primary_language,
+                },
+                "system_instructions": default_instr,
+                "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],
+                "is_active": True,
+            },
+        )
+        return {"agent": agent, "fact_graph": fg_result}
+
+    async def submit_kyc_request(
+        self,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        *,
+        entity_type: str,
+        legal_business_name: str,
+        tax_id: str,
+        dlt_entity_id: str | None = None,
+    ) -> dict[str, Any]:
+        clean_legal = " ".join(legal_business_name.split())[:200]
+        clean_tax = tax_id.strip().upper()[:40]
+        clean_dlt = dlt_entity_id.strip()[:64] if dlt_entity_id and dlt_entity_id.strip() else None
+        if not clean_legal or not clean_tax:
+            raise ValueError("Legal name and PAN/GSTIN are required.")
+
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                """
+                UPDATE tenants
+                SET legal_business_name = $2,
+                    dlt_entity_id = COALESCE($3, dlt_entity_id)
+                WHERE tenant_id = $1 AND pii_erased_at IS NULL
+                """,
+                tenant_id,
+                clean_legal,
+                clean_dlt,
+            )
+            actor_id = None if user_id == tenant_id else user_id
+            await conn.execute(
+                """
+                INSERT INTO audit_logs (
+                    tenant_id, actor_user_id, actor_kind, action,
+                    target_kind, target_id, reason, metadata
+                )
+                VALUES ($1, $2, 'USER', 'KYC_SUBMITTED', 'tenant', $3, $4, $5::jsonb)
+                """,
+                tenant_id,
+                actor_id,
+                str(tenant_id),
+                "Customer submitted KYC & acceptable-use declaration",
+                json.dumps(
+                    {
+                        "entity_type": entity_type.strip().upper(),
+                        "legal_business_name": clean_legal,
+                        "tax_id": clean_tax,
+                        "dlt_entity_id": clean_dlt,
+                        "submitted_at": dt.datetime.now(dt.UTC).isoformat(),
+                    }
+                ),
+            )
+        return {
+            "submitted": True,
+            "legal_business_name": clean_legal,
+            "dlt_entity_id": clean_dlt,
         }
 
     async def aclose(self) -> None:

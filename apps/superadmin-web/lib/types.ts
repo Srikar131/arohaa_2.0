@@ -32,6 +32,10 @@ export interface Overview {
   model_failed_turns: number;
   /** Questions waiting on a person, across all time, not only this range. */
   open_questions: number;
+  total_tenants?: number;
+  pending_kyc_tenants?: number;
+  low_balance_tenants?: number;
+  unassigned_dids?: number;
 }
 
 export interface Escalation {
@@ -80,7 +84,11 @@ export interface Tenant {
   account_status: string;
   kyc_status: string;
   a2p_declaration_ref?: string | null;
+  dlt_entity_id?: string | null;
+  owner_mobile_e164?: string | null;
   owner_last4?: string | null;
+  agents_count?: number;
+  open_escalations_count?: number;
   plan_slug?: string | null;
   plan_name?: string | null;
   billing_mode?: string | null;
@@ -425,4 +433,79 @@ export interface DidNumber {
   assigned_tenant_name: string | null;
   status: string;
   a2p_declaration_ref: string | null;
+}
+
+export interface TenantDetail {
+  tenant: Tenant & {
+    owner_email?: string | null;
+    owner_name?: string | null;
+    fallback_human_e164?: string | null;
+    carrier_operator?: string | null;
+    forwarding_setup_method?: string | null;
+    forwarding_verified?: boolean;
+    pulse_cost_paise?: number | null;
+  };
+  cogs_30d: {
+    calls: number;
+    revenue_paise: number;
+    cogs_subpaise: number;
+    gross_margin_pct: number;
+  };
+  agents: Array<TenantAgentSummary & { created_at?: string }>;
+  active_fact_graph: {
+    fact_graph_id: string;
+    version_number: number;
+    status: string;
+    entity_price_map: Record<string, unknown>;
+    policy_claim_map: Record<string, unknown>;
+    hours_map: Record<string, unknown>;
+    strict_bargaining_policy: string;
+    max_discount_pct: number;
+    created_at: string;
+  } | null;
+  assigned_numbers: Array<{
+    number_id: string;
+    e164_number: string;
+    number_type: string;
+    telecom_circle: string;
+    provider: string;
+    monthly_rental_cost_paise: number;
+    status: string;
+    assigned_agent_id: string | null;
+  }>;
+  available_dids: Array<{
+    number_id: string;
+    e164_number: string;
+    number_type: string;
+    telecom_circle: string;
+    provider: string;
+    monthly_rental_cost_paise: number;
+  }>;
+  campaigns: Array<{
+    campaign_id: string;
+    name: string;
+    call_category: string;
+    trai_route: string;
+    status: string;
+    calling_window: string | null;
+    lead_count: number;
+    answered_count: number;
+    created_at: string;
+  }>;
+  recent_calls: Call[];
+  open_escalations: Escalation[];
+  recent_ledger: Array<{
+    entry_id: string;
+    reference_type: string;
+    debit_account: string;
+    credit_account: string;
+    amount_paise: number;
+    balance_after_paise: number;
+    metadata: Record<string, unknown>;
+    created_at: string;
+  }>;
+  kyc_submission: {
+    metadata: Record<string, unknown>;
+    created_at: string;
+  } | null;
 }

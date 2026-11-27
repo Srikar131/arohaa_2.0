@@ -21,6 +21,7 @@ import type {
   SipTrunk,
   Tenant,
   TenantAgentSummary,
+  TenantDetail,
   VendorRateCard,
 } from "@/lib/types";
 
@@ -246,10 +247,53 @@ export const creditTenantWallet = (tenantId: string, amountPaise: number) =>
 
 export const updateTenantCompliance = (
   tenantId: string,
-  body: { kyc_status: string; a2p_declaration_ref: string | null },
+  body: {
+    kyc_status: string;
+    a2p_declaration_ref: string | null;
+    dlt_entity_id?: string | null;
+    account_status?: "ACTIVE" | "OFFBOARDED";
+  },
 ) =>
-  gatewayJsonWrite<{ tenant_id: string; kyc_status: string; a2p_declaration_ref: string | null }>(
+  gatewayJsonWrite<{
+    tenant_id: string;
+    kyc_status: string;
+    a2p_declaration_ref: string | null;
+    dlt_entity_id?: string | null;
+    account_status?: string;
+  }>(
     `/tenants/${encodeURIComponent(tenantId)}/compliance`,
     body,
     "PATCH",
+  );
+
+export const getTenantDetail = (tenantId: string) =>
+  gatewayJson<TenantDetail>(`/tenants/${encodeURIComponent(tenantId)}`);
+
+export const updateTenantAgent = (
+  tenantId: string,
+  agentId: string,
+  body: Record<string, unknown>,
+) =>
+  gatewayJsonWrite<TenantAgentSummary>(
+    `/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}`,
+    body,
+    "PATCH",
+  );
+
+export const assignTenantDid = (tenantId: string, numberId: string) =>
+  gatewayJsonWrite<Record<string, unknown>>(
+    `/tenants/${encodeURIComponent(tenantId)}/numbers/assign`,
+    { number_id: numberId },
+  );
+
+export const releaseTenantDid = (tenantId: string, numberId: string) =>
+  gatewayJsonWrite<{ released: boolean }>(
+    `/tenants/${encodeURIComponent(tenantId)}/numbers/${encodeURIComponent(numberId)}/release`,
+    {},
+  );
+
+export const impersonateTenant = (tenantId: string) =>
+  gatewayJsonWrite<{ access_token: string; tenant_id: string; slug: string }>(
+    `/tenants/${encodeURIComponent(tenantId)}/impersonate`,
+    {},
   );

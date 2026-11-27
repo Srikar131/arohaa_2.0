@@ -117,7 +117,8 @@ class AdminStore:
             """
             SELECT t.tenant_id, t.slug, t.spoken_brand_name, t.legal_business_name,
                    t.industry_vertical, t.surface_tier, t.account_status, t.kyc_status,
-                   t.a2p_declaration_ref, right(t.owner_mobile_e164, 4) AS owner_last4,
+                   t.a2p_declaration_ref, t.dlt_entity_id, t.owner_mobile_e164,
+                   right(t.owner_mobile_e164, 4) AS owner_last4,
                    t.created_at,
                    bp.slug AS plan_slug, bp.display_name AS plan_name,
                    ba.billing_mode, ba.rate_per_minute_paise,
@@ -132,13 +133,18 @@ class AdminStore:
                    ), 0) AS wallet_balance_paise,
                    (SELECT f.version_number FROM tenant_fact_graphs AS f
                      WHERE f.tenant_id = t.tenant_id AND f.status = 'ACTIVE') AS active_fact_version,
-                   (SELECT count(*) FROM call_sessions AS c WHERE c.tenant_id = t.tenant_id) AS calls,
+                   (SELECT count(*)::int FROM tenant_agents AS ta
+                     WHERE ta.tenant_id = t.tenant_id AND ta.deleted_at IS NULL) AS agents_count,
+                   (SELECT count(*)::int FROM needs_you_escalations AS e
+                     WHERE e.tenant_id = t.tenant_id AND e.status = 'PENDING') AS open_escalations_count,
+                   (SELECT count(*)::int FROM call_sessions AS c WHERE c.tenant_id = t.tenant_id) AS calls,
                    (SELECT max(c.started_at) FROM call_sessions AS c
                      WHERE c.tenant_id = t.tenant_id) AS last_call_at
             FROM tenants AS t
             LEFT JOIN billing_accounts AS ba ON ba.tenant_id = t.tenant_id
             LEFT JOIN billing_plans AS bp ON bp.plan_id = ba.plan_id
-            ORDER BY t.created_at
+            WHERE t.pii_erased_at IS NULL
+            ORDER BY t.created_at DESC
             """
         )
         return [_row(record) for record in records]
@@ -231,19 +237,310 @@ class AdminStore:
         *,
         kyc_status: str,
         a2p_declaration_ref: str | None,
+        dlt_entity_id: str | None = None,
+        account_status: str | None = None,
     ) -> dict[str, Any] | None:
         pool = await self._get_pool()
+        clean_a2p = (
+            a2p_declaration_ref.strip()
+            if a2p_declaration_ref and a2p_declaration_ref.strip()
+            else None
+        )
+        clean_dlt = dlt_entity_id.strip() if dlt_entity_id and dlt_entity_id.strip() else None
+        clean_acct = account_status.strip().upper() if account_status and account_status.strip() else None
+        if clean_acct not in (None, "ACTIVE", "OFFBOARDED"):
+            raise ValueError("account_status must be ACTIVE or OFFBOARDED")
         row = await pool.fetchrow(
             """
             UPDATE tenants
             SET kyc_status = $2,
-                a2p_declaration_ref = $3
+                a2p_declaration_ref = $3,
+                dlt_entity_id = COALESCE($4, dlt_entity_id),
+                account_status = COALESCE($5, account_status),
+                offboarded_at = CASE
+                    WHEN $5 = 'OFFBOARDED' THEN COALESCE(offboarded_at, NOW())
+                    WHEN $5 = 'ACTIVE' THEN NULL
+                    ELSE offboarded_at
+                END
             WHERE tenant_id = $1 AND pii_erased_at IS NULL
-            RETURNING tenant_id, slug, kyc_status, a2p_declaration_ref
+            RETURNING tenant_id, slug, kyc_status, a2p_declaration_ref, dlt_entity_id, account_status
             """,
             tenant_id,
             kyc_status,
-            a2p_declaration_ref.strip() if a2p_declaration_ref and a2p_declaration_ref.strip() else None,
+            clean_a2p,
+            clean_dlt,
+            clean_acct,
+        )
+        return None if row is None else _row(row)
+
+    async def tenant_detail(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
+        """Complete single-screen 360-degree view of one tenant for Control Room."""
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            t_row = await conn.fetchrow(
+                """
+                SELECT t.tenant_id, t.slug, t.spoken_brand_name, t.legal_business_name,
+                       t.industry_vertical, t.surface_tier, t.account_status, t.kyc_status,
+                       t.a2p_declaration_ref, t.dlt_entity_id, t.owner_mobile_e164,
+                       t.fallback_human_e164, t.carrier_operator, t.forwarding_setup_method,
+                       t.forwarding_verified, t.forwarding_agent_id, t.created_at,
+                       bp.slug AS plan_slug, bp.display_name AS plan_name,
+                       ba.billing_mode, ba.rate_per_minute_paise, ba.pulse_cost_paise,
+                       COALESCE((
+                           SELECT COALESCE(SUM(
+                                      CASE WHEN credit_account = 'CUSTOMER_WALLET'
+                                           THEN amount_paise ELSE 0 END
+                                  ), 0)::bigint
+                                - COALESCE(SUM(
+                                      CASE WHEN debit_account = 'CUSTOMER_WALLET' THEN amount_paise ELSE 0 END
+                                  ), 0)::bigint
+                           FROM ledger_journal_entries AS j WHERE j.tenant_id = t.tenant_id
+                       ), 0) AS wallet_balance_paise,
+                       (SELECT u.email FROM users_rbac AS u
+                         WHERE u.tenant_id = t.tenant_id AND u.role = 'TENANT_OWNER'
+                         ORDER BY u.created_at ASC LIMIT 1) AS owner_email,
+                       (SELECT u.full_name FROM users_rbac AS u
+                         WHERE u.tenant_id = t.tenant_id AND u.role = 'TENANT_OWNER'
+                         ORDER BY u.created_at ASC LIMIT 1) AS owner_name
+                FROM tenants AS t
+                LEFT JOIN billing_accounts AS ba ON ba.tenant_id = t.tenant_id
+                LEFT JOIN billing_plans AS bp ON bp.plan_id = ba.plan_id
+                WHERE t.tenant_id = $1 AND t.pii_erased_at IS NULL
+                """,
+                tenant_id,
+            )
+            if t_row is None:
+                return None
+
+            cogs_row = await conn.fetchrow(
+                """
+                SELECT COUNT(*)::int AS calls,
+                       COALESCE(SUM(retail_revenue_paise), 0)::bigint AS revenue_paise,
+                       COALESCE(SUM(total_cogs_subpaise), 0)::bigint AS cogs_subpaise
+                FROM call_cogs_audit
+                WHERE tenant_id = $1 AND created_at >= NOW() - INTERVAL '30 days'
+                """,
+                tenant_id,
+            )
+            agents_rows = await conn.fetch(
+                """
+                SELECT agent_id, name, role, vertical, persona_name, primary_language,
+                       supported_languages, voice_config, llm_model, system_instructions,
+                       tools_enabled, is_active, created_at
+                FROM tenant_agents
+                WHERE tenant_id = $1 AND deleted_at IS NULL
+                ORDER BY updated_at DESC, created_at DESC
+                """,
+                tenant_id,
+            )
+            fg_row = await conn.fetchrow(
+                """
+                SELECT fact_graph_id, version_number, status, entity_price_map, policy_claim_map,
+                       hours_map, strict_bargaining_policy, max_discount_pct, created_at
+                FROM tenant_fact_graphs
+                WHERE tenant_id = $1 AND status = 'ACTIVE'
+                LIMIT 1
+                """,
+                tenant_id,
+            )
+            assigned_nums = await conn.fetch(
+                """
+                SELECT number_id, e164_number, number_type, telecom_circle, provider,
+                       monthly_rental_cost_paise, status, assigned_agent_id
+                FROM telecom_number_inventory
+                WHERE assigned_tenant_id = $1
+                ORDER BY e164_number
+                """,
+                tenant_id,
+            )
+            pool_nums = await conn.fetch(
+                """
+                SELECT number_id, e164_number, number_type, telecom_circle, provider,
+                       monthly_rental_cost_paise
+                FROM telecom_number_inventory
+                WHERE assigned_tenant_id IS NULL AND status = 'ACTIVE'
+                  AND number_type IN ('DEDICATED_CITY_DID', 'DEDICATED_MOBILE_VMN')
+                ORDER BY telecom_circle, e164_number
+                LIMIT 25
+                """
+            )
+            campaign_rows = await conn.fetch(
+                """
+                SELECT c.campaign_id, c.name, c.call_category, c.trai_route, c.status,
+                       c.calling_window, c.created_at,
+                       COUNT(l.lead_id)::int AS lead_count,
+                       COUNT(l.lead_id) FILTER (WHERE l.status = 'ANSWERED')::int AS answered_count
+                FROM campaigns AS c
+                LEFT JOIN campaign_leads AS l ON l.campaign_id = c.campaign_id
+                WHERE c.tenant_id = $1
+                GROUP BY c.campaign_id
+                ORDER BY c.created_at DESC
+                LIMIT 20
+                """,
+                tenant_id,
+            )
+            call_rows = await conn.fetch(
+                f"""
+                SELECT {_CALL_COLUMNS}
+                FROM call_sessions AS c JOIN tenants AS t USING (tenant_id)
+                WHERE c.tenant_id = $1
+                ORDER BY c.started_at DESC
+                LIMIT 15
+                """,  # noqa: S608
+                tenant_id,
+            )
+            esc_rows = await conn.fetch(
+                """
+                SELECT e.escalation_id, e.call_id, t.slug AS tenant, t.spoken_brand_name AS tenant_name,
+                       e.caller_language, right(e.caller_phone, 4) AS caller_last4,
+                       e.unverified_question_transcript AS question, e.intent_category, e.status,
+                       e.created_at, e.resolved_at, c.direction
+                FROM needs_you_escalations AS e
+                JOIN tenants AS t USING (tenant_id)
+                JOIN call_sessions AS c ON c.call_id = e.call_id
+                WHERE e.tenant_id = $1 AND e.status = 'PENDING'
+                ORDER BY e.created_at DESC
+                LIMIT 20
+                """,
+                tenant_id,
+            )
+            ledger_rows = await conn.fetch(
+                """
+                SELECT entry_id, reference_type, debit_account, credit_account,
+                       amount_paise, balance_after_paise, metadata, created_at
+                FROM ledger_journal_entries
+                WHERE tenant_id = $1
+                ORDER BY entry_seq DESC
+                LIMIT 15
+                """,
+                tenant_id,
+            )
+            kyc_audit = await conn.fetchrow(
+                """
+                SELECT metadata, created_at
+                FROM audit_logs
+                WHERE tenant_id = $1 AND action = 'KYC_SUBMITTED'
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                tenant_id,
+            )
+
+        rev_paise = int(cogs_row["revenue_paise"]) if cogs_row else 0
+        cogs_sub = int(cogs_row["cogs_subpaise"]) if cogs_row else 0
+        rev_sub = rev_paise * 10_000
+        margin_pct = round(((rev_sub - cogs_sub) / rev_sub) * 100.0, 2) if rev_sub > 0 else 0.0
+        return {
+            "tenant": _row(t_row),
+            "cogs_30d": {
+                "calls": int(cogs_row["calls"]) if cogs_row else 0,
+                "revenue_paise": rev_paise,
+                "cogs_subpaise": cogs_sub,
+                "gross_margin_pct": margin_pct,
+            },
+            "agents": [_row(r, ("voice_config",)) for r in agents_rows],
+            "active_fact_graph": (
+                _row(fg_row, ("entity_price_map", "policy_claim_map", "hours_map"))
+                if fg_row is not None
+                else None
+            ),
+            "assigned_numbers": [_row(r) for r in assigned_nums],
+            "available_dids": [_row(r) for r in pool_nums],
+            "campaigns": [_row(r) for r in campaign_rows],
+            "recent_calls": [_row(r, ("engine",)) for r in call_rows],
+            "open_escalations": [_row(r) for r in esc_rows],
+            "recent_ledger": [_row(r, ("metadata",)) for r in ledger_rows],
+            "kyc_submission": (
+                _row(kyc_audit, ("metadata",)) if kyc_audit is not None else None
+            ),
+        }
+
+    async def update_tenant_agent(
+        self, tenant_id: uuid.UUID, agent_id: uuid.UUID, body: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            current = await conn.fetchrow(
+                "SELECT * FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                tenant_id,
+                agent_id,
+            )
+            if current is None:
+                return None
+            vc = (
+                json.dumps(body["voice_config"])
+                if "voice_config" in body
+                else current["voice_config"]
+            )
+            row = await conn.fetchrow(
+                """
+                UPDATE tenant_agents
+                SET name = $3,
+                    persona_name = $4,
+                    primary_language = $5,
+                    system_instructions = $6,
+                    voice_config = $7::jsonb,
+                    is_active = $8
+                WHERE tenant_id = $1 AND agent_id = $2
+                RETURNING agent_id, name, role, vertical, persona_name, primary_language,
+                          supported_languages, voice_config, system_instructions, is_active
+                """,
+                tenant_id,
+                agent_id,
+                str(body.get("name", current["name"])),
+                str(body.get("persona_name", current["persona_name"])),
+                str(body.get("primary_language", current["primary_language"])),
+                str(body.get("system_instructions", current["system_instructions"])),
+                vc,
+                bool(body.get("is_active", current["is_active"])),
+            )
+        return None if row is None else _row(row, ("voice_config",))
+
+    async def assign_tenant_number(
+        self, tenant_id: uuid.UUID, number_id: uuid.UUID
+    ) -> dict[str, Any]:
+        pool = await self._get_pool()
+        row = await pool.fetchrow(
+            """
+            UPDATE telecom_number_inventory
+            SET assigned_tenant_id = $2
+            WHERE number_id = $1 AND assigned_tenant_id IS NULL AND status = 'ACTIVE'
+            RETURNING number_id, e164_number, number_type, telecom_circle,
+                      provider, assigned_tenant_id, status
+            """,
+            number_id,
+            tenant_id,
+        )
+        if row is None:
+            raise LookupError("Number not found or already assigned.")
+        return _row(row)
+
+    async def release_tenant_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> bool:
+        pool = await self._get_pool()
+        row = await pool.fetchrow(
+            """
+            UPDATE telecom_number_inventory
+            SET assigned_tenant_id = NULL, assigned_agent_id = NULL
+            WHERE number_id = $1 AND assigned_tenant_id = $2
+            RETURNING number_id
+            """,
+            number_id,
+            tenant_id,
+        )
+        return row is not None
+
+    async def tenant_impersonation_target(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
+        pool = await self._get_pool()
+        row = await pool.fetchrow(
+            """
+            SELECT t.tenant_id, t.slug,
+                   (SELECT u.user_id FROM users_rbac AS u
+                     WHERE u.tenant_id = t.tenant_id AND u.role = 'TENANT_OWNER' AND u.pii_erased_at IS NULL
+                     ORDER BY u.created_at ASC LIMIT 1) AS user_id
+            FROM tenants AS t
+            WHERE t.tenant_id = $1 AND t.pii_erased_at IS NULL AND t.account_status = 'ACTIVE'
+            """,
+            tenant_id,
         )
         return None if row is None else _row(row)
 
@@ -439,6 +736,28 @@ class AdminStore:
             open_questions = await connection.fetchval(
                 "SELECT count(*) FROM needs_you_escalations WHERE status = 'PENDING'"
             )
+            kingdom = await connection.fetchrow(
+                """
+                SELECT
+                    (SELECT count(*)::int FROM tenants WHERE pii_erased_at IS NULL) AS total_tenants,
+                    (SELECT count(*)::int FROM tenants
+                      WHERE pii_erased_at IS NULL AND kyc_status = 'PENDING') AS pending_kyc_tenants,
+                    (SELECT count(*)::int FROM billing_accounts AS ba
+                      JOIN tenants AS t ON t.tenant_id = ba.tenant_id
+                      WHERE t.pii_erased_at IS NULL
+                        AND ba.billing_mode = 'PREPAID_WALLET'
+                        AND ba.wallet_balance_paise < 600) AS low_balance_tenants,
+                    (SELECT count(*)::int FROM telecom_number_inventory
+                      WHERE assigned_tenant_id IS NULL AND status = 'ACTIVE'
+                        AND number_type IN ('DEDICATED_CITY_DID', 'DEDICATED_MOBILE_VMN')) AS unassigned_dids
+                """
+            )
         assert calls is not None
         assert turns is not None
-        return {"hours": hours, **_row(calls), **_row(turns), "open_questions": int(open_questions or 0)}
+        return {
+            "hours": hours,
+            **_row(calls),
+            **_row(turns),
+            "open_questions": int(open_questions or 0),
+            **(_row(kingdom) if kingdom is not None else {}),
+        }

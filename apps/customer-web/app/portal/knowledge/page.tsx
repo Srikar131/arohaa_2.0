@@ -178,12 +178,12 @@ export default async function KnowledgePage({
   return (
     <>
       <PageHeader
-        title="Step 1: Business Profile & Verified Facts"
-        subtitle="Type or dictate with your microphone. Your AI agent only quotes prices, hours, address, and policies saved here."
+        title="Business Knowledge & Verified Facts"
+        subtitle="Your AI employees only quote prices, timings, address, and policies saved here — anything else goes to Needs You."
       >
         {me?.active_fact_version !== null ? (
           <Link className="btn btn-primary" href="/portal/agents">
-            Next: Step 2 — AI Agent Team →
+            Open AI Employees →
           </Link>
         ) : null}
       </PageHeader>

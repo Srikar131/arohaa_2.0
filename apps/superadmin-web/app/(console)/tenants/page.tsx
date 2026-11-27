@@ -7,7 +7,7 @@ import { attempt, Badge, Empty, PageHead, Problem } from "@/components/ui";
 import { creditTenantWallet, getTenants, updateTenantCompliance } from "@/lib/backend";
 import { dateTime, rupees } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Tenants" };
+export const metadata: Metadata = { title: "Tenants 360°" };
 export const dynamic = "force-dynamic";
 
 async function creditAction(form: FormData) {
@@ -70,8 +70,8 @@ export default async function TenantsPage({
   return (
     <>
       <PageHead
-        title="Tenants"
-        lead="Every signed-up business on the platform. Credit test wallet funds and approve KYC / outbound declaration before live lead calls."
+        title="Tenants 360° Directory"
+        lead="Every registered business. Click any business for complete God-View control, or open their Customer Workspace directly."
       />
 
       {error ? (
@@ -80,7 +80,7 @@ export default async function TenantsPage({
         </p>
       ) : null}
       {saved ? (
-        <p className="notice" style={{ borderColor: "var(--ok, #16a34a)" }}>
+        <p className="notice" data-tone="info" style={{ marginBottom: 14 }}>
           <span>{saved}.</span>
         </p>
       ) : null}
@@ -88,7 +88,7 @@ export default async function TenantsPage({
       {tenants.error ? <Problem error={tenants.error} /> : null}
       {tenants.data && tenants.data.length === 0 ? (
         <Empty title="No businesses registered yet">
-          Sign up a fresh business in the Customer Portal (/register) or load a fact list on the server.
+          Sign up a business in Customer Web (/register) to see it here.
         </Empty>
       ) : null}
       {tenants.data && tenants.data.length > 0 ? (
@@ -97,19 +97,25 @@ export default async function TenantsPage({
             <thead>
               <tr>
                 <th>Business</th>
-                <th>Plan & Wallet</th>
-                <th>KYC & Outbound A2P</th>
-                <th className="num">Facts</th>
+                <th>Plan &amp; Wallet</th>
+                <th>KYC &amp; Outbound</th>
+                <th className="num">Team / Facts</th>
                 <th className="num">Calls</th>
-                <th>Credit Test Wallet</th>
-                <th>Approve KYC / Outbound</th>
+                <th>Quick Credit</th>
+                <th>Quick Compliance</th>
+                <th className="num">Command</th>
               </tr>
             </thead>
             <tbody>
               {tenants.data.map((tenant) => (
                 <tr key={tenant.tenant_id}>
                   <td>
-                    <strong style={{ fontWeight: 560 }}>{tenant.spoken_brand_name}</strong>
+                    <Link
+                      href={`/tenants/${tenant.tenant_id}`}
+                      style={{ fontWeight: 600, color: "var(--accent)" }}
+                    >
+                      {tenant.spoken_brand_name}
+                    </Link>
                     <div className="mono faint" style={{ fontSize: 12 }}>
                       {tenant.slug} {tenant.owner_last4 ? `• ***${tenant.owner_last4}` : ""}
                     </div>
@@ -120,10 +126,7 @@ export default async function TenantsPage({
                   <td>
                     <div>{tenant.plan_name ?? tenant.plan_slug ?? "Pilot"}</div>
                     <div className="mono" style={{ fontSize: 12 }}>
-                      Balance: {rupees(tenant.wallet_balance_paise ?? 0)}
-                    </div>
-                    <div className="faint" style={{ fontSize: 11 }}>
-                      {tenant.rate_per_minute_paise ? `${rupees(tenant.rate_per_minute_paise)}/min` : ""}
+                      {rupees(tenant.wallet_balance_paise ?? 0)}
                     </div>
                   </td>
                   <td>
@@ -139,24 +142,17 @@ export default async function TenantsPage({
                       {tenant.kyc_status}
                     </Badge>
                     <div className="mono faint" style={{ fontSize: 11, marginTop: 4 }}>
-                      {tenant.a2p_declaration_ref ?? "No outbound ref"}
+                      {tenant.a2p_declaration_ref ?? "no outbound ref"}
                     </div>
                   </td>
-                  <td className="num">
-                    {tenant.active_fact_version === null ? (
-                      <Badge tone="bad">none</Badge>
-                    ) : (
-                      `v${tenant.active_fact_version}`
-                    )}
+                  <td className="num mono">
+                    {tenant.agents_count ?? 0} emp ·{" "}
+                    {tenant.active_fact_version === null ? "no facts" : `v${tenant.active_fact_version}`}
                   </td>
                   <td className="num">
-                    {tenant.calls > 0 ? (
-                      <Link href={`/calls?tenant=${encodeURIComponent(tenant.slug)}`} style={{ color: "var(--accent)" }}>
-                        {tenant.calls}
-                      </Link>
-                    ) : (
-                      0
-                    )}
+                    <Link href={`/calls?tenant=${encodeURIComponent(tenant.slug)}`} style={{ color: "var(--accent)" }}>
+                      {tenant.calls}
+                    </Link>
                     <div className="faint" style={{ fontSize: 11 }}>
                       {dateTime(tenant.last_call_at) || "never"}
                     </div>
@@ -171,11 +167,11 @@ export default async function TenantsPage({
                         step={10}
                         defaultValue={500}
                         className="input mono"
-                        style={{ width: 78, height: 30 }}
+                        style={{ width: 72, height: 28 }}
                         aria-label={`Credit INR for ${tenant.spoken_brand_name}`}
                       />
                       <button className="btn btn-small" type="submit">
-                        + Credit ₹
+                        + ₹
                       </button>
                     </form>
                   </td>
@@ -186,7 +182,7 @@ export default async function TenantsPage({
                         name="kyc_status"
                         defaultValue={tenant.kyc_status}
                         className="select"
-                        style={{ width: 105, height: 30 }}
+                        style={{ width: 98, height: 28 }}
                       >
                         <option value="PENDING">PENDING</option>
                         <option value="VERIFIED">VERIFIED</option>
@@ -197,12 +193,24 @@ export default async function TenantsPage({
                         defaultValue={tenant.a2p_declaration_ref ?? "FOUNDER-PILOT-TEST"}
                         placeholder="A2P ref"
                         className="input mono"
-                        style={{ width: 135, height: 30 }}
+                        style={{ width: 120, height: 28 }}
                       />
-                      <button className="btn btn-small btn-primary" type="submit">
+                      <button className="btn btn-small" type="submit">
                         Save
                       </button>
                     </form>
+                  </td>
+                  <td>
+                    <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                      <Link className="btn btn-small btn-primary" href={`/tenants/${tenant.tenant_id}`}>
+                        360° View
+                      </Link>
+                      <form action={`/api/tenants/${tenant.tenant_id}/impersonate`} method="POST" target="_blank">
+                        <button className="btn btn-small" type="submit">
+                          Open Portal ↗
+                        </button>
+                      </form>
+                    </div>
                   </td>
                 </tr>
               ))}

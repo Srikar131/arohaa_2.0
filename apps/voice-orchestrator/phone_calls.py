@@ -265,20 +265,22 @@ class PhoneCalls:
         finally:
             await client.aclose()
 
-    async def _owner_and_declaration(self, slug: str) -> tuple[str | None, str | None]:
-        """The tenant owner's mobile and the declaration its outbound AI calls are placed under."""
+    async def _owner_and_declaration(self, slug: str) -> tuple[uuid.UUID, str | None, str | None]:
+        """The tenant id, owner's mobile, and declaration its outbound AI calls are placed under."""
         settings = self._settings
         assert settings.billing_database_url is not None
         connection = await asyncpg.connect(settings.billing_database_url.get_secret_value(), timeout=10)
         try:
             row = await connection.fetchrow(
-                "SELECT owner_mobile_e164, a2p_declaration_ref FROM tenants WHERE slug = $1", slug
+                "SELECT tenant_id, owner_mobile_e164, a2p_declaration_ref FROM tenants "
+                "WHERE slug = $1 AND pii_erased_at IS NULL",
+                slug,
             )
         finally:
             await connection.close()
         if row is None:
             raise DialRefusedError(f"There is no business {slug!r}.")
-        return row["owner_mobile_e164"], row["a2p_declaration_ref"]
+        return uuid.UUID(str(row["tenant_id"])), row["owner_mobile_e164"], row["a2p_declaration_ref"]
 
     async def call_owner(
         self,
@@ -292,11 +294,9 @@ class PhoneCalls:
     ) -> dict[str, str | None]:
         """Ring the business owner's own mobile and, once they answer, run the call.
 
-        This is the only number the worker dials today: a test of the outbound path from the
-        Control Room, on the engines the owner chose there. It has no calling-hours limit,
-        because the owner is ringing their own phone. Calls to leads arrive with their own
-        consent and calling-hours checks (``within_calling_hours``). Returns once the owner has
-        answered; the conversation then runs in the background.
+        This is the owner self-test line: it rings the registered owner mobile on record with
+        ``PURPOSE_TEST`` consent (without requiring external lead A2P clearance), and meters
+        starter/prepaid credits when ``meter_billing`` is enabled.
         """
         settings = self._settings
         if not self.can_dial:
@@ -306,20 +306,18 @@ class PhoneCalls:
         if len(self._calls) >= settings.max_concurrent_calls:
             raise DialRefusedError("Other calls are in progress. Try again shortly.")
         target_slug = (tenant_slug or settings.phone_tenant_slug).strip()
-        owner, declaration = await self._owner_and_declaration(target_slug)
+        tenant_id, owner, declaration = await self._owner_and_declaration(target_slug)
         if owner is None:
             raise DialRefusedError("This business has no owner mobile on record.")
-        if not declaration:
-            raise DialRefusedError(
-                "This business has no declaration on file for outbound AI calls. "
-                "The database refuses an outbound call without one."
-            )
+        if meter_billing:
+            await self._check_outbound_balance(tenant_id)
+        effective_declaration = declaration or "OWNER_SELF_TEST"
         room, trunk = await self._ring(owner)
         task = asyncio.create_task(
             self._answer(
                 room,
                 owner,
-                outbound_declaration=declaration,
+                outbound_declaration=effective_declaration,
                 engine=engine,
                 llm=llm,
                 tts=tts,

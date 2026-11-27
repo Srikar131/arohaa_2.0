@@ -1,12 +1,20 @@
 import { CheckCircle, XCircle } from "@phosphor-icons/react/dist/ssr";
+import { revalidatePath } from "next/cache";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { CallsTable } from "@/components/calls-table";
-import { attempt, Empty, Metric, PageHead, Problem } from "@/components/ui";
-import { checkServices, getCalls, getOverview } from "@/lib/backend";
-import { duration, WAIT_TARGET_MS, waitTone } from "@/lib/format";
+import { attempt, Badge, Empty, Metric, PageHead, Problem } from "@/components/ui";
+import {
+  checkServices,
+  creditTenantWallet,
+  getCalls,
+  getOverview,
+  getTenants,
+  updateTenantCompliance,
+} from "@/lib/backend";
+import { duration, rupees, WAIT_TARGET_MS, waitTone } from "@/lib/format";
 
-// Every number on this page is read at the moment it is opened.
 export const dynamic = "force-dynamic";
 
 const RANGES = [
@@ -21,35 +29,194 @@ function split(ms: number | null): { value: string; unit?: string } {
   return { value: value ?? "n/a", unit };
 }
 
-export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ hours?: string }> }) {
-  const asked = Number((await searchParams).hours);
+async function quickVerifyAction(form: FormData) {
+  "use server";
+  const tenantId = String(form.get("tenant_id") ?? "").trim();
+  const slug = String(form.get("slug") ?? "TENANT").trim().toUpperCase();
+  if (tenantId) {
+    await updateTenantCompliance(tenantId, {
+      kyc_status: "VERIFIED",
+      a2p_declaration_ref: `VERIFIED-${slug.slice(0, 16)}`,
+    }).catch(() => undefined);
+  }
+  revalidatePath("/");
+  revalidatePath("/tenants");
+  redirect("/?saved=verified");
+}
+
+async function quickCreditAction(form: FormData) {
+  "use server";
+  const tenantId = String(form.get("tenant_id") ?? "").trim();
+  if (tenantId) {
+    await creditTenantWallet(tenantId, 50000).catch(() => undefined);
+  }
+  revalidatePath("/");
+  revalidatePath("/tenants");
+  redirect("/?saved=credited");
+}
+
+export default async function CommandDeckPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ hours?: string; saved?: string }>;
+}) {
+  const { hours: rawHours, saved } = await searchParams;
+  const asked = Number(rawHours);
   const hours = RANGES.some((range) => range.hours === asked) ? asked : 24;
-  const [overview, recent, services] = await Promise.all([
+
+  const [overview, recent, services, tenantsRes] = await Promise.all([
     attempt(() => getOverview(hours)),
     attempt(() => getCalls({ limit: 8 })),
     checkServices(),
+    attempt(() => getTenants()),
   ]);
+
   const stats = overview.data;
+  const allTenants = tenantsRes.data ?? [];
+  const pendingKyc = allTenants.filter((t) => t.kyc_status === "PENDING");
+  const lowBalance = allTenants.filter(
+    (t) => (t.billing_mode ?? "PREPAID_WALLET") === "PREPAID_WALLET" && (t.wallet_balance_paise ?? 0) < 600,
+  );
 
   return (
     <>
-      <PageHead title="Overview" lead="What callers experienced, measured turn by turn on the Mumbai server.">
-        <div className="segmented" role="group" aria-label="Time range">
-          {RANGES.map((range) => (
-            <Link
-              key={range.hours}
-              href={range.hours === 24 ? "/" : `/?hours=${range.hours}`}
-              aria-current={range.hours === hours ? "true" : undefined}
-            >
-              {range.label}
-            </Link>
-          ))}
+      <PageHead
+        title="Command Deck"
+        lead="Live platform health, pending compliance approvals, and real-time voice telemetry on the Mumbai cluster."
+      >
+        <div className="row" style={{ gap: 8 }}>
+          <div className="segmented" role="group" aria-label="Time range">
+            {RANGES.map((range) => (
+              <Link
+                key={range.hours}
+                href={range.hours === 24 ? "/" : `/?hours=${range.hours}`}
+                aria-current={range.hours === hours ? "true" : undefined}
+              >
+                {range.label}
+              </Link>
+            ))}
+          </div>
+          <Link className="btn btn-primary" href="/tenants">
+            Tenants 360° ({allTenants.length})
+          </Link>
         </div>
       </PageHead>
+
+      {saved ? (
+        <p className="notice" data-tone="info" style={{ marginBottom: 14 }}>
+          <span>
+            {saved === "verified"
+              ? "Business KYC verified and outbound calling enabled."
+              : "Credited ₹500.00 to business wallet."}
+          </span>
+        </p>
+      ) : null}
+
+      {pendingKyc.length > 0 || lowBalance.length > 0 || (stats?.open_questions ?? 0) > 0 ? (
+        <section className="panel" style={{ marginBottom: 20 }}>
+          <div className="panel-head">
+            <h2>Action Required Queue</h2>
+            <div className="row" style={{ gap: 6 }}>
+              {pendingKyc.length > 0 ? <Badge tone="warn">{pendingKyc.length} KYC pending</Badge> : null}
+              {lowBalance.length > 0 ? <Badge tone="warn">{lowBalance.length} low balance</Badge> : null}
+              {(stats?.open_questions ?? 0) > 0 ? (
+                <Link href="/needs-you">
+                  <Badge tone="bad">{stats?.open_questions} Needs You waiting</Badge>
+                </Link>
+              ) : null}
+            </div>
+          </div>
+          <div className="table-wrap" style={{ border: 0, borderRadius: 0 }}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Status / Alert</th>
+                  <th>Wallet</th>
+                  <th>Facts &amp; Calls</th>
+                  <th className="num">1-Click Command</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingKyc.slice(0, 6).map((t) => (
+                  <tr key={t.tenant_id}>
+                    <td>
+                      <Link href={`/tenants/${t.tenant_id}`} style={{ fontWeight: 600, color: "var(--accent)" }}>
+                        {t.spoken_brand_name}
+                      </Link>
+                      <div className="mono faint" style={{ fontSize: 12 }}>
+                        {t.slug}
+                      </div>
+                    </td>
+                    <td>
+                      <Badge tone="warn">KYC Pending</Badge>
+                    </td>
+                    <td className="mono">{rupees(t.wallet_balance_paise ?? 0)}</td>
+                    <td className="mono">
+                      {t.active_fact_version ? `v${t.active_fact_version}` : "no facts"} · {t.calls} calls
+                    </td>
+                    <td>
+                      <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                        <form action={quickVerifyAction}>
+                          <input type="hidden" name="tenant_id" value={t.tenant_id} />
+                          <input type="hidden" name="slug" value={t.slug} />
+                          <button className="btn btn-small btn-primary" type="submit">
+                            Verify KYC &amp; Outbound
+                          </button>
+                        </form>
+                        <form action={quickCreditAction}>
+                          <input type="hidden" name="tenant_id" value={t.tenant_id} />
+                          <button className="btn btn-small" type="submit">
+                            + ₹500
+                          </button>
+                        </form>
+                        <Link className="btn btn-small" href={`/tenants/${t.tenant_id}`}>
+                          360° →
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {lowBalance
+                  .filter((t) => t.kyc_status !== "PENDING")
+                  .slice(0, 4)
+                  .map((t) => (
+                    <tr key={`low-${t.tenant_id}`}>
+                      <td>
+                        <Link href={`/tenants/${t.tenant_id}`} style={{ fontWeight: 600, color: "var(--accent)" }}>
+                          {t.spoken_brand_name}
+                        </Link>
+                      </td>
+                      <td>
+                        <Badge tone="bad">Low Balance</Badge>
+                      </td>
+                      <td className="mono">{rupees(t.wallet_balance_paise ?? 0)}</td>
+                      <td className="mono">{t.calls} calls</td>
+                      <td>
+                        <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                          <form action={quickCreditAction}>
+                            <input type="hidden" name="tenant_id" value={t.tenant_id} />
+                            <button className="btn btn-small" type="submit">
+                              + ₹500
+                            </button>
+                          </form>
+                          <Link className="btn btn-small" href={`/tenants/${t.tenant_id}`}>
+                            360° →
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       {overview.error ? <Problem error={overview.error} /> : null}
       {stats ? (
         <dl className="metrics">
+          <Metric label="Businesses" value={String(stats.total_tenants ?? allTenants.length)} note={`${pendingKyc.length} pending KYC`} />
           <Metric label="Calls" value={String(stats.calls)} note={`${stats.in_progress} in progress`} />
           <Metric label="Talk time" value={(stats.seconds / 60).toFixed(1)} unit="min" note={`${stats.turns} turns`} />
           <Metric
@@ -58,36 +225,26 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             tone={waitTone(stats.wait_p50_ms)}
             note={`Target ${duration(WAIT_TARGET_MS)}`}
           />
-          <Metric
-            label="Caller wait, P95"
-            {...split(stats.wait_p95_ms)}
-            note="Last sound to first audio"
-          />
-          <Metric label="Model first text, P50" {...split(stats.llm_p50_ms)} note={`P95 ${duration(stats.llm_p95_ms)}`} />
+          <Metric label="Caller wait, P95" {...split(stats.wait_p95_ms)} note="Last sound to first audio" />
           <Metric
             label="Safe-script turns"
             value={String(stats.safe_script_turns)}
             tone={stats.safe_script_turns > 0 ? "warn" : undefined}
-            note={`${stats.model_failed_turns} from a model failure`}
+            note={`${stats.model_failed_turns} model errors`}
           />
           <Metric
-            label="Failed calls"
-            value={String(stats.failed)}
-            tone={stats.failed > 0 ? "bad" : undefined}
-            note={`${stats.escalated} ended needing the owner`}
-          />
-          <Metric
-            label="Questions waiting"
+            label="Open Needs-You"
             value={String(stats.open_questions)}
             tone={stats.open_questions > 0 ? "warn" : undefined}
-            note="Open under Needs you"
+            note="Waiting for reply"
           />
+          <Metric label="DID Pool Free" value={String(stats.unassigned_dids ?? 0)} note="Ready in Carrier Fleet" />
         </dl>
       ) : null}
 
       <section className="section">
         <div className="section-head">
-          <h2>Services on this server</h2>
+          <h2>Cluster Services</h2>
         </div>
         <div className="table-wrap">
           <table className="table">
@@ -112,13 +269,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
       <section className="section">
         <div className="section-head">
-          <h2>Latest calls</h2>
+          <h2>Latest Calls</h2>
           <Link href="/calls">All calls</Link>
         </div>
         {recent.error ? <Problem error={recent.error} /> : null}
         {recent.data && recent.data.calls.length === 0 ? (
-          <Empty title="No calls yet" action={{ href: "/live", label: "Make a test call" }}>
-            Calls appear here as soon as one starts, from the phone number or from a browser test.
+          <Empty title="No calls yet" action={{ href: "/playground", label: "Open Voice & Agent Lab" }}>
+            Calls appear here as soon as one starts from a business workspace or test phone.
           </Empty>
         ) : null}
         {recent.data && recent.data.calls.length > 0 ? <CallsTable calls={recent.data.calls} /> : null}

@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from admin_store import CALL_STATUSES, ESCALATION_STATUSES, AdminStore, recording_file
+from auth import issue_customer_token
 from escalation_service import EscalationReplyRequest, EscalationService
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
@@ -46,12 +47,88 @@ async def tenants(store: Store) -> dict[str, Any]:
     return {"tenants": await store.tenants()}
 
 
+@router.get("/tenants/{tenant_id}")
+async def tenant_detail(store: Store, tenant_id: uuid.UUID) -> dict[str, Any]:
+    detail = await store.tenant_detail(tenant_id)
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such business")
+    return detail
+
+
 @router.get("/tenants/{slug}/agents")
 async def tenant_agents(store: Store, slug: str) -> dict[str, Any]:
     agents = await store.tenant_agents(slug)
     if agents is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such business")
     return {"agents": agents}
+
+
+@router.patch("/tenants/{tenant_id}/agents/{agent_id}")
+async def update_tenant_agent(
+    store: Store,
+    tenant_id: uuid.UUID,
+    agent_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    updated = await store.update_tenant_agent(tenant_id, agent_id, body)
+    if updated is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such agent")
+    return updated
+
+
+@router.post("/tenants/{tenant_id}/numbers/assign")
+async def assign_tenant_number(
+    store: Store,
+    tenant_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    raw_id = body.get("number_id")
+    try:
+        num_id = uuid.UUID(str(raw_id))
+    except (ValueError, TypeError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "valid number_id is required") from None
+    try:
+        return await store.assign_tenant_number(tenant_id, num_id)
+    except LookupError as err:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(err)) from None
+
+
+@router.post("/tenants/{tenant_id}/numbers/{number_id}/release")
+async def release_tenant_number(
+    store: Store,
+    tenant_id: uuid.UUID,
+    number_id: uuid.UUID,
+) -> dict[str, bool]:
+    if not await store.release_tenant_number(tenant_id, number_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "number not found for this business")
+    return {"released": True}
+
+
+@router.post("/tenants/{tenant_id}/impersonate")
+async def impersonate_tenant(
+    request: Request,
+    store: Store,
+    tenant_id: uuid.UUID,
+) -> dict[str, Any]:
+    secret_val = request.app.state.settings.customer_session_secret
+    if secret_val is None or not secret_val.get_secret_value():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "customer session auth is disabled")
+    target = await store.tenant_impersonation_target(tenant_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no active business found")
+    uid = uuid.UUID(str(target["user_id"])) if target.get("user_id") else tenant_id
+    token = issue_customer_token(
+        secret=secret_val.get_secret_value(),
+        tenant_id=tenant_id,
+        user_id=uid,
+        role="TENANT_OWNER",
+        ttl_seconds=7200,
+    )
+    return {
+        "access_token": token,
+        "tenant_id": str(tenant_id),
+        "slug": str(target["slug"]),
+    }
 
 
 @router.post("/tenants/{tenant_id}/credit")
@@ -94,9 +171,22 @@ async def update_tenant_compliance(
     declaration = body.get("a2p_declaration_ref")
     if declaration is not None and not isinstance(declaration, str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a2p_declaration_ref must be text")
-    updated = await store.update_tenant_compliance(
-        tenant_id, kyc_status=kyc_status, a2p_declaration_ref=declaration
-    )
+    dlt_id = body.get("dlt_entity_id")
+    if dlt_id is not None and not isinstance(dlt_id, str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "dlt_entity_id must be text")
+    account_status = body.get("account_status")
+    if account_status is not None and not isinstance(account_status, str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "account_status must be text")
+    try:
+        updated = await store.update_tenant_compliance(
+            tenant_id,
+            kyc_status=kyc_status,
+            a2p_declaration_ref=declaration,
+            dlt_entity_id=dlt_id,
+            account_status=account_status,
+        )
+    except ValueError as err:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(err)) from None
     if updated is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such business")
     return updated

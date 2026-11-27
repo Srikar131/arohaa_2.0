@@ -43,6 +43,8 @@ async function savePlanAction(form: FormData) {
   if (!Number.isFinite(pace) || pace < 0.75 || pace > 1.35) {
     redirect("/plans?error=Speaking%20speed%20must%20be%20between%200.75%20and%201.35.");
   }
+  const bonusInr = Number(form.get("signup_bonus_inr") ?? 50);
+  const signupBonusPaise = Number.isFinite(bonusInr) && bonusInr >= 0 ? Math.round(bonusInr * 100) : 5000;
   let ok = false;
   let errMsg = "Could not save plan.";
   try {
@@ -55,6 +57,7 @@ async function savePlanAction(form: FormData) {
       included_minutes: Math.max(0, Math.round(Number(form.get("included_minutes")) || 0)),
       max_concurrent_calls: Math.max(1, Math.round(Number(form.get("max_concurrent_calls")) || 5)),
       max_agents: Math.max(1, Math.round(Number(form.get("max_agents")) || 3)),
+      features: { signup_bonus_paise: signupBonusPaise },
       voice_profile: {
         tts_engine: String(form.get("voice_tts_engine") ?? "sarvam"),
         voices: {
@@ -239,6 +242,22 @@ export default async function PlansAndRateCardsPage({
                 type="number"
                 min={1}
                 defaultValue={selectedPlan?.max_concurrent_calls ?? 5}
+                className="input mono"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="signup_bonus_inr">Signup Free Credits (INR)</label>
+              <input
+                id="signup_bonus_inr"
+                name="signup_bonus_inr"
+                type="number"
+                min={0}
+                step={10}
+                defaultValue={
+                  typeof selectedPlan?.features?.signup_bonus_paise === "number"
+                    ? Math.round(selectedPlan.features.signup_bonus_paise / 100)
+                    : 50
+                }
                 className="input mono"
               />
             </div>
@@ -436,7 +455,8 @@ export default async function PlansAndRateCardsPage({
                   <th>Mode & Rate</th>
                   <th>Model & ASR</th>
                   <th>Voices (te / hi / en)</th>
-                  <th>Speed & Emotion</th>
+                  <th>Speed &amp; Emotion</th>
+                  <th>Free Credits</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -467,6 +487,11 @@ export default async function PlansAndRateCardsPage({
                     <td className="mono" style={{ fontSize: 12 }}>
                       <div>{(p.voice_profile?.pace ?? 1.0).toFixed(2)}x</div>
                       <div className="muted">{p.voice_profile?.emotion ?? "WARM_FRIENDLY"}</div>
+                    </td>
+                    <td className="mono" style={{ fontSize: 12 }}>
+                      {typeof p.features?.signup_bonus_paise === "number"
+                        ? rupees(p.features.signup_bonus_paise)
+                        : "₹50.00"}
                     </td>
                     <td>
                       <Badge tone={p.is_active ? "ok" : "neutral"}>

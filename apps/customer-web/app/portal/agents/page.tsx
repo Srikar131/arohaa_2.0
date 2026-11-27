@@ -2,157 +2,64 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { AgentStudio } from "@/components/agent-studio";
-import { EmptyState, ErrorNotice, PageHeader, tryLoad } from "@/components/portal-ui";
-import {
-  createAgent,
-  deleteAgent,
-  getMe,
-  getVoiceCatalog,
-  listAgents,
-  updateAgent,
-  type VoiceCatalogResponse,
-} from "@/lib/customer-api";
+import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
+import { listAgents, updateAgent } from "@/lib/customer-api";
+import { humanizeStatus } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_CATALOG: VoiceCatalogResponse = {
-  voices: {
-    "te-IN": [{ id: "tarun_te_narration", name: "Tarun", gender: "male", style: "Narration" }],
-    "hi-IN": [{ id: "aditya_hi_sales", name: "Aditya", gender: "male", style: "Sales" }],
-    "en-IN": [{ id: "dev_en_conversational", name: "Dev", gender: "male", style: "Conversational" }],
-  },
-  presets: {
-    male: {
-      gender: "male",
-      voices: {
-        "te-IN": "tarun_te_narration",
-        "hi-IN": "aditya_hi_sales",
-        "en-IN": "dev_en_conversational",
-      },
-    },
-    female: {
-      gender: "female",
-      voices: {
-        "te-IN": "kavitha_te_conversation",
-        "hi-IN": "simran_hi_conversation",
-        "en-IN": "simran_en_conversation",
-      },
-    },
-  },
-};
-
-function parseVoiceConfig(raw: FormDataEntryValue | null): Record<string, unknown> {
-  if (typeof raw !== "string" || !raw.trim()) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-async function saveAgentAction(form: FormData) {
-  "use server";
-  const agentId = String(form.get("agent_id") ?? "").trim();
-  const primaryLanguage = String(form.get("primary_language") ?? "en-IN").trim() || "en-IN";
-  const voiceConfig = parseVoiceConfig(form.get("voice_config_json"));
-  const modeRaw = String(form.get("language_mode") ?? voiceConfig.language_mode ?? "STRICT")
-    .trim()
-    .toUpperCase();
-  const languageMode: "STRICT" | "AUTO" = modeRaw === "AUTO" ? "AUTO" : "STRICT";
-  const payload = {
-    name: String(form.get("name") ?? "").trim(),
-    role: String(form.get("role") ?? "OUTBOUND_SALES").trim(),
-    vertical: String(form.get("vertical") ?? "GENERAL").trim(),
-    persona_name: String(form.get("persona_name") ?? "Sunny").trim(),
-    primary_language: primaryLanguage,
-    supported_languages: languageMode === "STRICT" ? [primaryLanguage] : ["en-IN", "hi-IN", "te-IN"],
-    voice_config: {
-      ...voiceConfig,
-      language_mode: languageMode,
-      asr_language: languageMode === "STRICT" ? primaryLanguage : "auto",
-    },
-    system_instructions: String(form.get("system_instructions") ?? "").trim(),
-    tools_enabled: ["capture_lead_details", "book_appointment", "schedule_callback"],
-  };
-  let ok = false;
-  let errMsg = "Could not save agent.";
-  try {
-    if (agentId) {
-      await updateAgent(agentId, payload);
-    } else {
-      await createAgent(payload);
-    }
-    ok = true;
-  } catch (err) {
-    errMsg = err instanceof Error ? err.message : errMsg;
-  }
-  if (!ok) {
-    redirect(`/portal/agents?error=${encodeURIComponent(errMsg)}`);
-  }
-  revalidatePath("/portal/agents");
-  redirect(`/portal/agents?saved=${agentId ? "updated" : "created"}`);
-}
-
 async function toggleAgentAction(form: FormData) {
   "use server";
-  const agentId = String(form.get("agent_id") ?? "").trim();
+  const id = String(form.get("agent_id") ?? "").trim();
   const nextActive = form.get("next_active") === "true";
-  if (agentId) {
-    await updateAgent(agentId, { is_active: nextActive });
+  if (id) {
+    await updateAgent(id, { is_active: nextActive }).catch(() => undefined);
   }
   revalidatePath("/portal/agents");
+  revalidatePath("/portal");
+  redirect("/portal/agents");
 }
 
-async function deleteAgentAction(form: FormData) {
-  "use server";
-  const agentId = String(form.get("agent_id") ?? "").trim();
-  let ok = false;
-  let errMsg = "Could not delete agent.";
-  try {
-    if (agentId) {
-      await deleteAgent(agentId);
-      ok = true;
-    }
-  } catch (err) {
-    errMsg = err instanceof Error ? err.message : errMsg;
+function jobLabel(role: string): string {
+  switch (role) {
+    case "SPEED_TO_LEAD":
+      return "Instant Leads";
+    case "INBOUND_RECEPTIONIST":
+      return "Inbound Reception";
+    case "OUTBOUND_SALES":
+      return "Bulk Campaigns";
+    default:
+      return humanizeStatus(role);
   }
-  if (!ok) {
-    redirect(`/portal/agents?error=${encodeURIComponent(errMsg)}`);
-  }
-  revalidatePath("/portal/agents");
-  redirect("/portal/agents?saved=deleted");
 }
 
-export default async function AgentsPage({
+export default async function CustomerAgentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string }>;
+  searchParams: Promise<{ filter?: string; saved?: string; error?: string }>;
 }) {
-  const { error, saved } = await searchParams;
-  const [loaded, meRes, catalogRes] = await Promise.all([
-    tryLoad(() => listAgents()),
-    tryLoad(() => getMe()),
-    tryLoad(() => getVoiceCatalog()),
-  ]);
-  const agents = loaded.data ?? [];
-  const me = meRes.data;
-  const catalog = catalogRes.data ?? FALLBACK_CATALOG;
+  const { filter = "all", saved, error } = await searchParams;
+  const loaded = await tryLoad(() => listAgents());
+  const allAgents = loaded.data ?? [];
+  const activeCount = allAgents.filter((a) => a.is_active).length;
+  const pausedCount = allAgents.length - activeCount;
+
+  const filtered =
+    filter === "live"
+      ? allAgents.filter((a) => a.is_active)
+      : filter === "paused"
+        ? allAgents.filter((a) => !a.is_active)
+        : allAgents;
 
   return (
     <>
       <PageHeader
-        title="Step 2: AI Agent Team & Voices"
-        subtitle="Create agents, choose each agent's Male or Female Sarvam voice, listen to a sample line right here, and manage or delete agents."
+        title="AI Employees"
+        subtitle="One employee per job. Open any employee to refine its script, verified knowledge, voice, or place a test call."
       >
-        {agents.length > 0 ? (
-          <Link className="btn btn-primary" href="/portal/playground">
-            Next: Step 3 — Test in Playground →
-          </Link>
-        ) : null}
+        <Link className="btn btn-primary" href="/portal/onboarding">
+          + Hire Employee
+        </Link>
       </PageHeader>
 
       {error ? (
@@ -160,38 +67,80 @@ export default async function AgentsPage({
           {error}
         </p>
       ) : null}
-      {saved === "created" ? (
-        <p className="notice">Agent created and published live! Proceed to Step 3 to assign calling tasks.</p>
+      {saved === "deleted" ? (
+        <p className="notice" data-tone="ok">
+          AI employee removed.
+        </p>
       ) : null}
-      {saved === "updated" ? <p className="notice">Agent and voice configuration updated.</p> : null}
-      {saved === "deleted" ? <p className="notice">Agent deleted.</p> : null}
+
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 16 }}>
+        <div className="segmented" role="group" aria-label="Filter employees">
+          <Link href="/portal/agents" aria-current={filter === "all" ? "true" : undefined}>
+            All ({allAgents.length})
+          </Link>
+          <Link href="/portal/agents?filter=live" aria-current={filter === "live" ? "true" : undefined}>
+            Live ({activeCount})
+          </Link>
+          <Link href="/portal/agents?filter=paused" aria-current={filter === "paused" ? "true" : undefined}>
+            Paused ({pausedCount})
+          </Link>
+        </div>
+      </div>
+
       {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
-      {meRes.error ? <ErrorNotice error={meRes.error} /> : null}
 
-      <AgentStudio
-        brandName={me?.spoken_brand_name ?? "our business"}
-        plan={
-          me?.plan ?? {
-            slug: "pilot-payg",
-            display_name: "Pilot Pay-As-You-Go",
-            billing_mode: "PREPAID_WALLET",
-            rate_per_minute_paise: 600,
-            voice_profile: {},
-          }
-        }
-        catalog={catalog}
-        agents={agents}
-        saveAgentAction={saveAgentAction}
-        toggleAgentAction={toggleAgentAction}
-        deleteAgentAction={deleteAgentAction}
-      />
-
-      {agents.length === 0 ? (
+      {filtered.length === 0 ? (
         <EmptyState
-          title="No AI agents saved yet"
-          detail="Pick a template, choose Male/Female Sarvam voices, listen to a preview line, and click Save & Publish Agent."
+          title="No AI employees here yet"
+          detail="Hire your first AI employee in one quick screen and test it immediately."
         />
-      ) : null}
+      ) : (
+        <div className="employee-grid">
+          {filtered.map((agent) => (
+            <section key={agent.agent_id} className="card" style={{ marginBottom: 0, display: "grid", gap: 12 }}>
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div>
+                  <strong style={{ fontSize: 16 }}>{agent.persona_name}</strong>
+                  <div className="muted" style={{ fontSize: 13 }}>
+                    {agent.name}
+                  </div>
+                </div>
+                <StatusPill status={agent.is_active ? "ACTIVE" : "PAUSED"} />
+              </div>
+
+              <div className="row" style={{ gap: 6 }}>
+                <span className="badge">{jobLabel(agent.role)}</span>
+                <span className="badge">{agent.primary_language}</span>
+                <span className="badge">
+                  {agent.voice_config?.voices?.[agent.primary_language] ?? "Default voice"}
+                </span>
+              </div>
+
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                {agent.system_instructions
+                  ? `${agent.system_instructions.slice(0, 120)}${agent.system_instructions.length > 120 ? "…" : ""}`
+                  : "Answers strictly from your verified business knowledge."}
+              </p>
+
+              <div className="row" style={{ gap: 8, marginTop: "auto" }}>
+                <Link className="btn btn-primary" href={`/portal/agents/${agent.agent_id}`}>
+                  Open Workspace
+                </Link>
+                <Link className="btn" href={`/portal/agents/${agent.agent_id}?tab=test`}>
+                  Test Call
+                </Link>
+                <form action={toggleAgentAction}>
+                  <input type="hidden" name="agent_id" value={agent.agent_id} />
+                  <input type="hidden" name="next_active" value={agent.is_active ? "false" : "true"} />
+                  <button className="btn" type="submit">
+                    {agent.is_active ? "Pause" : "Activate"}
+                  </button>
+                </form>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </>
   );
 }

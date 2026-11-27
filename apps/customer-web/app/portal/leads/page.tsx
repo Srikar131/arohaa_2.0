@@ -2,9 +2,9 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
+import { EmptyState, ErrorNotice, KpiCard, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import { createLead, getMe, listAgents, listLeads } from "@/lib/customer-api";
-import { formatDateTimeIST, formatDuration, formatRupeesFromPaise } from "@/lib/format";
+import { formatDateTimeIST, formatDuration } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -40,9 +40,9 @@ async function addLeadAction(form: FormData) {
 export default async function CustomerLeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; queued?: string }>;
+  searchParams: Promise<{ error?: string; queued?: string; view?: string }>;
 }) {
-  const { error, queued } = await searchParams;
+  const { error, queued, view = "pipeline" } = await searchParams;
   const [leadsRes, meRes, agentsRes] = await Promise.all([
     tryLoad(() => listLeads()),
     tryLoad(() => getMe()),
@@ -50,35 +50,43 @@ export default async function CustomerLeadsPage({
   ]);
   const me = meRes.data;
   const agents = agentsRes.data ?? [];
+  const leads = leadsRes.data ?? [];
+  const canDialExternal = Boolean(me?.a2p_declaration_ref && me?.active_fact_version !== null);
 
-  const missingRequirements: string[] = [];
-  if (me) {
-    if (me.active_fact_version === null) {
-      missingRequirements.push("Activate a Fact-Graph under Business & Facts");
-    }
-    if (!me.a2p_declaration_ref) {
-      missingRequirements.push("Approve Outbound A2P declaration in Control Room → Tenants");
-    }
-    if (me.wallet_balance_paise < 300 && me.plan.billing_mode === "PREPAID_WALLET") {
-      missingRequirements.push("Credit test wallet funds in Control Room → Tenants");
-    }
-  }
+  const queuedLeads = leads.filter((l) => l.status === "PENDING");
+  const dialingLeads = leads.filter((l) => l.status === "DIALLED");
+  const answeredLeads = leads.filter((l) => l.status === "ANSWERED");
+  const retryLeads = leads.filter((l) => l.status !== "PENDING" && l.status !== "DIALLED" && l.status !== "ANSWERED");
+
+  const columns = [
+    { title: "Queued", items: queuedLeads },
+    { title: "In Progress", items: dialingLeads },
+    { title: "Answered", items: answeredLeads },
+    { title: "Retry / Closed", items: retryLeads },
+  ];
 
   return (
     <>
       <PageHeader
-        title="Leads & Real-Time Test Calls"
-        subtitle="Add an Indian mobile number (+91...) to trigger an immediate outbound AI call (runs 24/7 for enquiries & testing)."
-      />
+        title="Leads & Results"
+        subtitle="Everyone your AI employees have queued or spoken with. Switch between Pipeline and List views."
+      >
+        <div className="segmented" role="group" aria-label="View mode">
+          <Link href="/portal/leads?view=pipeline" aria-current={view !== "list" ? "true" : undefined}>
+            Pipeline
+          </Link>
+          <Link href="/portal/leads?view=list" aria-current={view === "list" ? "true" : undefined}>
+            List
+          </Link>
+        </div>
+      </PageHeader>
 
-      <section className="card" style={{ borderColor: "var(--warn, #d97706)" }}>
-        <strong>TRAI Calling Hours Notice:</strong>
-        <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
-          Under TRAI guidelines, commercial outbound calls are recommended only between{" "}
-          <strong>09:00 and 21:00 IST</strong>. Instant lead callbacks and test calls here can still be
-          placed <strong>24/7</strong> at your discretion.
-        </p>
-      </section>
+      <div className="kpi-grid">
+        <KpiCard label="Total Leads" value={String(leads.length)} />
+        <KpiCard label="Queued" value={String(queuedLeads.length)} />
+        <KpiCard label="Answered" value={String(answeredLeads.length)} />
+        <KpiCard label="Needs Retry / Failed" value={String(retryLeads.length)} />
+      </div>
 
       {error ? (
         <p className="notice" role="alert">
@@ -86,83 +94,78 @@ export default async function CustomerLeadsPage({
         </p>
       ) : null}
       {queued ? (
-        <p className="notice">
-          Lead queued! The voice worker rings within seconds (24/7). Refresh in a moment to see call status and transcript.
+        <p className="notice" data-tone="ok">
+          Lead queued! Your AI employee will ring them shortly.
         </p>
       ) : null}
 
-      {missingRequirements.length > 0 ? (
-        <section className="card" style={{ borderColor: "var(--warn, #d97706)" }}>
-          <strong>Before your first outbound call can ring:</strong>
-          <ul style={{ margin: "8px 0 0", paddingLeft: 20, fontSize: 14 }}>
-            {missingRequirements.map((req) => (
-              <li key={req}>{req}</li>
-            ))}
-          </ul>
-          {me ? (
-            <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>
-              Wallet: {formatRupeesFromPaise(me.wallet_balance_paise)} • KYC: {me.kyc_status} • Facts:{" "}
-              {me.active_fact_version ? `v${me.active_fact_version}` : "None"}
-            </div>
-          ) : null}
+      {me && !canDialExternal ? (
+        <section className="notice" data-tone="warn">
+          <strong>Verify your business to call customer leads:</strong> Complete{" "}
+          <Link href="/portal/numbers?tab=buy" style={{ textDecoration: "underline", fontWeight: 600 }}>
+            Business KYC &amp; Phone Setup
+          </Link>{" "}
+          before dialing external customer numbers. You can still test on your own phone anytime inside any{" "}
+          <Link href="/portal/agents" style={{ textDecoration: "underline", fontWeight: 600 }}>
+            AI Employee&apos;s Test tab
+          </Link>
+          .
         </section>
       ) : null}
 
       <section className="card">
-        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Add Lead / Trigger Test Call</h2>
+        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Add Lead / Trigger Instant Call</h2>
         <form action={addLeadAction} style={{ display: "grid", gap: 12 }}>
           <div className="form-grid">
             <label className="field">
-              <span>Phone Number (India)</span>
-              <input name="phone" placeholder="+919876543210" defaultValue={me?.owner_mobile_e164 ?? ""} required />
+              <span>Customer Mobile (+91...)</span>
+              <input name="phone" placeholder="+919876543210" required />
             </label>
             <label className="field">
-              <span>Caller Name</span>
-              <input name="name" placeholder="Srikar" />
+              <span>Customer Name</span>
+              <input name="name" placeholder="Ravi Kumar" />
             </label>
             <label className="field">
-              <span>Lead Source</span>
-              <input name="source" defaultValue="portal-test" placeholder="website / instagram" />
+              <span>Source</span>
+              <input name="source" defaultValue="website" placeholder="website / instagram" />
             </label>
             <label className="field">
-              <span>AI Agent for Call</span>
+              <span>Assigned AI Employee</span>
               <select name="agent_id" defaultValue={agents[0]?.agent_id ?? ""}>
-                <option value="">Latest Active Agent (Auto)</option>
+                <option value="">Default Active Employee</option>
                 {agents.map((a) => (
                   <option key={a.agent_id} value={a.agent_id}>
-                    {a.name} — {a.primary_language}
+                    {a.persona_name} — {a.name} ({a.primary_language})
                   </option>
                 ))}
               </select>
             </label>
           </div>
           <label className="field">
-            <span>Enquiry Note (what they asked about)</span>
-            <input name="note" placeholder="Asked about consultation timings and pricing" />
+            <span>Enquiry Context (optional)</span>
+            <input name="note" placeholder="Asked about pricing and available slots" />
           </label>
           <div>
-            <button className="btn btn-primary" type="submit">
-              Queue & Call Now
+            <button className="btn btn-primary" type="submit" disabled={!canDialExternal}>
+              Queue Instant Call
             </button>
           </div>
         </form>
       </section>
 
       {leadsRes.error ? <ErrorNotice error={leadsRes.error} /> : null}
-      {leadsRes.data && leadsRes.data.length === 0 ? (
+      {leads.length === 0 ? (
         <EmptyState
-          title="No leads queued yet"
-          detail="Enter your own mobile number above to test a real phone call right away (24/7)."
+          title="No leads yet"
+          detail="Connect your website or CRM under Instant Leads, or add a lead above."
         />
-      ) : null}
-
-      {leadsRes.data && leadsRes.data.length > 0 ? (
+      ) : view === "list" ? (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
                 <th>Lead</th>
-                <th>Enquiry Note</th>
+                <th>Context</th>
                 <th>Status</th>
                 <th>Attempts</th>
                 <th>Last Attempt (IST)</th>
@@ -170,7 +173,7 @@ export default async function CustomerLeadsPage({
               </tr>
             </thead>
             <tbody>
-              {leadsRes.data.map((lead) => (
+              {leads.map((lead) => (
                 <tr key={lead.lead_id}>
                   <td>
                     <strong>{lead.customer_name ?? "—"}</strong>
@@ -192,7 +195,7 @@ export default async function CustomerLeadsPage({
                   <td>
                     {lead.call_id ? (
                       <Link href={`/portal/calls/${lead.call_id}`} style={{ fontWeight: 600 }}>
-                        View transcript ({formatDuration(lead.duration_seconds ?? 0)})
+                        Transcript ({formatDuration(lead.duration_seconds ?? 0)})
                       </Link>
                     ) : (
                       <span className="muted">—</span>
@@ -203,7 +206,51 @@ export default async function CustomerLeadsPage({
             </tbody>
           </table>
         </div>
-      ) : null}
+      ) : (
+        <div className="pipeline-grid">
+          {columns.map((col) => (
+            <div key={col.title} className="pipeline-col">
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <strong style={{ fontSize: 14 }}>{col.title}</strong>
+                <span className="badge">{col.items.length}</span>
+              </div>
+              {col.items.length === 0 ? (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  No leads in this stage.
+                </div>
+              ) : (
+                col.items.map((lead) => (
+                  <div
+                    key={lead.lead_id}
+                    className="card"
+                    style={{ marginBottom: 0, padding: "10px 12px", display: "grid", gap: 4 }}
+                  >
+                    <strong style={{ fontSize: 13 }}>{lead.customer_name ?? lead.phone_e164}</strong>
+                    <div className="mono muted" style={{ fontSize: 12 }}>
+                      {lead.phone_e164}
+                    </div>
+                    {lead.note ? (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {lead.note}
+                      </div>
+                    ) : null}
+                    <div className="row" style={{ justifyContent: "space-between", marginTop: 4, fontSize: 12 }}>
+                      <span className="muted">{lead.source ?? "portal"}</span>
+                      {lead.call_id ? (
+                        <Link href={`/portal/calls/${lead.call_id}`} style={{ fontWeight: 600 }}>
+                          View call →
+                        </Link>
+                      ) : (
+                        <span className="muted">{formatDateTimeIST(lead.created_at)}</span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

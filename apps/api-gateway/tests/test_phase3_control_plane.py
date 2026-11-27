@@ -768,6 +768,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "email": kwargs["email"],
                 "full_name": kwargs["owner_name"],
                 "plan_slug": "pilot-payg",
+                "starter_credits_paise": kwargs.get("default_starter_credits_paise", 5000),
                 "api_key": "arohha_live_new",
             }
 
@@ -788,8 +789,35 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "slug": "care-dental",
                 "spoken_brand_name": "Care Dental",
                 "active_fact_version": 1,
-                "plan": {"slug": "pilot-payg", "voice_profile": {"pace": 1.05}},
+                "wallet_balance_paise": 5000,
+                "kyc_submitted": False,
+                "plan": {"slug": "pilot-payg", "billing_mode": "PREPAID_WALLET", "voice_profile": {"pace": 1.05}},
             }
+
+        async def quick_setup_employee(
+            self, tenant_id: uuid.UUID, payload: Mapping[str, Any]
+        ) -> dict[str, Any]:
+            return {
+                "agent": {
+                    "agent_id": str(uuid.uuid4()),
+                    "name": payload["role_title"],
+                    "persona_name": payload["employee_name"],
+                    "primary_language": payload["primary_language"],
+                },
+                "fact_graph": {"fact_graph_id": str(uuid.uuid4()), "version_number": 1, "status": "ACTIVE"},
+            }
+
+        async def submit_kyc_request(
+            self,
+            tenant_id: uuid.UUID,
+            user_id: uuid.UUID,
+            *,
+            entity_type: str,
+            legal_business_name: str,
+            tax_id: str,
+            dlt_entity_id: str | None = None,
+        ) -> dict[str, Any]:
+            return {"submitted": True, "legal_business_name": legal_business_name, "dlt_entity_id": dlt_entity_id}
 
         async def create_manual_fact_graph(
             self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
@@ -842,7 +870,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             return {"agent_id": str(agent_id), "deleted": True, "mode": "hard"}
 
         async def get_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
-            return None
+            return {"agent_id": str(agent_id), "name": "Test Agent", "primary_language": "te-IN"}
 
         async def get_telephony_overview(self, tenant_id: uuid.UUID) -> dict[str, Any]:
             return {
@@ -919,12 +947,20 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             }
 
         async def update_tenant_compliance(
-            self, tenant_id: uuid.UUID, *, kyc_status: str, a2p_declaration_ref: str | None
+            self,
+            tenant_id: uuid.UUID,
+            *,
+            kyc_status: str,
+            a2p_declaration_ref: str | None,
+            dlt_entity_id: str | None = None,
+            account_status: str | None = None,
         ) -> dict[str, Any]:
             return {
                 "tenant_id": str(tenant_id),
                 "kyc_status": kyc_status,
                 "a2p_declaration_ref": a2p_declaration_ref,
+                "dlt_entity_id": dlt_entity_id,
+                "account_status": account_status or "ACTIVE",
             }
 
         async def aclose(self) -> None:
@@ -973,7 +1009,36 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             },
         )
         assert reg.status_code == 201
+        assert reg.json()["starter_credits_paise"] == 5000
         tok = reg.json()["access_token"]
+
+        qsetup = client.post(
+            "/customer/v1/onboarding/quick-setup",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={
+                "job_mode": "INSTANT",
+                "employee_name": "Kavya",
+                "role_title": "Course Advisor",
+                "primary_language": "te-IN",
+                "gender": "female",
+                "prompt_summary": "Call new leads within 30s.",
+            },
+        )
+        assert qsetup.status_code == 201
+        assert qsetup.json()["agent"]["persona_name"] == "Kavya"
+
+        kyc_res = client.post(
+            "/customer/v1/compliance/kyc",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={
+                "entity_type": "BUSINESS",
+                "legal_business_name": "Care Dental Pvt Ltd",
+                "tax_id": "ABCDE1234F",
+                "acceptable_use_accepted": True,
+            },
+        )
+        assert kyc_res.status_code == 200
+        assert kyc_res.json()["submitted"] is True
 
         me = client.get("/customer/v1/auth/me", headers={"Authorization": f"Bearer {tok}"})
         assert me.status_code == 200
@@ -1143,6 +1208,9 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 if path == "/call/start":
                     assert payload["meter_billing"] is False
                     return 200, {"room": "playground-1", "token": "jwt", "livekit_url": "ws://127.0.0.1:7880"}
+                if path == "/call/owner":
+                    assert payload["meter_billing"] is True
+                    return 200, {"status": "answered", "room": "out-owner-1", "to_last4": "3210"}
                 assert path == "/lab/ask"
                 assert payload["enforce_agent_language"] is True
                 return 200, {"model": "gemini-3.5-flash", "spoken": [{"kind": "say", "text": "నమస్కారం"}], "escalated": False}
@@ -1156,6 +1224,14 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 )
                 assert pg_call.status_code == 200
                 assert pg_call.json()["room"] == "playground-1"
+
+                pg_owner = client.post(
+                    "/customer/v1/playground/call-owner",
+                    headers={"Authorization": f"Bearer {tok}"},
+                    json={"agent_id": str(aid)},
+                )
+                assert pg_owner.status_code == 200
+                assert pg_owner.json()["to_last4"] == "3210"
 
                 pg_ask = client.post(
                     "/customer/v1/playground/ask",

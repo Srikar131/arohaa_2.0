@@ -211,6 +211,8 @@ export interface SessionProfile {
   industry_vertical: string;
   owner_mobile_e164: string;
   kyc_status: string;
+  kyc_submitted?: boolean;
+  dlt_entity_id?: string | null;
   a2p_declaration_ref: string | null;
   active_fact_version: number | null;
   wallet_balance_paise: number;
@@ -362,6 +364,45 @@ export const getVoiceCatalog = () => customerFetch<VoiceCatalogResponse>("/voice
 
 export const listAgents = async () =>
   (await customerFetch<{ agents: CustomerAgent[] }>("/agents")).agents;
+
+export const getAgent = (agentId: string) =>
+  customerFetch<CustomerAgent>(`/agents/${encodeURIComponent(agentId)}`);
+
+export const quickSetupEmployee = (body: {
+  job_mode: "INSTANT" | "INBOUND" | "BULK";
+  employee_name: string;
+  role_title: string;
+  primary_language: "te-IN" | "hi-IN" | "en-IN";
+  gender: "male" | "female";
+  prompt_summary: string;
+  items?: Array<{ name: string; price_inr: number; duration_mins?: number; synonyms?: string[] }>;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  website_url?: string | null;
+  update_facts?: boolean;
+}) =>
+  customerFetch<{ agent: CustomerAgent; fact_graph: FactGraphVersion }>("/onboarding/quick-setup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const submitKyc = (body: {
+  entity_type: "INDIVIDUAL" | "BUSINESS";
+  legal_business_name: string;
+  tax_id: string;
+  dlt_entity_id?: string | null;
+  acceptable_use_accepted: boolean;
+}) =>
+  customerFetch<{ submitted: boolean; legal_business_name: string; dlt_entity_id?: string | null }>(
+    "/compliance/kyc",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
 
 export const createAgent = (body: Record<string, unknown>) =>
   customerFetch<CustomerAgent>("/agents", {

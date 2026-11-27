@@ -40,8 +40,8 @@ export default async function CustomerBillingPage({
   return (
     <>
       <PageHeader
-        title="Wallet, Plans & GST Invoices"
-        subtitle="Whole-paise prepaid/postpaid billing with transparent per-minute rates and automated GST tax invoices."
+        title="Credits & Billing"
+        subtitle="Pay only for connected talk time in 30-second pulses. Starter and top-up credits never expire."
       />
 
       {error ? (
@@ -86,7 +86,27 @@ export default async function CustomerBillingPage({
           </div>
 
           <section className="card">
-            <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Create Razorpay Wallet Top-Up Order</h2>
+            <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>What Calls Cost</h2>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="muted">
+              <li>
+                <strong>Connected talk time only:</strong>{" "}
+                {loaded.data.account
+                  ? `${formatRupeesFromPaise(loaded.data.account.rate_per_minute_paise)}/min (${formatRupeesFromPaise(loaded.data.account.pulse_cost_paise)} per 30s pulse)`
+                  : "₹6.00/min (₹3.00 per 30s pulse)"}
+                .
+              </li>
+              <li>
+                <strong>Unanswered calls cost ₹0:</strong> Ringing, busy, or switched-off numbers are never billed.
+              </li>
+              <li>
+                <strong>Building &amp; browser rehearsal are free:</strong> Rehearse your AI employee in browser
+                before dialing real phones.
+              </li>
+            </ul>
+          </section>
+
+          <section className="card">
+            <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Add Credits (Razorpay Top-Up)</h2>
             <form action={topupAction} className="row">
               <input
                 name="rupees"
