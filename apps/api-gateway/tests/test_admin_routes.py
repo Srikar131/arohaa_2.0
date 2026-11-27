@@ -262,6 +262,13 @@ def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
         Path(__file__).resolve().parents[3] / "infra" / "docker" / "api-gateway.Dockerfile"
     ).read_text(encoding="utf-8")
     assert dockerfile.count("COPY packages/database/redis_lua /srv/lib/redis_lua") == 2
+    dockerignore = (
+        Path(__file__).resolve().parents[3]
+        / "infra"
+        / "docker"
+        / "api-gateway.Dockerfile.dockerignore"
+    ).read_text(encoding="utf-8")
+    assert "!packages/database/redis_lua" in dockerignore
 
 
 @pytest.mark.asyncio
