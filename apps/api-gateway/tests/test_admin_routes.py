@@ -258,6 +258,11 @@ def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
         assert seeded.json()["seeded"] == 1
         assert len(seeded.json()["numbers"]) == 1
 
+    dockerfile = (
+        Path(__file__).resolve().parents[3] / "infra" / "docker" / "api-gateway.Dockerfile"
+    ).read_text(encoding="utf-8")
+    assert dockerfile.count("COPY packages/database/redis_lua /srv/lib/redis_lua") == 2
+
 
 @pytest.mark.asyncio
 async def test_manual_wallet_credit_uses_ledger_and_outbox_ignores_wallet_credit() -> None:

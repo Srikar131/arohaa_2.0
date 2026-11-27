@@ -38,6 +38,7 @@ import asyncpg  # noqa: E402
 from billing.journal import settle_direct  # noqa: E402
 from billing.money import PULSE_SECONDS, RENEWAL_LEAD_SECONDS  # noqa: E402
 from billing.rebuild import rebuild_wallet  # noqa: E402
+from billing.relay import deliver_wallet_credit  # noqa: E402
 from billing.runtime import RuntimeConfig, create_redis_cluster  # noqa: E402
 from billing.scripts import BillingScripts  # noqa: E402
 from billing.wallet import (  # noqa: E402
@@ -186,6 +187,30 @@ class CallMeter:
                 await rebuild_wallet(client, scripts, connection, self._tenant_id)
         else:
             raise BillingUnavailableError("the balance could not be loaded from the ledger")
+
+        if outcome.code == "INSUFFICIENT_FUNDS":
+            async with pool.acquire() as connection:
+                pending = await connection.fetch(
+                    "SELECT event_id FROM outbox_events "
+                    "WHERE tenant_id = $1 AND event_type = 'WALLET_CREDIT' AND status = 'PENDING' "
+                    "ORDER BY created_at ASC",
+                    self._tenant_id,
+                )
+                if pending:
+                    for row in pending:
+                        await deliver_wallet_credit(
+                            scripts, connection, self._tenant_id, row["event_id"]
+                        )
+                    outcome = await reserve_pulse(
+                        scripts,
+                        tenant_id=str(self._tenant_id),
+                        call_id=str(self._call_id),
+                        pulse_number=pulse_number,
+                        pulse_cost_paise=self._pulse_cost_paise,
+                        billing_mode=self._mode,
+                        credit_limit_paise=self._credit_limit_paise,
+                        worker_address=self._billing.worker_address,
+                    )
 
         if outcome.code in ("PULSE_RESERVED_OK", "PULSE_ALREADY_RESERVED"):
             self._reserved = max(self._reserved, pulse_number)

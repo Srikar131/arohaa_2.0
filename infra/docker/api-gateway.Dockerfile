@@ -28,6 +28,7 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin aroh
 COPY --from=builder /srv/venv /srv/venv
 COPY apps/api-gateway /srv/app
 COPY packages/database/billing /srv/lib/billing
+COPY packages/database/redis_lua /srv/lib/redis_lua
 ENV PATH="/srv/venv/bin:$PATH" \
     PYTHONPATH=/srv/lib \
     PYTHONUNBUFFERED=1 \
@@ -48,6 +49,7 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin aroh
 COPY --from=builder /srv/venv /srv/venv
 COPY --from=production-source /srv/app /srv/app
 COPY packages/database/billing /srv/lib/billing
+COPY packages/database/redis_lua /srv/lib/redis_lua
 # SC-117: the production signal, baked in. The provider gate refuses any mock with APP_ENV=production.
 ENV PATH="/srv/venv/bin:$PATH" \
     PYTHONPATH=/srv/lib \

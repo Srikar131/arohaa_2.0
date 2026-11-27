@@ -212,7 +212,12 @@ class AdminStore:
                 except Exception as err:
                     # Ledger is already updated; if Redis is cold or unreachable, rebuild_wallet
                     # will load the exact ledger balance on the tenant's next call.
-                    logger.warning("redis credit sync skipped for %s: %s", tenant_id, type(err).__name__)
+                    logger.warning(
+                        "redis credit sync skipped for %s: %s: %s",
+                        tenant_id,
+                        type(err).__name__,
+                        err,
+                    )
         return {
             "tenant_id": str(tenant_id),
             "payment_id": str(payment_id),

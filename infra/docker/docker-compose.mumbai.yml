@@ -324,6 +324,7 @@ services:
     env_file:
       - ../../.secrets/console.env
     environment:
+      REDIS_CLUSTER_URL: redis://172.31.250.11:7001
       GATEWAY_VENDOR_PORTS: ${GATEWAY_VENDOR_PORTS:-none}
       OUTBOX_POLL_SECONDS: "5"
       TZ: Asia/Kolkata

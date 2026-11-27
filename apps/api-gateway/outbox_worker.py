@@ -45,7 +45,8 @@ async def run_outbox_loop() -> None:
                 logger.debug("KMS decrypt fallback to UTF-8 secret for tenant %s", tenant_id)
         return blob.decode("utf-8", errors="replace")
 
-    relay = OutboxRelay(platform_url, secret_decryptor=_decrypt_secret)
+    redis_url = os.environ.get("REDIS_CLUSTER_URL", "").strip() or None
+    relay = OutboxRelay(platform_url, secret_decryptor=_decrypt_secret, redis_cluster_url=redis_url)
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

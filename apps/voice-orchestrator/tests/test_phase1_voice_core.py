@@ -518,3 +518,76 @@ def test_playground_sandbox_facts_and_strict_asr_lock() -> None:
     )
     assert opts.asr_language == "te-IN"
     assert opts.redetect_language is False
+
+
+@pytest.mark.asyncio
+async def test_call_meter_flushes_pending_wallet_credit_on_insufficient_funds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import call_billing
+    from billing.wallet import ReserveOutcome
+    from call_billing import Billing, CallMeter
+
+    tid = uuid.uuid4()
+    cid = uuid.uuid4()
+    ev_id = uuid.uuid4()
+
+    class _Tx:
+        async def __aenter__(self) -> _Tx:
+            return self
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    class _FakeConn:
+        async def fetch(self, sql: str, *_: Any) -> list[dict[str, Any]]:
+            assert "WALLET_CREDIT" in sql
+            return [{"event_id": ev_id}]
+
+        async def execute(self, *_: Any) -> str:
+            return "UPDATE 1"
+
+    class _AcquireCtx:
+        async def __aenter__(self) -> _FakeConn:
+            return _FakeConn()
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    class _FakePool:
+        def acquire(self) -> _AcquireCtx:
+            return _AcquireCtx()
+
+        async def execute(self, *_: Any) -> str:
+            return "UPDATE 1"
+
+    billing = Billing("redis://127.0.0.1:7001", None, "postgresql://u:p@127.0.0.1:5432/db", "w1")
+    billing._client = object()  # type: ignore[assignment]
+    billing._scripts = object()  # type: ignore[assignment]
+    billing._pool = _FakePool()  # type: ignore[assignment]
+    meter = CallMeter(billing, tid, cid)
+    meter._mode = "PREPAID_WALLET"
+    meter._pulse_cost_paise = 300
+
+    calls = 0
+
+    async def _fake_reserve_pulse(*_: Any, **__: Any) -> ReserveOutcome:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return ReserveOutcome(code="INSUFFICIENT_FUNDS", balance_paise=0, reserved_pulses=0)
+        return ReserveOutcome(code="PULSE_RESERVED_OK", balance_paise=49700, reserved_pulses=1)
+
+    delivered: list[uuid.UUID] = []
+
+    async def _fake_deliver(_scripts: Any, _conn: Any, _tenant: uuid.UUID, eid: uuid.UUID) -> str:
+        delivered.append(eid)
+        return "DELIVERED"
+
+    monkeypatch.setattr(call_billing, "reserve_pulse", _fake_reserve_pulse)
+    monkeypatch.setattr(call_billing, "deliver_wallet_credit", _fake_deliver)
+
+    admitted = await meter._reserve(1)
+    assert admitted is True
+    assert delivered == [ev_id]
+    assert meter.reserved_pulses == 1

@@ -30,6 +30,8 @@ class BillingScripts:
             source = path.read_text(encoding="utf-8")
             self._sources[path.stem] = source
             self._digests[path.stem] = hashlib.sha1(source.encode("utf-8"), usedforsecurity=False).hexdigest()
+        if not self._sources:
+            raise RuntimeError(f"no Redis Lua scripts found in {directory}")
 
     async def call(self, script: str, keys: Sequence[str], args: Sequence[str | int]) -> Any:
         digest = self._digests[script]
