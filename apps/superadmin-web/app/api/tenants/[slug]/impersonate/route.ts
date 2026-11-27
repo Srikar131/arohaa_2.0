@@ -14,13 +14,13 @@ function escapeHtml(value: string): string {
 
 export async function POST(
   _request: Request,
-  context: { params: Promise<{ id: string }> },
+  context: { params: Promise<{ slug: string }> },
 ): Promise<Response> {
   const jar = await cookies();
   if (!(await sessionIsValid(jar.get(SESSION_COOKIE)?.value))) {
     return NextResponse.json({ error: "Operator sign-in required." }, { status: 401 });
   }
-  const { id } = await context.params;
+  const { slug: id } = await context.params;
   try {
     const issued = await impersonateTenant(id);
     const customerUrl = (process.env.CUSTOMER_WEB_URL?.trim() || "http://localhost:3000").replace(
