@@ -129,5 +129,22 @@ set_line() {
 set_line DATABASE_URL "postgresql://arohha_app:${AROHHA_APP_DB_PASSWORD}@127.0.0.1:5432/arohha"
 set_line BILLING_DATABASE_URL "postgresql://arohha_platform:${AROHHA_PLATFORM_DB_PASSWORD}@127.0.0.1:5432/arohha"
 
+# 6. Seed default shared ingress + regional DID stock as arohha_platform (holds write RLS on telecom_number_inventory).
+compose exec -T -e PGPASSWORD="$AROHHA_PLATFORM_DB_PASSWORD" postgres \
+  psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -U arohha_platform -d arohha <<'SQL'
+INSERT INTO telecom_number_inventory (
+    e164_number, number_type, telecom_circle, provider, sip_trunk_uri,
+    max_concurrent_channels, monthly_rental_cost_paise, assigned_tenant_id, status
+) VALUES
+    ('+914047362900', 'SHARED_INGRESS_DID', 'Telangana', 'PLIVO', 'sip:plivo-mum', 240, 0, NULL, 'ACTIVE'),
+    ('+914048501101', 'DEDICATED_CITY_DID', 'Telangana (Hyderabad 040)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+    ('+918048502202', 'DEDICATED_CITY_DID', 'Karnataka (Bengaluru 080)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+    ('+912248503303', 'DEDICATED_CITY_DID', 'Maharashtra (Mumbai 022)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+    ('+911148504404', 'DEDICATED_CITY_DID', 'Delhi NCR (011)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+    ('+919849099101', 'DEDICATED_MOBILE_VMN', 'Pan-India Virtual Mobile', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE')
+ON CONFLICT (e164_number) DO NOTHING;
+SQL
+echo "ensured default regional DID stock"
+
 compose ps
 echo "the data layer is up"

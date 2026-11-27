@@ -40,17 +40,4 @@ ALTER TABLE campaign_leads
 
 GRANT INSERT (agent_id), UPDATE (agent_id) ON campaign_leads TO arohha_app, arohha_platform;
 
--- 4. Seed unassigned shared ingress + regional city DID / VMN pool stock
-INSERT INTO telecom_number_inventory (
-    e164_number, number_type, telecom_circle, provider, sip_trunk_uri,
-    max_concurrent_channels, monthly_rental_cost_paise, assigned_tenant_id, status
-) VALUES
-    ('+914047362900', 'SHARED_INGRESS_DID', 'Telangana', 'PLIVO', 'sip:plivo-mum', 240, 0, NULL, 'ACTIVE'),
-    ('+914048501101', 'DEDICATED_CITY_DID', 'Telangana (Hyderabad 040)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
-    ('+918048502202', 'DEDICATED_CITY_DID', 'Karnataka (Bengaluru 080)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
-    ('+912248503303', 'DEDICATED_CITY_DID', 'Maharashtra (Mumbai 022)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
-    ('+911148504404', 'DEDICATED_CITY_DID', 'Delhi NCR (011)', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
-    ('+919849099101', 'DEDICATED_MOBILE_VMN', 'Pan-India Virtual Mobile', 'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE')
-ON CONFLICT (e164_number) DO NOTHING;
-
 COMMIT;
