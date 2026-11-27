@@ -99,7 +99,11 @@ class OutboxRelay:
 
             assert self._redis_cluster_url is not None
             client = create_redis_cluster(
-                RuntimeConfig(database_url=self._database_url, redis_url=self._redis_cluster_url)
+                RuntimeConfig(
+                    database_url=self._database_url,
+                    redis_url=self._redis_cluster_url,
+                    remap_host=None,
+                )
             )
             await client.initialize()
             self._redis_client = client
