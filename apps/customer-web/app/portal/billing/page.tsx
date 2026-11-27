@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { ErrorNotice, KpiCard, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import { createTopupOrder, getBillingSummary } from "@/lib/customer-api";
@@ -9,14 +10,31 @@ export const dynamic = "force-dynamic";
 async function topupAction(form: FormData) {
   "use server";
   const rupees = Number(form.get("rupees"));
-  if (Number.isFinite(rupees) && rupees >= 100) {
-    const amountPaise = Math.round(rupees) * 100;
-    await createTopupOrder(amountPaise).catch(() => undefined);
+  if (!Number.isFinite(rupees) || rupees < 100) {
+    redirect("/portal/billing?error=Minimum%20top-up%20is%20100%20INR.");
+  }
+  const amountPaise = Math.round(rupees) * 100;
+  let orderId = "";
+  let errMsg = "Could not create top-up order.";
+  try {
+    const order = await createTopupOrder(amountPaise);
+    orderId = order.order_id;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!orderId) {
+    redirect(`/portal/billing?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/billing");
+  redirect(`/portal/billing?order=${encodeURIComponent(orderId)}`);
 }
 
-export default async function CustomerBillingPage() {
+export default async function CustomerBillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; order?: string }>;
+}) {
+  const { error, order } = await searchParams;
   const loaded = await tryLoad(() => getBillingSummary());
 
   return (
@@ -25,6 +43,17 @@ export default async function CustomerBillingPage() {
         title="Wallet, Plans & GST Invoices"
         subtitle="Whole-paise prepaid/postpaid billing with transparent per-minute rates and automated GST tax invoices."
       />
+
+      {error ? (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {order ? (
+        <p className="notice">
+          Razorpay top-up order created: <span className="mono">{order}</span>
+        </p>
+      ) : null}
 
       {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
 

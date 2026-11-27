@@ -99,6 +99,7 @@ _GENERIC_KEY_WORDS = frozenset(
         "options",
         "open",
         "free",
+        "visit",
     ]
 )
 

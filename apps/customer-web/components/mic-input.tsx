@@ -82,6 +82,12 @@ export function VoiceTextarea({
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   useEffect(() => {
+    if (!listening) {
+      setLang(defaultLang);
+    }
+  }, [defaultLang, listening]);
+
+  useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
     };
@@ -165,8 +171,8 @@ export function VoiceTextarea({
             style={{ width: "auto", fontSize: 12, padding: "4px 8px" }}
           >
             <option value="en-IN">Mic: English</option>
-            <option value="hi-IN">Mic: Hindi</option>
-            <option value="te-IN">Mic: Telugu</option>
+            <option value="hi-IN">Mic: Hindi (हिन्दी)</option>
+            <option value="te-IN">Mic: Telugu (తెలుగు)</option>
           </select>
           <button
             type="button"
@@ -181,6 +187,7 @@ export function VoiceTextarea({
       <textarea
         name={name}
         rows={rows}
+        lang={lang}
         value={currentValue}
         onChange={(e) => setValue(e.target.value)}
         placeholder={placeholder}

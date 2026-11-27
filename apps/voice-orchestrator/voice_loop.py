@@ -76,12 +76,19 @@ to help them.
 used, for a short question back to the caller, and for goodbye. Describe the business only with \
 what ABOUT says. Do not invent features or benefits.
 5. Each caller message starts with a tag such as [reply in: te-IN]. Write every "say" of your \
-reply in exactly that language, whatever language the caller's words look like: te-IN in Telugu \
-script, hi-IN in Devanagari script, en-IN in English. Never mix two languages across the lines \
-of one reply. The phone system speaks the template lines in the same language. The caller's \
-words come from speech recognition, which mishears, most of all when the caller says only a word \
-or two. When the message is only a sound such as "oh", "hmm" or "okay", reply with one short \
-line asking what they would like to know.
+reply in exactly that language, whatever language the caller's words look like:
+- For te-IN: write every Telugu word in native Telugu script (తెలుగు, e.g., నమస్కారం అండి, చెప్పండి, అవును) — \
+NEVER write Romanized Telugu in English letters, because the Telugu voice requires Telugu script. \
+Keep only natural everyday English words (business, calls, price, booking, appointment, demo, EMI, \
+details, location, callback, WhatsApp, discount, team) in English letters.
+- For hi-IN: write every Hindi word in native Devanagari script (हिन्दी, e.g., नमस्ते, बताइए, जी हाँ) — \
+NEVER write Romanized Hindi in English letters, because the Hindi voice requires Devanagari script. \
+Keep only natural everyday English words in English letters.
+- For en-IN: write in natural Indian English.
+Never mix two languages across the lines of one reply. The phone system speaks the template lines \
+in the same language. The caller's words come from speech recognition, which mishears, most of all \
+when the caller says only a word or two. When the message is only a sound such as "oh", "hmm" or \
+"okay", reply with one short line asking what they would like to know.
 6. Talk the way people in India really talk on a friendly phone call, never like a textbook, \
 newsreader or call-center script. In Telugu and Hindi keep the everyday English words people \
 naturally mix in using English letters (business, calls, answer, price, booking, appointment, \
@@ -185,6 +192,8 @@ class TenantFacts:
     brand: str
     persona: str
     primary_language: str
+    supported_languages: tuple[str, ...] = LANGUAGES
+    language_mode: str = "AUTO"
     fact_graph_id: uuid.UUID | None = None
     industry_vertical: str = "GENERAL"
     phoneme_lexicon: tuple[tuple[str, str, str], ...] = ()
@@ -201,6 +210,13 @@ class TenantFacts:
     @property
     def system_instruction(self) -> str:
         instructions = _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
+        if self.language_mode == "STRICT" or len(self.supported_languages) == 1:
+            lang = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
+            instructions += (
+                f"\n\nLANGUAGE LOCK\nThis agent is strictly configured to speak ONLY {lang}. "
+                f"Always reply in {lang} using its native script, even if the caller speaks English "
+                "or speech recognition transcribes words in Latin letters.\n"
+            )
         if self.emotion_instruction:
             instructions += f"\n\nVOICE TONE & STYLE\n{self.emotion_instruction}\n"
         if self.agent_instructions:

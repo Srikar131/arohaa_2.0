@@ -1367,11 +1367,261 @@ class CustomerStore:
     async def list_numbers(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
-                "SELECT number_id, e164_number, number_type, telecom_circle, status "
+                "SELECT number_id, e164_number, number_type, telecom_circle, status, assigned_agent_id "
                 "FROM telecom_number_inventory WHERE assigned_tenant_id = $1 ORDER BY e164_number",
                 tenant_id,
             )
             return [_row_to_dict(r) for r in rows]
+
+    async def get_telephony_overview(self, tenant_id: uuid.UUID) -> dict[str, Any]:
+        assigned = await self.list_numbers(tenant_id)
+        async with self._tenant_tx(tenant_id) as conn:
+            t_row = await conn.fetchrow(
+                "SELECT owner_mobile_e164, carrier_operator, forwarding_setup_method, "
+                "  forwarding_verified, forwarding_agent_id "
+                "FROM tenants WHERE tenant_id = $1",
+                tenant_id,
+            )
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            pool_rows = await conn.fetch(
+                "SELECT number_id, e164_number, number_type, telecom_circle, provider "
+                "FROM telecom_number_inventory "
+                "WHERE assigned_tenant_id IS NULL AND status = 'ACTIVE' "
+                "  AND number_type IN ('DEDICATED_CITY_DID', 'DEDICATED_MOBILE_VMN') "
+                "ORDER BY number_type, telecom_circle, e164_number"
+            )
+            shared_did = await conn.fetchval(
+                "SELECT e164_number FROM telecom_number_inventory "
+                "WHERE number_type = 'SHARED_INGRESS_DID' AND status = 'ACTIVE' "
+                "ORDER BY created_at ASC LIMIT 1"
+            )
+            byoc_rows = await conn.fetch(
+                "SELECT trunk_id, name, provider, direction, sip_address, max_concurrent_channels, "
+                "  health_status, is_active, created_at "
+                "FROM sip_trunks WHERE tenant_id = $1 ORDER BY created_at DESC",
+                tenant_id,
+            )
+        fwd = _row_to_dict(t_row) if t_row is not None else {}
+        fwd["shared_ingress_did"] = str(shared_did) if shared_did else "+914047362900"
+        return {
+            "assigned_numbers": assigned,
+            "available_pool": [_row_to_dict(r) for r in pool_rows],
+            "forwarding": fwd,
+            "byoc_trunks": [_row_to_dict(r) for r in byoc_rows],
+        }
+
+    async def _verify_tenant_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID | None) -> None:
+        if agent_id is None:
+            return
+        async with self._tenant_tx(tenant_id) as conn:
+            found = await conn.fetchval(
+                "SELECT 1 FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                tenant_id,
+                agent_id,
+            )
+        if not found:
+            raise ValueError("Selected AI agent was not found for this business.")
+
+    async def claim_pool_number(
+        self, tenant_id: uuid.UUID, number_id: uuid.UUID, *, agent_id: uuid.UUID | None = None
+    ) -> dict[str, Any]:
+        await self._verify_tenant_agent(tenant_id, agent_id)
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                UPDATE telecom_number_inventory
+                SET assigned_tenant_id = $2,
+                    assigned_agent_id = $3
+                WHERE number_id = $1
+                  AND assigned_tenant_id IS NULL
+                  AND status = 'ACTIVE'
+                  AND number_type IN ('DEDICATED_CITY_DID', 'DEDICATED_MOBILE_VMN')
+                RETURNING number_id, e164_number, number_type, telecom_circle, provider,
+                          status, assigned_agent_id
+                """,
+                number_id,
+                tenant_id,
+                agent_id,
+            )
+        if row is None:
+            raise LookupError("That number is no longer available in the pool.")
+        return _row_to_dict(row)
+
+    async def update_number_agent(
+        self, tenant_id: uuid.UUID, number_id: uuid.UUID, *, agent_id: uuid.UUID | None
+    ) -> dict[str, Any] | None:
+        await self._verify_tenant_agent(tenant_id, agent_id)
+        async with self._tenant_tx(tenant_id) as conn:
+            row = await conn.fetchrow(
+                """
+                UPDATE telecom_number_inventory
+                SET assigned_agent_id = $3
+                WHERE number_id = $1 AND assigned_tenant_id = $2
+                RETURNING number_id, e164_number, number_type, telecom_circle, status, assigned_agent_id
+                """,
+                number_id,
+                tenant_id,
+                agent_id,
+            )
+            return _row_to_dict(row) if row is not None else None
+
+    async def release_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> bool:
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT provider FROM telecom_number_inventory "
+                "WHERE number_id = $1 AND assigned_tenant_id = $2",
+                number_id,
+                tenant_id,
+            )
+            if row is None:
+                return False
+            if str(row["provider"]) == "BYOT":
+                await conn.execute(
+                    "UPDATE telecom_number_inventory "
+                    "SET assigned_tenant_id = NULL, assigned_agent_id = NULL, status = 'RETIRED' "
+                    "WHERE number_id = $1 AND assigned_tenant_id = $2",
+                    number_id,
+                    tenant_id,
+                )
+            else:
+                await conn.execute(
+                    "UPDATE telecom_number_inventory "
+                    "SET assigned_tenant_id = NULL, assigned_agent_id = NULL "
+                    "WHERE number_id = $1 AND assigned_tenant_id = $2",
+                    number_id,
+                    tenant_id,
+                )
+            return True
+
+    async def update_forwarding_config(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        carrier_operator: str,
+        forwarding_setup_method: str,
+        agent_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        carrier = carrier_operator.strip().upper()
+        if carrier not in {"JIO", "AIRTEL", "VI", "BSNL", "SIP_BYOT"}:
+            raise ValueError("Unsupported carrier operator.")
+        method = forwarding_setup_method.strip().upper()
+        if method not in {"NATIVE_OS_SETTINGS", "CARRIER_APP", "DEDICATED_DID", "LEGACY_USSD", "SIP_BYOT"}:
+            raise ValueError("Unsupported forwarding setup method.")
+        await self._verify_tenant_agent(tenant_id, agent_id)
+        async with self._tenant_tx(tenant_id) as conn:
+            row = await conn.fetchrow(
+                """
+                UPDATE tenants
+                SET carrier_operator = $2,
+                    forwarding_setup_method = $3,
+                    forwarding_agent_id = $4
+                WHERE tenant_id = $1
+                RETURNING owner_mobile_e164, carrier_operator, forwarding_setup_method,
+                          forwarding_verified, forwarding_agent_id
+                """,
+                tenant_id,
+                carrier,
+                method,
+                agent_id,
+            )
+            assert row is not None
+            return _row_to_dict(row)
+
+    async def register_byoc_number(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        e164_number: str,
+        provider: str,
+        telecom_circle: str,
+        sip_address: str,
+        auth_username: str | None = None,
+        direction: str = "BOTH",
+        agent_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        clean_phone = normalise_phone(e164_number)
+        clean_provider = provider.strip().upper()
+        if clean_provider not in {"PLIVO", "EXOTEL_VSIP", "VOBIZ", "TATA_TELE", "AIRTEL_IQ", "BYOT"}:
+            raise ValueError("Provider must be one of PLIVO, EXOTEL_VSIP, VOBIZ, TATA_TELE, AIRTEL_IQ, BYOT.")
+        clean_dir = direction.strip().upper()
+        if clean_dir not in {"INBOUND", "OUTBOUND", "BOTH"}:
+            clean_dir = "BOTH"
+        clean_sip = sip_address.strip()
+        if not clean_sip or len(clean_sip) < 4 or " " in clean_sip:
+            raise ValueError("Valid SIP Trunk domain/IP (e.g. sip.exotel.com) is required.")
+        lower_sip = clean_sip.lower()
+        if any(
+            bad in lower_sip for bad in ("127.0.0.1", "localhost", "169.254.")
+        ) or lower_sip.startswith("0."):
+            raise ValueError("SIP address cannot point to a loopback or metadata address.")
+        await self._verify_tenant_agent(tenant_id, agent_id)
+
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            slug = await conn.fetchval("SELECT slug FROM tenants WHERE tenant_id = $1", tenant_id)
+            trunk_name = f"byoc-{slug or str(tenant_id)[:8]}-{clean_phone[-4:]}"
+            trunk_row = await conn.fetchrow(
+                """
+                INSERT INTO sip_trunks (
+                    name, provider, direction, sip_address, auth_username,
+                    max_concurrent_channels, max_cps, cost_per_minute_subpaise,
+                    priority, tenant_id, is_active, health_status
+                )
+                VALUES ($1, $2, $3, $4, $5, 60, 10, 0, 50, $6, TRUE, 'HEALTHY')
+                ON CONFLICT (name) DO UPDATE SET
+                    provider = EXCLUDED.provider,
+                    direction = EXCLUDED.direction,
+                    sip_address = EXCLUDED.sip_address,
+                    auth_username = EXCLUDED.auth_username,
+                    tenant_id = EXCLUDED.tenant_id,
+                    is_active = TRUE,
+                    health_status = 'HEALTHY'
+                RETURNING trunk_id, name, provider, direction, sip_address
+                """,
+                trunk_name,
+                clean_provider,
+                clean_dir,
+                clean_sip,
+                auth_username.strip() if auth_username and auth_username.strip() else None,
+                tenant_id,
+            )
+            assert trunk_row is not None
+            sip_uri = clean_sip if clean_sip.startswith("sip:") else f"sip:{clean_sip}"
+            existing_num = await conn.fetchrow(
+                "SELECT number_id, assigned_tenant_id FROM telecom_number_inventory WHERE e164_number = $1",
+                clean_phone,
+            )
+            if existing_num is not None and existing_num["assigned_tenant_id"] not in (None, tenant_id):
+                raise ValueError("This phone number is already registered to another account.")
+            num_row = await conn.fetchrow(
+                """
+                INSERT INTO telecom_number_inventory (
+                    e164_number, number_type, telecom_circle, provider, sip_trunk_uri,
+                    max_concurrent_channels, monthly_rental_cost_paise, assigned_tenant_id,
+                    assigned_agent_id, status
+                )
+                VALUES ($1, 'DEDICATED_MOBILE_VMN', $2, 'BYOT', $3, 60, 0, $4, $5, 'ACTIVE')
+                ON CONFLICT (e164_number) DO UPDATE SET
+                    telecom_circle = EXCLUDED.telecom_circle,
+                    provider = 'BYOT',
+                    sip_trunk_uri = EXCLUDED.sip_trunk_uri,
+                    assigned_tenant_id = EXCLUDED.assigned_tenant_id,
+                    assigned_agent_id = EXCLUDED.assigned_agent_id,
+                    status = 'ACTIVE'
+                RETURNING number_id, e164_number, number_type, telecom_circle, provider,
+                          status, assigned_agent_id
+                """,
+                clean_phone,
+                telecom_circle.strip()[:30] or "Pan-India BYOC",
+                sip_uri[:255],
+                tenant_id,
+                agent_id,
+            )
+            assert num_row is not None
+        return {"number": _row_to_dict(num_row), "trunk": _row_to_dict(trunk_row)}
 
     async def get_billing_summary(self, tenant_id: uuid.UUID) -> dict[str, Any]:
         async with self._tenant_tx(tenant_id) as conn:

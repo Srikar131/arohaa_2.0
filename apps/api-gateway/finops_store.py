@@ -436,6 +436,33 @@ class FinOpsStore:
             assert row is not None
             return _to_json(row)
 
+    async def seed_default_did_pool(self) -> list[dict[str, Any]]:
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                INSERT INTO telecom_number_inventory (
+                    e164_number, number_type, telecom_circle, provider, sip_trunk_uri,
+                    max_concurrent_channels, monthly_rental_cost_paise, assigned_tenant_id, status
+                ) VALUES
+                    ('+914047362900', 'SHARED_INGRESS_DID', 'Telangana',
+                     'PLIVO', 'sip:plivo-mum', 240, 0, NULL, 'ACTIVE'),
+                    ('+914048501101', 'DEDICATED_CITY_DID', 'Telangana (Hyderabad 040)',
+                     'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+                    ('+918048502202', 'DEDICATED_CITY_DID', 'Karnataka (Bengaluru 080)',
+                     'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+                    ('+912248503303', 'DEDICATED_CITY_DID', 'Maharashtra (Mumbai 022)',
+                     'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+                    ('+911148504404', 'DEDICATED_CITY_DID', 'Delhi NCR (011)',
+                     'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE'),
+                    ('+919849099101', 'DEDICATED_MOBILE_VMN', 'Pan-India Virtual Mobile',
+                     'PLIVO', 'sip:plivo-mum', 60, 19900, NULL, 'ACTIVE')
+                ON CONFLICT (e164_number) DO NOTHING
+                RETURNING number_id, e164_number, number_type, telecom_circle, provider, status
+                """
+            )
+        return [_to_json(r) for r in rows]
+
     async def aclose(self) -> None:
         pool, self._pool = self._pool, None
         if pool is not None:

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { ModelLab } from "@/components/model-lab";
 import { attempt, PageHead, Problem } from "@/components/ui";
@@ -15,7 +16,11 @@ export default async function VoicesPage() {
       <PageHead
         title="Voices and models"
         lead="Hear voices from every engine read the same sentence, your cloned voices included, and put the same question to every model. Both run on the Mumbai server against the live vendors."
-      />
+      >
+        <Link className="btn btn-primary" href="/playground">
+          Open Live Product Playground →
+        </Link>
+      </PageHead>
       {options.error ? <Problem error={options.error} /> : null}
       {tenants.error ? <Problem error={tenants.error} /> : null}
       {options.data ? (

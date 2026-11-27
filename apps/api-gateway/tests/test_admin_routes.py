@@ -34,6 +34,11 @@ class FakeStore:
     async def tenants(self) -> list[dict[str, Any]]:
         return [{"slug": "arohha"}]
 
+    async def tenant_agents(self, slug: str) -> list[dict[str, Any]] | None:
+        if slug != "arohha":
+            return None
+        return [{"agent_id": str(CALL_ID), "name": "Receptionist", "primary_language": "te-IN"}]
+
     async def call_business_summary(self) -> list[dict[str, Any]]:
         return [
             {
@@ -229,3 +234,113 @@ def test_escalation_reply_records_owner_answer_and_callback() -> None:
             ).status_code
             == 404
         )
+
+
+def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
+    class FakeFinOps:
+        async def seed_default_did_pool(self) -> list[dict[str, Any]]:
+            return [{"number_id": str(CALL_ID), "e164_number": "+914048501101"}]
+
+        async def aclose(self) -> None:
+            return None
+
+    app = app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))
+    app.state.finops_store = FakeFinOps()
+    with TestClient(app) as client:
+        assert client.get("/admin/v1/tenants/arohha/agents").status_code == 401
+        ok = client.get("/admin/v1/tenants/arohha/agents", headers=AUTH)
+        assert ok.status_code == 200
+        assert ok.json()["agents"][0]["primary_language"] == "te-IN"
+        assert client.get("/admin/v1/tenants/missing/agents", headers=AUTH).status_code == 404
+
+        seeded = client.post("/admin/v1/fleet/seed-pool", headers=AUTH)
+        assert seeded.status_code == 201
+        assert seeded.json()["seeded"] == 1
+        assert len(seeded.json()["numbers"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_manual_wallet_credit_uses_ledger_and_outbox_ignores_wallet_credit() -> None:
+    from billing.journal import (
+        ACCOUNT_CUSTOMER_WALLET,
+        ACCOUNT_PLATFORM_CREDIT,
+        REFERENCE_MANUAL_ADJUSTMENT,
+        post_manual_wallet_credit,
+    )
+    from outbox_relay import OutboxRelay
+
+    executed: list[tuple[str, tuple[Any, ...]]] = []
+    ev_id = uuid.uuid4()
+
+    class _Tx:
+        async def __aenter__(self) -> None:
+            return None
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    class _FakeConn:
+        def transaction(self) -> _Tx:
+            return _Tx()
+
+        async def execute(self, sql: str, *args: Any) -> str:
+            executed.append((sql, args))
+            return "UPDATE 1"
+
+        async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any]:
+            executed.append((sql, args))
+            return {"tenant_id": CALL_ID}
+
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            executed.append((sql, args))
+            if "SELECT balance_after_paise" in sql:
+                return 0
+            if "INSERT INTO ledger_journal_entries" in sql:
+                return uuid.uuid4()
+            if "INSERT INTO outbox_events" in sql:
+                return ev_id
+            return None
+
+    returned_ev = await post_manual_wallet_credit(
+        _FakeConn(),
+        tenant_id=CALL_ID,
+        adjustment_id=uuid.uuid4(),
+        amount_paise=50000,
+    )
+    assert returned_ev == ev_id
+    all_sql = "\n".join(sql for sql, _ in executed)
+    assert "INSERT INTO payments" not in all_sql
+    assert "INSERT INTO billing_accounts" in all_sql
+    ledger_call = next(args for sql, args in executed if "INSERT INTO ledger_journal_entries" in sql)
+    assert REFERENCE_MANUAL_ADJUSTMENT in ledger_call
+    assert ACCOUNT_PLATFORM_CREDIT in ledger_call
+    assert ACCOUNT_CUSTOMER_WALLET in ledger_call
+    assert 50000 in ledger_call
+
+    captured_fetch: list[str] = []
+
+    class _FakeRelayPool:
+        def acquire(self) -> _Tx:
+            return _Tx()
+
+    class _AcquireConn:
+        async def fetch(self, sql: str, *_: Any) -> list[Any]:
+            captured_fetch.append(sql)
+            return []
+
+    relay = OutboxRelay("postgresql://u:p@127.0.0.1:5432/db")
+
+    class _AcqCtx:
+        async def __aenter__(self) -> _AcquireConn:
+            return _AcquireConn()
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    class _Pool:
+        def acquire(self) -> _AcqCtx:
+            return _AcqCtx()
+
+    relay._pool = _Pool()  # type: ignore[assignment]
+    await relay.dispatch_pending_batch(limit=10)
+    assert "event_type <> 'WALLET_CREDIT'" in captured_fetch[0]

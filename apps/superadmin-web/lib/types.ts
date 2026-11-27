@@ -92,6 +92,20 @@ export interface Tenant {
   last_call_at: string | null;
 }
 
+export interface TenantAgentSummary {
+  agent_id: string;
+  name: string;
+  role: string;
+  vertical: string;
+  persona_name: string;
+  primary_language: string;
+  supported_languages: string[];
+  voice_config: Record<string, unknown>;
+  system_instructions: string;
+  tools_enabled: string[];
+  is_active: boolean;
+}
+
 export interface Call {
   call_id: string;
   tenant: string;

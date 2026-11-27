@@ -2,7 +2,7 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { VoiceTextarea } from "@/components/mic-input";
+import { KnowledgeStudio, type CatalogItemRow } from "@/components/knowledge-studio";
 import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import {
   activateFactGraph,
@@ -162,6 +162,18 @@ export default async function KnowledgePage({
   const { error, saved, welcome } = await searchParams;
   const [loaded, meRes] = await Promise.all([tryLoad(() => listFactGraphs()), tryLoad(() => getMe())]);
   const me = meRes.data;
+  const activeGraph = (loaded.data ?? []).find((g) => g.status === "ACTIVE") ?? (loaded.data ?? [])[0];
+  const initialItems: CatalogItemRow[] = activeGraph
+    ? Object.entries(activeGraph.entity_price_map ?? {}).map(([key, val]) => {
+        const digits = String(val).replace(/[^0-9]/g, "");
+        return {
+          name: key.replaceAll("_", " "),
+          priceInr: digits || "0",
+          durationMins: "30",
+          synonyms: key.replaceAll("_", ", "),
+        };
+      })
+    : [];
 
   return (
     <>
@@ -196,126 +208,13 @@ export default async function KnowledgePage({
         </p>
       ) : null}
 
-      <section className="card">
-        <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Enter Business Details, Catalog & Policies</h2>
-        <form action={saveManualFactsAction} style={{ display: "grid", gap: 12 }}>
-          <div className="form-grid">
-            <label className="field">
-              <span>Business Brand Name</span>
-              <input name="brand_name" defaultValue={me?.spoken_brand_name ?? ""} required />
-            </label>
-            <label className="field">
-              <span>AI Assistant Name</span>
-              <input name="persona_name" defaultValue="Sri" required />
-            </label>
-            <label className="field">
-              <span>Primary Language</span>
-              <select name="primary_language" defaultValue="te-IN">
-                <option value="te-IN">Telugu (te-IN)</option>
-                <option value="hi-IN">Hindi (hi-IN)</option>
-                <option value="en-IN">Indian English (en-IN)</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Public Contact Phone</span>
-              <input name="business_phone" defaultValue={me?.owner_mobile_e164 ?? ""} placeholder="+919876543210" />
-            </label>
-          </div>
-
-          <div className="form-grid">
-            <label className="field">
-              <span>Address Line</span>
-              <input name="address_line1" defaultValue="Road No 12, Banjara Hills" required />
-            </label>
-            <label className="field">
-              <span>City</span>
-              <input name="address_city" defaultValue="Hyderabad" required />
-            </label>
-            <label className="field">
-              <span>State</span>
-              <input name="address_state" defaultValue="Telangana" required />
-            </label>
-            <label className="field">
-              <span>Pincode (6 digits)</span>
-              <input name="address_pincode" defaultValue="500034" pattern="[1-9][0-9]{5}" required />
-            </label>
-          </div>
-
-          <div className="form-grid">
-            <label className="field">
-              <span>Opens At (24h HH:MM)</span>
-              <input name="open_time" defaultValue="09:30" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required />
-            </label>
-            <label className="field">
-              <span>Closes At (24h HH:MM)</span>
-              <input name="close_time" defaultValue="20:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required />
-            </label>
-            <label className="field">
-              <span>Open on Sundays?</span>
-              <select name="sunday_open" defaultValue="no">
-                <option value="no">Closed on Sunday</option>
-                <option value="yes">Open on Sunday</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Callback SLA (minutes)</span>
-              <input type="number" name="callback_sla_minutes" defaultValue={30} min={5} max={1440} />
-            </label>
-          </div>
-
-          <VoiceTextarea
-            label="Services & Prices (one per line: Name | Price INR | Optional Duration Mins | Optional Synonyms)"
-            name="items_text"
-            rows={4}
-            defaultValue={"General Consultation | 500 | 30 | checkup, consultation, doctor visit\nDental Scaling | 1200 | 45 | cleaning, scaling, polishing"}
-            required
-            appendSeparator={"\n"}
-            hint="Use Speak (Mic) to dictate offerings, then format as Name | Price INR."
-          />
-
-          <VoiceTextarea
-            label="Policies (one per line: key | yes/no/escalate | Optional spoken English sentence)"
-            name="policies_text"
-            rows={3}
-            defaultValue={"parking_available | yes | Yes, free customer parking is available.\nhome_visit | no | No, home visit is not available right now.\nupi_accepted | yes | Yes, we accept UPI and card payments."}
-            appendSeparator={"\n"}
-          />
-
-          <div className="form-grid">
-            <label className="field">
-              <span>Discount Policy</span>
-              <select name="bargaining_policy" defaultValue="ZERO_DISCOUNT">
-                <option value="ZERO_DISCOUNT">Fixed Prices (No Discount)</option>
-                <option value="ALLOW_UP_TO_X_PCT">Allow Discount up to %</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Max Discount % (if allowed)</span>
-              <input type="number" name="max_discount_pct" defaultValue={0} min={0} max={50} />
-            </label>
-          </div>
-
-          <VoiceTextarea
-            label="About Your Business (plain sentences without digits, one per line)"
-            name="about_text"
-            rows={3}
-            defaultValue={"We provide specialist care with transparent pricing and warm service.\nCallers can book appointments in Telugu, Hindi, or English."}
-            appendSeparator={"\n"}
-            hint="Click Speak (Mic) and describe your business naturally in English, Hindi, or Telugu."
-          />
-
-          <div className="row" style={{ gap: 10 }}>
-            <button className="btn btn-primary" type="submit">
-              Save &amp; Activate Business Facts
-            </button>
-            {me?.active_fact_version !== null ? (
-              <Link className="btn" href="/portal/agents">
-                Next: Step 2 — Configure AI Agent Team →
-              </Link>
-            ) : null}
-          </div>
-        </form>
-      </section>
+      <KnowledgeStudio
+        brandName={me?.spoken_brand_name ?? ""}
+        ownerMobile={me?.owner_mobile_e164 ?? ""}
+        hasActiveFacts={me?.active_fact_version !== null}
+        initialItems={initialItems}
+        saveManualFactsAction={saveManualFactsAction}
+      />
 
       <section className="card">
         <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Or Import From Your Website URL</h2>

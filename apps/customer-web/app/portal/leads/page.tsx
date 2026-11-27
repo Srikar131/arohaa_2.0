@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
-import { createLead, getMe, listLeads } from "@/lib/customer-api";
+import { createLead, getMe, listAgents, listLeads } from "@/lib/customer-api";
 import { formatDateTimeIST, formatDuration, formatRupeesFromPaise } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ async function addLeadAction(form: FormData) {
   const name = String(form.get("name") ?? "").trim();
   const source = String(form.get("source") ?? "portal").trim();
   const note = String(form.get("note") ?? "").trim();
+  const agentId = String(form.get("agent_id") ?? "").trim();
 
   let ok = false;
   let errMsg = "Could not queue lead call.";
@@ -23,6 +24,7 @@ async function addLeadAction(form: FormData) {
       name: name || undefined,
       source: source || "portal",
       note: note || undefined,
+      agent_id: agentId || undefined,
     });
     ok = true;
   } catch (err) {
@@ -41,8 +43,13 @@ export default async function CustomerLeadsPage({
   searchParams: Promise<{ error?: string; queued?: string }>;
 }) {
   const { error, queued } = await searchParams;
-  const [leadsRes, meRes] = await Promise.all([tryLoad(() => listLeads()), tryLoad(() => getMe())]);
+  const [leadsRes, meRes, agentsRes] = await Promise.all([
+    tryLoad(() => listLeads()),
+    tryLoad(() => getMe()),
+    tryLoad(() => listAgents()),
+  ]);
   const me = meRes.data;
+  const agents = agentsRes.data ?? [];
 
   const missingRequirements: string[] = [];
   if (me) {
@@ -116,6 +123,17 @@ export default async function CustomerLeadsPage({
             <label className="field">
               <span>Lead Source</span>
               <input name="source" defaultValue="portal-test" placeholder="website / instagram" />
+            </label>
+            <label className="field">
+              <span>AI Agent for Call</span>
+              <select name="agent_id" defaultValue={agents[0]?.agent_id ?? ""}>
+                <option value="">Latest Active Agent (Auto)</option>
+                {agents.map((a) => (
+                  <option key={a.agent_id} value={a.agent_id}>
+                    {a.name} — {a.primary_language}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
           <label className="field">

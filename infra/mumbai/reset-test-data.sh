@@ -58,7 +58,11 @@ DELETE FROM tenant_agents;
 DELETE FROM tenant_phoneme_lexicons;
 DELETE FROM tenant_fact_graphs;
 DELETE FROM uploads;
-DELETE FROM telecom_number_inventory;
+UPDATE telecom_number_inventory
+SET assigned_tenant_id = NULL,
+    assigned_agent_id = NULL
+WHERE provider <> 'BYOT';
+DELETE FROM telecom_number_inventory WHERE provider = 'BYOT';
 DELETE FROM gst_invoices;
 DELETE FROM payments;
 DELETE FROM billing_accounts;

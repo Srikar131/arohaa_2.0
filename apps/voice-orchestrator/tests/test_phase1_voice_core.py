@@ -489,3 +489,32 @@ async def test_sarvam_asr_keyterms_json_encoding_and_model_gate() -> None:
     from lead_calls import _CLAIM_LANE_SQL
 
     assert "ANYTIME_24X7" in _CLAIM_LANE_SQL
+
+
+def test_playground_sandbox_facts_and_strict_asr_lock() -> None:
+    from tenant_facts import build_playground_facts, engine_options_from_profile
+
+    facts = build_playground_facts(
+        {
+            "brand_name": "Test Clinic",
+            "persona_name": "Kavya",
+            "primary_language": "te-IN",
+            "language_mode": "STRICT",
+            "items_text": "Consultation | 600 | 30 | visit, checkup",
+            "policies_text": "parking_available | yes",
+        }
+    )
+    assert facts.primary_language == "te-IN"
+    assert facts.language_mode == "STRICT"
+    assert "LANGUAGE LOCK" in facts.system_instruction
+    assert "CONSULTATION" in facts.data.document["entity_price_map"]
+
+    opts = engine_options_from_profile(
+        {},
+        default_llm_model="gemini-3.5-flash",
+        primary_language="te-IN",
+        supported_languages=("te-IN",),
+        language_mode="STRICT",
+    )
+    assert opts.asr_language == "te-IN"
+    assert opts.redetect_language is False

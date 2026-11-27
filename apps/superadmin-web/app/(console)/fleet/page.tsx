@@ -6,6 +6,7 @@ import {
   getDidNumbers,
   getSipTrunks,
   getTenants,
+  seedDidPool,
   upsertDidNumber,
   upsertSipTrunk,
 } from "@/lib/backend";
@@ -44,6 +45,12 @@ async function saveDidAction(form: FormData) {
     assigned_tenant_id: assigned || null,
     status: "ACTIVE",
   }).catch(() => undefined);
+  revalidatePath("/fleet");
+}
+
+async function seedPoolAction() {
+  "use server";
+  await seedDidPool().catch(() => undefined);
   revalidatePath("/fleet");
 }
 
@@ -236,6 +243,11 @@ export default async function FleetPage() {
         <section className="section">
           <div className="section-head">
             <h2>DID &amp; Virtual Number Stock</h2>
+            <form action={seedPoolAction}>
+              <button className="btn" type="submit">
+                Seed Default Regional DID Pool
+              </button>
+            </form>
           </div>
           <div className="table-wrap">
             <table className="table">

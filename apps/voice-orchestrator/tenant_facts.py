@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import asyncpg
@@ -33,18 +34,24 @@ class TenantFactsError(RuntimeError):
     """The tenant cannot take a call: it does not exist or has no active fact list."""
 
 
-def _parse_agent_voice_config(raw_vc: Any) -> tuple[dict[str, str], str | None]:
+def _parse_agent_voice_config(raw_vc: Any) -> tuple[dict[str, str], str | None, str | None]:
     if isinstance(raw_vc, str):
         try:
             raw_vc = json.loads(raw_vc)
         except ValueError:
             raw_vc = None
     if not isinstance(raw_vc, Mapping):
-        return {}, None
+        return {}, None, None
     gender_raw = raw_vc.get("gender")
     gender = (
         str(gender_raw).strip().lower()
         if isinstance(gender_raw, str) and str(gender_raw).strip().lower() in {"male", "female"}
+        else None
+    )
+    mode_raw = raw_vc.get("language_mode")
+    language_mode = (
+        str(mode_raw).strip().upper()
+        if isinstance(mode_raw, str) and str(mode_raw).strip().upper() in {"STRICT", "AUTO"}
         else None
     )
     voices: dict[str, str] = {}
@@ -54,7 +61,7 @@ def _parse_agent_voice_config(raw_vc: Any) -> tuple[dict[str, str], str | None]:
             cand = raw_voices.get(lang)
             if isinstance(cand, str) and cand.strip():
                 voices[lang] = cand.strip()
-    return voices, gender
+    return voices, gender, language_mode
 
 
 def tenant_facts(
@@ -71,10 +78,23 @@ def tenant_facts(
     agent_voices: Mapping[str, str] | None = None,
     agent_gender: str | None = None,
     tools_enabled: tuple[str, ...] = (),
+    supported_languages: Sequence[str] | None = None,
+    language_mode: str = "AUTO",
 ) -> TenantFacts:
     """Build the call's view of a fact list from its stored columns."""
     identity = canonical_json["business_identity"]
     safe_tools = tuple(t for t in tools_enabled if t not in _DISALLOWED_TOOLS)
+    primary = str(identity["primary_language"])
+    if primary not in LANGUAGES:
+        primary = "en-IN"
+    raw_supported = tuple(lang for lang in (supported_languages or LANGUAGES) if lang in LANGUAGES)
+    if language_mode == "STRICT":
+        resolved_supported: tuple[str, ...] = (primary,)
+    elif raw_supported:
+        resolved_supported = (primary, *(lang for lang in raw_supported if lang != primary))
+    else:
+        resolved_supported = tuple(LANGUAGES)
+    resolved_mode = "STRICT" if (language_mode == "STRICT" or len(resolved_supported) == 1) else "AUTO"
     return TenantFacts(
         slug=slug,
         tenant_id=tenant_id,
@@ -82,7 +102,9 @@ def tenant_facts(
         prompt_prefix=prompt_prefix,
         brand=str(identity["spoken_brand_name"]),
         persona=str(identity["ai_persona_name"]),
-        primary_language=str(identity["primary_language"]),
+        primary_language=primary,
+        supported_languages=resolved_supported,
+        language_mode=resolved_mode,
         fact_graph_id=uuid.UUID(str(maps_document["fact_graph_id"])) if tenant_id is not None else None,
         industry_vertical=str(identity.get("category") or industry_vertical),
         phoneme_lexicon=phoneme_lexicon,
@@ -100,6 +122,7 @@ async def load_tenant_facts(
     billing_database_url: str,
     *,
     agent_id: uuid.UUID | None = None,
+    prefer_role: str | None = None,
 ) -> TenantFacts:
     """The active version for ``slug``.
 
@@ -143,8 +166,8 @@ async def load_tenant_facts(
                 if agent_id is not None:
                     agent_row = await connection.fetchrow(
                         """
-                        SELECT agent_id, persona_name, primary_language, voice_config,
-                               system_instructions, tools_enabled
+                        SELECT agent_id, persona_name, primary_language, supported_languages,
+                               voice_config, system_instructions, tools_enabled
                         FROM tenant_agents
                         WHERE agent_id = $1 AND is_active AND deleted_at IS NULL
                         LIMIT 1
@@ -154,13 +177,14 @@ async def load_tenant_facts(
                 if agent_row is None:
                     agent_row = await connection.fetchrow(
                         """
-                        SELECT agent_id, persona_name, primary_language, voice_config,
-                               system_instructions, tools_enabled
+                        SELECT agent_id, persona_name, primary_language, supported_languages,
+                               voice_config, system_instructions, tools_enabled
                         FROM tenant_agents
                         WHERE is_active AND deleted_at IS NULL
-                        ORDER BY created_at ASC
+                        ORDER BY ($1::text IS NOT NULL AND role = $1) DESC, updated_at DESC, created_at DESC
                         LIMIT 1
-                        """
+                        """,
+                        prefer_role,
                     )
             except (asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError):
                 agent_row = None
@@ -177,6 +201,7 @@ async def load_tenant_facts(
         for item in lexicon_rows
     )
     canonical = json.loads(row["canonical_json"])
+    supported_langs: Sequence[str] | None = None
     if agent_row is not None:
         identity = canonical.get("business_identity")
         if isinstance(identity, dict):
@@ -184,6 +209,9 @@ async def load_tenant_facts(
                 identity["ai_persona_name"] = str(agent_row["persona_name"])
             if agent_row["primary_language"] in LANGUAGES:
                 identity["primary_language"] = str(agent_row["primary_language"])
+        raw_supp = agent_row["supported_languages"]
+        if isinstance(raw_supp, Sequence) and not isinstance(raw_supp, (str, bytes)):
+            supported_langs = [str(x) for x in raw_supp if str(x) in LANGUAGES]
     document = {
         "fact_graph_id": str(row["fact_graph_id"]),
         "version_number": row["version_number"],
@@ -196,8 +224,13 @@ async def load_tenant_facts(
     }
     agent_voices: dict[str, str] = {}
     agent_gender: str | None = None
+    language_mode = "AUTO"
     if agent_row is not None:
-        agent_voices, agent_gender = _parse_agent_voice_config(agent_row["voice_config"])
+        agent_voices, agent_gender, parsed_mode = _parse_agent_voice_config(agent_row["voice_config"])
+        if parsed_mode is not None:
+            language_mode = parsed_mode
+        elif supported_langs is not None and len(supported_langs) == 1:
+            language_mode = "STRICT"
     return tenant_facts(
         slug,
         tenant_id,
@@ -215,6 +248,151 @@ async def load_tenant_facts(
         agent_voices=agent_voices,
         agent_gender=agent_gender,
         tools_enabled=tuple(agent_row["tools_enabled"] or ()) if agent_row is not None else (),
+        supported_languages=supported_langs,
+        language_mode=language_mode,
+    )
+
+
+def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
+    """Compile an in-memory ``TenantFacts`` for Control Room Sandbox Playground (no DB required)."""
+    brand = " ".join(str(payload.get("brand_name") or "Arohha Sandbox").split())[:120] or "Arohha Sandbox"
+    persona = " ".join(str(payload.get("persona_name") or "Sri").split())[:40] or "Sri"
+    primary_language = str(payload.get("primary_language") or "te-IN").strip()
+    if primary_language not in LANGUAGES:
+        primary_language = "en-IN"
+    raw_mode = str(payload.get("language_mode") or "STRICT").strip().upper()
+    language_mode = "STRICT" if raw_mode == "STRICT" else "AUTO"
+    instructions = str(payload.get("system_instructions") or "").strip() or None
+    about_raw = str(payload.get("about") or "").strip()
+    about_lines = [
+        re.sub(r"\d+", "", line).strip()
+        for line in (about_raw.splitlines() if about_raw else [])
+        if re.sub(r"\d+", "", line).strip()
+    ]
+    if not about_lines:
+        about_lines = [f"{brand} helps callers with enquiries, pricing, timings, and appointments."]
+
+    entity_price_map: dict[str, Any] = {}
+    item_lexicon: dict[str, list[str]] = {}
+    raw_items = payload.get("items_text")
+    item_lines = str(raw_items).splitlines() if isinstance(raw_items, str) and raw_items.strip() else [
+        "General Consultation | 500 | 30 | consultation, checkup",
+    ]
+    for idx, line in enumerate(item_lines, start=1):
+        parts = [p.strip() for p in line.split("|")]
+        name = parts[0] if parts else ""
+        if not name:
+            continue
+        item_id = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")[:36] or f"ITEM_{idx}"
+        digits = re.sub(r"[^0-9]", "", parts[1] if len(parts) > 1 else "0")
+        price = int(digits) if digits else 0
+        syns = [s.strip() for s in (parts[3].split(",") if len(parts) > 3 else []) if s.strip()]
+        entry: dict[str, Any] = {"price_type": "FIXED", "negotiable": False, "exact": price}
+        if len(parts) > 2 and parts[2]:
+            dur = re.sub(r"[^0-9]", "", parts[2])
+            if dur:
+                entry["duration_mins"] = int(dur)
+        entity_price_map[item_id] = entry
+        item_lexicon[item_id] = [name, *syns]
+
+    policy_claim_map: dict[str, Any] = {"max_discount_pct": 0}
+    fact_map: dict[str, Any] = {
+        "FACT.address": {"fact_type": "ADDRESS", "value": "Road No 12, Banjara Hills, Hyderabad 500034"},
+        "FACT.callback_sla_minutes": {"fact_type": "DURATION_MINUTES", "value": 30},
+        "FACT.say_discount_refusal_en": {
+            "fact_type": "TEXT",
+            "value": "Our price is fixed for everyone, so I cannot offer a discount.",
+        },
+        "FACT.say_discount_refusal_te": {
+            "fact_type": "TEXT",
+            "value": "మా price అందరికీ fixed అండి, discount ఇవ్వలేము.",
+        },
+        "FACT.say_discount_refusal_hi": {
+            "fact_type": "TEXT",
+            "value": "हमारा price सबके लिए fixed है, discount नहीं मिल सकता।",
+        },
+    }
+    raw_policies = payload.get("policies_text")
+    policy_lines = (
+        str(raw_policies).splitlines()
+        if isinstance(raw_policies, str) and raw_policies.strip()
+        else ["parking_available | yes", "upi_accepted | yes"]
+    )
+    for line in policy_lines:
+        parts = [p.strip() for p in line.split("|")]
+        raw_k = parts[0] if parts else ""
+        if not raw_k:
+            continue
+        pkey = re.sub(r"[^a-z0-9]+", "_", raw_k.lower()).strip("_")[:50]
+        if not pkey:
+            continue
+        val_raw = (parts[1] if len(parts) > 1 else "yes").lower()
+        val = val_raw in {"yes", "true", "1"}
+        policy_claim_map[pkey] = val
+        topic = pkey.replace("_", " ")
+        fact_map[f"FACT.say_{pkey}_en"] = {
+            "fact_type": "TEXT",
+            "value": f"Yes, {topic} is available." if val else f"No, {topic} is not available.",
+        }
+        fact_map[f"FACT.say_{pkey}_te"] = {
+            "fact_type": "TEXT",
+            "value": f"అవును అండి, {topic} ఉంది." if val else f"లేదు అండి, {topic} లేదు.",
+        }
+        fact_map[f"FACT.say_{pkey}_hi"] = {
+            "fact_type": "TEXT",
+            "value": f"जी हाँ, {topic} उपलब्ध है।" if val else f"जी नहीं, {topic} नहीं है।",
+        }
+
+    schedule = {d: [["09:30", "20:00"]] for d in ("mon", "tue", "wed", "thu", "fri", "sat")}
+    schedule["sun"] = []
+    maps_doc = {
+        "fact_graph_id": str(uuid.uuid4()),
+        "version_number": 1,
+        "bargaining_policy": "ZERO_DISCOUNT",
+        "entity_price_map": entity_price_map,
+        "policy_claim_map": policy_claim_map,
+        "hours_map": {"timezone": "Asia/Kolkata", "weekly": schedule, "overrides": {}},
+        "fact_map": fact_map,
+        "item_lexicon": item_lexicon,
+    }
+    canonical = {
+        "business_identity": {
+            "spoken_brand_name": brand,
+            "ai_persona_name": persona,
+            "primary_language": primary_language,
+            "category": "SANDBOX",
+        }
+    }
+    prefix_lines = [
+        "BUSINESS",
+        f"name: {brand}",
+        f"assistant_name: {persona}",
+        f"languages: {', '.join(LANGUAGES)} (primary {primary_language})",
+        "",
+        "ABOUT (say these in your own words, without numbers)",
+        *(f"- {line}" for line in about_lines),
+        "",
+        "ITEMS (template PRICE with the item_id, or DURATION where the item has one)",
+        *(f"- {iid}: {' | '.join(phrases)}" for iid, phrases in item_lexicon.items()),
+        "",
+        "POLICIES (template POLICY with the policy_key)",
+        *(f"- {k}: {'yes' if v else 'no'}" for k, v in policy_claim_map.items() if isinstance(v, bool)),
+        "",
+        "OTHER TEMPLATES",
+        "- HOURS_DAY with day (today, tomorrow, mon to sun, or a date) and OPEN_NOW: opening hours",
+        "- ADDRESS: where the business is",
+        "- DISCOUNT_REFUSAL: when the caller asks for a lower price",
+        "- ESCALATION: anything you cannot answer from this page",
+    ]
+    return tenant_facts(
+        "sandbox",
+        None,
+        maps_doc,
+        canonical,
+        "\n".join(prefix_lines) + "\n",
+        agent_instructions=instructions,
+        supported_languages=(primary_language,) if language_mode == "STRICT" else LANGUAGES,
+        language_mode=language_mode,
     )
 
 
@@ -224,6 +402,9 @@ def engine_options_from_profile(
     default_llm_model: str,
     default_asr_model: str = ASR_MODEL,
     voice_overrides: Mapping[str, str] | None = None,
+    primary_language: str | None = None,
+    supported_languages: Sequence[str] | None = None,
+    language_mode: str = "AUTO",
 ) -> EngineOptions:
     """Build India-compliant ``EngineOptions`` from a commercial plan's ``voice_profile`` JSON."""
     raw = dict(profile or {})
@@ -240,6 +421,12 @@ def engine_options_from_profile(
     if asr_language not in ASR_LANGUAGES:
         asr_language = "auto"
     redetect_language = raw.get("redetect_language", True) is not False
+    strict_single = language_mode == "STRICT" or (
+        supported_languages is not None and len(supported_languages) == 1
+    )
+    if strict_single and primary_language in LANGUAGES:
+        asr_language = primary_language
+        redetect_language = False
     try:
         silence_ms = max(200, min(2000, int(raw.get("silence_ms", 500))))
     except (TypeError, ValueError):
@@ -285,6 +472,9 @@ async def load_plan_voice_profile(
     default_llm_model: str,
     default_asr_model: str = ASR_MODEL,
     voice_overrides: Mapping[str, str] | None = None,
+    primary_language: str | None = None,
+    supported_languages: Sequence[str] | None = None,
+    language_mode: str = "AUTO",
 ) -> EngineOptions:
     """Resolve the tenant's global plan-level voice & model settings (v1 single-setting-per-plan)."""
     try:
@@ -322,4 +512,7 @@ async def load_plan_voice_profile(
         default_llm_model=default_llm_model,
         default_asr_model=default_asr_model,
         voice_overrides=voice_overrides,
+        primary_language=primary_language,
+        supported_languages=supported_languages,
+        language_mode=language_mode,
     )

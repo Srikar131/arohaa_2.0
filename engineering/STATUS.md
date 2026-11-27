@@ -12,7 +12,11 @@
   - **Working Fact-Graph Compiler:** Added `apps/api-gateway/fact_builder.py` so both manual Business Portal forms (`POST /customer/v1/fact-graphs/manual`) and URL ingestion (`POST /customer/v1/fact-graphs/ingest-url`) compile into valid `FactGraphV2` + `compiled-maps.v2` rows usable on live voice calls.
   - **Customer Leads & Superadmin Controls:** Added `/portal/leads` (`GET/POST /customer/v1/leads`), pre-dial wallet balance check in `PhoneCalls.call_lead`, and Control Room → *Tenants* controls to credit test wallet funds and approve KYC / A2P outbound declaration.
   - **No Human Transfer in v1:** Kept `on_transfer` unwired and removed `transfer_to_human` / `request_human_transfer` from all vertical agent presets and portal forms.
-  - **Clean Reset:** Added `infra/mumbai/reset-test-data.sh --confirm-wipe-test-data` to clear test tenants/calls/leads/Redis/recordings while keeping `billing_plans`, `vendor_rate_cards`, `voice_model_registry`, and `sip_trunks`.
+  - **Playgrounds, Strict Indic Language Lock, & Self-Serve Telephony (2026-11-27):**
+    - Added Control Room **Playground** (`/live`) with standalone zero-DB **Sandbox Playground** + **Tenant & Agent Simulator** (with optional wallet metering & LiveKit/Chat+Audio tabs) and `/fleet` DID pool seeder (`POST /admin/v1/fleet/seed-pool`, migration `009`).
+    - Fixed strict language enforcement across `VoiceTextarea`, `AgentStudio` (`STRICT` vs `AUTO` lock), `fact_builder.py`, `tenant_facts.py`, `voice_loop.py` (native Telugu/Devanagari script enforcement), `call_session.py`, and `"visit"` in `_GENERIC_KEY_WORDS`.
+    - Added Business Portal **Agent Playground** (`/portal/playground` via `/customer/v1/playground/call|ask`) and **Self-Serve Phone Numbers / DoT Call Forwarding / BYOC SIP** hub (`/portal/numbers` via `/customer/v1/numbers*`) with `assigned_agent_id` routing on DIDs, forwarding, and leads.
+  - **Clean Reset:** Added `infra/mumbai/reset-test-data.sh --confirm-wipe-test-data` to clear test tenants/calls/leads/recordings while keeping `billing_plans`, `vendor_rate_cards`, `voice_model_registry`, `sip_trunks`, and unassigned DID stock.
 
 ## Blocked
 - **Inbound phone calls:** Plivo delivers inbound SIP for the number from US addresses (`13.52.9.100`, `18.214.109.141`) while the Mumbai firewall admits only Plivo's India ranges per Founder Decision 2. Outbound calling works via Plivo India. Needs Plivo support to route inbound from India.

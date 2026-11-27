@@ -103,6 +103,42 @@ class CustomerLeadCreateBody(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     source: str | None = Field(default="portal", max_length=40)
     note: str | None = Field(default=None, max_length=500)
+    agent_id: str | None = None
+
+
+class ClaimNumberBody(BaseModel):
+    number_id: uuid.UUID
+    agent_id: uuid.UUID | None = None
+
+
+class UpdateNumberAgentBody(BaseModel):
+    agent_id: uuid.UUID | None = None
+
+
+class ForwardingConfigBody(BaseModel):
+    carrier_operator: str = Field(min_length=2, max_length=20)
+    forwarding_setup_method: str = Field(default="NATIVE_OS_SETTINGS", max_length=30)
+    agent_id: uuid.UUID | None = None
+
+
+class ByocRegisterBody(BaseModel):
+    e164_number: str = Field(min_length=8, max_length=24)
+    provider: str = Field(default="PLIVO", max_length=30)
+    telecom_circle: str = Field(default="Pan-India", max_length=30)
+    sip_address: str = Field(min_length=4, max_length=255)
+    auth_username: str | None = Field(default=None, max_length=120)
+    direction: str = Field(default="BOTH", max_length=12)
+    agent_id: uuid.UUID | None = None
+
+
+class PlaygroundCallBody(BaseModel):
+    agent_id: uuid.UUID | None = None
+
+
+class PlaygroundAskBody(BaseModel):
+    text: str = Field(min_length=1, max_length=400)
+    language: str | None = Field(default=None, pattern="^(te-IN|hi-IN|en-IN)$")
+    agent_id: uuid.UUID | None = None
 
 
 class AgentUpsertRequest(BaseModel):
@@ -418,6 +454,7 @@ async def create_customer_lead(
                     "name": body.name,
                     "source": body.source or "portal",
                     "note": body.note,
+                    "agent_id": body.agent_id,
                 },
             ),
         )
@@ -700,9 +737,186 @@ async def revoke_api_key(key_id: uuid.UUID, request: Request, session: SessionDe
     return {"revoked": True}
 
 
+def _post_worker_json(worker_url: str, path: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    if not worker_url.startswith(("http://", "https://")):
+        raise ValueError("invalid voice worker URL scheme")
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(  # noqa: S310 - scheme validated above (http/https only)
+        f"{worker_url.rstrip('/')}{path}",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:  # noqa: S310 - internal worker URL
+        raw = resp.read().decode("utf-8", errors="replace")
+        return int(resp.status), cast(dict[str, Any], json.loads(raw))
+
+
+@router.post("/playground/call")
+async def start_playground_call(
+    body: PlaygroundCallBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    store = _store(request)
+    profile = await store.get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    if profile.get("active_fact_version") is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Activate your Business & Facts in Step 1 before starting a Playground call.",
+        )
+    worker_url = request.app.state.settings.voice_worker_url
+    payload: dict[str, Any] = {
+        "tenant": profile["slug"],
+        "use_plan_profile": True,
+        "meter_billing": False,
+    }
+    if body.agent_id is not None:
+        payload["agent_id"] = str(body.agent_id)
+    try:
+        _, result = await asyncio.to_thread(_post_worker_json, worker_url, "/call/start", payload)
+        return result
+    except urllib.error.HTTPError as err:
+        raw_err = err.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        with contextlib.suppress(ValueError):
+            detail = str(json.loads(raw_err).get("error") or raw_err)
+        raise HTTPException(status_code=err.code if 400 <= err.code < 500 else 502, detail=detail) from None
+    except urllib.error.URLError as err:
+        raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None
+
+
+@router.post("/playground/ask")
+async def playground_ask(
+    body: PlaygroundAskBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    store = _store(request)
+    profile = await store.get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    if profile.get("active_fact_version") is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Activate your Business & Facts in Step 1 before testing in Playground.",
+        )
+    vp = dict(profile.get("plan", {}).get("voice_profile") or {})
+    llm_model = str(vp.get("llm_model") or "gemini-3.5-flash")
+    worker_url = request.app.state.settings.voice_worker_url
+    payload: dict[str, Any] = {
+        "tenant": profile["slug"],
+        "text": body.text.strip(),
+        "llm_model": llm_model,
+        "enforce_agent_language": True,
+    }
+    if body.language:
+        payload["language"] = body.language
+    if body.agent_id is not None:
+        payload["agent_id"] = str(body.agent_id)
+    try:
+        _, result = await asyncio.to_thread(_post_worker_json, worker_url, "/lab/ask", payload)
+        return result
+    except urllib.error.HTTPError as err:
+        raw_err = err.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        with contextlib.suppress(ValueError):
+            detail = str(json.loads(raw_err).get("error") or raw_err)
+        raise HTTPException(status_code=err.code if 400 <= err.code < 500 else 502, detail=detail) from None
+    except urllib.error.URLError as err:
+        raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None
+
+
 @router.get("/numbers")
 async def list_numbers(request: Request, session: SessionDep) -> dict[str, Any]:
-    return {"numbers": await _store(request).list_numbers(session.tenant_id)}
+    overview = await _store(request).get_telephony_overview(session.tenant_id)
+    return {
+        "numbers": overview["assigned_numbers"],
+        **overview,
+    }
+
+
+@router.post("/numbers/claim", status_code=201)
+async def claim_pool_number(
+    body: ClaimNumberBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).claim_pool_number(
+                session.tenant_id, body.number_id, agent_id=body.agent_id
+            ),
+        )
+    except LookupError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.patch("/numbers/{number_id}")
+async def update_number_agent(
+    number_id: uuid.UUID,
+    body: UpdateNumberAgentBody,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        updated = await _store(request).update_number_agent(
+            session.tenant_id, number_id, agent_id=body.agent_id
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    if updated is None:
+        raise HTTPException(status_code=404, detail="number not found")
+    return cast(dict[str, Any], updated)
+
+
+@router.post("/numbers/{number_id}/release")
+async def release_number(
+    number_id: uuid.UUID, request: Request, session: SessionDep
+) -> dict[str, bool]:
+    released = await _store(request).release_number(session.tenant_id, number_id)
+    if not released:
+        raise HTTPException(status_code=404, detail="number not found")
+    return {"released": True}
+
+
+@router.post("/numbers/forwarding")
+async def configure_forwarding(
+    body: ForwardingConfigBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).update_forwarding_config(
+                session.tenant_id,
+                carrier_operator=body.carrier_operator,
+                forwarding_setup_method=body.forwarding_setup_method,
+                agent_id=body.agent_id,
+            ),
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/numbers/byoc", status_code=201)
+async def register_byoc_number(
+    body: ByocRegisterBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).register_byoc_number(
+                session.tenant_id,
+                e164_number=body.e164_number,
+                provider=body.provider,
+                telecom_circle=body.telecom_circle,
+                sip_address=body.sip_address,
+                auth_username=body.auth_username,
+                direction=body.direction,
+                agent_id=body.agent_id,
+            ),
+        )
+    except (LeadRejectedError, ValueError) as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
 
 
 @router.get("/billing")

@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowRight, Microphone, PhoneDisconnect, PhoneOutgoing } from "@phosphor-icons/react";
+import {
+  ArrowRight,
+  ChatCircleText,
+  Microphone,
+  PaperPlaneRight,
+  PhoneDisconnect,
+  PhoneOutgoing,
+  SpeakerHigh,
+} from "@phosphor-icons/react";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,10 +16,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EngineForm, type CallChoice } from "@/components/engine-form";
 import { groupTurns, TurnBlock } from "@/components/transcript";
 import { Badge, Notice, readJson } from "@/components/ui-client";
-import { clock } from "@/lib/format";
-import type { LabOptions, StartedCall, Tenant, TranscriptEntry } from "@/lib/types";
+import { clock, duration, language, rupees } from "@/lib/format";
+import type {
+  AskResult,
+  LabOptions,
+  StartedCall,
+  Tenant,
+  TenantAgentSummary,
+  TranscriptEntry,
+} from "@/lib/types";
 
 type Phase = "idle" | "starting" | "live" | "ended";
+type PlaygroundMode = "sandbox" | "tenant";
+type TestChannel = "voice" | "chat";
+type SandboxLang = "en-IN" | "hi-IN" | "te-IN";
 
 const PHASE_LABEL: Record<Phase, string> = {
   idle: "Ready",
@@ -19,6 +37,63 @@ const PHASE_LABEL: Record<Phase, string> = {
   live: "On the call",
   ended: "Call ended",
 };
+
+const DEFAULT_PROMPTS: Record<SandboxLang, { brand: string; persona: string; about: string; prompt: string }> = {
+  "en-IN": {
+    brand: "Arohha Health Clinic",
+    persona: "Kavya",
+    about: "We provide specialist medical care with transparent pricing and quick appointment booking.",
+    prompt: "Greet callers politely, answer clinic consultation pricing & hours strictly from verified items, and offer appointment booking.",
+  },
+  "hi-IN": {
+    brand: "आरोग्य हेल्थ क्लिनिक",
+    persona: "काव्या",
+    about: "हम पारदर्शी कीमतों और त्वरित अपॉइंटमेंट बुकिंग के साथ विशेषज्ञ स्वास्थ्य सेवाएं प्रदान करते हैं।",
+    prompt: "हमेशा स्वाभाविक और विनम्र हिंदी (देवनागरी लिपि) में बात करें। केवल verified सेवाओं के दाम और समय बताएं और appointment book करने में मदद करें।",
+  },
+  "te-IN": {
+    brand: "ఆరోహ హెల్త్ క్లినిక్",
+    persona: "కావ్య",
+    about: "మేము పారదర్శకమైన ధరలు మరియు వేగవంతమైన అపాయింట్‌మెంట్ బుకింగ్‌తో నిపుణులైన వైద్య సేవలను అందిస్తాము.",
+    prompt: "ఎల్లప్పుడూ సహజమైన తెలుగులో (తెలుగు లిపిలో మాత్రమే) మాట్లాడండి. ధృవీకరించిన సేవల ధరలు మరియు సమయాలు మాత్రమే చెప్పి, appointment బుక్ చేయడంలో సహాయం చేయండి.",
+  },
+};
+
+const DEFAULT_ITEMS_TEXT = [
+  "General Consultation | 500 | 30 | checkup, consultation, visit",
+  "Dental Checkup | 800 | 45 | cleaning, scaling, polishing",
+  "Complete Health Checkup | 1499 | 60 | blood panel, full checkup",
+].join("\n");
+
+const DEFAULT_POLICIES_TEXT = [
+  "parking_available | yes",
+  "home_visit | no",
+  "upi_accepted | yes",
+].join("\n");
+
+const SAMPLE_QUESTIONS: Record<string, string[]> = {
+  "en-IN": ["How much is a general consultation?", "What are your clinic hours?"],
+  "hi-IN": ["General consultation की fees कितनी है?", "क्लिनिक कितने बजे खुलता है?"],
+  "te-IN": ["General consultation ఫీజు ఎంత అండి?", "క్లినిక్ ఏ టైమ్ నుండి ఏ టైమ్ వరకు ఉంటుంది?"],
+};
+
+function sampleQuestionsFor(code: string): string[] {
+  return SAMPLE_QUESTIONS[code] ?? SAMPLE_QUESTIONS["en-IN"] ?? ["How much is a general consultation?"];
+}
+
+function firstSampleQuestion(code: string): string {
+  return sampleQuestionsFor(code)[0] ?? "How much is a general consultation?";
+}
+
+interface ChatExchange {
+  id: string;
+  userText: string;
+  lang: string;
+  result?: AskResult;
+  error?: string;
+  audioUrl?: string;
+  audioState?: "idle" | "loading" | "ready" | "error";
+}
 
 /** Shows the microphone's level on the bar, without going through React. Returns how to stop. */
 function watchLevel(track: MediaStreamTrack, bar: HTMLElement): () => void {
@@ -43,9 +118,47 @@ function watchLevel(track: MediaStreamTrack, bar: HTMLElement): () => void {
   };
 }
 
-export function LiveCall({ options, tenants }: { options: LabOptions; tenants: Tenant[] }) {
+export function LiveCall({
+  options,
+  tenants,
+  fixedMode,
+}: {
+  options: LabOptions;
+  tenants: Tenant[];
+  fixedMode?: PlaygroundMode;
+}) {
   const firstReady = tenants.find((tenant) => tenant.active_fact_version !== null);
-  const [choice, setChoice] = useState<CallChoice>({ tenant: firstReady?.slug ?? "", engine: options.defaults });
+  const [mode, setMode] = useState<PlaygroundMode>(fixedMode ?? "sandbox");
+  const [channel, setChannel] = useState<TestChannel>("voice");
+  const [choice, setChoice] = useState<CallChoice>({
+    tenant: firstReady?.slug ?? "",
+    agentId: "",
+    engine: options.defaults,
+  });
+
+  // Sandbox configuration
+  const [sandboxLang, setSandboxLang] = useState<SandboxLang>("te-IN");
+  const [sandboxLangMode, setSandboxLangMode] = useState<"STRICT" | "AUTO">("STRICT");
+  const [sandboxBrand, setSandboxBrand] = useState<string>(DEFAULT_PROMPTS["te-IN"].brand);
+  const [sandboxPersona, setSandboxPersona] = useState<string>(DEFAULT_PROMPTS["te-IN"].persona);
+  const [sandboxAbout, setSandboxAbout] = useState<string>(DEFAULT_PROMPTS["te-IN"].about);
+  const [sandboxPrompt, setSandboxPrompt] = useState<string>(DEFAULT_PROMPTS["te-IN"].prompt);
+  const [sandboxDirty, setSandboxDirty] = useState(false);
+  const [sandboxItemsText, setSandboxItemsText] = useState<string>(DEFAULT_ITEMS_TEXT);
+  const [sandboxPoliciesText, setSandboxPoliciesText] = useState<string>(DEFAULT_POLICIES_TEXT);
+  const [sandboxPhone, setSandboxPhone] = useState<string>("");
+
+  // Tenant simulator state
+  const [agents, setAgents] = useState<TenantAgentSummary[]>([]);
+  const [loadingAgents, setLoadingAgents] = useState(false);
+  const [meterBilling, setMeterBilling] = useState(false);
+  const [walletBalances, setWalletBalances] = useState<Record<string, number>>(() =>
+    Object.fromEntries(tenants.map((t) => [t.tenant_id, t.wallet_balance_paise ?? 0])),
+  );
+  const [crediting, setCrediting] = useState(false);
+  const [creditNotice, setCreditNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Voice call state
   const [phase, setPhase] = useState<Phase>("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
@@ -53,14 +166,89 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
   const [seconds, setSeconds] = useState(0);
   const [ringing, setRinging] = useState(false);
   const [rang, setRang] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Interactive text + audio chat state
+  const [chatLang, setChatLang] = useState<string>("te-IN");
+  const [chatInput, setChatInput] = useState<string>(() => firstSampleQuestion("te-IN"));
+  const [chatSending, setChatSending] = useState(false);
+  const [autoPlayChatAudio, setAutoPlayChatAudio] = useState(true);
+  const [exchanges, setExchanges] = useState<ChatExchange[]>([]);
+
   const room = useRef<Room | null>(null);
   const speaker = useRef<HTMLAudioElement>(null);
   const meter = useRef<HTMLSpanElement>(null);
   const stopMeter = useRef<(() => void) | null>(null);
   const log = useRef<HTMLDivElement>(null);
+  const chatAudioUrls = useRef<string[]>([]);
   const turns = useMemo(() => groupTurns(entries), [entries]);
 
-  // The call clock.
+  const applyAgentSettings = useCallback(
+    (agent: TenantAgentSummary | undefined) => {
+      if (!agent) return;
+      const vc = (agent.voice_config ?? {}) as Record<string, unknown>;
+      const langMode = vc.language_mode === "AUTO" ? "AUTO" : "STRICT";
+      const vcVoices = (vc.voices && typeof vc.voices === "object" ? vc.voices : {}) as Record<string, string>;
+      setChoice((current) => ({
+        ...current,
+        agentId: agent.agent_id,
+        engine: {
+          ...current.engine,
+          asr_language: langMode === "STRICT" ? agent.primary_language : "auto",
+          redetect_language: langMode === "AUTO",
+          voices: { ...current.engine.voices, ...vcVoices },
+        },
+      }));
+      const targetLang = agent.primary_language || "en-IN";
+      setChatLang(targetLang);
+      setChatInput(firstSampleQuestion(targetLang));
+    },
+    [],
+  );
+
+  // Load agents whenever selected tenant changes in tenant mode
+  useEffect(() => {
+    if (mode !== "tenant" || !choice.tenant) {
+      setAgents([]);
+      return;
+    }
+    let active = true;
+    setLoadingAgents(true);
+    fetch(`/api/tenants/${encodeURIComponent(choice.tenant)}/agents`)
+      .then((res) => res.json() as Promise<{ agents?: TenantAgentSummary[] }>)
+      .then((body) => {
+        if (!active) return;
+        const list = Array.isArray(body.agents) ? body.agents : [];
+        setAgents(list);
+        if (list.length > 0) {
+          applyAgentSettings(list[0]);
+        }
+      })
+      .catch(() => {
+        if (active) setAgents([]);
+      })
+      .finally(() => {
+        if (active) setLoadingAgents(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, choice.tenant, applyAgentSettings]);
+
+  // Sync Sandbox ASR lock with sandbox language & mode when in sandbox mode
+  useEffect(() => {
+    if (mode !== "sandbox") return;
+    setChoice((current) => ({
+      ...current,
+      engine: {
+        ...current.engine,
+        asr_language: sandboxLangMode === "STRICT" ? sandboxLang : "auto",
+        redetect_language: sandboxLangMode === "AUTO",
+      },
+    }));
+    setChatLang(sandboxLang);
+    setChatInput(firstSampleQuestion(sandboxLang));
+  }, [mode, sandboxLang, sandboxLangMode]);
+
   useEffect(() => {
     if (phase !== "live") return;
     const started = Date.now();
@@ -68,18 +256,44 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
     return () => clearInterval(timer);
   }, [phase]);
 
-  // Keep the newest line in view.
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [entries]);
+  }, [entries, exchanges]);
 
-  // Leave the room if the page is closed mid-call.
   useEffect(
     () => () => {
       stopMeter.current?.();
       void room.current?.disconnect();
+      chatAudioUrls.current.forEach((url) => URL.revokeObjectURL(url));
     },
     [],
+  );
+
+  const selectedAgent = useMemo(
+    () => agents.find((a) => a.agent_id === choice.agentId),
+    [agents, choice.agentId],
+  );
+  const selectedTenant = useMemo(
+    () => tenants.find((t) => t.slug === choice.tenant),
+    [tenants, choice.tenant],
+  );
+  const liveWalletPaise = selectedTenant
+    ? (walletBalances[selectedTenant.tenant_id] ?? selectedTenant.wallet_balance_paise ?? 0)
+    : 0;
+
+  const sandboxPayload = useMemo(
+    () => ({
+      brand_name: sandboxBrand.trim() || "Arohha Health Clinic",
+      persona_name: sandboxPersona.trim() || "Kavya",
+      primary_language: sandboxLang,
+      supported_languages: sandboxLangMode === "STRICT" ? [sandboxLang] : ["en-IN", "hi-IN", "te-IN"],
+      language_mode: sandboxLangMode,
+      about: sandboxAbout.trim(),
+      system_instructions: sandboxPrompt.trim(),
+      items_text: sandboxItemsText,
+      policies_text: sandboxPoliciesText,
+    }),
+    [sandboxBrand, sandboxPersona, sandboxLang, sandboxLangMode, sandboxAbout, sandboxPrompt, sandboxItemsText, sandboxPoliciesText],
   );
 
   const hangUp = useCallback(() => void room.current?.disconnect(), []);
@@ -93,11 +307,25 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
     const live = new Room();
     room.current = live;
     try {
+      const requestBody =
+        mode === "sandbox"
+          ? {
+              sandbox: sandboxPayload,
+              ...choice.engine,
+              meter_billing: false,
+            }
+          : {
+              tenant: choice.tenant,
+              agent_id: choice.agentId || undefined,
+              ...choice.engine,
+              meter_billing: meterBilling,
+            };
+
       const call = await readJson<StartedCall>(
         await fetch("/api/call/start", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ tenant: choice.tenant, ...choice.engine }),
+          body: JSON.stringify(requestBody),
         }),
       );
       setCallId(call.call_id);
@@ -113,7 +341,7 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
           }
           setEntries((previous) => [...previous, entry]);
         } catch {
-          // A line that is not JSON is not part of the transcript.
+          // Ignore non-JSON payloads.
         }
       });
       live.on(RoomEvent.Disconnected, () => {
@@ -136,138 +364,700 @@ export function LiveCall({ options, tenants }: { options: LabOptions; tenants: T
         /permission|notallowed/i.test(message)
           ? "The browser did not allow the microphone. Allow it for this page and start again."
           : /could not establish|signal|websocket/i.test(message)
-            ? "The call server did not answer. Is the tunnel script still running?"
+            ? "The call server did not answer. Is the tunnel or LiveKit container running?"
             : message,
       );
       setPhase("idle");
     }
-  }, [choice]);
+  }, [mode, sandboxPayload, choice, meterBilling]);
 
   const callOwner = useCallback(async () => {
     setRinging(true);
     setRang(null);
     try {
+      const requestBody =
+        mode === "sandbox"
+          ? {
+              mode: "sandbox",
+              sandbox: sandboxPayload,
+              phone_e164: sandboxPhone.trim(),
+              ...choice.engine,
+            }
+          : {
+              tenant: choice.tenant,
+              agent_id: choice.agentId || undefined,
+              meter_billing: meterBilling,
+              ...choice.engine,
+            };
       const placed = await readJson<{ to_last4: string | null }>(
         await fetch("/api/call/owner", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ tenant: choice.tenant, ...choice.engine }),
+          body: JSON.stringify(requestBody),
         }),
       );
-      setRang({ ok: true, text: `You answered on the number ending ${placed.to_last4}. The call appears under Calls when it ends.` });
+      setRang({
+        ok: true,
+        text: `Placed call to the number ending ${placed.to_last4}. ${
+          mode === "sandbox" ? "Runs unmetered in Sandbox mode." : "Appears under Calls when it ends."
+        }`,
+      });
     } catch (error) {
       setRang({ ok: false, text: error instanceof Error ? error.message : "The call could not be placed." });
     }
     setRinging(false);
-  }, [choice]);
+  }, [mode, sandboxPayload, sandboxPhone, choice, meterBilling]);
+
+  const addWalletCredit = useCallback(
+    async (amountInr: number) => {
+      if (!selectedTenant || crediting) return;
+      setCrediting(true);
+      setCreditNotice(null);
+      try {
+        const res = await readJson<{ wallet_balance_paise: number }>(
+          await fetch(`/api/tenants/${encodeURIComponent(selectedTenant.slug)}/credit`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ tenant_id: selectedTenant.tenant_id, amount_inr: amountInr }),
+          }),
+        );
+        setWalletBalances((prev) => ({
+          ...prev,
+          [selectedTenant.tenant_id]: res.wallet_balance_paise,
+        }));
+        setCreditNotice({
+          ok: true,
+          text: `Added ₹${amountInr}. New balance: ${rupees(res.wallet_balance_paise)}.`,
+        });
+      } catch (error) {
+        setCreditNotice({
+          ok: false,
+          text: error instanceof Error ? error.message : "Could not credit tenant wallet.",
+        });
+      } finally {
+        setCrediting(false);
+      }
+    },
+    [selectedTenant, crediting],
+  );
+
+  const speakExchange = useCallback(
+    async (exchangeId: string, textToSpeak: string, langCode: string) => {
+      setExchanges((prev) => prev.map((ex) => (ex.id === exchangeId ? { ...ex, audioState: "loading" } : ex)));
+      try {
+        const ttsId = choice.engine.tts_engine ?? "sarvam";
+        const speakerId = choice.engine.voices[langCode] || choice.engine.voices["en-IN"] || "";
+        const response = await fetch("/api/lab/speak", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            text: textToSpeak,
+            language: langCode,
+            speaker: speakerId,
+            engine: ttsId,
+            pace: choice.engine.pace ?? 1.0,
+          }),
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const url = URL.createObjectURL(await response.blob());
+        chatAudioUrls.current.push(url);
+        setExchanges((prev) =>
+          prev.map((ex) => (ex.id === exchangeId ? { ...ex, audioUrl: url, audioState: "ready" } : ex)),
+        );
+        const audio = new Audio(url);
+        void audio.play().catch(() => undefined);
+      } catch {
+        setExchanges((prev) => prev.map((ex) => (ex.id === exchangeId ? { ...ex, audioState: "error" } : ex)));
+      }
+    },
+    [choice.engine],
+  );
+
+  const sendChat = useCallback(async () => {
+    const trimmed = chatInput.trim();
+    if (!trimmed || chatSending) return;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setChatSending(true);
+    setChatInput("");
+    setExchanges((prev) => [...prev, { id, userText: trimmed, lang: chatLang, audioState: "idle" }]);
+
+    try {
+      const selectedVc = (selectedAgent?.voice_config ?? {}) as Record<string, unknown>;
+      const enforceStrict =
+        mode === "sandbox" ? sandboxLangMode === "STRICT" : selectedVc.language_mode !== "AUTO";
+      const payload =
+        mode === "sandbox"
+          ? {
+              sandbox: sandboxPayload,
+              text: trimmed,
+              language: chatLang,
+              llm_model: choice.engine.llm_model,
+              enforce_agent_language: enforceStrict,
+            }
+          : {
+              tenant: choice.tenant,
+              agent_id: choice.agentId || undefined,
+              text: trimmed,
+              language: chatLang,
+              llm_model: choice.engine.llm_model,
+              enforce_agent_language: enforceStrict,
+            };
+      const result = await readJson<AskResult>(
+        await fetch("/api/lab/ask", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+      );
+      setExchanges((prev) => prev.map((ex) => (ex.id === id ? { ...ex, result } : ex)));
+      const spokenText = result.spoken.map((s) => s.text).join(" ").trim();
+      if (autoPlayChatAudio && spokenText) {
+        void speakExchange(id, spokenText, chatLang);
+      }
+    } catch (error) {
+      setExchanges((prev) =>
+        prev.map((ex) =>
+          ex.id === id ? { ...ex, error: error instanceof Error ? error.message : "Failed to get reply." } : ex,
+        ),
+      );
+    } finally {
+      setChatSending(false);
+    }
+  }, [
+    chatInput,
+    chatSending,
+    chatLang,
+    mode,
+    sandboxLangMode,
+    sandboxPayload,
+    choice,
+    selectedAgent,
+    autoPlayChatAudio,
+    speakExchange,
+  ]);
 
   const busy = phase === "starting" || phase === "live";
+  const canStartCall =
+    phase !== "starting" && (mode === "sandbox" || Boolean(choice.tenant));
+  const canSendChat =
+    !chatSending && Boolean(chatInput.trim()) && (mode === "sandbox" || Boolean(choice.tenant));
+
   return (
     <div className="split">
       <div className="panel">
-        <div className="panel-head">
-          <h2>Call settings</h2>
+        <div className="panel-head" style={{ flexWrap: "wrap", gap: 8 }}>
+          <h2>
+            {fixedMode === "sandbox"
+              ? "Internal Product Config"
+              : fixedMode === "tenant"
+                ? "Tenant & Agent Config"
+                : "Playground Config"}
+          </h2>
+          {!fixedMode ? (
+            <div className="segmented" role="group" aria-label="Playground mode">
+              <button
+                type="button"
+                aria-pressed={mode === "sandbox"}
+                disabled={busy}
+                onClick={() => setMode("sandbox")}
+              >
+                Sandbox Playground
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "tenant"}
+                disabled={busy}
+                onClick={() => setMode("tenant")}
+              >
+                Tenant Simulator
+              </button>
+            </div>
+          ) : null}
         </div>
+
         <div className="panel-body stack">
-          {tenants.length === 0 ? (
+          {mode === "sandbox" ? (
+            <div className="stack" style={{ paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="field">
+                  <label htmlFor="sb-brand">Business Name</label>
+                  <input
+                    id="sb-brand"
+                    className="input"
+                    value={sandboxBrand}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setSandboxBrand(e.target.value);
+                      setSandboxDirty(true);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="sb-persona">Agent Persona</label>
+                  <input
+                    id="sb-persona"
+                    className="input"
+                    value={sandboxPersona}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setSandboxPersona(e.target.value);
+                      setSandboxDirty(true);
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="field">
+                  <label htmlFor="sb-lang">Primary Language</label>
+                  <select
+                    id="sb-lang"
+                    className="select"
+                    value={sandboxLang}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const next = e.target.value as SandboxLang;
+                      setSandboxLang(next);
+                      if (!sandboxDirty) {
+                        const preset = DEFAULT_PROMPTS[next];
+                        setSandboxBrand(preset.brand);
+                        setSandboxPersona(preset.persona);
+                        setSandboxAbout(preset.about);
+                        setSandboxPrompt(preset.prompt);
+                      }
+                    }}
+                  >
+                    <option value="te-IN">Telugu (తెలుగు — te-IN)</option>
+                    <option value="hi-IN">Hindi (हिन्दी — hi-IN)</option>
+                    <option value="en-IN">Indian English (en-IN)</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="sb-lang-mode">Language Mode</label>
+                  <select
+                    id="sb-lang-mode"
+                    className="select"
+                    value={sandboxLangMode}
+                    disabled={busy}
+                    onChange={(e) => setSandboxLangMode(e.target.value as "STRICT" | "AUTO")}
+                  >
+                    <option value="STRICT">Strict (Lock to primary script)</option>
+                    <option value="AUTO">Auto-Detect (Switch per turn)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="sb-about">About Business</label>
+                <input
+                  id="sb-about"
+                  className="input"
+                  lang={sandboxLang}
+                  value={sandboxAbout}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setSandboxAbout(e.target.value);
+                    setSandboxDirty(true);
+                  }}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="sb-prompt">System Instructions</label>
+                <textarea
+                  id="sb-prompt"
+                  className="textarea"
+                  rows={2}
+                  lang={sandboxLang}
+                  value={sandboxPrompt}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setSandboxPrompt(e.target.value);
+                    setSandboxDirty(true);
+                  }}
+                />
+              </div>
+
+              <details>
+                <summary className="faint" style={{ cursor: "pointer", fontSize: 13 }}>
+                  Verified Services &amp; Policies (pipe-separated)
+                </summary>
+                <div className="stack" style={{ marginTop: 8 }}>
+                  <div className="field">
+                    <label htmlFor="sb-items">Items (`name | rupees | duration mins | synonyms`)</label>
+                    <textarea
+                      id="sb-items"
+                      className="textarea mono"
+                      rows={3}
+                      value={sandboxItemsText}
+                      disabled={busy}
+                      onChange={(e) => setSandboxItemsText(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sb-policies">Policies (`policy_key | yes/no`)</label>
+                    <textarea
+                      id="sb-policies"
+                      className="textarea mono"
+                      rows={2}
+                      value={sandboxPoliciesText}
+                      disabled={busy}
+                      onChange={(e) => setSandboxPoliciesText(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </details>
+            </div>
+          ) : tenants.length === 0 ? (
             <Notice tone="warn">
-              No business has a fact list yet. Register a business and save Business & Facts in the Business Portal (port 3000).
+              No business is registered yet. Use Sandbox Playground above or register a business in the Business Portal (port 3000).
             </Notice>
           ) : (
-            <EngineForm options={options} tenants={tenants} value={choice} onChange={setChoice} disabled={busy} />
+            <>
+              {selectedTenant ? (
+                <div
+                  className="stack"
+                  style={{
+                    gap: 8,
+                    padding: 10,
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    background: "var(--surface-alt, #f8fafc)",
+                  }}
+                >
+                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <div style={{ fontSize: 13 }}>
+                      <strong>{selectedTenant.spoken_brand_name}</strong> · Wallet:{" "}
+                      <strong className="mono">{rupees(liveWalletPaise)}</strong> · KYC:{" "}
+                      <span className="mono">{selectedTenant.kyc_status}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-primary"
+                      disabled={crediting}
+                      onClick={() => void addWalletCredit(500)}
+                    >
+                      {crediting ? "Adding…" : "+ Add ₹500 Wallet"}
+                    </button>
+                  </div>
+                  {creditNotice ? (
+                    <Notice tone={creditNotice.ok ? "info" : "bad"}>{creditNotice.text}</Notice>
+                  ) : null}
+                </div>
+              ) : null}
+              {selectedAgent ? (
+                <Notice tone="info">
+                  Active agent: <strong>{selectedAgent.name}</strong> ({selectedAgent.persona_name}) ·{" "}
+                  {language(selectedAgent.primary_language)}
+                </Notice>
+              ) : null}
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={meterBilling}
+                  disabled={busy}
+                  onChange={(e) => setMeterBilling(e.target.checked)}
+                />
+                Charge tenant wallet during simulator call (off by default so ₹0 accounts still work)
+              </label>
+            </>
           )}
-          <button
-            type="button"
-            className="btn btn-quiet btn-small"
-            style={{ alignSelf: "flex-start" }}
+
+          <EngineForm
+            options={options}
+            tenants={tenants}
+            agents={agents}
+            loadingAgents={loadingAgents}
+            showBusiness={mode === "tenant"}
+            value={choice}
+            onChange={setChoice}
+            onSelectAgent={(id) => {
+              const found = agents.find((a) => a.agent_id === id);
+              if (found) {
+                applyAgentSettings(found);
+              } else {
+                setChoice((c) => ({ ...c, agentId: "" }));
+              }
+            }}
             disabled={busy}
-            onClick={() => setChoice((current) => ({ ...current, engine: options.defaults }))}
-          >
-            Reset to the phone line&apos;s settings
-          </button>
+          />
+
+          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-quiet btn-small"
+              disabled={busy}
+              onClick={() => setChoice((current) => ({ ...current, engine: options.defaults }))}
+            >
+              Reset engines to defaults
+            </button>
+            <Link className="btn btn-quiet btn-small" href="/plans">
+              Apply Voices &amp; Speed to Commercial Plans →
+            </Link>
+          </div>
         </div>
       </div>
 
       <div className="panel">
-        <div className="call-state">
-          {phase === "live" ? (
-            <button className="btn btn-danger btn-large" type="button" onClick={hangUp}>
-              <PhoneDisconnect size={18} weight="fill" />
-              Hang up
-            </button>
-          ) : (
+        <div className="panel-head" style={{ flexWrap: "wrap", gap: 8 }}>
+          <div className="segmented" role="group" aria-label="Test channel">
             <button
-              className="btn btn-primary btn-large"
               type="button"
-              onClick={start}
-              disabled={phase === "starting" || !choice.tenant}
+              aria-pressed={channel === "voice"}
+              onClick={() => setChannel("voice")}
             >
-              <Microphone size={18} weight="fill" />
-              {phase === "starting" ? "Connecting" : phase === "ended" ? "Call again" : "Start call"}
+              <Microphone size={14} /> Live Voice Call (WebRTC)
             </button>
-          )}
-          {options.can_call_owner && phase !== "live" ? (
-            <button className="btn btn-large" type="button" onClick={callOwner} disabled={ringing || phase === "starting"}>
-              <PhoneOutgoing size={18} />
-              {ringing ? "Ringing your phone" : "Call my phone"}
+            <button
+              type="button"
+              aria-pressed={channel === "chat"}
+              onClick={() => setChannel("chat")}
+            >
+              <ChatCircleText size={14} /> Chat + Play Audio
             </button>
-          ) : null}
-          <span className="clock">{clock(seconds)}</span>
-          <Badge tone={phase === "live" ? "accent" : "neutral"}>{PHASE_LABEL[phase]}</Badge>
-          <div style={{ marginLeft: "auto" }} className="row">
-            <span className="faint" style={{ fontSize: 12 }}>
-              Your microphone
-            </span>
-            <div className="meter" aria-hidden="true">
-              <span ref={meter} />
-            </div>
           </div>
+          <Badge tone={mode === "sandbox" ? "accent" : "neutral"}>
+            {mode === "sandbox" ? `Sandbox · ${language(sandboxLang)}` : `Tenant · ${choice.tenant || "none"}`}
+          </Badge>
         </div>
-        <audio ref={speaker} autoPlay />
 
-        {problem ? (
-          <div className="panel-body">
-            <Notice>{problem}</Notice>
-          </div>
-        ) : null}
-        {rang ? (
-          <div className="panel-body">
-            <Notice tone={rang.ok ? "info" : "bad"}>{rang.text}</Notice>
-          </div>
-        ) : null}
-
-        <div className="live-log transcript" ref={log} aria-live="polite">
-          {turns.length === 0 ? (
-            <div className="panel-body muted" style={{ maxWidth: "62ch" }}>
-              {phase === "live" || phase === "starting" ? (
-                <p>Waiting for the greeting.</p>
+        {channel === "voice" ? (
+          <>
+            <div className="call-state">
+              {phase === "live" ? (
+                <button className="btn btn-danger btn-large" type="button" onClick={hangUp}>
+                  <PhoneDisconnect size={18} weight="fill" />
+                  Hang up
+                </button>
               ) : (
-                <>
-                  <p>
-                    Use headphones, press Start call and allow the microphone. The agent greets you first. After the
-                    greeting you can speak over it at any time and it stops to listen. Without headphones it may hear
-                    its own voice from your speakers and stop by itself.
-                  </p>
-                  <p style={{ marginTop: 8 }}>
-                    Each turn shows how long you waited and where that time went. The call is recorded and saved under
-                    Calls.
-                  </p>
-                </>
+                <button
+                  className="btn btn-primary btn-large"
+                  type="button"
+                  onClick={start}
+                  disabled={!canStartCall}
+                >
+                  <Microphone size={18} weight="fill" />
+                  {phase === "starting" ? "Connecting" : phase === "ended" ? "Call again" : "Start call"}
+                </button>
+              )}
+              {options.can_call_owner && phase !== "live" ? (
+                mode === "sandbox" ? (
+                  <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                    <input
+                      type="tel"
+                      className="input mono"
+                      placeholder="+919876543210"
+                      value={sandboxPhone}
+                      disabled={ringing || phase === "starting"}
+                      onChange={(e) => setSandboxPhone(e.target.value)}
+                      style={{ width: 155, height: 38 }}
+                      aria-label="Test phone number"
+                    />
+                    <button
+                      className="btn btn-large"
+                      type="button"
+                      onClick={callOwner}
+                      disabled={ringing || phase === "starting" || !sandboxPhone.trim()}
+                    >
+                      <PhoneOutgoing size={18} />
+                      {ringing ? "Ringing…" : "Dial Test Phone"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="btn btn-large"
+                    type="button"
+                    onClick={callOwner}
+                    disabled={ringing || phase === "starting" || !choice.tenant}
+                  >
+                    <PhoneOutgoing size={18} />
+                    {ringing ? "Ringing your phone" : "Call my phone"}
+                  </button>
+                )
+              ) : null}
+              <span className="clock">{clock(seconds)}</span>
+              <Badge tone={phase === "live" ? "accent" : "neutral"}>{PHASE_LABEL[phase]}</Badge>
+              <div style={{ marginLeft: "auto" }} className="row">
+                <span className="faint" style={{ fontSize: 12 }}>
+                  Your microphone
+                </span>
+                <div className="meter" aria-hidden="true">
+                  <span ref={meter} />
+                </div>
+              </div>
+            </div>
+            <audio ref={speaker} autoPlay />
+
+            {problem ? (
+              <div className="panel-body">
+                <Notice>{problem}</Notice>
+              </div>
+            ) : null}
+            {rang ? (
+              <div className="panel-body">
+                <Notice tone={rang.ok ? "info" : "bad"}>{rang.text}</Notice>
+              </div>
+            ) : null}
+
+            <div className="live-log transcript" ref={log} aria-live="polite">
+              {turns.length === 0 ? (
+                <div className="panel-body muted" style={{ maxWidth: "62ch" }}>
+                  {phase === "live" || phase === "starting" ? (
+                    <p>Waiting for the greeting.</p>
+                  ) : (
+                    <>
+                      <p>
+                        Use headphones, press Start call and allow the microphone. Sandbox mode lets you prototype
+                        prompts, Telugu/Hindi strict language locking, and custom items without any tenant wallet.
+                      </p>
+                      <p style={{ marginTop: 8 }}>
+                        Switch to Chat + Play Audio anytime to test LLM responses and TTS voices over text without opening
+                        a microphone.
+                      </p>
+                    </>
+                  )}
+                </div>
+              ) : (
+                turns.map((turn) => <TurnBlock key={turn.number} turn={turn} />)
               )}
             </div>
-          ) : (
-            turns.map((turn) => <TurnBlock key={turn.number} turn={turn} />)
-          )}
-        </div>
 
-        {phase === "ended" && callId ? (
-          <div className="panel-body" style={{ borderTop: "1px solid var(--border)" }}>
-            <Link className="btn" href={`/calls/${callId}`}>
-              Open the recording and full record
-              <ArrowRight size={14} />
-            </Link>
+            {phase === "ended" && callId ? (
+              <div className="panel-body" style={{ borderTop: "1px solid var(--border)" }}>
+                <Link className="btn" href={`/calls/${callId}`}>
+                  Open the recording and full record
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="panel-body stack">
+            <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <div className="segmented" role="group" aria-label="Chat language">
+                {options.languages.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={chatLang === code}
+                    onClick={() => {
+                      setChatLang(code);
+                      setChatInput(firstSampleQuestion(code));
+                    }}
+                  >
+                    {language(code)}
+                  </button>
+                ))}
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={autoPlayChatAudio}
+                  onChange={(e) => setAutoPlayChatAudio(e.target.checked)}
+                />
+                Auto-play reply voice
+              </label>
+            </div>
+
+            <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+              {sampleQuestionsFor(chatLang).map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  className="btn btn-quiet btn-small"
+                  onClick={() => setChatInput(sample)}
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
+
+            <div className="live-log stack" style={{ minHeight: 280, maxHeight: 420, overflowY: "auto" }}>
+              {exchanges.length === 0 ? (
+                <p className="muted">
+                  Send a test question in {language(chatLang)} to verify the Zero-Guess pipeline, native script, latency,
+                  and voice output.
+                </p>
+              ) : (
+                exchanges.map((ex) => {
+                  const replyText = ex.result?.spoken.map((s) => s.text).join(" ").trim() ?? "";
+                  const firstChecked = ex.result?.ms?.first_checked ?? null;
+                  return (
+                    <div
+                      key={ex.id}
+                      className="stack"
+                      style={{
+                        padding: 12,
+                        border: "1px solid var(--border)",
+                        borderRadius: 8,
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <span className="faint" style={{ fontSize: 12 }}>
+                          Caller ({language(ex.lang)}):
+                        </span>
+                        <p lang={ex.lang}>{ex.userText}</p>
+                      </div>
+                      {ex.error ? <Notice tone="bad">{ex.error}</Notice> : null}
+                      {ex.result ? (
+                        <div className="stack" style={{ gap: 6 }}>
+                          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                            <span className="faint" style={{ fontSize: 12 }}>
+                              Agent ({ex.result.model} · first checked{" "}
+                              {firstChecked !== null ? duration(firstChecked) : "—"}
+                              {ex.result.escalated ? " · ESCALATED" : ""})
+                            </span>
+                            {replyText ? (
+                              <button
+                                type="button"
+                                className="btn btn-small"
+                                disabled={ex.audioState === "loading"}
+                                onClick={() => void speakExchange(ex.id, replyText, ex.lang)}
+                              >
+                                <SpeakerHigh size={14} />
+                                {ex.audioState === "loading" ? "Synthesizing…" : "Play Voice"}
+                              </button>
+                            ) : null}
+                          </div>
+                          <p lang={ex.lang} style={{ fontWeight: 500 }}>
+                            {replyText || ex.result.model_output || "(empty reply)"}
+                          </p>
+                          {ex.audioUrl ? <audio controls src={ex.audioUrl} style={{ width: "100%" }} /> : null}
+                        </div>
+                      ) : !ex.error ? (
+                        <p className="faint">Thinking…</p>
+                      ) : null}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
+              <textarea
+                className="textarea"
+                rows={2}
+                style={{ flex: 1 }}
+                lang={chatLang}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder={`Ask a question in ${language(chatLang)}…`}
+              />
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!canSendChat}
+                onClick={() => void sendChat()}
+              >
+                <PaperPlaneRight size={16} />
+                {chatSending ? "Sending…" : "Send"}
+              </button>
+            </div>
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );

@@ -55,7 +55,7 @@ _BLOCK_DNC_SQL: Final = """
 
 _CLAIM_LANE_SQL: Final = """
     WITH picked AS (
-        SELECT d.lead_id, c.agent_id
+        SELECT d.lead_id, COALESCE(d.agent_id, c.agent_id) AS agent_id
         FROM campaign_leads AS d
         JOIN campaigns AS c ON c.campaign_id = d.campaign_id
         WHERE d.status = 'PENDING'

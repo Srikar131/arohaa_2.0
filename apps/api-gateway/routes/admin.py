@@ -46,6 +46,14 @@ async def tenants(store: Store) -> dict[str, Any]:
     return {"tenants": await store.tenants()}
 
 
+@router.get("/tenants/{slug}/agents")
+async def tenant_agents(store: Store, slug: str) -> dict[str, Any]:
+    agents = await store.tenant_agents(slug)
+    if agents is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such business")
+    return {"agents": agents}
+
+
 @router.post("/tenants/{tenant_id}/credit")
 async def credit_tenant(
     request: Request,

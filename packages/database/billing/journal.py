@@ -25,9 +25,11 @@ from billing.wallet import BillingMode
 ACCOUNT_CUSTOMER_WALLET = "CUSTOMER_WALLET"
 ACCOUNT_REVENUE = "REVENUE_VOICE_PULSES"
 ACCOUNT_GATEWAY_CLEARING = "PAYMENT_GATEWAY_CLEARING"
+ACCOUNT_PLATFORM_CREDIT = "PLATFORM_ADMIN_CREDIT"
 
 REFERENCE_CALL_SETTLEMENT = "CALL_SETTLEMENT"
 REFERENCE_WALLET_TOPUP = "WALLET_TOPUP"
+REFERENCE_MANUAL_ADJUSTMENT = "MANUAL_ADJUSTMENT"
 
 EVENT_WALLET_CREDIT = "WALLET_CREDIT"
 
@@ -310,6 +312,78 @@ async def post_wallet_topup(
             EVENT_WALLET_CREDIT,
             json.dumps(
                 {"payment_id": str(payment_id), "amount_paise": amount_paise},
+                sort_keys=True,
+            ),
+        )
+    return event_id
+
+
+async def post_manual_wallet_credit(
+    conn: DbConnection,
+    *,
+    tenant_id: UUID,
+    adjustment_id: UUID,
+    amount_paise: int,
+    reason: str = "control_room_credit",
+) -> UUID | None:
+    """Credit a tenant's wallet from the Control Room via ledger_journal_entries (no payments row)."""
+    if amount_paise <= 0:
+        raise SettlementRejectedError("a credit must be a positive whole number of paise")
+
+    async with conn.transaction():
+        await conn.execute(
+            """
+            INSERT INTO billing_accounts (tenant_id, billing_mode, rate_per_minute_paise)
+            VALUES ($1, 'PREPAID_WALLET', 600)
+            ON CONFLICT (tenant_id) DO NOTHING
+            """,
+            tenant_id,
+        )
+        account = await conn.fetchrow(
+            "SELECT tenant_id FROM billing_accounts WHERE tenant_id = $1 FOR UPDATE",
+            tenant_id,
+        )
+        if account is None:
+            raise MissingBillingAccountError(f"no billing account for tenant {tenant_id}")
+
+        balance_after = await _last_balance_paise(conn, tenant_id) + amount_paise
+        entry_id: UUID | None = await conn.fetchval(
+            """
+            INSERT INTO ledger_journal_entries (
+                tenant_id, reference_type, reference_id, debit_account, credit_account,
+                amount_paise, balance_after_paise, metadata
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+            ON CONFLICT (reference_type, reference_id) DO NOTHING
+            RETURNING entry_id
+            """,
+            tenant_id,
+            REFERENCE_MANUAL_ADJUSTMENT,
+            adjustment_id,
+            ACCOUNT_PLATFORM_CREDIT,
+            ACCOUNT_CUSTOMER_WALLET,
+            amount_paise,
+            balance_after,
+            json.dumps({"reason": reason}, sort_keys=True),
+        )
+        if entry_id is None:
+            return None
+
+        await conn.execute(
+            "UPDATE billing_accounts SET wallet_balance_paise = $1 WHERE tenant_id = $2",
+            balance_after,
+            tenant_id,
+        )
+        event_id: UUID = await conn.fetchval(
+            """
+            INSERT INTO outbox_events (tenant_id, event_type, payload)
+            VALUES ($1, $2, $3::jsonb)
+            RETURNING event_id
+            """,
+            tenant_id,
+            EVENT_WALLET_CREDIT,
+            json.dumps(
+                {"adjustment_id": str(adjustment_id), "amount_paise": amount_paise},
                 sort_keys=True,
             ),
         )

@@ -436,6 +436,7 @@ def build_website_fact_graph(
     brand_name: str,
     industry_vertical: str,
     owner_mobile_e164: str | None = None,
+    primary_language: str = "en-IN",
 ) -> CompiledFactBundle:
     """Upgrade an ``ExtractedWebsiteDraft`` into a full ``FactGraphV2`` bundle for live voice calls."""
     items: list[dict[str, Any]] = []
@@ -454,13 +455,14 @@ def build_website_fact_graph(
 
     phones = draft.canonical_json.get("phones") or []
     business_phone = str(phones[0]) if phones else (owner_mobile_e164 or "")
+    lang = primary_language if primary_language in _LANGUAGES else "en-IN"
     return build_manual_fact_graph(
         {
             "legal_name": legal_name,
             "brand_name": brand_name,
             "industry_vertical": industry_vertical,
             "persona_name": "Sri",
-            "primary_language": "en-IN",
+            "primary_language": lang,
             "business_phone": business_phone,
             "items": items,
             "about_lines": about,

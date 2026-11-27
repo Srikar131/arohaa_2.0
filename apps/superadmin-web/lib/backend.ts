@@ -20,6 +20,7 @@ import type {
   Overview,
   SipTrunk,
   Tenant,
+  TenantAgentSummary,
   VendorRateCard,
 } from "@/lib/types";
 
@@ -225,6 +226,12 @@ export const getDidNumbers = async () =>
 
 export const upsertDidNumber = (body: Record<string, unknown>) =>
   gatewayJsonWrite<DidNumber>("/fleet/numbers", body);
+
+export const seedDidPool = () =>
+  gatewayJsonWrite<{ seeded: number; numbers: DidNumber[] }>("/fleet/seed-pool", {});
+
+export const getTenantAgents = async (slug: string) =>
+  (await gatewayJson<{ agents: TenantAgentSummary[] }>(`/tenants/${encodeURIComponent(slug)}/agents`)).agents;
 
 export const replyToEscalation = (
   id: string,

@@ -70,6 +70,8 @@ export interface CustomerCallDetail extends CustomerCallSummary {
 export interface AgentVoiceConfig {
   gender?: "male" | "female";
   voices?: Record<string, string>;
+  language_mode?: "STRICT" | "AUTO";
+  asr_language?: string;
 }
 
 export interface CustomerAgent {
@@ -408,7 +410,13 @@ export const ingestWebsiteUrl = (url: string) =>
 export const listLeads = async () =>
   (await customerFetch<{ leads: LeadItem[] }>("/leads")).leads;
 
-export const createLead = (body: { phone: string; name?: string; source?: string; note?: string }) =>
+export const createLead = (body: {
+  phone: string;
+  name?: string;
+  source?: string;
+  note?: string;
+  agent_id?: string;
+}) =>
   customerFetch<{ lead_id: string; status: string; created: boolean; next_attempt_at: string }>("/leads", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -462,12 +470,105 @@ export const updateCampaignStatus = (
     },
   );
 
+export interface NumberInventoryItem {
+  number_id: string;
+  e164_number: string;
+  number_type: string;
+  telecom_circle: string;
+  provider?: string;
+  sip_trunk_uri?: string;
+  monthly_rental_cost_paise?: number;
+  status: string;
+  assigned_agent_id?: string | null;
+  assigned_agent_name?: string | null;
+}
+
+export interface PoolDidItem {
+  number_id: string;
+  e164_number: string;
+  number_type: string;
+  telecom_circle: string;
+  provider: string;
+}
+
+export interface ForwardingConfig {
+  owner_mobile_e164?: string | null;
+  carrier_operator?: string | null;
+  forwarding_setup_method?: string | null;
+  forwarding_verified?: boolean;
+  forwarding_agent_id?: string | null;
+  shared_ingress_did: string;
+}
+
+export interface ByocTrunkItem {
+  trunk_id: string;
+  name: string;
+  provider: string;
+  direction: string;
+  sip_address: string;
+  max_concurrent_channels: number;
+  health_status: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface TelephonyOverview {
+  numbers: NumberInventoryItem[];
+  assigned_numbers: NumberInventoryItem[];
+  available_pool: PoolDidItem[];
+  forwarding: ForwardingConfig;
+  byoc_trunks: ByocTrunkItem[];
+}
+
 export const listNumbers = async () =>
-  (
-    await customerFetch<{
-      numbers: Array<{ number_id: string; e164_number: string; number_type: string; telecom_circle: string; status: string }>;
-    }>("/numbers")
-  ).numbers;
+  (await customerFetch<{ numbers: NumberInventoryItem[] }>("/numbers")).numbers;
+
+export const getTelephonyOverview = () => customerFetch<TelephonyOverview>("/numbers");
+
+export const claimPoolNumber = (body: { number_id: string; agent_id?: string | null }) =>
+  customerFetch<NumberInventoryItem>("/numbers/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const updateNumberAgent = (numberId: string, body: { agent_id: string | null }) =>
+  customerFetch<NumberInventoryItem>(`/numbers/${encodeURIComponent(numberId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const releaseNumber = (numberId: string) =>
+  customerFetch<{ released: boolean }>(`/numbers/${encodeURIComponent(numberId)}/release`, {
+    method: "POST",
+  });
+
+export const configureForwarding = (body: {
+  carrier_operator: string;
+  forwarding_setup_method: string;
+  agent_id?: string | null;
+}) =>
+  customerFetch<ForwardingConfig>("/numbers/forwarding", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const registerByocNumber = (body: {
+  e164_number: string;
+  provider: string;
+  telecom_circle: string;
+  sip_address: string;
+  auth_username?: string | null;
+  direction?: string;
+  agent_id?: string | null;
+}) =>
+  customerFetch<Record<string, unknown>>("/numbers/byoc", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
 export const listEscalations = async () =>
   (await customerFetch<{ escalations: EscalationItem[] }>("/escalations")).escalations;

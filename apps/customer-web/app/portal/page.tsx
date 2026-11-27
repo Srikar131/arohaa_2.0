@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { EmptyState, ErrorNotice, KpiCard, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
-import { getMe, getRoiReport, listAgents, listCampaigns } from "@/lib/customer-api";
+import { getMe, getRoiReport, getTelephonyOverview, listAgents, listCampaigns } from "@/lib/customer-api";
 import { formatDuration, formatRupeesFromPaise } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +15,12 @@ export default async function CustomerRoiPage({
 }) {
   const rawDays = Number((await searchParams).days);
   const days = WINDOWS.includes(rawDays as (typeof WINDOWS)[number]) ? rawDays : 30;
-  const [loaded, meRes, agentsRes, campaignsRes] = await Promise.all([
+  const [loaded, meRes, agentsRes, campaignsRes, telephonyRes] = await Promise.all([
     tryLoad(() => getRoiReport(days)),
     tryLoad(() => getMe()),
     tryLoad(() => listAgents()),
     tryLoad(() => listCampaigns()),
+    tryLoad(() => getTelephonyOverview()),
   ]);
 
   const me = meRes.data;
@@ -27,6 +28,9 @@ export default async function CustomerRoiPage({
   const activeAgents = agents.filter((a) => a.is_active);
   const campaigns = campaignsRes.data ?? [];
   const runningCampaigns = campaigns.filter((c) => c.status === "RUNNING");
+  const assignedNumbers = telephonyRes.data?.assigned_numbers ?? [];
+  const hasForwardingOrNumber =
+    assignedNumbers.length > 0 || Boolean(telephonyRes.data?.forwarding?.carrier_operator);
 
   const hasFacts = Boolean(me && me.active_fact_version !== null);
   const hasAgents = agents.length > 0;
@@ -41,7 +45,7 @@ export default async function CustomerRoiPage({
     <>
       <PageHeader
         title="Business Dashboard & Launch Flow"
-        subtitle="Complete these 3 steps: add your business facts, configure & listen to your AI calling team, then launch outbound campaigns or test calls."
+        subtitle="Complete these 5 steps: add verified business facts, configure & lock your AI agent's language/voice, test in Playground, claim/forward a phone number, and launch calls."
       >
         <div className="row">
           <div className="segmented" role="group" aria-label="Timeframe">
@@ -63,7 +67,7 @@ export default async function CustomerRoiPage({
 
       <section className="card" style={{ marginBottom: 20 }}>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>3-Step Setup &amp; Calling Flow</h2>
+          <h2 style={{ margin: 0, fontSize: 16 }}>5-Step Launch &amp; Calling Flow</h2>
           {me ? (
             <span className="muted" style={{ fontSize: 13 }}>
               Plan: <strong>{me.plan.display_name}</strong> • KYC: <strong>{me.kyc_status}</strong> • A2P:{" "}
@@ -80,7 +84,7 @@ export default async function CustomerRoiPage({
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
               {hasFacts
                 ? `Fact-Graph v${me?.active_fact_version} is live. Add or speak prices, timings, and policies.`
-                : "Type or speak your services, prices, address, and policies so the AI never guesses."}
+                : "Add your services, prices, address, and policies so the AI never guesses."}
             </p>
             <Link className={hasFacts ? "btn" : "btn btn-primary"} href="/portal/knowledge">
               {hasFacts ? "Edit Business Facts" : "Start Step 1 →"}
@@ -94,8 +98,8 @@ export default async function CustomerRoiPage({
             </div>
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
               {hasAgents
-                ? `${agents.length} agent(s) configured (${activeAgents.length} active). Pick voices, preview audio, or edit.`
-                : "Choose Outbound Sales or Receptionist, pick Male/Female voices, listen live, and publish."}
+                ? `${agents.length} agent(s) configured (${activeAgents.length} active). Lock Telugu/Hindi/English & pick voices.`
+                : "Choose Outbound Sales or Receptionist, lock language & Sarvam voice, and publish."}
             </p>
             <Link className={hasFacts && !hasAgents ? "btn btn-primary" : "btn"} href="/portal/agents">
               {hasAgents ? "Manage Team & Voices" : "Configure Agents →"}
@@ -104,7 +108,35 @@ export default async function CustomerRoiPage({
 
           <div className="card" style={{ marginBottom: 0 }}>
             <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>3. Bulk Calling &amp; Test Calls</strong>
+              <strong>3. Agent Playground</strong>
+              <StatusPill status={hasFacts && hasAgents ? "ACTIVE" : "DRAFT"} />
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+              Talk live from your browser mic or chat with voice playback to verify native script before dialing.
+            </p>
+            <Link className={hasFacts && hasAgents ? "btn btn-primary" : "btn"} href="/portal/playground">
+              Open Playground →
+            </Link>
+          </div>
+
+          <div className="card" style={{ marginBottom: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <strong>4. Phone Numbers &amp; BYOC</strong>
+              <StatusPill status={hasForwardingOrNumber ? "ACTIVE" : "PENDING"} />
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+              {assignedNumbers.length > 0
+                ? `${assignedNumbers.length} dedicated number(s) active. Manage agent binding or BYOC.`
+                : "Claim an Indian DID, set up DoT call forwarding, or connect Exotel/Plivo/Tata SIP."}
+            </p>
+            <Link className={!hasForwardingOrNumber ? "btn btn-primary" : "btn"} href="/portal/numbers">
+              Setup Phone Numbers →
+            </Link>
+          </div>
+
+          <div className="card" style={{ marginBottom: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <strong>5. Bulk Calling &amp; Test Calls</strong>
               <StatusPill status={hasCampaignOrCalls ? "ACTIVE" : "DRAFT"} />
             </div>
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>

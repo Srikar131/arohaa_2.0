@@ -39,7 +39,7 @@ import datetime as dt
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
@@ -115,8 +115,8 @@ _HOLD_MINIMUM_S: Final = 2.5
 # about the language ("oh", "okay", "dham ka matlab").
 _ENGLISH_SENTENCE_WORDS: Final = 4
 # Telugu and Hindi words as people type them in English letters. Two of these in a sentence
-# mean the caller is still speaking that language.
-_ROMANIZED_WORDS: Final = frozenset(
+# mean the caller is speaking that language even if ASR output used Latin script.
+_ROMANIZED_HI_WORDS: Final = frozenset(
     [
         "ka",
         "ki",
@@ -142,7 +142,21 @@ _ROMANIZED_WORDS: Final = frozenset(
         "theek",
         "bolo",
         "batao",
+        "bataiye",
         "chahiye",
+        "namaste",
+        "aaj",
+        "kal",
+        "abhi",
+        "kahan",
+        "hum",
+        "khula",
+        "milega",
+        "kijiye",
+    ]
+)
+_ROMANIZED_TE_WORDS: Final = frozenset(
+    [
         "enti",
         "emi",
         "entha",
@@ -155,11 +169,22 @@ _ROMANIZED_WORDS: Final = frozenset(
         "kavali",
         "andi",
         "meeru",
+        "memu",
         "naaku",
         "avunu",
         "sare",
+        "namaskaram",
+        "eroju",
+        "repu",
+        "ippudu",
+        "ekkada",
+        "untundi",
+        "istaru",
+        "chestara",
+        "matladacha",
     ]
 )
+_ROMANIZED_WORDS: Final = _ROMANIZED_HI_WORDS | _ROMANIZED_TE_WORDS
 # Sounds a listener makes without wanting the floor.
 _ACKNOWLEDGEMENTS: Final = frozenset(
     [
@@ -331,24 +356,52 @@ def _words(text: str) -> list[str]:
     return [word for word in (part.strip(".,!?;:\"'()।").lower() for part in text.split()) if word]
 
 
-def _call_language(text: str, current: str) -> str:
+def _call_language(
+    text: str,
+    current: str,
+    *,
+    sarvam_language: str | None = None,
+    allowed_languages: Sequence[str] | None = None,
+) -> str:
     """The language of the call after the caller said ``text``.
 
-    Words in Telugu or Devanagari script decide it at once, English words mixed in or not.
-    Words in English letters only move the call to English when they make a real sentence. A
-    short word, or Telugu or Hindi typed in English letters, leaves the call where it is, so
-    "oh" in a Telugu call is still answered in Telugu.
+    When ``allowed_languages`` holds a single language (strict mode), the call never switches
+    away from it. Otherwise, native Telugu or Devanagari script decides immediately, Romanized
+    Telugu/Hindi switches or stays in that language, and Sarvam's detected ``sarvam_language``
+    breaks ties on short phrases before falling back to English only on a clear English sentence.
     """
+    allowed = tuple(lang for lang in (allowed_languages or LANGUAGES) if lang in LANGUAGES) or LANGUAGES
+    if len(allowed) == 1:
+        return allowed[0]
+    safe_current = current if current in allowed else allowed[0]
     script = _script_language(text)
-    if script is not None:
+    if script is not None and script in allowed:
         return script
-    if current == "en-IN":
-        return current
     words = _words(text)
-    romanized = sum(word in _ROMANIZED_WORDS for word in words)
-    if len(words) >= _ENGLISH_SENTENCE_WORDS and romanized < 2:
+    te_hits = sum(word in _ROMANIZED_TE_WORDS for word in words)
+    hi_hits = sum(word in _ROMANIZED_HI_WORDS for word in words)
+    if te_hits >= 2 and te_hits > hi_hits and "te-IN" in allowed:
+        return "te-IN"
+    if hi_hits >= 2 and hi_hits > te_hits and "hi-IN" in allowed:
+        return "hi-IN"
+    if (te_hits + hi_hits) >= 2 and safe_current in ("te-IN", "hi-IN"):
+        return safe_current
+    if (
+        sarvam_language in ("te-IN", "hi-IN")
+        and sarvam_language in allowed
+        and len(words) < _ENGLISH_SENTENCE_WORDS
+    ):
+        return sarvam_language
+    if safe_current == "en-IN":
+        return safe_current
+    if (
+        "en-IN" in allowed
+        and len(words) >= _ENGLISH_SENTENCE_WORDS
+        and (te_hits + hi_hits) < 2
+        and sarvam_language not in ("te-IN", "hi-IN")
+    ):
         return "en-IN"
-    return current
+    return safe_current
 
 
 def _voice_language(text: str, turn_language: str) -> str:
@@ -453,7 +506,10 @@ class CallSession:
         self._closing: set[asyncio.Task[None]] = set()
         self._first_audio_at: float | None = None
         self._last_loud_at: float | None = None
-        self._language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
+        if facts.language_mode == "STRICT" or len(facts.supported_languages) == 1:
+            self._language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
+        else:
+            self._language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
         self._turns = 0
         self._tts_characters = 0
         self._asr_audio_seconds = 0.0
@@ -509,7 +565,10 @@ class CallSession:
                     if ctx_text:
                         self._facts = replace(self._facts, caller_memory_context=ctx_text)
                         self._loop._facts = self._facts
-                    if prior.preferred_language in LANGUAGES:
+                    if (
+                        prior.preferred_language in self._facts.supported_languages
+                        and self._facts.language_mode != "STRICT"
+                    ):
                         self._language = prior.preferred_language
             tasks = [
                 asyncio.create_task(self._pump_microphone(caller)),
@@ -555,6 +614,8 @@ class CallSession:
             for session in self._tts.values():
                 self._tts_characters += getattr(session, "characters_sent", 0)
                 await session.aclose()
+            if self._failed or self._refused:
+                await asyncio.sleep(0.15)
             with contextlib.suppress(Exception):
                 await room.disconnect()
             await self._source.aclose()
@@ -660,6 +721,9 @@ class CallSession:
         except BillingUnavailableError as error:
             self._log("not_metered", error=str(error))
             self._end(f"the call could not be metered: {error}", failed=True)
+            await self._publish(
+                {"speaker": "system", "kind": "ERROR", "text": f"Billing check failed: {error}"}
+            )
             return False
         if admitted:
             return True
@@ -667,6 +731,16 @@ class CallSession:
         self._refused = True
         self._log("refused_no_balance")
         self._end("the account balance cannot cover a call")
+        await self._publish(
+            {
+                "speaker": "system",
+                "kind": "ERROR",
+                "text": (
+                    "Insufficient prepaid wallet balance (minimum ₹3.00 / 1 pulse required). "
+                    "Top up the tenant wallet or disable call metering in the Playground."
+                ),
+            }
+        )
         if self._call_log is not None:
             await self._call_log.alert(
                 "CALL_REFUSED_NO_BALANCE",
@@ -821,7 +895,12 @@ class CallSession:
                             self._final_status = "NO_ANSWER"
                             self._end("voicemail or carrier message")
                             return
-                    self._language = _call_language(event.text, self._language)
+                    self._language = _call_language(
+                        event.text,
+                        self._language,
+                        sarvam_language=event.language,
+                        allowed_languages=self._facts.supported_languages,
+                    )
                     normalized = self._asr_normalizer.normalize(event.text, self._language)
                     if normalized.repairs:
                         self._log("asr_repaired", repairs=list(normalized.repairs))

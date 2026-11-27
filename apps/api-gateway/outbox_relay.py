@@ -89,7 +89,7 @@ class OutboxRelay:
             events = await conn.fetch(
                 "SELECT event_id, tenant_id, event_type, payload, attempts, max_attempts "
                 "FROM outbox_events "
-                "WHERE status = 'PENDING' AND next_attempt_at <= NOW() "
+                "WHERE status = 'PENDING' AND event_type <> 'WALLET_CREDIT' AND next_attempt_at <= NOW() "
                 "ORDER BY next_attempt_at ASC LIMIT $1",
                 limit,
             )

@@ -57,14 +57,24 @@ function parseVoiceConfig(raw: FormDataEntryValue | null): Record<string, unknow
 async function saveAgentAction(form: FormData) {
   "use server";
   const agentId = String(form.get("agent_id") ?? "").trim();
+  const primaryLanguage = String(form.get("primary_language") ?? "en-IN").trim() || "en-IN";
+  const voiceConfig = parseVoiceConfig(form.get("voice_config_json"));
+  const modeRaw = String(form.get("language_mode") ?? voiceConfig.language_mode ?? "STRICT")
+    .trim()
+    .toUpperCase();
+  const languageMode: "STRICT" | "AUTO" = modeRaw === "AUTO" ? "AUTO" : "STRICT";
   const payload = {
     name: String(form.get("name") ?? "").trim(),
     role: String(form.get("role") ?? "OUTBOUND_SALES").trim(),
     vertical: String(form.get("vertical") ?? "GENERAL").trim(),
     persona_name: String(form.get("persona_name") ?? "Sunny").trim(),
-    primary_language: String(form.get("primary_language") ?? "en-IN").trim(),
-    supported_languages: ["en-IN", "hi-IN", "te-IN"],
-    voice_config: parseVoiceConfig(form.get("voice_config_json")),
+    primary_language: primaryLanguage,
+    supported_languages: languageMode === "STRICT" ? [primaryLanguage] : ["en-IN", "hi-IN", "te-IN"],
+    voice_config: {
+      ...voiceConfig,
+      language_mode: languageMode,
+      asr_language: languageMode === "STRICT" ? primaryLanguage : "auto",
+    },
     system_instructions: String(form.get("system_instructions") ?? "").trim(),
     tools_enabled: ["capture_lead_details", "book_appointment", "schedule_callback"],
   };
@@ -139,8 +149,8 @@ export default async function AgentsPage({
         subtitle="Create agents, choose each agent's Male or Female Sarvam voice, listen to a sample line right here, and manage or delete agents."
       >
         {agents.length > 0 ? (
-          <Link className="btn btn-primary" href="/portal/campaigns">
-            Next: Step 3 — Bulk Campaigns →
+          <Link className="btn btn-primary" href="/portal/playground">
+            Next: Step 3 — Test in Playground →
           </Link>
         ) : null}
       </PageHeader>

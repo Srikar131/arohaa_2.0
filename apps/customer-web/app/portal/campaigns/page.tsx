@@ -411,11 +411,17 @@ export default async function CampaignsPage({
       ) : null}
 
       <section className="card">
-        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Assigned Phone Numbers (DIDs)</h2>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 16 }}>Assigned Phone Numbers (DIDs)</h2>
+          <Link className="btn" href="/portal/numbers">
+            Claim DID / Setup Forwarding / BYOC →
+          </Link>
+        </div>
         {numbersRes.error ? <ErrorNotice error={numbersRes.error} /> : null}
         {numbersRes.data && numbersRes.data.length === 0 ? (
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            No dedicated DID assigned yet. Platform operations allocates city/TRAI numbers during KYC onboarding.
+            No dedicated DID assigned yet.{" "}
+            <Link href="/portal/numbers">Claim an instant number, forward your mobile, or connect BYOC SIP →</Link>
           </p>
         ) : null}
         {numbersRes.data && numbersRes.data.length > 0 ? (

@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import pytest
+from pipeline.answer_templates import TemplateData, check_free_text
 from pipeline.number_normalizer import tokenize
 from pipeline.restricted_lexicon import RestrictedCategory, find_restricted_mentions
 from pipeline.zero_guess_verifier import BlockReason, CompiledMaps, SessionFacts, verify
@@ -194,3 +195,8 @@ def test_credit_card_payment_is_not_a_udhaar_claim(maps: CompiledMaps, session: 
 
 def test_free_slot_is_not_a_price_claim(maps: CompiledMaps, session: SessionFacts) -> None:
     assert verify(header(), "Slot free unte cheptanu sir.", maps, session, context()).passed
+
+
+def test_visit_word_allowed_in_free_text(maps: CompiledMaps, session: SessionFacts) -> None:
+    data = TemplateData({"policy_claim_map": {"home_visit": False, "max_discount_pct": 0}}, maps)
+    assert check_free_text("You can visit our clinic.", data, session, context()).passed

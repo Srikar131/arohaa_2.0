@@ -166,3 +166,9 @@ async def fleet_list_numbers(store: FinOpsDep) -> dict[str, Any]:
 @router.post("/fleet/numbers", status_code=201)
 async def fleet_upsert_number(body: DidNumberUpsertBody, store: FinOpsDep) -> dict[str, Any]:
     return cast(dict[str, Any], await store.upsert_did_number(body.model_dump()))
+
+
+@router.post("/fleet/seed-pool", status_code=201)
+async def fleet_seed_pool(store: FinOpsDep) -> dict[str, Any]:
+    seeded = await store.seed_default_did_pool()
+    return {"seeded": len(seeded), "numbers": seeded}

@@ -14,6 +14,9 @@ importers:
 
   apps/customer-web:
     dependencies:
+      livekit-client:
+        specifier: 2.23.0
+        version: 2.23.0(@types/dom-mediacapture-record@1.0.22)
       next:
         specifier: 15.5.29
         version: 15.5.29(@types/node@22.20.5)(react-dom@19.1.10(react@19.1.10))(react@19.1.10)

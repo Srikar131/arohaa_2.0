@@ -1,26 +1,60 @@
 import type { Metadata } from "next";
+import { revalidatePath } from "next/cache";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { attempt, Badge, Empty, Metric, PageHead, Problem } from "@/components/ui";
-import { getFinOpsAlerts, getFinOpsCalls, getFinOpsPnl } from "@/lib/backend";
+import {
+  creditTenantWallet,
+  getFinOpsAlerts,
+  getFinOpsCalls,
+  getFinOpsPnl,
+  getTenants,
+} from "@/lib/backend";
 import { dateTime, percent, rupees, rupeesFromSubpaise } from "@/lib/format";
 
-export const metadata: Metadata = { title: "FinOps & COGS" };
+export const metadata: Metadata = { title: "Wallets & FinOps" };
 export const dynamic = "force-dynamic";
 
 const WINDOWS = [7, 30, 90] as const;
 
+async function creditWalletAction(form: FormData) {
+  "use server";
+  const tenantId = String(form.get("tenant_id") ?? "").trim();
+  const amountInr = Number(form.get("amount_inr"));
+  const amountPaise = Math.round(amountInr * 100);
+  if (!tenantId || !Number.isFinite(amountInr) || amountPaise <= 0) {
+    redirect("/finops?error=Enter%20a%20positive%20INR%20amount%20to%20credit.");
+  }
+  let ok = false;
+  let errMsg = "Could not add funds to wallet.";
+  try {
+    await creditTenantWallet(tenantId, amountPaise);
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/finops?error=${encodeURIComponent(errMsg)}`);
+  }
+  revalidatePath("/finops");
+  revalidatePath("/tenants");
+  redirect(`/finops?saved=${encodeURIComponent(`Added ₹${amountInr} to tenant wallet`)}`);
+}
+
 export default async function FinOpsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ days?: string }>;
+  searchParams: Promise<{ days?: string; error?: string; saved?: string }>;
 }) {
-  const asked = Number((await searchParams).days);
+  const { days: daysParam, error, saved } = await searchParams;
+  const asked = Number(daysParam);
   const days = WINDOWS.includes(asked as (typeof WINDOWS)[number]) ? rawValidDays(asked) : 30;
-  const [pnlRes, alertsRes, callsRes] = await Promise.all([
+  const [pnlRes, alertsRes, callsRes, tenantsRes] = await Promise.all([
     attempt(() => getFinOpsPnl(days)),
     attempt(() => getFinOpsAlerts(20)),
     attempt(() => getFinOpsCalls(30)),
+    attempt(() => getTenants()),
   ]);
 
   const s = pnlRes.data?.summary;
@@ -28,8 +62,8 @@ export default async function FinOpsPage({
   return (
     <>
       <PageHead
-        title="FinOps & Paisa-to-Paisa COGS"
-        lead="Internal vendor unit economics (1 paisa = 10,000 subpaise). Never visible on tenant surfaces."
+        title="Wallets, FinOps & Paisa-to-Paisa COGS"
+        lead="Credit tenant wallets for calls and monitor internal vendor unit economics (1 paisa = 10,000 subpaise)."
       >
         <div className="segmented" role="group" aria-label="Window">
           {WINDOWS.map((w) => (
@@ -39,6 +73,89 @@ export default async function FinOpsPage({
           ))}
         </div>
       </PageHead>
+
+      {error ? (
+        <p className="notice" role="alert">
+          <span>{error}</span>
+        </p>
+      ) : null}
+      {saved ? (
+        <p className="notice" style={{ borderColor: "var(--ok, #16a34a)" }}>
+          <span>{saved}.</span>
+        </p>
+      ) : null}
+
+      <section className="section">
+        <div className="section-head">
+          <h2>Tenant Wallets — Add Balance / Credit</h2>
+          <Link className="btn btn-small" href="/tenants">
+            Manage KYC &amp; Tenants →
+          </Link>
+        </div>
+        {tenantsRes.error ? <Problem error={tenantsRes.error} /> : null}
+        {tenantsRes.data && tenantsRes.data.length === 0 ? (
+          <Empty title="No tenants registered yet">
+            Signed-up businesses will appear here for wallet funding.
+          </Empty>
+        ) : null}
+        {tenantsRes.data && tenantsRes.data.length > 0 ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Plan &amp; Mode</th>
+                  <th>Wallet Balance</th>
+                  <th>KYC</th>
+                  <th>Add Funds to Wallet</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tenantsRes.data.map((t) => (
+                  <tr key={t.tenant_id}>
+                    <td>
+                      <strong>{t.spoken_brand_name}</strong>
+                      <div className="mono faint" style={{ fontSize: 12 }}>
+                        {t.slug}
+                      </div>
+                    </td>
+                    <td>
+                      <div>{t.plan_name ?? t.plan_slug ?? "Pilot"}</div>
+                      <div className="mono faint" style={{ fontSize: 11 }}>
+                        {t.billing_mode ?? "PREPAID_WALLET"}
+                      </div>
+                    </td>
+                    <td className="mono">
+                      <strong>{rupees(t.wallet_balance_paise ?? 0)}</strong>
+                    </td>
+                    <td>
+                      <Badge tone={t.kyc_status === "VERIFIED" ? "ok" : "warn"}>{t.kyc_status}</Badge>
+                    </td>
+                    <td>
+                      <form action={creditWalletAction} className="row" style={{ gap: 8 }}>
+                        <input type="hidden" name="tenant_id" value={t.tenant_id} />
+                        <input
+                          name="amount_inr"
+                          type="number"
+                          min={10}
+                          step={50}
+                          defaultValue={500}
+                          className="input mono"
+                          style={{ width: 96, height: 32 }}
+                          aria-label={`Amount INR for ${t.spoken_brand_name}`}
+                        />
+                        <button className="btn btn-primary btn-small" type="submit">
+                          + Add Wallet Funds
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </section>
 
       {pnlRes.error ? <Problem error={pnlRes.error} /> : null}
 

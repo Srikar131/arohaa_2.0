@@ -219,22 +219,39 @@ class LeadStore:
         name = _text(body.get("name"), "name", _NAME_LIMIT)
         source = _text(body.get("source"), "source", _SOURCE_LIMIT)
         note = _text(body.get("note"), "note", _NOTE_LIMIT)
+        raw_agent_id = body.get("agent_id")
+        agent_uuid: uuid.UUID | None = None
+        if isinstance(raw_agent_id, str) and raw_agent_id.strip():
+            try:
+                agent_uuid = uuid.UUID(raw_agent_id.strip())
+            except ValueError as err:
+                raise LeadRejectedError("agent_id must be a valid UUID") from err
         facts = json.dumps({"note": note} if note else {}, ensure_ascii=False)
         pool = await self._get_pool()
         async with pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
             inbox = await self._inbox(connection, tenant_id)
+            if agent_uuid is not None:
+                valid_agent = await connection.fetchval(
+                    "SELECT 1 FROM tenant_agents "
+                    "WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                    tenant_id,
+                    agent_uuid,
+                )
+                if not valid_agent:
+                    raise LeadRejectedError("selected AI agent was not found for this business")
             # A lead that is being rung right now is left as it is. Otherwise it becomes due again,
             # but never sooner than REPEAT_GAP after the last ring.
             row = await connection.fetchrow(
                 f"""
                 INSERT INTO campaign_leads AS l (tenant_id, campaign_id, phone_e164, customer_name,
-                                                 dynamic_session_facts, source)
-                VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+                                                 dynamic_session_facts, source, agent_id)
+                VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
                 ON CONFLICT (campaign_id, phone_e164) DO UPDATE SET
                     customer_name = COALESCE(EXCLUDED.customer_name, l.customer_name),
                     dynamic_session_facts = EXCLUDED.dynamic_session_facts,
                     source = COALESCE(EXCLUDED.source, l.source),
+                    agent_id = COALESCE(EXCLUDED.agent_id, l.agent_id),
                     status = CASE WHEN l.status = 'DIALLED' THEN l.status ELSE 'PENDING' END,
                     attempts = CASE WHEN l.status = 'DIALLED' THEN l.attempts ELSE 0 END,
                     next_attempt_at = CASE WHEN l.status = 'DIALLED' THEN l.next_attempt_at
@@ -247,6 +264,7 @@ class LeadStore:
                 name,
                 facts,
                 source,
+                agent_uuid,
             )
         assert row is not None
         lead_id = str(row["lead_id"])

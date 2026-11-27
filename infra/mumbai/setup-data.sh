@@ -109,6 +109,12 @@ else
   psql_owner -q -f - <"$migrations/008_agent_delete_support.sql"
   echo "applied migration 008 (agent delete support)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='telecom_number_inventory' AND column_name='assigned_agent_id')")" = "t" ]; then
+  echo "migration 009 is already applied"
+else
+  psql_owner -q -f - <"$migrations/009_numbers_routing_and_agent_binding.sql"
+  echo "applied migration 009 (numbers routing and agent binding)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

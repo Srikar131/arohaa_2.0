@@ -787,6 +787,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "tenant_id": str(tenant_id),
                 "slug": "care-dental",
                 "spoken_brand_name": "Care Dental",
+                "active_fact_version": 1,
                 "plan": {"slug": "pilot-payg", "voice_profile": {"pace": 1.05}},
             }
 
@@ -842,6 +843,67 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
 
         async def get_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
             return None
+
+        async def get_telephony_overview(self, tenant_id: uuid.UUID) -> dict[str, Any]:
+            return {
+                "assigned_numbers": [],
+                "available_pool": [{"number_id": str(uuid.uuid4()), "e164_number": "+914048501101"}],
+                "forwarding": {"shared_ingress_did": "+914047362900"},
+                "byoc_trunks": [],
+            }
+
+        async def claim_pool_number(
+            self, tenant_id: uuid.UUID, number_id: uuid.UUID, *, agent_id: uuid.UUID | None = None
+        ) -> dict[str, Any]:
+            return {
+                "number_id": str(number_id),
+                "e164_number": "+914048501101",
+                "assigned_agent_id": str(agent_id) if agent_id else None,
+                "status": "ACTIVE",
+            }
+
+        async def update_number_agent(
+            self, tenant_id: uuid.UUID, number_id: uuid.UUID, *, agent_id: uuid.UUID | None
+        ) -> dict[str, Any] | None:
+            return {
+                "number_id": str(number_id),
+                "assigned_agent_id": str(agent_id) if agent_id else None,
+                "status": "ACTIVE",
+            }
+
+        async def release_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> bool:
+            return True
+
+        async def update_forwarding_config(
+            self,
+            tenant_id: uuid.UUID,
+            *,
+            carrier_operator: str,
+            forwarding_setup_method: str,
+            agent_id: uuid.UUID | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "carrier_operator": carrier_operator,
+                "forwarding_setup_method": forwarding_setup_method,
+                "forwarding_agent_id": str(agent_id) if agent_id else None,
+            }
+
+        async def register_byoc_number(
+            self,
+            tenant_id: uuid.UUID,
+            *,
+            e164_number: str,
+            provider: str,
+            telecom_circle: str,
+            sip_address: str,
+            auth_username: str | None = None,
+            direction: str = "BOTH",
+            agent_id: uuid.UUID | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "number": {"e164_number": e164_number, "provider": "BYOT"},
+                "trunk": {"provider": provider, "sip_address": sip_address},
+            }
 
         async def aclose(self) -> None:
             return None
@@ -1018,5 +1080,91 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             )
             assert del_res.status_code == 200
             assert del_res.json()["deleted"] is True
+
+            nums = client.get("/customer/v1/numbers", headers={"Authorization": f"Bearer {tok}"})
+            assert nums.status_code == 200
+            assert "available_pool" in nums.json()
+
+            pool_id = uuid.uuid4()
+            aid = uuid.uuid4()
+            claimed = client.post(
+                "/customer/v1/numbers/claim",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={"number_id": str(pool_id), "agent_id": str(aid)},
+            )
+            assert claimed.status_code == 201
+            assert claimed.json()["assigned_agent_id"] == str(aid)
+
+            rebound = client.patch(
+                f"/customer/v1/numbers/{pool_id}",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={"agent_id": None},
+            )
+            assert rebound.status_code == 200
+            assert rebound.json()["assigned_agent_id"] is None
+
+            released = client.post(
+                f"/customer/v1/numbers/{pool_id}/release",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            assert released.status_code == 200
+            assert released.json()["released"] is True
+
+            fwd = client.post(
+                "/customer/v1/numbers/forwarding",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={
+                    "carrier_operator": "JIO",
+                    "forwarding_setup_method": "NATIVE_OS_SETTINGS",
+                    "agent_id": str(aid),
+                },
+            )
+            assert fwd.status_code == 200
+            assert fwd.json()["forwarding_agent_id"] == str(aid)
+
+            byoc = client.post(
+                "/customer/v1/numbers/byoc",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={
+                    "e164_number": "+914041234567",
+                    "provider": "EXOTEL_VSIP",
+                    "telecom_circle": "Telangana",
+                    "sip_address": "sip.exotel.com",
+                    "agent_id": str(aid),
+                },
+            )
+            assert byoc.status_code == 201
+
+            orig_post_worker = customer_routes._post_worker_json
+
+            def _fake_post_worker(
+                worker_url: str, path: str, payload: dict[str, Any]
+            ) -> tuple[int, dict[str, Any]]:
+                if path == "/call/start":
+                    assert payload["meter_billing"] is False
+                    return 200, {"room": "playground-1", "token": "jwt", "livekit_url": "ws://127.0.0.1:7880"}
+                assert path == "/lab/ask"
+                assert payload["enforce_agent_language"] is True
+                return 200, {"model": "gemini-3.5-flash", "spoken": [{"kind": "say", "text": "నమస్కారం"}], "escalated": False}
+
+            customer_routes._post_worker_json = _fake_post_worker
+            try:
+                pg_call = client.post(
+                    "/customer/v1/playground/call",
+                    headers={"Authorization": f"Bearer {tok}"},
+                    json={"agent_id": str(aid)},
+                )
+                assert pg_call.status_code == 200
+                assert pg_call.json()["room"] == "playground-1"
+
+                pg_ask = client.post(
+                    "/customer/v1/playground/ask",
+                    headers={"Authorization": f"Bearer {tok}"},
+                    json={"text": "ఫీజు ఎంత?", "language": "te-IN", "agent_id": str(aid)},
+                )
+                assert pg_ask.status_code == 200
+                assert pg_ask.json()["spoken"][0]["text"] == "నమస్కారం"
+            finally:
+                customer_routes._post_worker_json = orig_post_worker
         finally:
             customer_routes._fetch_worker_speak = monkeypatch_orig

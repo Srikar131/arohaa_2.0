@@ -40,6 +40,7 @@ from pipeline.sip_diversion_router import (
 from settings import Settings
 from tenant_facts import TenantFactsError, load_plan_voice_profile, load_tenant_facts
 from trunk_manager import TrunkManager, TrunkSpec
+from voice_loop import TenantFacts
 
 from arohha_contracts.provider_gate import ResolvedProviders
 from arohha_contracts.providers import DataResidency, LlmStreamingProvider, StreamingTtsProvider
@@ -286,6 +287,8 @@ class PhoneCalls:
         tts: StreamingTtsProvider,
         *,
         tenant_slug: str | None = None,
+        agent_id: uuid.UUID | None = None,
+        meter_billing: bool = False,
     ) -> dict[str, str | None]:
         """Ring the business owner's own mobile and, once they answer, run the call.
 
@@ -322,11 +325,71 @@ class PhoneCalls:
                 tts=tts,
                 slug=target_slug,
                 telco_route_key=f"{trunk.provider}_OUTBOUND",
+                agent_id=agent_id,
+                meter_billing=meter_billing,
             )
         )
         self._calls[room] = task
         task.add_done_callback(lambda _: self._calls.pop(room, None))
         return {"room": room, "to_last4": owner[-4:]}
+
+    async def call_sandbox_phone(
+        self,
+        phone_e164: str,
+        facts: TenantFacts,
+        engine: EngineOptions,
+        llm: LlmStreamingProvider,
+        tts: StreamingTtsProvider,
+    ) -> dict[str, str | None]:
+        """Dial a test mobile number from the internal Product Playground (unmetered, no DB log)."""
+        if not self.can_dial:
+            raise DialRefusedError("Outbound calling is not set up on this server yet.")
+        if len(self._calls) >= self._settings.max_concurrent_calls:
+            raise DialRefusedError("Other calls are in progress. Try again shortly.")
+        clean_phone = normalize_e164(phone_e164)
+        if not clean_phone:
+            raise DialRefusedError("Enter a valid Indian mobile number (e.g. +919876543210).")
+        number = self._settings.phone_number_e164
+        if not number:
+            raise DialRefusedError("Phone line caller-ID number is not configured.")
+        room, trunk = await self._ring(clean_phone)
+
+        async def _run_sandbox() -> None:
+            try:
+                session = CallSession(
+                    CallSettings(
+                        livekit_url=self._settings.livekit_url,
+                        token=self._agent_token(room, facts.persona),
+                        room_name=room,
+                        engine=engine,
+                        max_seconds=self._settings.max_call_seconds,
+                        direction="OUTBOUND",
+                        route="A2P_DECLARED_NUMBER",
+                        line=number,
+                        consent_purpose=PURPOSE_TEST,
+                        telco_route_key=f"{trunk.provider}_OUTBOUND",
+                    ),
+                    facts,
+                    llm,
+                    self._providers.streaming_asr,
+                    tts,
+                    None,
+                    None,
+                    None,
+                    self._services.cogs,
+                    None,
+                    None,
+                )
+                await session.run()
+            except Exception:
+                logger.exception("sandbox phone call in room %s failed", room)
+            finally:
+                await self._hang_up(room)
+
+        task = asyncio.create_task(_run_sandbox())
+        self._calls[room] = task
+        task.add_done_callback(lambda _: self._calls.pop(room, None))
+        return {"room": room, "to_last4": clean_phone[-4:]}
 
     async def _ring(self, number: str, *, tenant_id: uuid.UUID | None = None) -> tuple[str, TrunkSpec]:
         """Ring a number through the lowest-cost healthy outbound trunk, with automatic failover."""
@@ -461,8 +524,8 @@ class PhoneCalls:
 
     async def _resolve_inbound_route(
         self, attributes: dict[str, str]
-    ) -> tuple[str, str, str, str | None]:
-        """Resolve an inbound SIP call to ``(tenant_slug, trai_route, telco_route_key, diversion_e164)``."""
+    ) -> tuple[str, str, str, str | None, uuid.UUID | None]:
+        """Resolve an inbound SIP call to slug, route, key, diversion, agent_id."""
         settings = self._settings
         called = normalize_e164(attributes.get(ATTR_CALLED_NUMBER))
         headers = forwarding_headers_from_livekit(None, attributes)
@@ -480,13 +543,24 @@ class PhoneCalls:
                 try:
                     rows = await conn.fetch(
                         """
-                        SELECT n.e164_number, n.number_type, n.provider, t.slug
+                        SELECT n.e164_number, n.number_type, n.provider, t.slug, n.assigned_agent_id
                         FROM telecom_number_inventory AS n
                         JOIN tenants AS t ON t.tenant_id = n.assigned_tenant_id
                         WHERE n.e164_number = ANY($1::text[])
                           AND n.status = 'ACTIVE'
                           AND t.account_status = 'ACTIVE'
                           AND t.pii_erased_at IS NULL
+                        """,
+                        candidates,
+                    )
+                    fwd_rows = await conn.fetch(
+                        """
+                        SELECT owner_mobile_e164, slug, forwarding_agent_id
+                        FROM tenants
+                        WHERE owner_mobile_e164 = ANY($1::text[])
+                          AND forwarding_setup_method IS NOT NULL
+                          AND account_status = 'ACTIVE'
+                          AND pii_erased_at IS NULL
                         """,
                         candidates,
                     )
@@ -499,20 +573,39 @@ class PhoneCalls:
                     and by_number[called]["number_type"] != "SHARED_INGRESS_DID"
                 ):
                     hit = by_number[called]
+                    raw_aid = hit.get("assigned_agent_id")
+                    agent_id = uuid.UUID(str(raw_aid)) if raw_aid else None
                     return (
                         str(hit["slug"]),
                         "INBOUND_DEDICATED_DID",
                         f"{hit['provider']}_INBOUND",
                         diverted_from,
+                        agent_id,
                     )
                 for hop_num in candidates:
                     if hop_num in by_number:
                         hit = by_number[hop_num]
+                        raw_aid = hit.get("assigned_agent_id")
+                        agent_id = uuid.UUID(str(raw_aid)) if raw_aid else None
                         return (
                             str(hit["slug"]),
                             "INBOUND_DIVERSION",
                             f"{hit['provider']}_INBOUND",
                             hop_num,
+                            agent_id,
+                        )
+                by_fwd = {str(r["owner_mobile_e164"]): r for r in fwd_rows}
+                for hop_num in candidates:
+                    if hop_num in by_fwd:
+                        hit = by_fwd[hop_num]
+                        raw_fid = hit.get("forwarding_agent_id")
+                        agent_id = uuid.UUID(str(raw_fid)) if raw_fid else None
+                        return (
+                            str(hit["slug"]),
+                            "INBOUND_DIVERSION",
+                            "PLIVO_INBOUND",
+                            hop_num,
+                            agent_id,
                         )
             except (asyncpg.PostgresError, OSError, TimeoutError) as error:
                 logger.warning("inbound number lookup failed; falling back: %s", type(error).__name__)
@@ -522,6 +615,7 @@ class PhoneCalls:
             "INBOUND_DIVERSION" if diverted_from else "INBOUND_DEDICATED_DID",
             "PLIVO_INBOUND",
             diverted_from,
+            None,
         )
 
     async def _answer(
@@ -536,6 +630,8 @@ class PhoneCalls:
         lead: Lead | None = None,
         inbound_route: str | None = None,
         telco_route_key: str | None = None,
+        agent_id: uuid.UUID | None = None,
+        meter_billing: bool = True,
     ) -> uuid.UUID | None:
         """Run one phone call to its end. Returns the id of its call row, when it has one."""
         settings = self._settings
@@ -546,12 +642,19 @@ class PhoneCalls:
         outbound = outbound_declaration is not None
         call_id: uuid.UUID | None = None
         target_slug = slug or settings.phone_tenant_slug
+        resolved_agent = agent_id or (lead.agent_id if lead is not None else None)
+        prefer_role = (
+            None
+            if resolved_agent is not None
+            else ("INBOUND_RECEPTIONIST" if not outbound else None)
+        )
         try:
             facts = await load_tenant_facts(
                 target_slug,
                 settings.database_url.get_secret_value(),
                 settings.billing_database_url.get_secret_value(),
-                agent_id=lead.agent_id if lead is not None else None,
+                agent_id=resolved_agent,
+                prefer_role=prefer_role,
             )
             resolved_engine = engine or await load_plan_voice_profile(
                 target_slug,
@@ -559,6 +662,9 @@ class PhoneCalls:
                 default_llm_model=settings.gemini_primary_model,
                 default_asr_model=settings.default_asr_model,
                 voice_overrides=facts.agent_voices,
+                primary_language=facts.primary_language,
+                supported_languages=facts.supported_languages,
+                language_mode=facts.language_mode,
             )
             resolved_llm = llm or self._providers.llm_streaming
             resolved_tts = tts or self._providers.streaming_tts
@@ -614,7 +720,7 @@ class PhoneCalls:
                 self._providers.streaming_asr,
                 resolved_tts,
                 log,
-                self._services.meter(log),
+                self._services.meter(log) if meter_billing else None,
                 self._services.consent,
                 self._services.cogs,
                 self._services.memory,
@@ -653,7 +759,9 @@ class PhoneCalls:
             await self._hang_up(room)
             return web.json_response({"status": "busy"})
         attributes = dict(participant.attributes)
-        tenant_slug, inbound_route, telco_route_key, _ = await self._resolve_inbound_route(attributes)
+        tenant_slug, inbound_route, telco_route_key, _, agent_id = (
+            await self._resolve_inbound_route(attributes)
+        )
         task = asyncio.create_task(
             self._answer(
                 room,
@@ -661,6 +769,7 @@ class PhoneCalls:
                 slug=tenant_slug,
                 inbound_route=inbound_route,
                 telco_route_key=telco_route_key,
+                agent_id=agent_id,
             )
         )
         self._calls[room] = task

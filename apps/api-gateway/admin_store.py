@@ -157,20 +157,19 @@ class AdminStore:
         from billing.journal import (
             MissingBillingAccountError,
             ledger_balance_paise,
-            post_wallet_topup,
+            post_manual_wallet_credit,
         )
 
         pool = await self._get_pool()
         payment_id = uuid.uuid4()
         async with pool.acquire() as conn:
             try:
-                event_id = await post_wallet_topup(
+                event_id = await post_manual_wallet_credit(
                     conn,
                     tenant_id=tenant_id,
-                    payment_id=payment_id,
+                    adjustment_id=payment_id,
                     amount_paise=amount_paise,
-                    provider="ADMIN_TEST_CREDIT",
-                    provider_payment_id=f"admin_{payment_id.hex[:16]}",
+                    reason="control_room_credit",
                 )
             except MissingBillingAccountError as err:
                 raise LookupError(str(err)) from err
@@ -178,6 +177,7 @@ class AdminStore:
 
             if event_id is not None and redis_cluster_url:
                 try:
+                    from billing.rebuild import rebuild_wallet
                     from billing.runtime import RuntimeConfig, create_redis_cluster
                     from billing.scripts import BillingScripts
                     from billing.wallet import credit_wallet
@@ -197,7 +197,11 @@ class AdminStore:
                             event_id=str(event_id),
                             amount_paise=amount_paise,
                         )
-                        if outcome.code in ("CREDIT_APPLIED", "CREDIT_ALREADY_APPLIED"):
+                        synced = outcome.code in ("CREDIT_APPLIED", "CREDIT_ALREADY_APPLIED")
+                        if outcome.code == "WALLET_NOT_LOADED":
+                            rebuilt = await rebuild_wallet(client, scripts, conn, tenant_id)
+                            synced = rebuilt.status in ("LOADED", "ALREADY_LOADED")
+                        if synced:
                             await conn.execute(
                                 "UPDATE outbox_events SET status = 'DELIVERED', delivered_at = NOW() "
                                 "WHERE event_id = $1",
@@ -341,6 +345,30 @@ class AdminStore:
         pool = await self._get_pool()
         found = await pool.fetchval("SELECT tenant_id FROM tenants WHERE slug = $1", slug)
         return None if found is None else uuid.UUID(str(found))
+
+    async def tenant_agents(self, slug: str) -> list[dict[str, Any]] | None:
+        pool = await self._get_pool()
+        tid = await pool.fetchval(
+            "SELECT tenant_id FROM tenants WHERE slug = $1 AND pii_erased_at IS NULL",
+            slug,
+        )
+        if tid is None:
+            return None
+        rows = await pool.fetch(
+            """
+            SELECT agent_id, name, role, vertical, persona_name, primary_language,
+                   supported_languages, voice_config, is_active
+            FROM tenant_agents
+            WHERE tenant_id = $1 AND deleted_at IS NULL
+            ORDER BY updated_at DESC, created_at DESC
+            """,
+            tid,
+        )
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            item = _row(r, ("voice_config",))
+            out.append(item)
+        return out
 
     async def leads(self, tenant: str | None, limit: int) -> list[dict[str, Any]]:
         """Leads newest first, with the call each led to and how long the person waited for it."""

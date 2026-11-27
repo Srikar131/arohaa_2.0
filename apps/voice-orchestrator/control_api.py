@@ -18,6 +18,7 @@ import io
 import logging
 import secrets
 import time
+import uuid
 import wave
 from collections.abc import Mapping
 from datetime import timedelta
@@ -44,7 +45,12 @@ from livekit import api as livekit_api
 from phone_calls import DialRefusedError, PhoneCalls
 from pipeline.answer_templates import LANGUAGES
 from settings import Settings
-from tenant_facts import TenantFactsError, load_plan_voice_profile, load_tenant_facts
+from tenant_facts import (
+    TenantFactsError,
+    build_playground_facts,
+    load_plan_voice_profile,
+    load_tenant_facts,
+)
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.provider_gate import ResolvedProviders
@@ -126,22 +132,35 @@ class ControlApi:
 
     # -- shared ---------------------------------------------------------------
 
-    def _engine(self, body: Mapping[str, Any]) -> EngineOptions:
+    def _engine(self, body: Mapping[str, Any], facts: TenantFacts | None = None) -> EngineOptions:
         """The engines a request asks for. Anything it leaves out takes the phone call's default."""
         tts_engine = str(body.get("tts_engine", "sarvam"))
         # Only the default engine has default voices. Another one needs a voice for each language.
         voices = dict(VOICES) if tts_engine == "sarvam" else {}
-        asked = body.get("voices", {})
-        if not isinstance(asked, Mapping):
+        asked = body.get("voices")
+        if asked is not None and not isinstance(asked, Mapping):
             raise _BadRequest("voices must be an object of language to voice name")
-        voices.update({str(language): voice for language, voice in asked.items()})
+        if asked is None and tts_engine == "sarvam" and facts is not None and facts.agent_voices:
+            voices.update(facts.agent_voices)
+        elif isinstance(asked, Mapping):
+            voices.update({str(language): voice for language, voice in asked.items()})
+        asr_language = str(body.get("asr_language", "auto"))
+        redetect_language = body.get("redetect_language", True) is not False
+        if (
+            facts is not None
+            and (facts.language_mode == "STRICT" or len(facts.supported_languages) == 1)
+            and "asr_language" not in body
+            and facts.primary_language in LANGUAGES
+        ):
+            asr_language = facts.primary_language
+            redetect_language = False
         try:
             return EngineOptions(
                 tts_engine=tts_engine,
                 llm_model=str(body.get("llm_model", self._settings.gemini_primary_model)),
                 asr_model=str(body.get("asr_model", EngineOptions.asr_model)),
-                asr_language=str(body.get("asr_language", "auto")),
-                redetect_language=body.get("redetect_language", True) is not False,
+                asr_language=asr_language,
+                redetect_language=redetect_language,
                 silence_ms=int(body.get("silence_ms", 500)),
                 barge_in=body.get("barge_in", True) is not False,
                 pace=float(body.get("pace", 1.0)),
@@ -152,15 +171,27 @@ class ControlApi:
             raise _BadRequest(str(error)) from None
 
     async def _facts(self, body: Mapping[str, Any]) -> TenantFacts:
+        sandbox_raw = body.get("sandbox")
+        if body.get("mode") == "sandbox" or isinstance(sandbox_raw, Mapping):
+            payload = sandbox_raw if isinstance(sandbox_raw, Mapping) else body
+            return build_playground_facts(payload)
         settings = self._settings
         if settings.database_url is None or settings.billing_database_url is None:
             raise web.HTTPServiceUnavailable(text="The worker has no database settings.")
         slug = str(body.get("tenant", settings.browser_call_tenant_slug))
+        raw_agent_id = body.get("agent_id")
+        agent_uuid: uuid.UUID | None = None
+        if isinstance(raw_agent_id, str) and raw_agent_id.strip():
+            try:
+                agent_uuid = uuid.UUID(raw_agent_id.strip())
+            except ValueError:
+                raise _BadRequest("agent_id must be a valid UUID") from None
         try:
             return await load_tenant_facts(
                 slug,
                 settings.database_url.get_secret_value(),
                 settings.billing_database_url.get_secret_value(),
+                agent_id=agent_uuid,
             )
         except TenantFactsError as error:
             raise _BadRequest(f"{error}. Load the fact list first.") from None
@@ -215,19 +246,27 @@ class ControlApi:
         try:
             body = await _body(request)
             facts = await self._facts(body)
-            if body.get("use_plan_profile") and settings.billing_database_url is not None:
+            if (
+                body.get("use_plan_profile")
+                and settings.billing_database_url is not None
+                and facts.tenant_id is not None
+            ):
                 engine = await load_plan_voice_profile(
                     facts.slug,
                     settings.billing_database_url.get_secret_value(),
                     default_llm_model=settings.gemini_primary_model,
                     default_asr_model=settings.default_asr_model,
                     voice_overrides=facts.agent_voices,
+                    primary_language=facts.primary_language,
+                    supported_languages=facts.supported_languages,
+                    language_mode=facts.language_mode,
                 )
             else:
-                engine = self._engine(body)
+                engine = self._engine(body, facts)
             llm = self._engines.llm(engine.llm_model)
             tts = self._engines.tts(engine.tts_engine)
             log = await self._call_log(facts)
+            meter = self._services.meter(log) if body.get("meter_billing") is True else None
         except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
         except web.HTTPServiceUnavailable as error:
@@ -250,7 +289,7 @@ class ControlApi:
             self._providers.streaming_asr,
             tts,
             log,
-            self._services.meter(log),
+            meter,
             self._services.consent,
             self._services.cogs,
             self._services.memory,
@@ -271,16 +310,28 @@ class ControlApi:
         )
 
     async def call_owner(self, request: web.Request) -> web.Response:
-        """Ring the business owner's own mobile from the phone number, on the engines chosen.
-
-        This is the founder's own test call, started from the Control Room to his own phone, so
-        it may use any engine a browser test call may (FR-46). Calls to anyone else do not come
-        through here and stay on the server's India-hosted engines.
-        """
+        """Ring a test mobile (sandbox) or the business owner's mobile (tenant simulator)."""
         if self._phone is None:
             return _error("The phone line is not set up on this server.", 400)
         try:
             body = await _body(request)
+            is_sandbox = body.get("mode") == "sandbox" or isinstance(body.get("sandbox"), Mapping)
+            if is_sandbox:
+                facts = await self._facts(body)
+                engine = self._engine(body, facts)
+                llm = self._engines.llm(engine.llm_model)
+                tts = self._engines.tts(engine.tts_engine)
+                phone_e164 = str(body.get("phone_e164") or "").strip()
+                placed = await self._phone.call_sandbox_phone(phone_e164, facts, engine, llm, tts)
+                return web.json_response({"status": "answered", **placed})
+
+            raw_agent = body.get("agent_id")
+            agent_uuid: uuid.UUID | None = None
+            if isinstance(raw_agent, str) and raw_agent.strip():
+                try:
+                    agent_uuid = uuid.UUID(raw_agent.strip())
+                except ValueError:
+                    raise _BadRequest("agent_id must be a valid UUID") from None
             engine = self._engine(body)
             llm = self._engines.llm(engine.llm_model)
             tts = self._engines.tts(engine.tts_engine)
@@ -290,7 +341,15 @@ class ControlApi:
                 if isinstance(raw_tenant, str) and raw_tenant.strip()
                 else None
             )
-            placed = await self._phone.call_owner(engine, llm, tts, tenant_slug=tenant_slug)
+            meter_billing = body.get("meter_billing") is True
+            placed = await self._phone.call_owner(
+                engine,
+                llm,
+                tts,
+                tenant_slug=tenant_slug,
+                agent_id=agent_uuid,
+                meter_billing=meter_billing,
+            )
         except (_BadRequest, DialRefusedError, EngineUnavailableError) as error:
             return _error(str(error), 400)
         return web.json_response({"status": "answered", **placed})
@@ -394,10 +453,15 @@ class ControlApi:
         try:
             body = await _body(request)
             text = _text(body, "text")
-            language = _language(body)
+            facts = await self._facts(body)
+            if (body.get("enforce_agent_language") and facts.language_mode == "STRICT") or body.get(
+                "language"
+            ) is None:
+                language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
+            else:
+                language = _language(body)
             model = str(body.get("llm_model", self._settings.gemini_primary_model))
             llm = self._engines.llm(model)
-            facts = await self._facts(body)
         except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
         except web.HTTPServiceUnavailable as error:

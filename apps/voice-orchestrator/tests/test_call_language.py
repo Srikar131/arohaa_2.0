@@ -47,3 +47,27 @@ def test_listening_sounds_are_acknowledgements(text: str) -> None:
 )
 def test_anything_else_takes_the_floor(text: str) -> None:
     assert not _is_acknowledgement(text)
+
+
+def test_strict_single_language_lock_ignores_english_latin_drift() -> None:
+    assert (
+        _call_language(
+            "What else do you provide as services?", "te-IN", allowed_languages=("te-IN",)
+        )
+        == "te-IN"
+    )
+    assert (
+        _call_language(
+            "Hello how much is consultation fee?", "hi-IN", allowed_languages=("hi-IN",)
+        )
+        == "hi-IN"
+    )
+
+
+def test_sarvam_language_hint_preserves_indic_turn() -> None:
+    assert (
+        _call_language(
+            "general consultation fee entha", "te-IN", sarvam_language="te-IN"
+        )
+        == "te-IN"
+    )

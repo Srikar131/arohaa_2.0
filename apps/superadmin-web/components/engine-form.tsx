@@ -1,25 +1,34 @@
 "use client";
 
 import { language } from "@/lib/format";
-import type { Engine, LabOptions, Tenant } from "@/lib/types";
+import type { Engine, LabOptions, Tenant, TenantAgentSummary } from "@/lib/types";
 
 export interface CallChoice {
   tenant: string;
+  agentId?: string;
   engine: Engine;
 }
 
-/** The settings of a test call: which business answers, and which engines it runs on. */
+/** The settings of a test call: which business/agent answers, and which engines it runs on. */
 export function EngineForm({
   options,
   tenants,
+  agents = [],
+  loadingAgents = false,
+  showBusiness = true,
   value,
   onChange,
+  onSelectAgent,
   disabled,
 }: {
   options: LabOptions;
   tenants: Tenant[];
+  agents?: TenantAgentSummary[];
+  loadingAgents?: boolean;
+  showBusiness?: boolean;
   value: CallChoice;
   onChange: (next: CallChoice) => void;
+  onSelectAgent?: (agentId: string) => void;
   disabled: boolean;
 }) {
   const engine = value.engine;
@@ -28,22 +37,52 @@ export function EngineForm({
   const set = (change: Partial<Engine>) => onChange({ ...value, engine: { ...engine, ...change } });
   return (
     <fieldset className="stack" disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <div className="field">
-        <label htmlFor="call-tenant">Business</label>
-        <select
-          id="call-tenant"
-          className="select"
-          value={value.tenant}
-          onChange={(event) => onChange({ ...value, tenant: event.target.value })}
-        >
-          {tenants.map((tenant) => (
-            <option key={tenant.slug} value={tenant.slug} disabled={tenant.active_fact_version === null}>
-              {tenant.spoken_brand_name}
-              {tenant.active_fact_version === null ? " (no fact list)" : ` (facts v${tenant.active_fact_version})`}
-            </option>
-          ))}
-        </select>
-      </div>
+      {showBusiness ? (
+        <>
+          <div className="field">
+            <label htmlFor="call-tenant">Business</label>
+            <select
+              id="call-tenant"
+              className="select"
+              value={value.tenant}
+              onChange={(event) => onChange({ ...value, tenant: event.target.value, agentId: "" })}
+            >
+              {tenants.map((tenant) => (
+                <option key={tenant.slug} value={tenant.slug} disabled={tenant.active_fact_version === null}>
+                  {tenant.spoken_brand_name}
+                  {tenant.active_fact_version === null ? " (no fact list)" : ` (facts v${tenant.active_fact_version})`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="call-agent">
+              AI Agent {loadingAgents ? <span className="faint">(loading…)</span> : null}
+            </label>
+            <select
+              id="call-agent"
+              className="select"
+              value={value.agentId ?? ""}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                if (onSelectAgent) {
+                  onSelectAgent(nextId);
+                } else {
+                  onChange({ ...value, agentId: nextId });
+                }
+              }}
+            >
+              <option value="">Auto (most recently updated agent)</option>
+              {agents.map((agent) => (
+                <option key={agent.agent_id} value={agent.agent_id}>
+                  {agent.name} — {agent.role} ({language(agent.primary_language)})
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      ) : null}
 
       <div className="field">
         <label htmlFor="call-model">Model</label>

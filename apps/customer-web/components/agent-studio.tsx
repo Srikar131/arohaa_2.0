@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { VoiceTextarea } from "@/components/mic-input";
@@ -29,7 +30,7 @@ const ROLE_CARDS = [
     defaultLang: "te-IN" as const,
     defaultGender: "female" as const,
     defaultInstructions:
-      "Greet incoming callers warmly, answer timings, pricing, address, and policy questions from verified facts, and capture booking or callback details.",
+      "ఎల్లప్పుడూ సహజమైన తెలుగులో (తెలుగు లిపిలో మాత్రమే) మాట్లాడండి. ధృవీకరించిన సేవల ధరలు, సమయాలు మరియు చిరునామా మాత్రమే చెప్పి appointment బుక్ చేయండి.",
   },
   {
     key: "SPEED_TO_LEAD",
@@ -53,7 +54,7 @@ const ROLE_CARDS = [
     defaultLang: "hi-IN" as const,
     defaultGender: "male" as const,
     defaultInstructions:
-      "Follow up warmly with leads who previously enquired, answer pending questions strictly from verified facts, and confirm their preferred next step.",
+      "हमेशा स्वाभाविक और विनम्र हिंदी (देवनागरी लिपि) में बात करें। पहले की गई पूछताछ पर फॉलो-अप करें और केवल verified जानकारी व दाम बताएं।",
   },
   {
     key: "APPOINTMENT_REMINDER",
@@ -77,7 +78,7 @@ const ROLE_CARDS = [
     defaultLang: "hi-IN" as const,
     defaultGender: "male" as const,
     defaultInstructions:
-      "Thank recent customers, ask how their experience went, capture feedback cleanly, and schedule a follow-up if needed.",
+      "हमेशा विनम्र हिंदी (देवनागरी लिपि) में बात करें। हाल की सेवा का अनुभव पूछें, feedback नोट करें और जरूरत पड़ने पर follow-up शेड्यूल करें।",
   },
 ] as const;
 
@@ -90,6 +91,21 @@ const VERTICAL_OPTIONS = [
   { key: "SALONS_LOCAL_SERVICES", label: "Salons & Local Services" },
   { key: "B2B_SAAS_AGENCIES", label: "B2B SaaS & Agencies" },
 ] as const;
+
+const DEFAULT_INSTRUCTIONS_BY_LANG: Record<"te-IN" | "hi-IN" | "en-IN", string> = {
+  "en-IN":
+    "Introduce our business warmly, answer price and policy questions strictly from verified facts, and confirm a booking or callback.",
+  "hi-IN":
+    "हमेशा स्वाभाविक और विनम्र हिंदी (देवनागरी लिपि) में बात करें। केवल verified सेवाओं के दाम, समय और नियम बताएं और appointment या callback बुक करने में मदद करें।",
+  "te-IN":
+    "ఎల్లప్పుడూ సహజమైన తెలుగులో (తెలుగు లిపిలో మాత్రమే) మాట్లాడండి. ధృవీకరించిన సేవల ధరలు, సమయాలు మరియు నియమాలు మాత్రమే చెప్పి appointment లేదా callback బుక్ చేయడంలో సహాయం చేయండి.",
+};
+
+const LANG_ORDER: Array<{ code: "te-IN" | "hi-IN" | "en-IN"; label: string }> = [
+  { code: "en-IN", label: "English (en-IN) Voice" },
+  { code: "hi-IN", label: "Hindi (hi-IN) Voice" },
+  { code: "te-IN", label: "Telugu (te-IN) Voice" },
+];
 
 function defaultScript(
   brandName: string,
@@ -136,15 +152,15 @@ export function AgentStudio({
   const [role, setRole] = useState("OUTBOUND_SALES");
   const [vertical, setVertical] = useState("GENERAL");
   const [primaryLang, setPrimaryLang] = useState<"te-IN" | "hi-IN" | "en-IN">("en-IN");
+  const [languageMode, setLanguageMode] = useState<"STRICT" | "AUTO">("STRICT");
   const [gender, setGender] = useState<"male" | "female">("male");
   const [voices, setVoices] = useState<Record<string, string>>(() => ({
     "te-IN": maleDefaults["te-IN"] ?? "tarun_te_narration",
     "hi-IN": maleDefaults["hi-IN"] ?? "aditya_hi_sales",
     "en-IN": maleDefaults["en-IN"] ?? "dev_en_conversational",
   }));
-  const [instructions, setInstructions] = useState(
-    "Introduce our business warmly, answer price and policy questions strictly from verified facts, and confirm a booking or callback.",
-  );
+  const [instructions, setInstructions] = useState(DEFAULT_INSTRUCTIONS_BY_LANG["en-IN"]);
+  const [instructionsDirty, setInstructionsDirty] = useState(false);
 
   const [scriptText, setScriptText] = useState(() => defaultScript(brandName, "Sunny", "en-IN", "male"));
   const [scriptDirty, setScriptDirty] = useState(false);
@@ -178,16 +194,28 @@ export function AgentStudio({
     syncScriptIfClean(personaName, primaryLang, nextGender);
   };
 
+  const handleLanguageChange = (nextLang: "te-IN" | "hi-IN" | "en-IN") => {
+    setPrimaryLang(nextLang);
+    // Lock strictly to selected language by default so Telugu/Hindi don't silently flip back to English.
+    setLanguageMode("STRICT");
+    syncScriptIfClean(personaName, nextLang, gender);
+    if (!instructionsDirty) {
+      setInstructions(DEFAULT_INSTRUCTIONS_BY_LANG[nextLang]);
+    }
+  };
+
   const applyRoleTemplate = (card: (typeof ROLE_CARDS)[number]) => {
     setEditingId("");
     setName(card.defaultName);
     setPersonaName(card.defaultPersona);
     setRole(card.key);
     setPrimaryLang(card.defaultLang);
+    setLanguageMode("STRICT");
     setGender(card.defaultGender);
     const presetVoices = card.defaultGender === "male" ? maleDefaults : femaleDefaults;
     setVoices({ ...presetVoices });
     setInstructions(card.defaultInstructions);
+    setInstructionsDirty(false);
     setScriptDirty(false);
     setScriptText(defaultScript(brandName, card.defaultPersona, card.defaultLang, card.defaultGender));
     setAudioUrl(null);
@@ -201,6 +229,11 @@ export function AgentStudio({
         ? agent.primary_language
         : "en-IN"
     ) as "te-IN" | "hi-IN" | "en-IN";
+    const savedMode: "STRICT" | "AUTO" =
+      agent.voice_config?.language_mode === "AUTO" ||
+      (agent.voice_config?.language_mode === undefined && (agent.supported_languages?.length ?? 0) > 1 && lang === "en-IN")
+        ? "AUTO"
+        : "STRICT";
     const savedGender: "male" | "female" =
       agent.voice_config?.gender === "male" || agent.voice_config?.gender === "female"
         ? agent.voice_config.gender
@@ -218,9 +251,11 @@ export function AgentStudio({
     setRole(agent.role);
     setVertical(agent.vertical);
     setPrimaryLang(lang);
+    setLanguageMode(savedMode);
     setGender(savedGender);
     setVoices(savedVoices);
     setInstructions(agent.system_instructions ?? "");
+    setInstructionsDirty(true);
     setScriptDirty(false);
     setScriptText(defaultScript(brandName, agent.persona_name, lang, savedGender));
     setAudioUrl(null);
@@ -235,10 +270,10 @@ export function AgentStudio({
     setRole("OUTBOUND_SALES");
     setVertical("GENERAL");
     setPrimaryLang("en-IN");
+    setLanguageMode("STRICT");
     applyGenderPreset("male");
-    setInstructions(
-      "Introduce our business warmly, answer price and policy questions strictly from verified facts, and confirm a booking or callback.",
-    );
+    setInstructions(DEFAULT_INSTRUCTIONS_BY_LANG["en-IN"]);
+    setInstructionsDirty(false);
     setScriptDirty(false);
     setScriptText(defaultScript(brandName, "Sunny", "en-IN", "male"));
   };
@@ -289,7 +324,17 @@ export function AgentStudio({
   };
 
   const vp = plan.voice_profile;
-  const voiceConfigPayload = JSON.stringify({ gender, voices });
+  const voiceConfigPayload = JSON.stringify({
+    gender,
+    voices,
+    language_mode: languageMode,
+    asr_language: languageMode === "STRICT" ? primaryLang : "auto",
+  });
+
+  const orderedLangs = [
+    ...LANG_ORDER.filter((l) => l.code === primaryLang),
+    ...LANG_ORDER.filter((l) => l.code !== primaryLang),
+  ];
 
   const voiceLabel = (langKey: string, voiceId?: string): string => {
     if (!voiceId) return "Plan default";
@@ -298,98 +343,112 @@ export function AgentStudio({
   };
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <section className="card" style={{ marginBottom: 0 }}>
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>Quick Role Templates</h2>
-          <span className="muted" style={{ fontSize: 12 }}>
-            Click any role to load its script &amp; matching voice into the studio below
+    <div style={{ display: "grid", gap: 16 }}>
+      <section className="card">
+        <div
+          className="row"
+          style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}
+        >
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16 }}>Plan Voice Engine Profile</h2>
+            <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+              Active tier: <strong>{plan.display_name}</strong> · Voice engine:{" "}
+              <strong>{(vp?.tts_engine ?? "sarvam").toUpperCase()}</strong> · Pace:{" "}
+              <strong>{vp?.pace ?? 1.0}x</strong>
+            </p>
+          </div>
+          <span className="badge" data-tone="ok">
+            {plan.rate_per_minute_paise / 100} INR/min
           </span>
         </div>
-        <div className="kpi-grid">
+      </section>
+
+      <section className="card">
+        <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>Quick-Start Agent Templates (Click to Prefill)</h2>
+        <div className="template-grid">
           {ROLE_CARDS.map((card) => (
-            <div key={card.key} className="card" style={{ marginBottom: 0 }}>
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => applyRoleTemplate(card)}
+              className="template-card"
+              style={{ textAlign: "left", cursor: "pointer" }}
+            >
               <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
                 <strong style={{ fontSize: 14 }}>{card.title}</strong>
                 <span className="badge">{card.badge}</span>
               </div>
-              <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>
+              <p className="muted" style={{ margin: 0, fontSize: 12 }}>
                 {card.description}
               </p>
-              <button
-                type="button"
-                className={role === card.key && !editingId ? "btn btn-primary" : "btn"}
-                onClick={() => applyRoleTemplate(card)}
-              >
-                Use {card.title}
-              </button>
-            </div>
+            </button>
           ))}
         </div>
       </section>
 
-      <section className="card" ref={formRef} style={{ marginBottom: 0 }}>
+      <section className="card" ref={formRef}>
         <div
           className="row"
-          style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}
+          style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8 }}
         >
-          <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>
-              {editingId ? `Edit Agent & Voice: ${name}` : "Create AI Agent & Choose Voice"}
-            </h2>
-            <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
-              Plan: <strong>{plan.display_name}</strong> • Model:{" "}
-              <span className="mono">{vp?.llm_model ?? "gemini-3.5-flash"}</span> • Speed:{" "}
-              <span className="mono">{(vp?.pace ?? 1.0).toFixed(2)}x</span> • Tone:{" "}
-              <span className="mono">{vp?.emotion ?? "WARM_FRIENDLY"}</span>
-            </p>
-          </div>
+          <h2 style={{ margin: 0, fontSize: 16 }}>
+            {editingId ? "Edit AI Agent & Voice Configuration" : "Create Custom AI Agent & Select Voice"}
+          </h2>
           {editingId ? (
             <button type="button" className="btn" onClick={resetForm}>
-              Cancel Edit
+              Cancel Edit (New Agent)
             </button>
           ) : null}
         </div>
 
-        <form action={saveAgentAction} style={{ display: "grid", gap: 16 }}>
+        <form action={saveAgentAction} style={{ display: "grid", gap: 12 }}>
           <input type="hidden" name="agent_id" value={editingId} />
           <input type="hidden" name="voice_config_json" value={voiceConfigPayload} />
+          <input type="hidden" name="language_mode" value={languageMode} />
 
           <div className="form-grid">
             <label className="field">
-              <span>Agent Name</span>
+              <span>Agent Title</span>
               <input
                 name="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Outbound Sales Executive"
+                placeholder="Outbound Sales Closer"
                 required
               />
             </label>
             <label className="field">
-              <span>Voice Persona Name</span>
+              <span>Caller Persona Name</span>
               <input
                 name="persona_name"
                 value={personaName}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setPersonaName(val);
-                  syncScriptIfClean(val, primaryLang, gender);
+                  const next = e.target.value;
+                  setPersonaName(next);
+                  syncScriptIfClean(next, primaryLang, gender);
                 }}
                 placeholder="Sunny"
                 required
               />
             </label>
             <label className="field">
-              <span>Role</span>
+              <span>Role Type</span>
               <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="OUTBOUND_SALES">Outbound Sales / Bulk Caller</option>
-                <option value="INBOUND_RECEPTIONIST">Inbound Receptionist</option>
-                <option value="SPEED_TO_LEAD">Speed to Lead (&lt;30s)</option>
-                <option value="FOLLOW_UP">Follow Up</option>
-                <option value="APPOINTMENT_REMINDER">Appointment Reminder</option>
-                <option value="FEEDBACK_RECOVERY">Feedback Recovery</option>
-                <option value="CUSTOM">Custom</option>
+                {ROLE_CARDS.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Business Vertical</span>
+              <select name="vertical" value={vertical} onChange={(e) => setVertical(e.target.value)}>
+                {VERTICAL_OPTIONS.map((v) => (
+                  <option key={v.key} value={v.key}>
+                    {v.label}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="field">
@@ -397,25 +456,25 @@ export function AgentStudio({
               <select
                 name="primary_language"
                 value={primaryLang}
-                onChange={(e) => {
-                  const nextLang = e.target.value as "te-IN" | "hi-IN" | "en-IN";
-                  setPrimaryLang(nextLang);
-                  syncScriptIfClean(personaName, nextLang, gender);
-                }}
+                onChange={(e) => handleLanguageChange(e.target.value as "te-IN" | "hi-IN" | "en-IN")}
               >
+                <option value="te-IN">Telugu (తెలుగు — te-IN)</option>
+                <option value="hi-IN">Hindi (हिन्दी — hi-IN)</option>
                 <option value="en-IN">Indian English (en-IN)</option>
-                <option value="hi-IN">Hindi (hi-IN)</option>
-                <option value="te-IN">Telugu (te-IN)</option>
               </select>
             </label>
             <label className="field">
-              <span>Industry Vertical</span>
-              <select name="vertical" value={vertical} onChange={(e) => setVertical(e.target.value)}>
-                {VERTICAL_OPTIONS.map((v) => (
-                  <option key={v.key} value={v.key}>
-                    {v.label}
-                  </option>
-                ))}
+              <span>Language Lock Behavior</span>
+              <select
+                value={languageMode}
+                onChange={(e) => setLanguageMode(e.target.value as "STRICT" | "AUTO")}
+              >
+                <option value="STRICT">
+                  Strict Lock (Always speak &amp; transcribe {primaryLang} in native script)
+                </option>
+                <option value="AUTO">
+                  Multilingual Auto-Switch (Switch if caller changes language)
+                </option>
               </select>
             </label>
           </div>
@@ -436,7 +495,7 @@ export function AgentStudio({
               <div>
                 <strong style={{ fontSize: 14 }}>Agent Voice Selection (Sarvam Bulbul v4)</strong>
                 <div className="muted" style={{ fontSize: 12 }}>
-                  Pick Male or Female, choose per-language speakers, and test right here before saving.
+                  Pick Male or Female, choose per-language speakers ({primaryLang} is primary), and listen right here.
                 </div>
               </div>
               <div className="row" style={{ gap: 6 }}>
@@ -458,45 +517,26 @@ export function AgentStudio({
             </div>
 
             <div className="form-grid">
-              <label className="field">
-                <span>English (en-IN) Voice</span>
-                <select
-                  value={voices["en-IN"] ?? ""}
-                  onChange={(e) => handleVoiceChange("en-IN", e.target.value)}
-                >
-                  {(catalog.voices["en-IN"] ?? []).map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} — {v.gender === "male" ? "Male" : "Female"} ({v.style})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Hindi (hi-IN) Voice</span>
-                <select
-                  value={voices["hi-IN"] ?? ""}
-                  onChange={(e) => handleVoiceChange("hi-IN", e.target.value)}
-                >
-                  {(catalog.voices["hi-IN"] ?? []).map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} — {v.gender === "male" ? "Male" : "Female"} ({v.style})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Telugu (te-IN) Voice</span>
-                <select
-                  value={voices["te-IN"] ?? ""}
-                  onChange={(e) => handleVoiceChange("te-IN", e.target.value)}
-                >
-                  {(catalog.voices["te-IN"] ?? []).map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} — {v.gender === "male" ? "Male" : "Female"} ({v.style})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {orderedLangs.map((entry) => (
+                <label className="field" key={entry.code}>
+                  <span>
+                    {entry.label}{" "}
+                    {entry.code === primaryLang ? (
+                      <strong style={{ color: "var(--accent, #2563eb)" }}>· Primary</strong>
+                    ) : null}
+                  </span>
+                  <select
+                    value={voices[entry.code] ?? ""}
+                    onChange={(e) => handleVoiceChange(entry.code, e.target.value)}
+                  >
+                    {(catalog.voices[entry.code] ?? []).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} — {v.gender === "male" ? "Male" : "Female"} ({v.style})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
             </div>
 
             <VoiceTextarea
@@ -518,42 +558,33 @@ export function AgentStudio({
                 onClick={runPreview}
                 disabled={previewing || !scriptText.trim()}
               >
-                {previewing ? "Generating Voice..." : "▶ Listen to Selected Voice"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setScriptDirty(false);
-                  setScriptText(defaultScript(brandName, personaName, primaryLang, gender));
-                }}
-              >
-                Reset Sample Line
+                {previewing ? "Generating Voice…" : "▶ Play Voice Preview"}
               </button>
               {audioMeta ? (
-                <span className="mono muted" style={{ fontSize: 12 }}>
+                <span className="muted" style={{ fontSize: 12 }}>
                   {audioMeta}
                 </span>
               ) : null}
+              {previewError ? (
+                <span style={{ color: "#b91c1c", fontSize: 13 }}>{previewError}</span>
+              ) : null}
             </div>
 
-            {previewError ? (
-              <p className="notice" role="alert" style={{ margin: 0 }}>
-                {previewError}
-              </p>
-            ) : null}
-
-            {audioUrl ? <audio controls autoPlay src={audioUrl} style={{ width: "100%" }} /> : null}
+            {audioUrl ? <audio controls autoPlay src={audioUrl} style={{ width: "100%", height: 36 }} /> : null}
           </div>
 
           <VoiceTextarea
-            label="Agent Role Instructions & Spoken Style"
+            label={`Agent Role Instructions & Spoken Style (${primaryLang} dictation & native script)`}
             name="system_instructions"
             rows={3}
             value={instructions}
-            onValueChange={setInstructions}
+            defaultLang={primaryLang}
+            onValueChange={(next) => {
+              setInstructionsDirty(true);
+              setInstructions(next);
+            }}
             placeholder="Explain how this agent should greet callers, pitch offerings, and confirm appointments."
-            hint="Use Speak (Mic) to dictate your pitch or rules directly."
+            hint={`Dictation mic automatically matches ${primaryLang}.`}
           />
 
           <div className="row" style={{ gap: 10 }}>
@@ -581,6 +612,11 @@ export function AgentStudio({
               {agents.map((agent) => {
                 const vcGender = agent.voice_config?.gender;
                 const vcPrimaryVoice = agent.voice_config?.voices?.[agent.primary_language];
+                const isAuto =
+                  agent.voice_config?.language_mode === "AUTO" ||
+                  (agent.voice_config?.language_mode === undefined &&
+                    (agent.supported_languages?.length ?? 0) > 1 &&
+                    agent.primary_language === "en-IN");
                 return (
                   <tr key={agent.agent_id}>
                     <td>
@@ -598,7 +634,7 @@ export function AgentStudio({
                     <td>
                       <div>{agent.persona_name}</div>
                       <div className="mono muted" style={{ fontSize: 12 }}>
-                        {agent.primary_language}
+                        {agent.primary_language} · {isAuto ? "Auto" : "Strict"}
                       </div>
                     </td>
                     <td>
@@ -618,6 +654,12 @@ export function AgentStudio({
                     </td>
                     <td>
                       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                        <Link
+                          className="btn btn-primary"
+                          href={`/portal/playground?agent=${encodeURIComponent(agent.agent_id)}`}
+                        >
+                          Test in Playground
+                        </Link>
                         <button type="button" className="btn" onClick={() => startEditAgent(agent)}>
                           Edit
                         </button>
