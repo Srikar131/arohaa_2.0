@@ -32,7 +32,7 @@ from redis.exceptions import RedisError
 logger = logging.getLogger("leads")
 
 POLL_SECONDS: Final = 0.5
-BULK_POLL_EVERY: Final = 4
+BULK_POLL_EVERY: Final = 1
 MAX_ATTEMPTS: Final = 3
 RETRY_AFTER: Final = "10 minutes"
 LEAD_STREAM_KEY: Final = "{arohha:leads}:due"

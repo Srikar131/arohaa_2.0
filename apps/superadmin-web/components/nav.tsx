@@ -9,6 +9,7 @@ import {
   PhoneOutgoing,
   PlugsConnected,
   SlidersHorizontal,
+  TerminalWindow,
   Waveform,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -28,6 +29,7 @@ const GROUPS = [
       { href: "/calls", label: "Calls", icon: Waveform, matchPrefix: true },
       { href: "/needs-you", label: "Needs you", icon: BellRinging, matchPrefix: true },
       { href: "/leads", label: "Leads", icon: PhoneOutgoing, matchPrefix: true },
+      { href: "/logs", label: "Live Logs", icon: TerminalWindow, matchPrefix: true },
     ],
   },
   {

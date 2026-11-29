@@ -2,6 +2,7 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 
+import { AgentToolsEditor } from "@/components/agent-tools-editor";
 import { AgentVoiceEditor } from "@/components/agent-voice-editor";
 import { CustomerPlayground } from "@/components/customer-playground";
 import { KnowledgeStudio, type CatalogItemRow } from "@/components/knowledge-studio";
@@ -27,6 +28,7 @@ const TABS = [
   { id: "script", label: "Call Script" },
   { id: "knowledge", label: "Verified Knowledge" },
   { id: "voice", label: "Voice & Language" },
+  { id: "tools", label: "Live Data Connectors" },
   { id: "test", label: "Test & Routing" },
 ] as const;
 
@@ -69,22 +71,56 @@ async function saveVoiceAction(form: FormData) {
   "use server";
   const id = String(form.get("agent_id") ?? "").trim();
   const primaryLanguage = String(form.get("primary_language") ?? "en-IN").trim();
-  const languageMode = String(form.get("language_mode") ?? "STRICT").trim();
+  const languageMode = String(form.get("language_mode") ?? "AUTO").trim();
   let voiceConfig: Record<string, unknown> = {};
   try {
     voiceConfig = JSON.parse(String(form.get("voice_config_json") ?? "{}")) as Record<string, unknown>;
   } catch {
     voiceConfig = {};
   }
+  let parsedSupported: string[] = [primaryLanguage, "en-IN", "hi-IN", "te-IN"];
+  try {
+    const rawSup = JSON.parse(String(form.get("supported_languages_json") ?? "[]")) as unknown;
+    if (Array.isArray(rawSup) && rawSup.length > 0) {
+      parsedSupported = rawSup.map((s) => String(s));
+    }
+  } catch {
+    parsedSupported = [primaryLanguage, "en-IN", "hi-IN", "te-IN"];
+  }
   const supported =
-    languageMode === "STRICT" ? [primaryLanguage] : [primaryLanguage, "en-IN", "hi-IN", "te-IN"];
+    languageMode === "STRICT" ? [primaryLanguage] : Array.from(new Set([primaryLanguage, ...parsedSupported]));
   await updateAgent(id, {
     primary_language: primaryLanguage,
-    supported_languages: Array.from(new Set(supported)),
+    supported_languages: supported,
     voice_config: voiceConfig,
   });
   revalidatePath(`/portal/agents/${id}`);
   redirect(`/portal/agents/${encodeURIComponent(id)}?tab=voice&saved=voice`);
+}
+
+async function saveToolsAction(form: FormData) {
+  "use server";
+  const id = String(form.get("agent_id") ?? "").trim();
+  let liveTools: unknown[] = [];
+  try {
+    const parsed = JSON.parse(String(form.get("live_tools_json") ?? "[]")) as unknown;
+    if (Array.isArray(parsed)) liveTools = parsed;
+  } catch {
+    liveTools = [];
+  }
+  const existing = await getAgent(id).catch(() => null);
+  const currentTrigger = existing?.trigger_config ?? {};
+  const toolNames = liveTools
+    .map((t) => (t && typeof t === "object" && "name" in t ? String((t as { name?: unknown }).name ?? "") : ""))
+    .filter(Boolean);
+  await updateAgent(id, {
+    trigger_config: { ...currentTrigger, live_tools: liveTools },
+    tools_enabled: Array.from(
+      new Set(["capture_lead_details", "book_appointment", "schedule_callback", ...toolNames]),
+    ),
+  });
+  revalidatePath(`/portal/agents/${id}`);
+  redirect(`/portal/agents/${encodeURIComponent(id)}?tab=tools&saved=tools`);
 }
 
 function parseItemsText(raw: string): Array<Record<string, unknown>> {
@@ -402,6 +438,14 @@ export default async function AgentWorkspacePage({
           agent={agent}
           catalog={catalog}
           saveAction={saveVoiceAction}
+        />
+      ) : null}
+
+      {tab === "tools" ? (
+        <AgentToolsEditor
+          agentId={agent.agent_id}
+          initialTools={Array.isArray(agent.trigger_config?.live_tools) ? agent.trigger_config.live_tools : []}
+          saveAction={saveToolsAction}
         />
       ) : null}
 

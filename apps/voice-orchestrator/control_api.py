@@ -260,6 +260,10 @@ class ControlApi:
                     primary_language=facts.primary_language,
                     supported_languages=facts.supported_languages,
                     language_mode=facts.language_mode,
+                    agent_pace=facts.agent_pace,
+                    agent_emotion=facts.agent_emotion,
+                    agent_barge_in=facts.agent_barge_in,
+                    agent_silence_ms=facts.agent_silence_ms,
                 )
             else:
                 engine = self._engine(body, facts)

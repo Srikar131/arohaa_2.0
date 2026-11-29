@@ -17,6 +17,8 @@ async function hireAction(form: FormData) {
     | "te-IN"
     | "hi-IN"
     | "en-IN";
+  const languageMode =
+    String(form.get("language_mode") ?? "AUTO").trim() === "STRICT" ? "STRICT" : "AUTO";
   const gender = String(form.get("gender") ?? "female").trim() as "male" | "female";
   const promptSummary = String(form.get("prompt_summary") ?? "").trim();
   const city = String(form.get("city") ?? "Hyderabad").trim() || "Hyderabad";
@@ -44,6 +46,7 @@ async function hireAction(form: FormData) {
       employee_name: employeeName,
       role_title: roleTitle,
       primary_language: primaryLanguage,
+      language_mode: languageMode,
       gender,
       prompt_summary: promptSummary,
       items,

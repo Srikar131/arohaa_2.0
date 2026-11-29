@@ -7,7 +7,11 @@ the Control Room itself; this token only proves that the caller is its server.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
+import json
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -42,6 +46,58 @@ async def overview(store: Store, hours: Annotated[int, Query(ge=1, le=24 * 30)] 
     return await store.overview(hours)
 
 
+def _fetch_worker_logs(worker_url: str, limit: int) -> tuple[list[dict[str, Any]], bool]:
+    base = worker_url.strip().rstrip("/")
+    if not base.startswith(("http://", "https://")):
+        return ([], False)
+    req = urllib.request.Request(f"{base}/logs?limit={limit}", method="GET")  # noqa: S310
+    try:
+        with urllib.request.urlopen(req, timeout=2.0) as resp:  # noqa: S310
+            payload = json.loads(resp.read().decode("utf-8"))
+            items = payload.get("logs")
+            return (list(items) if isinstance(items, list) else [], True)
+    except (urllib.error.URLError, OSError, ValueError):
+        return ([], False)
+
+
+@router.get("/logs")
+async def system_logs(
+    request: Request,
+    store: Store,
+    limit: Annotated[int, Query(ge=10, le=500)] = 200,
+    source: Annotated[str | None, Query(max_length=40)] = None,
+    level: Annotated[str | None, Query(max_length=20)] = None,
+) -> dict[str, Any]:
+    src = source.strip().lower() if source and source.strip() else "all"
+    lvl = level.strip().upper() if level and level.strip() else "ALL"
+    merged: list[dict[str, Any]] = []
+
+    if src in {"all", "api-gateway"}:
+        buf = getattr(request.app.state, "log_buffer", None)
+        if buf is not None:
+            merged.extend(buf.recent(limit))
+
+    worker_reachable = True
+    if src in {"all", "voice-worker"}:
+        worker_url = str(request.app.state.settings.voice_worker_url)
+        worker_items, worker_reachable = await asyncio.to_thread(_fetch_worker_logs, worker_url, limit)
+        merged.extend(worker_items)
+
+    if src in {"all", "audit"} and hasattr(store, "recent_audit_logs"):
+        merged.extend(await store.recent_audit_logs(min(limit, 60)))
+
+    if lvl == "WARN_ERROR":
+        merged = [item for item in merged if item.get("level") in {"WARNING", "ERROR", "CRITICAL"}]
+    elif lvl != "ALL":
+        merged = [item for item in merged if item.get("level") == lvl]
+
+    merged.sort(key=lambda item: str(item.get("ts") or ""), reverse=True)
+    return {
+        "logs": merged[:limit],
+        "worker_reachable": worker_reachable,
+    }
+
+
 @router.get("/tenants")
 async def tenants(store: Store) -> dict[str, Any]:
     return {"tenants": await store.tenants()}
@@ -73,6 +129,103 @@ async def update_tenant_agent(
     updated = await store.update_tenant_agent(tenant_id, agent_id, body)
     if updated is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such agent")
+    return updated
+
+
+@router.post("/tenants/{tenant_id}/agents", status_code=201)
+async def create_tenant_agent(
+    store: Store,
+    tenant_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    try:
+        return await store.create_tenant_agent(tenant_id, body)
+    except LookupError as err:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(err)) from None
+
+
+@router.post("/tenants/{tenant_id}/unlock-all")
+async def sovereign_unlock_tenant(
+    request: Request,
+    store: Store,
+    tenant_id: uuid.UUID,
+    body: Annotated[dict[str, Any] | None, Body()] = None,
+) -> dict[str, Any]:
+    raw_credit = (body or {}).get("credit_paise", 50000)
+    if not isinstance(raw_credit, int) or isinstance(raw_credit, bool) or raw_credit < 0:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "credit_paise must be >= 0 integer")
+    settings = request.app.state.settings
+    try:
+        return await store.sovereign_unlock_tenant(
+            tenant_id,
+            credit_paise=raw_credit,
+            redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
+            redis_remap_host=settings.redis_cluster_remap_host,
+        )
+    except LookupError as err:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(err)) from None
+
+
+@router.post("/tenants/{tenant_id}/campaigns/launch", status_code=201)
+async def launch_tenant_campaign(
+    request: Request,
+    store: Store,
+    tenant_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    name = str(body.get("name") or "").strip()
+    if len(name) < 2:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "campaign name is required")
+    raw_agent_id = body.get("agent_id")
+    agent_uuid: uuid.UUID | None = None
+    if raw_agent_id:
+        try:
+            agent_uuid = uuid.UUID(str(raw_agent_id))
+        except (ValueError, TypeError):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid agent_id") from None
+    leads_raw = body.get("leads")
+    if not isinstance(leads_raw, list) or not leads_raw:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "at least 1 lead is required")
+    lead_store: LeadStore | None = getattr(request.app.state, "lead_store", None)
+    try:
+        return await store.launch_tenant_campaign(
+            tenant_id,
+            name=name,
+            agent_id=agent_uuid,
+            calling_window=str(body.get("calling_window") or "ANYTIME_24X7"),
+            call_category=str(body.get("call_category") or "SERVICE"),
+            trai_route=str(body.get("trai_route") or "1600"),
+            leads_input=leads_raw,
+            start_immediately=bool(body.get("start_immediately", True)),
+            lead_store=lead_store,
+        )
+    except LookupError as err:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(err)) from None
+    except ValueError as err:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(err)) from None
+
+
+@router.patch("/tenants/{tenant_id}/campaigns/{campaign_id}")
+async def update_tenant_campaign(
+    request: Request,
+    store: Store,
+    tenant_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    body: Annotated[dict[str, Any], Body()],
+) -> dict[str, Any]:
+    lead_store: LeadStore | None = getattr(request.app.state, "lead_store", None)
+    try:
+        updated = await store.set_tenant_campaign_status(
+            tenant_id,
+            campaign_id,
+            status=str(body.get("status") or "RUNNING"),
+            calling_window=body.get("calling_window"),
+            lead_store=lead_store,
+        )
+    except ValueError as err:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(err)) from None
+    if updated is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "campaign not found")
     return updated
 
 

@@ -50,6 +50,7 @@ export function QuickHireWizard({
 }) {
   const [jobMode, setJobMode] = useState<"INSTANT" | "INBOUND" | "BULK">("INSTANT");
   const [language, setLanguage] = useState<"te-IN" | "hi-IN" | "en-IN">("te-IN");
+  const [languageMode, setLanguageMode] = useState<"AUTO" | "STRICT">("AUTO");
   const [gender, setGender] = useState<"female" | "male">("female");
   const [employeeName, setEmployeeName] = useState("Kavya");
   const [roleTitle, setRoleTitle] = useState("Admissions & Lead Advisor");
@@ -138,6 +139,17 @@ export function QuickHireWizard({
               <option value="te-IN">Telugu (తెలుగు — te-IN)</option>
               <option value="hi-IN">Hindi (हिन्दी — hi-IN)</option>
               <option value="en-IN">Indian English (en-IN)</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Language Behaviour</span>
+            <select
+              name="language_mode"
+              value={languageMode}
+              onChange={(e) => setLanguageMode(e.target.value as "AUTO" | "STRICT")}
+            >
+              <option value="AUTO">Multilingual Auto-Detect &amp; Switch (Telugu / Hindi / English)</option>
+              <option value="STRICT">Single-Language Lock (Speak Only {language})</option>
             </select>
           </label>
           <div className="field">

@@ -6,7 +6,17 @@ import { notFound } from "next/navigation";
 import { CallReview } from "@/components/call-review";
 import { attempt, Metric, PageHead, Problem, StatusBadge } from "@/components/ui";
 import { BackendError, getCall } from "@/lib/backend";
-import { clock, dateTime, duration, language, rupees, source, waitTone } from "@/lib/format";
+import {
+  clock,
+  dateTime,
+  duration,
+  language,
+  percent,
+  rupees,
+  rupeesFromSubpaise,
+  source,
+  waitTone,
+} from "@/lib/format";
 import type { EndedEntry } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Call" };
@@ -126,6 +136,58 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
                   {call.call_id}
                 </dd>
               </dl>
+            </div>
+          </div>
+
+          <div className="panel">
+            <div className="panel-head">
+              <h2>Real Vendor Cost &amp; ₹/Min</h2>
+            </div>
+            <div className="panel-body">
+              {call.cogs ? (() => {
+                const cogs = call.cogs;
+                const actualMins = Math.max(cogs.call_duration_seconds, 1) / 60;
+                const billedMins = Math.max(cogs.billed_pulses, 1) * 0.5;
+                const costPerActualMinSub = cogs.total_cogs_subpaise / actualMins;
+                const costPerBilledMinSub = cogs.total_cogs_subpaise / billedMins;
+                const costInrPerActualMin = costPerActualMinSub / 1_000_000;
+                return (
+                  <dl className="kv">
+                    <dt>Total real COGS</dt>
+                    <dd className="mono">
+                      <strong>{rupeesFromSubpaise(cogs.total_cogs_subpaise)}</strong>
+                    </dd>
+                    <dt>Cost / actual min</dt>
+                    <dd className="mono">
+                      <strong>{rupeesFromSubpaise(costPerActualMinSub)}/min</strong>
+                    </dd>
+                    <dt>Cost / billed min</dt>
+                    <dd className="mono">{rupeesFromSubpaise(costPerBilledMinSub)}/min</dd>
+                    <dt>Gross margin</dt>
+                    <dd className="mono">{percent(cogs.gross_margin_percentage)}</dd>
+                    <dt>Break-even price</dt>
+                    <dd className="mono">₹{costInrPerActualMin.toFixed(2)}/min</dd>
+                    <dt>50%-margin floor</dt>
+                    <dd className="mono">₹{(costInrPerActualMin * 2).toFixed(2)}/min</dd>
+                    <dt>Telco ({cogs.telco_pulses} pulse)</dt>
+                    <dd className="mono">{rupeesFromSubpaise(cogs.telco_cost_subpaise)}</dd>
+                    <dt>ASR ({cogs.asr_audio_seconds}s audio)</dt>
+                    <dd className="mono">{rupeesFromSubpaise(cogs.asr_cost_subpaise)}</dd>
+                    <dt>LLM ({cogs.llm_input_tokens_uncached}+{cogs.llm_input_tokens_cached}→{cogs.llm_output_tokens} tok)</dt>
+                    <dd className="mono">{rupeesFromSubpaise(cogs.llm_cost_subpaise)}</dd>
+                    <dt>TTS ({cogs.tts_characters} chars)</dt>
+                    <dd className="mono">{rupeesFromSubpaise(cogs.tts_cost_subpaise)}</dd>
+                    <dt>Infra ({cogs.infra_worker_seconds}s)</dt>
+                    <dd className="mono">{rupeesFromSubpaise(cogs.infra_cost_subpaise)}</dd>
+                    <dt>Rate card</dt>
+                    <dd className="mono">{cogs.rate_card_version}</dd>
+                  </dl>
+                );
+              })() : (
+                <p className="muted" style={{ margin: 0 }}>
+                  COGS row not recorded for this call (pre-audit or incomplete session).
+                </p>
+              )}
             </div>
           </div>
         </aside>

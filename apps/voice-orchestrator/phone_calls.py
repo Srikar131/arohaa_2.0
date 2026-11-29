@@ -94,6 +94,12 @@ async def ensure_phone_line(settings: Settings) -> None:
     try:
         trunks = await client.sip.list_sip_inbound_trunk(livekit_api.ListSIPInboundTrunkRequest())
         trunk = next((item for item in trunks.items if number in item.numbers), None)
+        if trunk is not None and set(getattr(trunk, "allowed_addresses", ())) != set(allowed_cidrs):
+            await client.sip.delete_sip_trunk(
+                livekit_api.DeleteSIPTrunkRequest(sip_trunk_id=trunk.sip_trunk_id)
+            )
+            logger.info("recreating inbound SIP trunk with updated allowed CIDRs")
+            trunk = None
         if trunk is None:
             trunk = await client.sip.create_sip_inbound_trunk(
                 livekit_api.CreateSIPInboundTrunkRequest(
@@ -663,6 +669,10 @@ class PhoneCalls:
                 primary_language=facts.primary_language,
                 supported_languages=facts.supported_languages,
                 language_mode=facts.language_mode,
+                agent_pace=facts.agent_pace,
+                agent_emotion=facts.agent_emotion,
+                agent_barge_in=facts.agent_barge_in,
+                agent_silence_ms=facts.agent_silence_ms,
             )
             resolved_llm = llm or self._providers.llm_streaming
             resolved_tts = tts or self._providers.streaming_tts

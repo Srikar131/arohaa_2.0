@@ -357,7 +357,9 @@ export function CustomerPlayground({
             <span className="badge">
               Voice: {activeAgent.voice_config?.voices?.[activeAgent.primary_language] ?? "Plan Default"}
             </span>
-            <span className="muted">Runs free inside Playground even at ₹0.00 wallet balance.</span>
+            <span className="muted">
+              Browser rehearsal runs free at ₹0.00; Call My Phone works 24×7 using starter credits (external customer calls run 09:00–21:00 IST after KYC).
+            </span>
           </div>
         ) : null}
       </section>

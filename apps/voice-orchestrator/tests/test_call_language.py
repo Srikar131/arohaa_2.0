@@ -71,3 +71,20 @@ def test_sarvam_language_hint_preserves_indic_turn() -> None:
         )
         == "te-IN"
     )
+
+
+def test_explicit_language_switch_and_multilingual_auto_shift() -> None:
+    allowed = ("en-IN", "te-IN", "hi-IN")
+    assert _call_language("Can we speak in Telugu please?", "en-IN", allowed_languages=allowed) == "te-IN"
+    assert _call_language("Hindi mein baat kijiye", "en-IN", allowed_languages=allowed) == "hi-IN"
+    assert _call_language("Telugu lo matladandi", "hi-IN", allowed_languages=allowed) == "te-IN"
+    assert _call_language("Talk in English please", "te-IN", allowed_languages=allowed) == "en-IN"
+    assert (
+        _call_language(
+            "meeru consultation details cheppandi please",
+            "en-IN",
+            sarvam_language="te-IN",
+            allowed_languages=allowed,
+        )
+        == "te-IN"
+    )

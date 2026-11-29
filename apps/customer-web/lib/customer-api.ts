@@ -72,6 +72,27 @@ export interface AgentVoiceConfig {
   voices?: Record<string, string>;
   language_mode?: "STRICT" | "AUTO";
   asr_language?: string;
+  emotion?: string;
+  pace?: number;
+  barge_in?: boolean;
+  silence_ms?: number;
+}
+
+export interface LiveToolParameter {
+  name: string;
+  description?: string;
+  required?: boolean;
+}
+
+export interface LiveToolConnector {
+  name: string;
+  description: string;
+  endpoint_url: string;
+  method: "GET" | "POST";
+  auth_token?: string;
+  hmac_secret?: string;
+  spoken_key?: string;
+  parameters: LiveToolParameter[];
 }
 
 export interface CustomerAgent {
@@ -83,6 +104,10 @@ export interface CustomerAgent {
   primary_language: string;
   supported_languages: string[];
   voice_config?: AgentVoiceConfig;
+  trigger_config?: {
+    live_tools?: LiveToolConnector[];
+    [key: string]: unknown;
+  };
   llm_model: string;
   system_instructions: string;
   tools_enabled: string[];
@@ -298,6 +323,64 @@ export async function loginWithPassword(
   return (await response.json()) as { access_token: string; tenant_id: string };
 }
 
+export async function googleLoginLookup(
+  email: string,
+  fullName?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ registered: boolean; access_token?: string; tenant_id?: string; email?: string; full_name?: string }> {
+  const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google`, {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Customer-Auth-Secret": secret,
+    },
+    body: JSON.stringify({ email: email.trim(), full_name: fullName?.trim() || null }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Google sign-in failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as {
+    registered: boolean;
+    access_token?: string;
+    tenant_id?: string;
+    email?: string;
+    full_name?: string;
+  };
+}
+
+export async function googleRegisterBusiness(
+  payload: {
+    email: string;
+    owner_name: string;
+    business_name: string;
+    legal_name?: string;
+    owner_mobile_e164: string;
+    industry_vertical?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ access_token: string; tenant_id: string; slug: string; api_key?: string | null }> {
+  const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google/register`, {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Customer-Auth-Secret": secret,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Google registration failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
+}
+
 export async function exchangeApiKey(
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
@@ -373,6 +456,7 @@ export const quickSetupEmployee = (body: {
   employee_name: string;
   role_title: string;
   primary_language: "te-IN" | "hi-IN" | "en-IN";
+  language_mode?: "STRICT" | "AUTO";
   gender: "male" | "female";
   prompt_summary: string;
   items?: Array<{ name: string; price_inr: number; duration_mins?: number; synonyms?: string[] }>;

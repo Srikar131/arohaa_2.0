@@ -12,7 +12,8 @@ from typing import Any
 from agents.memory import CallerMemory
 from agents.post_call import extract_post_call_intelligence
 from agents.presets import VERTICALS, default_agent_for, presets_for_vertical
-from agents.tools import ToolExecutor, validate_external_tool_url
+from agents.tools import ToolExecutor, parse_live_tools, validate_external_tool_url
+from pipeline.caller_emotion import detect_caller_emotion
 from pipeline.fact_list import read_fact_list
 from tenant_facts import tenant_facts
 from voice_loop import TurnTrace, VoiceLoop
@@ -167,3 +168,81 @@ async def test_voice_loop_executes_tools_while_keeping_zero_guess_verifier() -> 
     assert booked.outcome == "APPOINTMENT_BOOKED"
     assert booked.qualification_score >= 95
     assert dt.datetime.now(dt.UTC)
+
+
+async def test_caller_emotion_and_live_http_tool_connector() -> None:
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    frustrated = detect_caller_emotion("This is useless and not working, explain again")
+    assert frustrated.mood == "FRUSTRATED_UPSET"
+    assert frustrated.pace_delta < 0
+
+    urgent = detect_caller_emotion("Jaldi batao bhai, I am busy right now")
+    assert urgent.mood == "URGENT_HURRIED"
+    assert urgent.pace_delta > 0
+
+    assert detect_caller_emotion("anything", consecutive_barge_ins=2).mood == "FRUSTRATED_UPSET"
+
+    # Parse live HTTP tools and block unsafe localhost URLs while keeping valid HTTPS specs
+    parsed = parse_live_tools(
+        {
+            "live_tools": [
+                {
+                    "name": "order_status",
+                    "description": "Check live order status by order ID",
+                    "endpoint_url": "https://api.example.in/orders/status",
+                    "method": "POST",
+                    "parameters": ["order_id"],
+                    "response_template_en": "Order {order_id} is {status}.",
+                },
+                {
+                    "name": "unsafe_local",
+                    "endpoint_url": "http://127.0.0.1:8080/internal",
+                },
+            ]
+        }
+    )
+    assert len(parsed) == 1
+    assert parsed[0].name == "order_status"
+
+    # Verify live HTTP tool execution + spoken response generation using a local test server
+    async def handler(request: web.Request) -> web.Response:
+        body = await request.json()
+        return web.json_response({"order_id": body.get("order_id", "ORD-1"), "status": "Out for delivery"})
+
+    app = web.Application()
+    app.router.add_post("/orders/status", handler)
+    async with TestServer(app) as srv:
+        from agents.tools import LiveToolParameter, LiveToolSpec
+
+        from arohha_contracts.providers import LlmStreamFinished, LlmUsage
+
+        local_spec = LiveToolSpec(
+            name="order_status",
+            description="Check order status",
+            endpoint_url=f"http://127.0.0.1:{srv.port}/orders/status",
+            parameters=(LiveToolParameter(name="order_id", required=True),),
+            response_template_en="Order {order_id} is {status}.",
+        )
+        executor = ToolExecutor(live_tools=(local_spec,))
+        # Patch URL check only for loopback aiohttp TestServer verification
+        import agents.tools as tools_mod
+
+        orig_check = tools_mod.validate_external_tool_url
+        tools_mod.validate_external_tool_url = lambda url: True
+        try:
+            class _LiveToolLlm:
+                async def stream_generate_content(self, request: LlmStreamRequest) -> AsyncIterator[LlmStreamEvent]:
+                    assert any(t.name == "order_status" for t in request.tools)
+                    yield LlmFunctionCall(name="order_status", args={"order_id": "ORD-99"})
+                    yield LlmStreamFinished("STOP", LlmUsage(80, 0, 20, 0, 100), "gemini-3.5-flash", "r3")
+
+            base_facts = replace(_facts(), live_tools=(local_spec,))
+            loop = VoiceLoop(base_facts, _LiveToolLlm(), "gemini-3.5-flash", tool_executor=executor)  # type: ignore[arg-type]
+            trace = TurnTrace()
+            parts = [p async for p in loop.answer("Where is order ORD-99?", "en-IN", trace)]
+            assert any("Out for delivery" in c for p in parts for c in p.clauses)
+            assert trace.tool_calls[0]["ok"] is True
+        finally:
+            tools_mod.validate_external_tool_url = orig_check

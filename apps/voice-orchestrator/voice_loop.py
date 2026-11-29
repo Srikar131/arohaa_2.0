@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Final
 
-from agents.tools import ToolExecutor
+from agents.tools import LiveToolSpec, ToolExecutor
 from pipeline.answer_templates import (
     LANGUAGES,
     Spoken,
@@ -204,6 +204,11 @@ class TenantFacts:
     emotion_instruction: str | None = None
     caller_memory_context: str | None = None
     tools_enabled: tuple[str, ...] = ()
+    live_tools: tuple[LiveToolSpec, ...] = ()
+    agent_pace: float | None = None
+    agent_emotion: str | None = None
+    agent_barge_in: bool | None = None
+    agent_silence_ms: int | None = None
     # Set on a call to a lead: what is known about the person, added to the instructions.
     lead_context: str | None = None
 
@@ -216,6 +221,22 @@ class TenantFacts:
                 f"\n\nLANGUAGE LOCK\nThis agent is strictly configured to speak ONLY {lang}. "
                 f"Always reply in {lang} using its native script, even if the caller speaks English "
                 "or speech recognition transcribes words in Latin letters.\n"
+            )
+        elif len(self.supported_languages) > 1:
+            allowed = ", ".join(self.supported_languages)
+            instructions += (
+                f"\n\nMULTILINGUAL AUTO-SWITCH\nCallers may speak or switch between {allowed} mid-call. "
+                "Always write your entire reply in the exact language named in the [reply in: xx-IN] tag "
+                "(Telugu script for te-IN, Devanagari for hi-IN, natural Indian English for en-IN).\n"
+            )
+        if self.live_tools:
+            lines = [f"- {t.name}: {t.description}" for t in self.live_tools]
+            instructions += (
+                "\n\nLIVE DATA TOOLS\nCall the matching function tool immediately whenever the caller asks "
+                "for real-time status, availability, pricing lookup, or account details; the phone system "
+                "speaks the verified tool response automatically.\n"
+                + "\n".join(lines)
+                + "\n"
             )
         if self.emotion_instruction:
             instructions += f"\n\nVOICE TONE & STYLE\n{self.emotion_instruction}\n"
@@ -349,15 +370,18 @@ class VoiceLoop:
             recent_item_ids=frozenset(recent),
         )
 
-    async def _model_segments(self, transcript: str, language: str, trace: TurnTrace) -> AsyncGenerator[Any]:
+    async def _model_segments(
+        self, transcript: str, language: str, trace: TurnTrace, *, emotion_hint: str = ""
+    ) -> AsyncGenerator[Any]:
         tools = (
             self._tool_executor.declarations_for(self._facts.tools_enabled)
-            if self._tool_executor is not None and self._facts.tools_enabled
+            if self._tool_executor is not None and (self._facts.tools_enabled or self._facts.live_tools)
             else ()
         )
+        tag = f"[reply in: {language} | {emotion_hint}]" if emotion_hint else f"[reply in: {language}]"
         request = LlmStreamRequest(
             model=self._model,
-            contents=[*self._history, LlmContent("user", f"[reply in: {language}] {transcript}")],
+            contents=[*self._history, LlmContent("user", f"{tag} {transcript}")],
             thinking_level="MINIMAL",
             max_output_tokens=MAX_OUTPUT_TOKENS,
             system_instruction=self._facts.system_instruction,
@@ -365,6 +389,7 @@ class VoiceLoop:
         )
         pending = ""
         tool_notes: list[str] = []
+        spoke_live_tool = False
         events = self._llm.stream_generate_content(request)
         try:
             async for event in events:
@@ -376,10 +401,19 @@ class VoiceLoop:
                                 "name": result.tool_name,
                                 "ok": result.ok,
                                 "summary": result.summary,
-                                "data": dict(result.data),
+                                "data": {
+                                    k: v for k, v in result.data.items() if not str(k).startswith("_")
+                                },
                             }
                         )
-                        tool_notes.append(f"{result.tool_name}: {result.summary}")
+                        spoken_map = result.data.get("_spoken_by_lang")
+                        if result.ok and isinstance(spoken_map, Mapping):
+                            line = str(spoken_map.get(language) or spoken_map.get("en-IN") or "").strip()
+                            if line:
+                                spoke_live_tool = True
+                                yield {"__live_tool_spoken__": line, "tool": result.tool_name}
+                        else:
+                            tool_notes.append(f"{result.tool_name}: {result.summary}")
                 elif isinstance(event, LlmTextDelta) and event.text:
                     if trace.llm_first_text_at is None:
                         trace.llm_first_text_at = time.perf_counter()
@@ -399,10 +433,10 @@ class VoiceLoop:
         for segment in _segments_in(pending):
             yield segment
 
-        # If the model ran one or more tools without emitting any spoken text, ask for one short
+        # If the model ran built-in action tools without emitting text, ask for one short
         # verified follow-up reply using the tool outcome so the caller never hears dead air.
-        if tool_notes and not trace.model_output.strip():
-            followup_note = f"[reply in: {language}] {transcript}\n[tool_done: {'; '.join(tool_notes)}]"
+        if tool_notes and not spoke_live_tool and not trace.model_output.strip():
+            followup_note = f"{tag} {transcript}\n[tool_done: {'; '.join(tool_notes)}]"
             followup_req = LlmStreamRequest(
                 model=self._model,
                 contents=[*self._history, LlmContent("user", followup_note)],
@@ -432,7 +466,9 @@ class VoiceLoop:
             for segment in _segments_in(pending_followup):
                 yield segment
 
-    async def answer(self, transcript: str, language: str, trace: TurnTrace) -> AsyncIterator[Spoken]:
+    async def answer(
+        self, transcript: str, language: str, trace: TurnTrace, *, emotion_hint: str = ""
+    ) -> AsyncIterator[Spoken]:
         """Yield each checked part of the answer as soon as it may be spoken.
 
         The conversation history is updated only when the turn runs to its end, so a turn that
@@ -458,9 +494,15 @@ class VoiceLoop:
             return list(turn.spoken)
 
         held: Any = None
-        segments = self._model_segments(transcript, language, trace)
+        segments = self._model_segments(transcript, language, trace, emotion_hint=emotion_hint)
         try:
             async for segment in segments:
+                if isinstance(segment, Mapping) and "__live_tool_spoken__" in segment:
+                    if trace.first_checked_at is None:
+                        trace.first_checked_at = time.perf_counter()
+                    line = str(segment["__live_tool_spoken__"])
+                    yield Spoken((line,), "TEMPLATE", template=f"TOOL:{segment.get('tool', 'live')}")
+                    continue
                 if held is not None:
                     # The model's unfinished sentence: a template may not follow it.
                     following_is_template = isinstance(segment, Mapping) and "say" not in segment

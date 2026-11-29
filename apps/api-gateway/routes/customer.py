@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import hmac
 import json
+import secrets
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from typing import Annotated, Any, cast
@@ -230,6 +235,7 @@ class QuickSetupRequest(BaseModel):
     employee_name: str = Field(default="Kavya", min_length=2, max_length=80)
     role_title: str = Field(default="AI Voice Assistant", min_length=2, max_length=120)
     primary_language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
+    language_mode: str = Field(default="AUTO", pattern="^(STRICT|AUTO)$")
     gender: str = Field(default="female", pattern="^(male|female)$")
     prompt_summary: str = Field(default="", max_length=2000)
     items: list[dict[str, Any]] = Field(default_factory=list)
@@ -240,6 +246,87 @@ class QuickSetupRequest(BaseModel):
     close_time: str = Field(default="20:00", max_length=10)
     website_url: str | None = Field(default=None, max_length=1000)
     update_facts: bool = True
+
+
+class GoogleAuthLookupRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    full_name: str | None = Field(default=None, max_length=120)
+
+
+class GoogleAuthRegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    owner_name: str = Field(min_length=2, max_length=120)
+    business_name: str = Field(min_length=2, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=200)
+    owner_mobile_e164: str = Field(min_length=10, max_length=20)
+    industry_vertical: str = Field(default="GENERAL", max_length=50)
+    plan_slug: str = Field(default="pilot-payg", max_length=64)
+
+
+class LiveToolTestRequest(BaseModel):
+    endpoint_url: str = Field(min_length=10, max_length=1000)
+    method: str = Field(default="POST", pattern="^(GET|POST)$")
+    auth_token: str | None = Field(default=None, max_length=500)
+    hmac_secret: str | None = Field(default=None, max_length=500)
+    sample_args: dict[str, Any] = Field(default_factory=dict)
+
+
+def _require_internal_customer_secret(request: Request) -> str:
+    secret = _session_secret(request)
+    if not secret:
+        raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    given = request.headers.get("x-customer-auth-secret", "")
+    if not given or not hmac.compare_digest(given.encode("utf-8"), secret.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="invalid customer auth secret")
+    return secret
+
+
+def _run_live_tool_test(body: LiveToolTestRequest) -> dict[str, Any]:
+    started = time.perf_counter()
+    headers: dict[str, str] = {"Accept": "application/json"}
+    if body.auth_token and body.auth_token.strip():
+        headers["Authorization"] = f"Bearer {body.auth_token.strip()}"
+    if body.method == "GET":
+        qs = urllib.parse.urlencode({k: str(v) for k, v in body.sample_args.items()})
+        sep = "&" if "?" in body.endpoint_url else "?"
+        target = f"{body.endpoint_url}{sep}{qs}" if qs else body.endpoint_url
+        req = urllib.request.Request(target, headers=headers, method="GET")  # noqa: S310
+    else:
+        payload = json.dumps(body.sample_args, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+        if body.hmac_secret and body.hmac_secret.strip():
+            ts = str(int(time.time()))
+            sig = hmac.new(
+                body.hmac_secret.strip().encode("utf-8"),
+                ts.encode("utf-8") + b"." + payload,
+                hashlib.sha256,
+            ).hexdigest()
+            headers["X-Arohha-Timestamp"] = ts
+            headers["X-Arohha-Signature"] = sig
+        req = urllib.request.Request(body.endpoint_url, data=payload, headers=headers, method="POST")  # noqa: S310
+    try:
+        with urllib.request.urlopen(req, timeout=4.0) as resp:  # noqa: S310
+            raw_text = resp.read().decode("utf-8", errors="replace")[:2000]
+            elapsed = round((time.perf_counter() - started) * 1000)
+            parsed: Any = raw_text
+            with contextlib.suppress(ValueError):
+                parsed = json.loads(raw_text)
+            return {"ok": True, "status_code": resp.status, "latency_ms": elapsed, "response": parsed}
+    except urllib.error.HTTPError as err:
+        raw_err = err.read().decode("utf-8", errors="replace")[:500]
+        return {
+            "ok": False,
+            "status_code": err.code,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "response": raw_err,
+        }
+    except urllib.error.URLError as err:
+        return {
+            "ok": False,
+            "status_code": 502,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "response": str(err.reason),
+        }
 
 
 class KycSubmitRequest(BaseModel):
@@ -297,6 +384,67 @@ async def login_business(body: PasswordLoginRequest, request: Request) -> dict[s
         account = await _store(request).login_user(email=body.email, password=body.password)
     except InvalidCredentialsError as err:
         raise HTTPException(status_code=401, detail=str(err)) from err
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=uuid.UUID(account["tenant_id"]),
+        user_id=uuid.UUID(account["user_id"]),
+        role=account["role"],
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        **account,
+    }
+
+
+@router.post("/auth/google")
+async def google_login_lookup(body: GoogleAuthLookupRequest, request: Request) -> dict[str, Any]:
+    secret = _require_internal_customer_secret(request)
+    account = await _store(request).find_user_by_email(body.email)
+    if account is None:
+        return {
+            "registered": False,
+            "email": body.email.strip().lower(),
+            "full_name": (body.full_name or "").strip(),
+        }
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=uuid.UUID(account["tenant_id"]),
+        user_id=uuid.UUID(account["user_id"]),
+        role=account["role"],
+    )
+    return {
+        "registered": True,
+        "access_token": token,
+        "token_type": "bearer",
+        **account,
+    }
+
+
+@router.post("/auth/google/register", status_code=201)
+async def google_register_business(body: GoogleAuthRegisterRequest, request: Request) -> dict[str, Any]:
+    secret = _require_internal_customer_secret(request)
+    settings = request.app.state.settings
+    random_pw = secrets.token_urlsafe(24)
+    try:
+        account = await _store(request).register_business(
+            business_name=body.business_name,
+            legal_name=body.legal_name,
+            owner_name=body.owner_name,
+            email=body.email,
+            password=random_pw,
+            owner_mobile_e164=body.owner_mobile_e164,
+            industry_vertical=body.industry_vertical,
+            plan_slug=body.plan_slug,
+            lead_store=getattr(request.app.state, "lead_store", None),
+            default_starter_credits_paise=settings.signup_starter_credits_paise,
+            redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
+            redis_remap_host=settings.redis_cluster_remap_host,
+        )
+    except DuplicateAccountError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    except (LeadRejectedError, ValueError) as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
     token = issue_customer_token(
         secret=secret,
         tenant_id=uuid.UUID(account["tenant_id"]),
@@ -1061,3 +1209,20 @@ async def call_owner_playground(
         raise HTTPException(status_code=err.code if 400 <= err.code < 500 else 502, detail=detail) from None
     except urllib.error.URLError as err:
         raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None
+
+
+@router.post("/agents/{agent_id}/test-tool")
+async def test_live_tool_connector(
+    agent_id: uuid.UUID,
+    body: LiveToolTestRequest,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        validate_webhook_url_safe(body.endpoint_url)
+    except UnsafeWebhookTargetError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    agent = await _store(request).get_agent(session.tenant_id, agent_id)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="agent not found")
+    return await asyncio.to_thread(_run_live_tool_test, body)

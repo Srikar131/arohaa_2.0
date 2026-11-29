@@ -562,6 +562,39 @@ class CustomerStore:
             "brand_name": str(row["spoken_brand_name"]),
         }
 
+    async def find_user_by_email(self, email: str) -> dict[str, Any] | None:
+        clean_email = email.strip().lower()
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT u.user_id, u.tenant_id, u.email, u.full_name, u.role,
+                       t.slug, t.spoken_brand_name
+                FROM users_rbac AS u
+                JOIN tenants AS t ON t.tenant_id = u.tenant_id
+                WHERE LOWER(u.email) = $1
+                  AND u.pii_erased_at IS NULL
+                  AND t.account_status = 'ACTIVE'
+                  AND t.pii_erased_at IS NULL
+                """,
+                clean_email,
+            )
+            if row is None:
+                return None
+            await conn.execute(
+                "UPDATE users_rbac SET last_login_at = NOW() WHERE user_id = $1",
+                row["user_id"],
+            )
+        return {
+            "tenant_id": str(row["tenant_id"]),
+            "user_id": str(row["user_id"]),
+            "role": str(row["role"]),
+            "email": str(row["email"]),
+            "full_name": str(row["full_name"] or ""),
+            "slug": str(row["slug"]),
+            "brand_name": str(row["spoken_brand_name"]),
+        }
+
     async def get_session_profile(self, tenant_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any] | None:
         async with self._tenant_tx(tenant_id) as conn:
             tenant_row = await conn.fetchrow(
@@ -1861,6 +1894,12 @@ class CustomerStore:
             )
 
         preset_voices = dict(VOICE_GENDER_PRESETS[gender]["voices"])
+        raw_mode = str(payload.get("language_mode") or "AUTO").strip().upper()
+        lang_mode = "STRICT" if raw_mode == "STRICT" else "AUTO"
+        extra_langs = [lang for lang in ("en-IN", "hi-IN", "te-IN") if lang != primary_language]
+        supported = (
+            [primary_language] if lang_mode == "STRICT" else [primary_language, *extra_langs]
+        )
         default_instr = prompt_summary or (
             f"Represent {brand_name} warmly as {employee_name}, answer strictly from verified facts, "
             "and help callers book an appointment or callback."
@@ -1873,12 +1912,15 @@ class CustomerStore:
                 "vertical": vertical,
                 "persona_name": employee_name,
                 "primary_language": primary_language,
-                "supported_languages": ["te-IN", "hi-IN", "en-IN"],
+                "supported_languages": supported,
                 "voice_config": {
                     "gender": gender,
                     "voices": preset_voices,
-                    "language_mode": "STRICT",
-                    "asr_language": primary_language,
+                    "language_mode": lang_mode,
+                    "asr_language": primary_language if lang_mode == "STRICT" else "auto",
+                    "emotion": "WARM_FRIENDLY",
+                    "pace": 1.0,
+                    "barge_in": True,
                 },
                 "system_instructions": default_instr,
                 "tools_enabled": ["capture_lead_details", "book_appointment", "schedule_callback"],

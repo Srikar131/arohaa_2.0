@@ -18,6 +18,7 @@ from call_services import build_call_services
 from control_api import ControlApi, add_control_routes
 from health_server import WorkerStatus, build_health_app
 from lead_calls import LeadDialer
+from live_logs import install_worker_log_handler
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from phone_calls import PhoneCalls, add_phone_routes, ensure_phone_line
 from settings import Settings, load_settings
@@ -87,6 +88,7 @@ def install_signal_handlers(stop: asyncio.Event) -> None:
 async def run_worker(
     settings: Settings, checker: LiveKitChecker, providers: ResolvedProviders | None = None
 ) -> None:
+    install_worker_log_handler()
     max_age = settings.livekit_probe_interval_seconds * 3 + settings.livekit_probe_timeout_seconds
     status = WorkerStatus(max_age_seconds=max_age)
     stop = asyncio.Event()
@@ -189,6 +191,7 @@ def refuse_engines_outside_india(providers: ResolvedProviders) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    install_worker_log_handler()
     # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
     # and every port this worker owns is resolved now rather than on the first call.
     providers = resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP, only=CALL_PORTS)

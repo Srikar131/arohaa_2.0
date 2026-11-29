@@ -6,16 +6,18 @@ Run from this directory with: ``uvicorn main:create_app --factory``.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Sequence
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 
 from admin_store import AdminStore
 from crm_connectors import CrmWebhookService
 from customer_store import CustomerStore
 from escalation_service import EscalationService
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from finops_store import FinOpsStore
 from lead_store import LeadStore
+from live_logs import install_gateway_log_handler
 from outbox_relay import OutboxRelay
 from readiness import CHECK_TIMEOUT_SECONDS, DependencyProbe, default_probes
 from routes.admin import router as admin_router
@@ -138,6 +140,29 @@ def create_app(
     app.state.finops_store = finops_store
     app.state.crm_service = crm_service
     app.state.outbox_relay = outbox_relay
+    log_buffer = install_gateway_log_handler()
+    app.state.log_buffer = log_buffer
+
+    @app.middleware("http")
+    async def _record_http_clicks(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        started = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            elapsed_ms = max(0, round((time.perf_counter() - started) * 1000))
+            log_buffer.record_http(
+                request.method,
+                request.url.path,
+                status_code,
+                elapsed_ms,
+                query=request.url.query,
+            )
+
     app.include_router(health_router)
     app.include_router(admin_router)
     app.include_router(finops_router)

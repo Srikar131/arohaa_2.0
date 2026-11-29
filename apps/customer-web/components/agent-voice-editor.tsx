@@ -31,11 +31,28 @@ export function AgentVoiceEditor({
       : "en-IN"
   ) as "te-IN" | "hi-IN" | "en-IN";
   const initialGender = (agent.voice_config?.gender === "male" ? "male" : "female") as "male" | "female";
-  const initialMode = (agent.voice_config?.language_mode === "AUTO" ? "AUTO" : "STRICT") as "STRICT" | "AUTO";
+  const initialMode = (
+    agent.voice_config?.language_mode === "AUTO" || (agent.supported_languages?.length ?? 0) > 1
+      ? "AUTO"
+      : "STRICT"
+  ) as "STRICT" | "AUTO";
 
   const [primaryLang, setPrimaryLang] = useState<"te-IN" | "hi-IN" | "en-IN">(initialLang);
   const [languageMode, setLanguageMode] = useState<"STRICT" | "AUTO">(initialMode);
+  const [supportedLangs, setSupportedLangs] = useState<string[]>(() => {
+    const existing = (agent.supported_languages ?? []).filter((l) =>
+      ["te-IN", "hi-IN", "en-IN"].includes(l),
+    );
+    return existing.length > 0 ? existing : ["te-IN", "hi-IN", "en-IN"];
+  });
   const [gender, setGender] = useState<"male" | "female">(initialGender);
+  const [emotion, setEmotion] = useState<string>(
+    String(agent.voice_config?.emotion || "WARM_FRIENDLY"),
+  );
+  const [pace, setPace] = useState<number>(
+    typeof agent.voice_config?.pace === "number" ? agent.voice_config.pace : 1.0,
+  );
+  const [bargeIn, setBargeIn] = useState<boolean>(agent.voice_config?.barge_in !== false);
   const [voices, setVoices] = useState<Record<string, string>>(() => {
     const preset = initialGender === "male" ? maleDefaults : femaleDefaults;
     return {
@@ -101,17 +118,33 @@ export function AgentVoiceEditor({
     ...LANG_ORDER.filter((l) => l.code !== primaryLang),
   ];
 
+  const toggleSupportedLang = (code: "te-IN" | "hi-IN" | "en-IN") => {
+    if (code === primaryLang) return;
+    setSupportedLangs((prev) =>
+      prev.includes(code) ? prev.filter((l) => l !== code) : [...prev, code],
+    );
+  };
+
+  const normalizedSupported =
+    languageMode === "STRICT"
+      ? [primaryLang]
+      : Array.from(new Set([primaryLang, ...supportedLangs]));
+
   const voicePayload = JSON.stringify({
     gender,
     voices,
     language_mode: languageMode,
     asr_language: languageMode === "STRICT" ? primaryLang : "auto",
+    emotion,
+    pace,
+    barge_in: bargeIn,
   });
 
   return (
     <form action={saveAction} className="card" style={{ display: "grid", gap: 14 }}>
       <input type="hidden" name="agent_id" value={agent.agent_id} />
       <input type="hidden" name="voice_config_json" value={voicePayload} />
+      <input type="hidden" name="supported_languages_json" value={JSON.stringify(normalizedSupported)} />
 
       <div className="form-grid">
         <label className="field">
@@ -120,8 +153,9 @@ export function AgentVoiceEditor({
             name="primary_language"
             value={primaryLang}
             onChange={(e) => {
-              setPrimaryLang(e.target.value as "te-IN" | "hi-IN" | "en-IN");
-              setLanguageMode("STRICT");
+              const next = e.target.value as "te-IN" | "hi-IN" | "en-IN";
+              setPrimaryLang(next);
+              setSupportedLangs((prev) => Array.from(new Set([next, ...prev])));
             }}
           >
             <option value="te-IN">Telugu (తెలుగు — te-IN)</option>
@@ -134,10 +168,16 @@ export function AgentVoiceEditor({
           <select
             name="language_mode"
             value={languageMode}
-            onChange={(e) => setLanguageMode(e.target.value as "STRICT" | "AUTO")}
+            onChange={(e) => {
+              const mode = e.target.value as "STRICT" | "AUTO";
+              setLanguageMode(mode);
+              if (mode === "AUTO") {
+                setSupportedLangs(["te-IN", "hi-IN", "en-IN"]);
+              }
+            }}
           >
-            <option value="STRICT">Strict Script Lock ({primaryLang} always)</option>
-            <option value="AUTO">Auto-Switch if caller changes language</option>
+            <option value="AUTO">Multilingual Auto-Detect &amp; Switch (recognises caller speech)</option>
+            <option value="STRICT">Single-Language Lock ({primaryLang} only)</option>
           </select>
         </label>
         <div className="field">
@@ -159,6 +199,61 @@ export function AgentVoiceEditor({
             </button>
           </div>
         </div>
+      </div>
+
+      {languageMode === "AUTO" ? (
+        <div className="notice" data-tone="info" style={{ display: "grid", gap: 8 }}>
+          <strong style={{ fontSize: 13 }}>Enabled Languages for Mid-Call Auto-Switch:</strong>
+          <div className="row" style={{ gap: 16, flexWrap: "wrap" }}>
+            {LANG_ORDER.map((entry) => {
+              const checked = entry.code === primaryLang || supportedLangs.includes(entry.code);
+              return (
+                <label key={entry.code} className="row" style={{ gap: 6, fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={entry.code === primaryLang}
+                    onChange={() => toggleSupportedLang(entry.code)}
+                  />
+                  <span>{entry.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="form-grid">
+        <label className="field">
+          <span>Speaking Tone &amp; Emotion</span>
+          <select value={emotion} onChange={(e) => setEmotion(e.target.value)}>
+            <option value="WARM_FRIENDLY">Warm &amp; Friendly (Default)</option>
+            <option value="CALM_EMPATHETIC">Calm &amp; Empathetic</option>
+            <option value="CONFIDENT_CONSULTATIVE">Confident Consultative</option>
+            <option value="ENERGETIC_SALES">Energetic Sales</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Speaking Speed (Pace)</span>
+          <select value={String(pace)} onChange={(e) => setPace(Number(e.target.value))}>
+            <option value="0.9">0.9x (Relaxed &amp; Clear)</option>
+            <option value="1">1.0x (Natural Human Pace)</option>
+            <option value="1.08">1.08x (Crisp &amp; Concise)</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Mid-Call Interruptions (Barge-In)</span>
+          <div className="row" style={{ gap: 8, paddingTop: 6 }}>
+            <input
+              type="checkbox"
+              checked={bargeIn}
+              onChange={(e) => setBargeIn(e.target.checked)}
+            />
+            <span style={{ fontSize: 13 }}>
+              Stop speaking immediately when caller interrupts &amp; adapt to caller emotion
+            </span>
+          </div>
+        </label>
       </div>
 
       <div className="form-grid">

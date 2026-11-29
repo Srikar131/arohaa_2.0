@@ -73,6 +73,19 @@ export default async function CustomerLoginPage({
           </p>
         ) : null}
 
+        <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+          <a
+            href="/api/auth/google"
+            className="btn"
+            style={{ justifyContent: "center", fontWeight: 600 }}
+          >
+            Continue with Google
+          </a>
+          <div className="muted" style={{ textAlign: "center", fontSize: 12 }}>
+            or sign in with email &amp; password
+          </div>
+        </div>
+
         <form action={passwordSignInAction} style={{ display: "grid", gap: 14 }}>
           <label className="field">
             <span>Business Email</span>

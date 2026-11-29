@@ -109,6 +109,11 @@ export interface TenantAgentSummary {
   primary_language: string;
   supported_languages: string[];
   voice_config: Record<string, unknown>;
+  trigger_config?: {
+    live_tools?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  };
+  llm_model?: string;
   system_instructions: string;
   tools_enabled: string[];
   is_active: boolean;
@@ -221,8 +226,51 @@ export interface BusinessCallSummary {
   last_call_at: string | null;
 }
 
+export interface CallCogsDetail {
+  call_duration_seconds: number;
+  billed_pulses: number;
+  retail_revenue_paise: number;
+  telco_cost_subpaise: number;
+  asr_cost_subpaise: number;
+  llm_cost_subpaise: number;
+  tts_cost_subpaise: number;
+  infra_cost_subpaise: number;
+  whatsapp_cost_subpaise: number;
+  total_cogs_subpaise: number;
+  telco_pulses: number;
+  asr_audio_seconds: number;
+  asr_speech_seconds: number;
+  llm_input_tokens_uncached: number;
+  llm_input_tokens_cached: number;
+  llm_output_tokens: number;
+  llm_model_id: string;
+  tts_characters: number;
+  tts_provider: string;
+  infra_worker_seconds: number;
+  rate_card_version: string;
+  gross_margin_percentage: number;
+  created_at: string;
+}
+
 export interface CallDetail extends Call {
   transcript: TranscriptEntry[];
+  cogs?: CallCogsDetail | null;
+}
+
+export interface SystemLogEntry {
+  id: string;
+  seq: number;
+  ts: string;
+  source: "voice-worker" | "api-gateway" | "audit";
+  level: string;
+  logger: string;
+  message: string;
+  fields?: Record<string, unknown>;
+}
+
+export interface SystemLogsResponse {
+  logs: SystemLogEntry[];
+  worker_reachable: boolean;
 }
 
 export interface VoiceOption {

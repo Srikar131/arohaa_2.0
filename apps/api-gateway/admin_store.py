@@ -14,14 +14,19 @@ import logging
 import sys
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 import asyncpg
+from fact_builder import build_manual_fact_graph
+from lead_store import LeadStore, normalise_phone
 
 logger = logging.getLogger("admin-store")
+
+_DISALLOWED_AGENT_TOOLS: Final = frozenset({"request_human_transfer", "transfer_to_human"})
 
 _DB_PKG = Path(__file__).resolve().parents[2] / "packages" / "database"
 
@@ -66,6 +71,8 @@ def _plain(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, uuid.UUID):
         return str(value)
+    if isinstance(value, Decimal):
+        return float(value)
     return value
 
 
@@ -325,8 +332,8 @@ class AdminStore:
             agents_rows = await conn.fetch(
                 """
                 SELECT agent_id, name, role, vertical, persona_name, primary_language,
-                       supported_languages, voice_config, llm_model, system_instructions,
-                       tools_enabled, is_active, created_at
+                       supported_languages, voice_config, trigger_config, llm_model,
+                       system_instructions, tools_enabled, is_active, created_at
                 FROM tenant_agents
                 WHERE tenant_id = $1 AND deleted_at IS NULL
                 ORDER BY updated_at DESC, created_at DESC
@@ -438,7 +445,7 @@ class AdminStore:
                 "cogs_subpaise": cogs_sub,
                 "gross_margin_pct": margin_pct,
             },
-            "agents": [_row(r, ("voice_config",)) for r in agents_rows],
+            "agents": [_row(r, ("voice_config", "trigger_config")) for r in agents_rows],
             "active_fact_graph": (
                 _row(fg_row, ("entity_price_map", "policy_claim_map", "hours_map"))
                 if fg_row is not None
@@ -472,29 +479,400 @@ class AdminStore:
                 if "voice_config" in body
                 else current["voice_config"]
             )
+            tc = (
+                json.dumps(body["trigger_config"])
+                if "trigger_config" in body
+                else current["trigger_config"]
+            )
+            raw_tools = (
+                body["tools_enabled"]
+                if "tools_enabled" in body and isinstance(body["tools_enabled"], list)
+                else list(current["tools_enabled"] or [])
+            )
+            clean_tools = [
+                str(t).strip()
+                for t in raw_tools
+                if str(t).strip() and str(t).strip() not in _DISALLOWED_AGENT_TOOLS
+            ]
+            supported = (
+                [str(lang).strip() for lang in body["supported_languages"] if str(lang).strip()]
+                if "supported_languages" in body and isinstance(body["supported_languages"], list)
+                else list(current["supported_languages"] or ["en-IN", "hi-IN", "te-IN"])
+            )
             row = await conn.fetchrow(
                 """
                 UPDATE tenant_agents
                 SET name = $3,
-                    persona_name = $4,
-                    primary_language = $5,
-                    system_instructions = $6,
-                    voice_config = $7::jsonb,
-                    is_active = $8
+                    role = $4,
+                    persona_name = $5,
+                    primary_language = $6,
+                    supported_languages = $7,
+                    system_instructions = $8,
+                    voice_config = $9::jsonb,
+                    trigger_config = $10::jsonb,
+                    llm_model = $11,
+                    tools_enabled = $12,
+                    is_active = $13
                 WHERE tenant_id = $1 AND agent_id = $2
                 RETURNING agent_id, name, role, vertical, persona_name, primary_language,
-                          supported_languages, voice_config, system_instructions, is_active
+                          supported_languages, voice_config, trigger_config, llm_model,
+                          system_instructions, tools_enabled, is_active
                 """,
                 tenant_id,
                 agent_id,
                 str(body.get("name", current["name"])),
+                str(body.get("role", current["role"])),
                 str(body.get("persona_name", current["persona_name"])),
                 str(body.get("primary_language", current["primary_language"])),
+                supported,
                 str(body.get("system_instructions", current["system_instructions"])),
                 vc,
+                tc,
+                str(body.get("llm_model", current["llm_model"])),
+                clean_tools,
                 bool(body.get("is_active", current["is_active"])),
             )
-        return None if row is None else _row(row, ("voice_config",))
+        return None if row is None else _row(row, ("voice_config", "trigger_config"))
+
+    async def create_tenant_agent(
+        self, tenant_id: uuid.UUID, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        pool = await self._get_pool()
+        primary_lang = str(body.get("primary_language") or "te-IN")
+        supported = (
+            [str(lang).strip() for lang in body["supported_languages"] if str(lang).strip()]
+            if isinstance(body.get("supported_languages"), list) and body["supported_languages"]
+            else [primary_lang, *(lang for lang in ("en-IN", "hi-IN", "te-IN") if lang != primary_lang)]
+        )
+        vc = body.get("voice_config") or {
+            "gender": "female",
+            "language_mode": "AUTO" if len(supported) > 1 else "STRICT",
+            "asr_language": "auto" if len(supported) > 1 else primary_lang,
+            "emotion": "WARM_FRIENDLY",
+            "pace": 1.0,
+            "barge_in": True,
+        }
+        tc = body.get("trigger_config") or {"live_tools": []}
+        raw_tools = (
+            body["tools_enabled"]
+            if isinstance(body.get("tools_enabled"), list)
+            else ["capture_lead_details", "book_appointment", "schedule_callback"]
+        )
+        clean_tools = [
+            str(t).strip()
+            for t in raw_tools
+            if str(t).strip() and str(t).strip() not in _DISALLOWED_AGENT_TOOLS
+        ]
+        async with pool.acquire() as conn:
+            exists = await conn.fetchval(
+                "SELECT 1 FROM tenants WHERE tenant_id = $1 AND pii_erased_at IS NULL",
+                tenant_id,
+            )
+            if not exists:
+                raise LookupError("Tenant not found.")
+            row = await conn.fetchrow(
+                """
+                INSERT INTO tenant_agents (
+                    tenant_id, name, role, vertical, persona_name,
+                    primary_language, supported_languages, voice_config,
+                    trigger_config, llm_model, system_instructions,
+                    objective_schema, tools_enabled, is_active
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11, '{}'::jsonb, $12, $13)
+                RETURNING agent_id, name, role, vertical, persona_name, primary_language,
+                          supported_languages, voice_config, trigger_config, llm_model,
+                          system_instructions, tools_enabled, is_active, created_at
+                """,
+                tenant_id,
+                str(body.get("name") or "AI Voice Specialist"),
+                str(body.get("role") or "OUTBOUND_SALES"),
+                str(body.get("vertical") or "GENERAL"),
+                str(body.get("persona_name") or "Kavya"),
+                primary_lang,
+                supported,
+                json.dumps(vc),
+                json.dumps(tc),
+                str(body.get("llm_model") or "gemini-3.5-flash"),
+                str(
+                    body.get("system_instructions")
+                    or "Speak warmly and naturally, follow verified facts strictly, and help callers cleanly."
+                ),
+                clean_tools,
+                bool(body.get("is_active", True)),
+            )
+            assert row is not None
+            return _row(row, ("voice_config", "trigger_config"))
+
+    async def sovereign_unlock_tenant(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        credit_paise: int = 0,
+        redis_cluster_url: str | None = None,
+        redis_remap_host: str | None = None,
+    ) -> dict[str, Any]:
+        pool = await self._get_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            t_row = await conn.fetchrow(
+                """
+                UPDATE tenants
+                SET account_status = 'ACTIVE',
+                    kyc_status = 'VERIFIED',
+                    a2p_declaration_ref = COALESCE(a2p_declaration_ref, 'ADMIN_SOVEREIGN_APPROVED'),
+                    dlt_entity_id = COALESCE(dlt_entity_id, 'ADMIN-SOVEREIGN')
+                WHERE tenant_id = $1 AND pii_erased_at IS NULL
+                RETURNING tenant_id, slug, spoken_brand_name, legal_business_name,
+                          industry_vertical, owner_mobile_e164, kyc_status,
+                          a2p_declaration_ref, dlt_entity_id, account_status
+                """,
+                tenant_id,
+            )
+            if t_row is None:
+                raise LookupError("Tenant not found.")
+            fg_id = await conn.fetchval(
+                "SELECT fact_graph_id FROM tenant_fact_graphs "
+                "WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1",
+                tenant_id,
+            )
+            if fg_id is None:
+                bundle = build_manual_fact_graph(
+                    {
+                        "legal_name": t_row["legal_business_name"],
+                        "brand_name": t_row["spoken_brand_name"],
+                        "industry_vertical": t_row["industry_vertical"],
+                        "business_phone": t_row["owner_mobile_e164"] or "",
+                        "items": [{"name": "Standard Service", "price_inr": 500}],
+                    }
+                )
+                next_ver = await conn.fetchval(
+                    "SELECT COALESCE(MAX(version_number), 0) + 1 "
+                    "FROM tenant_fact_graphs WHERE tenant_id = $1",
+                    tenant_id,
+                )
+                fg_id = await conn.fetchval(
+                    """
+                    INSERT INTO tenant_fact_graphs (
+                        tenant_id, version_number, status, canonical_json,
+                        compiled_prompt_prefix, entity_price_map, policy_claim_map,
+                        hours_map, fact_map, item_lexicon, strict_bargaining_policy,
+                        max_discount_pct
+                    )
+                    VALUES ($1, $2, 'ACTIVE', $3::jsonb, $4, $5::jsonb, $6::jsonb, $7::jsonb,
+                            $8::jsonb, $9::jsonb, $10, $11)
+                    RETURNING fact_graph_id
+                    """,
+                    tenant_id,
+                    int(next_ver or 1),
+                    json.dumps(bundle.canonical_json),
+                    bundle.compiled_prompt_prefix,
+                    json.dumps(bundle.entity_price_map),
+                    json.dumps(bundle.policy_claim_map),
+                    json.dumps(bundle.hours_map),
+                    json.dumps(bundle.fact_map),
+                    json.dumps(bundle.item_lexicon),
+                    bundle.bargaining_policy,
+                    bundle.max_discount_pct,
+                )
+        credited: dict[str, Any] | None = None
+        if credit_paise > 0:
+            credited = await self.credit_tenant_wallet(
+                tenant_id,
+                credit_paise,
+                redis_cluster_url=redis_cluster_url,
+                redis_remap_host=redis_remap_host,
+            )
+        return {
+            "tenant_id": str(tenant_id),
+            "kyc_status": str(t_row["kyc_status"]),
+            "account_status": str(t_row["account_status"]),
+            "a2p_declaration_ref": str(t_row["a2p_declaration_ref"]),
+            "active_fact_graph_id": str(fg_id),
+            "credited_paise": credit_paise,
+            "wallet_balance_paise": credited["wallet_balance_paise"] if credited else None,
+        }
+
+    async def launch_tenant_campaign(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        name: str,
+        agent_id: uuid.UUID | None,
+        calling_window: str,
+        call_category: str,
+        trai_route: str,
+        leads_input: list[dict[str, Any]],
+        start_immediately: bool,
+        lead_store: LeadStore | None = None,
+    ) -> dict[str, Any]:
+        window = calling_window.strip().upper()
+        if window not in {"TRAI_09_21_IST", "ANYTIME_24X7"}:
+            raise ValueError("calling_window must be TRAI_09_21_IST or ANYTIME_24X7")
+        pool = await self._get_pool()
+        added = 0
+        updated = 0
+        invalid: list[dict[str, Any]] = []
+        async with pool.acquire() as conn, conn.transaction():
+            t_row = await conn.fetchrow(
+                "SELECT tenant_id, legal_business_name, spoken_brand_name, industry_vertical, "
+                "owner_mobile_e164, a2p_declaration_ref "
+                "FROM tenants WHERE tenant_id = $1 AND pii_erased_at IS NULL",
+                tenant_id,
+            )
+            if t_row is None:
+                raise LookupError("Tenant not found.")
+            fg_id = await conn.fetchval(
+                "SELECT fact_graph_id FROM tenant_fact_graphs "
+                "WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1",
+                tenant_id,
+            )
+            if fg_id is None:
+                bundle = build_manual_fact_graph(
+                    {
+                        "legal_name": t_row["legal_business_name"],
+                        "brand_name": t_row["spoken_brand_name"],
+                        "industry_vertical": t_row["industry_vertical"],
+                        "business_phone": t_row["owner_mobile_e164"] or "",
+                        "items": [{"name": "Standard Service", "price_inr": 500}],
+                    }
+                )
+                next_ver = await conn.fetchval(
+                    "SELECT COALESCE(MAX(version_number), 0) + 1 "
+                    "FROM tenant_fact_graphs WHERE tenant_id = $1",
+                    tenant_id,
+                )
+                fg_id = await conn.fetchval(
+                    """
+                    INSERT INTO tenant_fact_graphs (
+                        tenant_id, version_number, status, canonical_json,
+                        compiled_prompt_prefix, entity_price_map, policy_claim_map,
+                        hours_map, fact_map, item_lexicon, strict_bargaining_policy,
+                        max_discount_pct
+                    )
+                    VALUES ($1, $2, 'ACTIVE', $3::jsonb, $4, $5::jsonb, $6::jsonb, $7::jsonb,
+                            $8::jsonb, $9::jsonb, $10, $11)
+                    RETURNING fact_graph_id
+                    """,
+                    tenant_id,
+                    int(next_ver or 1),
+                    json.dumps(bundle.canonical_json),
+                    bundle.compiled_prompt_prefix,
+                    json.dumps(bundle.entity_price_map),
+                    json.dumps(bundle.policy_claim_map),
+                    json.dumps(bundle.hours_map),
+                    json.dumps(bundle.fact_map),
+                    json.dumps(bundle.item_lexicon),
+                    bundle.bargaining_policy,
+                    bundle.max_discount_pct,
+                )
+            declaration = str(t_row["a2p_declaration_ref"] or "ADMIN_SOVEREIGN_APPROVED")
+            initial_status = "RUNNING" if start_immediately else "DRAFT"
+            camp = await conn.fetchrow(
+                """
+                INSERT INTO campaigns (
+                    tenant_id, name, call_category, trai_route,
+                    a2p_declaration_ref, fact_graph_id, agent_id, status, calling_window
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                RETURNING campaign_id, name, call_category, trai_route, status,
+                          calling_window, agent_id, created_at
+                """,
+                tenant_id,
+                name.strip()[:160],
+                call_category.strip().upper() or "SERVICE",
+                trai_route.strip() or "1600",
+                declaration,
+                fg_id,
+                agent_id,
+                initial_status,
+                window,
+            )
+            assert camp is not None
+            campaign_id = camp["campaign_id"]
+            for idx, item in enumerate(leads_input, start=1):
+                raw_phone = item.get("phone")
+                try:
+                    phone = normalise_phone(str(raw_phone or ""))
+                except Exception as err:
+                    invalid.append({"row": idx, "phone": str(raw_phone or ""), "error": str(err)})
+                    continue
+                cust_name = str(item.get("name") or "").strip()[:120] or None
+                note = str(item.get("note") or "").strip()[:500] or None
+                facts = json.dumps({"note": note} if note else {})
+                lead_row = await conn.fetchrow(
+                    """
+                    INSERT INTO campaign_leads AS l (
+                        tenant_id, campaign_id, phone_e164, customer_name, dynamic_session_facts, source
+                    )
+                    VALUES ($1, $2, $3, $4, $5::jsonb, 'admin-sovereign')
+                    ON CONFLICT (campaign_id, phone_e164) DO UPDATE SET
+                        customer_name = COALESCE(EXCLUDED.customer_name, l.customer_name),
+                        dynamic_session_facts = EXCLUDED.dynamic_session_facts,
+                        status = CASE WHEN l.status = 'DIALLED' THEN l.status ELSE 'PENDING' END,
+                        attempts = CASE WHEN l.status = 'DIALLED' THEN l.attempts ELSE 0 END,
+                        next_attempt_at = CASE
+                            WHEN l.status = 'DIALLED' THEN l.next_attempt_at
+                            ELSE NOW()
+                        END
+                    RETURNING (xmax = 0) AS created
+                    """,
+                    tenant_id,
+                    campaign_id,
+                    phone,
+                    cust_name,
+                    facts,
+                )
+                if lead_row is not None and lead_row["created"]:
+                    added += 1
+                else:
+                    updated += 1
+        if start_immediately and lead_store is not None and (added + updated) > 0:
+            await lead_store._notify_dialer(str(camp["campaign_id"]), tenant_id)
+        return {
+            **_row(camp),
+            "added": added,
+            "updated": updated,
+            "invalid": invalid,
+        }
+
+    async def set_tenant_campaign_status(
+        self,
+        tenant_id: uuid.UUID,
+        campaign_id: uuid.UUID,
+        *,
+        status: str,
+        calling_window: str | None = None,
+        lead_store: LeadStore | None = None,
+    ) -> dict[str, Any] | None:
+        clean_status = status.strip().upper()
+        if clean_status not in {"DRAFT", "RUNNING", "PAUSED"}:
+            raise ValueError("status must be DRAFT, RUNNING, or PAUSED")
+        clean_window: str | None = None
+        if calling_window is not None:
+            clean_window = calling_window.strip().upper()
+            if clean_window not in {"TRAI_09_21_IST", "ANYTIME_24X7"}:
+                raise ValueError("calling_window must be TRAI_09_21_IST or ANYTIME_24X7")
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                UPDATE campaigns
+                SET status = $3,
+                    a2p_declaration_ref = COALESCE(a2p_declaration_ref, 'ADMIN_SOVEREIGN_APPROVED'),
+                    calling_window = COALESCE($4, calling_window)
+                WHERE tenant_id = $1 AND campaign_id = $2
+                RETURNING campaign_id, name, call_category, trai_route, status,
+                          calling_window, agent_id, created_at
+                """,
+                tenant_id,
+                campaign_id,
+                clean_status,
+                clean_window,
+            )
+        if row is None:
+            return None
+        if clean_status == "RUNNING" and lead_store is not None:
+            await lead_store._notify_dialer(str(campaign_id), tenant_id)
+        return _row(row)
 
     async def assign_tenant_number(
         self, tenant_id: uuid.UUID, number_id: uuid.UUID
@@ -602,7 +980,70 @@ class AdminStore:
             """,  # noqa: S608 - the interpolated text is the constant column list above
             call_id,
         )
-        return None if record is None else _row(record, ("engine", "transcript"))
+        if record is None:
+            return None
+        out = _row(record, ("engine", "transcript"))
+        cogs_row = await pool.fetchrow(
+            """
+            SELECT call_duration_seconds, billed_pulses, retail_revenue_paise,
+                   telco_cost_subpaise, asr_cost_subpaise, llm_cost_subpaise,
+                   tts_cost_subpaise, infra_cost_subpaise, whatsapp_cost_subpaise,
+                   total_cogs_subpaise, telco_pulses, asr_audio_seconds, asr_speech_seconds,
+                   llm_input_tokens_uncached, llm_input_tokens_cached, llm_output_tokens,
+                   llm_model_id, tts_characters, tts_provider, infra_worker_seconds,
+                   rate_card_version, gross_margin_percentage, created_at
+            FROM call_cogs_audit
+            WHERE call_id = $1
+            """,
+            call_id,
+        )
+        out["cogs"] = _row(cogs_row) if cogs_row is not None else None
+        return out
+
+    async def recent_audit_logs(self, limit: int = 40) -> list[dict[str, Any]]:
+        pool = await self._get_pool()
+        rows = await pool.fetch(
+            """
+            SELECT a.log_id, a.tenant_id, t.slug, a.actor_kind, a.action,
+                   a.target_kind, a.target_id, a.reason, a.metadata, a.created_at
+            FROM audit_logs AS a
+            LEFT JOIN tenants AS t USING (tenant_id)
+            ORDER BY a.created_at DESC
+            LIMIT $1
+            """,
+            max(1, min(limit, 100)),
+        )
+        out: list[dict[str, Any]] = []
+        for idx, row in enumerate(rows):
+            meta = row["metadata"]
+            if isinstance(meta, str):
+                meta = json.loads(meta)
+            slug = str(row["slug"]) if row["slug"] else None
+            target = str(row["target_kind"] or "system")
+            action = str(row["action"])
+            msg = f"{action} on {target}"
+            if slug:
+                msg = f"{msg} ({slug})"
+            out.append(
+                {
+                    "id": f"a-{row['log_id']}",
+                    "seq": idx + 1,
+                    "ts": row["created_at"].isoformat(),
+                    "source": "audit",
+                    "level": "INFO",
+                    "logger": str(row["actor_kind"] or "PLATFORM"),
+                    "message": msg,
+                    "fields": {
+                        "tenant": slug,
+                        "action": action,
+                        "target_kind": row["target_kind"],
+                        "target_id": row["target_id"],
+                        "reason": row["reason"],
+                        "metadata": meta,
+                    },
+                }
+            )
+        return out
 
     async def recording_uri(self, call_id: uuid.UUID) -> str | None:
         pool = await self._get_pool()

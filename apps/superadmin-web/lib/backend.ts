@@ -19,6 +19,7 @@ import type {
   Lead,
   Overview,
   SipTrunk,
+  SystemLogsResponse,
   Tenant,
   TenantAgentSummary,
   TenantDetail,
@@ -280,6 +281,59 @@ export const updateTenantAgent = (
     "PATCH",
   );
 
+export const createTenantAgent = (tenantId: string, body: Record<string, unknown>) =>
+  gatewayJsonWrite<TenantAgentSummary>(
+    `/tenants/${encodeURIComponent(tenantId)}/agents`,
+    body,
+  );
+
+export const sovereignUnlockTenant = (tenantId: string, creditPaise = 50000) =>
+  gatewayJsonWrite<{
+    tenant_id: string;
+    kyc_status: string;
+    account_status: string;
+    a2p_declaration_ref: string;
+    active_fact_graph_id: string;
+    credited_paise: number;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/unlock-all`, { credit_paise: creditPaise });
+
+export const launchTenantCampaign = (
+  tenantId: string,
+  body: {
+    name: string;
+    agent_id?: string | null;
+    calling_window: "TRAI_09_21_IST" | "ANYTIME_24X7";
+    call_category?: string;
+    trai_route?: string;
+    leads: Array<{ phone: string; name?: string; note?: string }>;
+    start_immediately?: boolean;
+  },
+) =>
+  gatewayJsonWrite<{
+    campaign_id: string;
+    name: string;
+    status: string;
+    calling_window: string;
+    added: number;
+    updated: number;
+    invalid: Array<{ row: number; phone: string; error: string }>;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/campaigns/launch`, body);
+
+export const updateTenantCampaign = (
+  tenantId: string,
+  campaignId: string,
+  body: { status: "DRAFT" | "RUNNING" | "PAUSED"; calling_window?: "TRAI_09_21_IST" | "ANYTIME_24X7" },
+) =>
+  gatewayJsonWrite<{
+    campaign_id: string;
+    status: string;
+    calling_window: string;
+  }>(
+    `/tenants/${encodeURIComponent(tenantId)}/campaigns/${encodeURIComponent(campaignId)}`,
+    body,
+    "PATCH",
+  );
+
 export const assignTenantDid = (tenantId: string, numberId: string) =>
   gatewayJsonWrite<Record<string, unknown>>(
     `/tenants/${encodeURIComponent(tenantId)}/numbers/assign`,
@@ -297,3 +351,15 @@ export const impersonateTenant = (tenantId: string) =>
     `/tenants/${encodeURIComponent(tenantId)}/impersonate`,
     {},
   );
+
+export function getSystemLogs(params: {
+  limit?: number;
+  source?: string;
+  level?: string;
+}): Promise<SystemLogsResponse> {
+  const query = new URLSearchParams();
+  query.set("limit", String(params.limit ?? 200));
+  if (params.source && params.source !== "all") query.set("source", params.source);
+  if (params.level && params.level !== "ALL") query.set("level", params.level);
+  return gatewayJson<SystemLogsResponse>(`/logs?${query}`);
+}

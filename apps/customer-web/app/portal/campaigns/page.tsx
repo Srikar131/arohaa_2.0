@@ -39,9 +39,11 @@ async function createCampaignAction(form: FormData) {
   "use server";
   const agentId = String(form.get("agent_id") ?? "").trim();
   const startNow = form.get("start_immediately") === "on";
+  const initialLeads = parseBulkLines(String(form.get("initial_leads_text") ?? ""));
   let ok = false;
   let errMsg = "Could not create campaign.";
   let createdId = "";
+  let uploadedSummary = "";
   try {
     const created = await createCampaign({
       name: String(form.get("name") ?? "").trim(),
@@ -52,6 +54,10 @@ async function createCampaignAction(form: FormData) {
       start_immediately: startNow,
     });
     createdId = created.campaign_id;
+    if (initialLeads.length > 0) {
+      const up = await bulkUploadCampaignLeads(createdId, initialLeads);
+      uploadedSummary = `${up.added}:${up.updated}:${up.invalid.length}`;
+    }
     ok = true;
   } catch (err) {
     errMsg = err instanceof Error ? err.message : errMsg;
@@ -60,6 +66,11 @@ async function createCampaignAction(form: FormData) {
     redirect(`/portal/campaigns?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/campaigns");
+  if (uploadedSummary) {
+    redirect(
+      `/portal/campaigns?campaign=${encodeURIComponent(createdId)}&uploaded=${encodeURIComponent(uploadedSummary)}`,
+    );
+  }
   redirect(`/portal/campaigns?campaign=${encodeURIComponent(createdId)}&saved=created`);
 }
 
@@ -261,6 +272,14 @@ export default async function CampaignsPage({
                 </select>
               </label>
             </div>
+            <label className="field">
+              <span>Phone Numbers (optional — paste one per line to upload &amp; start in 1 step)</span>
+              <textarea
+                name="initial_leads_text"
+                rows={4}
+                placeholder={"+919848012345, Ravi, Plot visit enquiry\n+919900011223, Priya"}
+              />
+            </label>
             <label className="row" style={{ gap: 8, fontSize: 14 }}>
               <input type="checkbox" name="start_immediately" />
               <span>Start calling automatically as soon as numbers are uploaded</span>

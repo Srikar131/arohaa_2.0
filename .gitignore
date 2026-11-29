@@ -29,3 +29,7 @@ __pycache__/
 Thumbs.db
 .idea/
 .vscode/
+
+# Audio recordings
+*.wav
+recordings/

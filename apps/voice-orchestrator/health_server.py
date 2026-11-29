@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from aiohttp import web
+from live_logs import GLOBAL_WORKER_LOGS
 from livekit_probe import ProbeResult
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,15 @@ async def _readyz(request: web.Request) -> web.Response:
     return web.json_response(body, status=200 if ready else 503)
 
 
+async def _logs(request: web.Request) -> web.Response:
+    raw_limit = request.query.get("limit", "200")
+    try:
+        limit = max(1, min(int(raw_limit), 500))
+    except ValueError:
+        limit = 200
+    return web.json_response({"logs": GLOBAL_WORKER_LOGS.recent(limit)})
+
+
 STATUS_KEY: web.AppKey[WorkerStatus] = web.AppKey("worker_status", WorkerStatus)
 
 
@@ -75,4 +85,5 @@ def build_health_app(status: WorkerStatus) -> web.Application:
     app[STATUS_KEY] = status
     app.router.add_get("/healthz", _healthz)
     app.router.add_get("/readyz", _readyz)
+    app.router.add_get("/logs", _logs)
     return app
