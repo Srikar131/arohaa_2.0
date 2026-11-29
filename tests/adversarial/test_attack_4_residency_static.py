@@ -105,11 +105,11 @@ def test_vendor_api_hosts_for_mocked_vendors_are_not_called_from_product_code() 
     banned_s3 = re.compile(r"s3\.amazonaws\.com|s3[.-]ap-south-1\.amazonaws\.com")
     hits = []
     for rel, number, line in PRODUCT_LINES:
-        if banned_s3.search(line):
-            hits.append(f"{rel}:{number}: {line.strip()}")
-        elif "api.razorpay.com" in line and rel not in allowed_razorpay:
-            hits.append(f"{rel}:{number}: {line.strip()}")
-        elif "graph.facebook.com" in line and rel not in allowed_meta:
+        if (
+            banned_s3.search(line)
+            or ("api.razorpay.com" in line and rel not in allowed_razorpay)
+            or ("graph.facebook.com" in line and rel not in allowed_meta)
+        ):
             hits.append(f"{rel}:{number}: {line.strip()}")
     assert not hits, "\n".join(hits)
 

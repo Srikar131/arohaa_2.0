@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from admin_store import recording_file
@@ -61,10 +61,11 @@ class FakeStore:
         tenant_id: uuid.UUID,
         *,
         credit_paise: int = 0,
+        operation_id: uuid.UUID | None = None,
         redis_cluster_url: str | None = None,
         redis_remap_host: str | None = None,
     ) -> dict[str, Any]:
-        del redis_cluster_url, redis_remap_host
+        del operation_id, redis_cluster_url, redis_remap_host
         if tenant_id != CALL_ID:
             raise LookupError("Tenant not found.")
         return {
@@ -370,10 +371,7 @@ def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
     ).read_text(encoding="utf-8")
     assert dockerfile.count("COPY packages/database/redis_lua /srv/lib/redis_lua") == 2
     dockerignore = (
-        Path(__file__).resolve().parents[3]
-        / "infra"
-        / "docker"
-        / "api-gateway.Dockerfile.dockerignore"
+        Path(__file__).resolve().parents[3] / "infra" / "docker" / "api-gateway.Dockerfile.dockerignore"
     ).read_text(encoding="utf-8")
     assert "!packages/database/redis_lua" in dockerignore
 
@@ -462,7 +460,7 @@ async def test_manual_wallet_credit_uses_ledger_and_outbox_ignores_wallet_credit
             return None
 
     returned_ev = await post_manual_wallet_credit(
-        _FakeConn(),
+        cast(Any, _FakeConn()),
         tenant_id=CALL_ID,
         adjustment_id=uuid.uuid4(),
         amount_paise=50000,
@@ -506,7 +504,10 @@ async def test_manual_wallet_credit_uses_ledger_and_outbox_ignores_wallet_credit
     assert "event_type <> 'WALLET_CREDIT'" in captured_fetch[0]
 
 
-def test_admin_logs_merges_gateway_and_audit_entries() -> None:
+def test_admin_logs_merges_gateway_and_audit_entries(monkeypatch: pytest.MonkeyPatch) -> None:
+    import routes.admin as admin_routes
+
+    monkeypatch.setattr(admin_routes, "_fetch_worker_logs", lambda *args, **kwargs: ([], False))
     app = app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))
     client = TestClient(app)
     assert client.get("/admin/v1/tenants", headers=AUTH).status_code == 200
@@ -527,7 +528,9 @@ def test_sovereign_admin_unlock_agent_create_and_campaign_launch() -> None:
     app = app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))
     client = TestClient(app)
 
-    unlock = client.post(f"/admin/v1/tenants/{CALL_ID}/unlock-all", headers=AUTH, json={"credit_paise": 50000})
+    unlock = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/unlock-all", headers=AUTH, json={"credit_paise": 50000}
+    )
     assert unlock.status_code == 200
     assert unlock.json()["kyc_status"] == "VERIFIED"
     assert unlock.json()["credited_paise"] == 50000
@@ -555,6 +558,24 @@ def test_sovereign_admin_unlock_agent_create_and_campaign_launch() -> None:
     assert launch.json()["status"] == "RUNNING"
     assert launch.json()["added"] == 1
 
+    bad_start = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/launch",
+        headers=AUTH,
+        json={
+            "name": "Bad Boolean",
+            "leads": [{"phone": "+919848012345"}],
+            "start_immediately": "false",
+        },
+    )
+    assert bad_start.status_code == 422
+
+    bad_leads = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/launch",
+        headers=AUTH,
+        json={"name": "Null Lead", "leads": [None]},
+    )
+    assert bad_leads.status_code == 422
+
     pause = client.patch(
         f"/admin/v1/tenants/{CALL_ID}/campaigns/{CALL_ID}",
         headers=AUTH,
@@ -563,3 +584,10 @@ def test_sovereign_admin_unlock_agent_create_and_campaign_launch() -> None:
     assert pause.status_code == 200
     assert pause.json()["status"] == "PAUSED"
     assert pause.json()["calling_window"] == "TRAI_09_21_IST"
+
+    bad_window = client.patch(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/{CALL_ID}",
+        headers=AUTH,
+        json={"status": "PAUSED", "calling_window": 12},
+    )
+    assert bad_window.status_code == 422

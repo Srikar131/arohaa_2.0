@@ -67,7 +67,10 @@ def create_app(
     resolved_settings = settings if settings is not None else load_settings()
     resolved_probes = list(probes) if probes is not None else default_probes(resolved_settings)
     admin_store = (
-        AdminStore(resolved_settings.platform_database_url.get_secret_value())
+        AdminStore(
+            resolved_settings.platform_database_url.get_secret_value(),
+            app_database_url=resolved_settings.database_url.get_secret_value(),
+        )
         if resolved_settings.platform_database_url is not None
         else None
     )

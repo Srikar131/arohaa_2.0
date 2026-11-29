@@ -60,7 +60,8 @@ export default async function FinOpsPage({
   ]);
 
   const s = pnlRes.data?.summary;
-  const activeCard = cardsRes.data?.find((c) => c.is_active) ?? cardsRes.data?.[0] ?? null;
+  const activeCard = cardsRes.data?.find((c) => c.is_active) ?? null;
+  const displayedCard = activeCard ?? cardsRes.data?.[0] ?? null;
   const avgCogsPerMinInr =
     s && s.total_seconds > 0
       ? s.total_cogs_subpaise / 1_000_000 / (s.total_seconds / 60)
@@ -426,29 +427,33 @@ export default async function FinOpsPage({
         </section>
       ) : null}
 
-      {activeCard ? (
+      {displayedCard ? (
         <section className="section">
           <div className="section-head">
-            <h2>Active Vendor Rate Card ({activeCard.rate_card_version})</h2>
+            <h2>
+              {activeCard
+                ? `Active Vendor Rate Card (${displayedCard.rate_card_version})`
+                : `Archived Vendor Rate Card (${displayedCard.rate_card_version}) — Worker Default In Use`}
+            </h2>
           </div>
           <div className="panel">
             <div className="panel-body">
               <dl className="kv">
                 <dt>Plivo Inbound / Outbound</dt>
                 <dd className="mono">
-                  {rupeesFromSubpaise(activeCard.telco_rates_subpaise.PLIVO_INBOUND ?? 0)} / min
+                  {rupeesFromSubpaise(displayedCard.telco_rates_subpaise.PLIVO_INBOUND ?? 0)} / min
                 </dd>
                 <dt>Sarvam ASR</dt>
                 <dd className="mono">
-                  {rupeesFromSubpaise((activeCard.asr_rates_subpaise_per_sec["saaras:v3-realtime"] ?? 0) * 60)} / min
+                  {rupeesFromSubpaise((displayedCard.asr_rates_subpaise_per_sec["saaras:v3-realtime"] ?? 0) * 60)} / min
                 </dd>
                 <dt>Sarvam TTS</dt>
                 <dd className="mono">
-                  {rupeesFromSubpaise((activeCard.tts_rates_subpaise_per_char.sarvam ?? 0) * 1000)} / 1k chars
+                  {rupeesFromSubpaise((displayedCard.tts_rates_subpaise_per_char.sarvam ?? 0) * 1000)} / 1k chars
                 </dd>
                 <dt>Infra + LiveKit</dt>
                 <dd className="mono">
-                  {rupeesFromSubpaise(activeCard.infra_worker_subpaise_per_sec * 60 + activeCard.livekit_subpaise_per_min)} / min
+                  {rupeesFromSubpaise(displayedCard.infra_worker_subpaise_per_sec * 60 + displayedCard.livekit_subpaise_per_min)} / min
                 </dd>
               </dl>
             </div>

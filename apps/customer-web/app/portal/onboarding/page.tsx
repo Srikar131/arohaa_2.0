@@ -21,7 +21,8 @@ async function hireAction(form: FormData) {
     String(form.get("language_mode") ?? "AUTO").trim() === "STRICT" ? "STRICT" : "AUTO";
   const gender = String(form.get("gender") ?? "female").trim() as "male" | "female";
   const promptSummary = String(form.get("prompt_summary") ?? "").trim();
-  const city = String(form.get("city") ?? "Hyderabad").trim() || "Hyderabad";
+  const rawCity = String(form.get("city") ?? "").trim();
+  const city = rawCity || undefined;
   const websiteUrl = String(form.get("website_url") ?? "").trim() || null;
   const updateFacts = form.get("update_facts") === "on";
 

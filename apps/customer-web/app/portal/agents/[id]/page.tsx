@@ -11,6 +11,7 @@ import { PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import {
   createManualFactGraph,
   deleteAgent,
+  extractEntityPrice,
   getAgent,
   getMe,
   getTelephonyOverview,
@@ -39,8 +40,19 @@ async function toggleAgentAction(form: FormData) {
   const id = String(form.get("agent_id") ?? "").trim();
   const nextActive = form.get("next_active") === "true";
   const tab = String(form.get("tab") ?? "overview").trim();
-  if (id) {
-    await updateAgent(id, { is_active: nextActive }).catch(() => undefined);
+  if (!id) {
+    redirect("/portal/agents?error=Missing%20employee%20ID.");
+  }
+  let ok = false;
+  let errMsg = "Could not update AI employee status.";
+  try {
+    await updateAgent(id, { is_active: nextActive });
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/portal/agents/${encodeURIComponent(id)}?tab=${encodeURIComponent(tab)}&error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath(`/portal/agents/${id}`);
   revalidatePath("/portal/agents");
@@ -102,23 +114,40 @@ async function saveToolsAction(form: FormData) {
   "use server";
   const id = String(form.get("agent_id") ?? "").trim();
   let liveTools: unknown[] = [];
+  let parseOk = false;
   try {
     const parsed = JSON.parse(String(form.get("live_tools_json") ?? "[]")) as unknown;
-    if (Array.isArray(parsed)) liveTools = parsed;
+    if (Array.isArray(parsed)) {
+      liveTools = parsed;
+      parseOk = true;
+    }
   } catch {
-    liveTools = [];
+    parseOk = false;
   }
-  const existing = await getAgent(id).catch(() => null);
-  const currentTrigger = existing?.trigger_config ?? {};
-  const toolNames = liveTools
-    .map((t) => (t && typeof t === "object" && "name" in t ? String((t as { name?: unknown }).name ?? "") : ""))
-    .filter(Boolean);
-  await updateAgent(id, {
-    trigger_config: { ...currentTrigger, live_tools: liveTools },
-    tools_enabled: Array.from(
-      new Set(["capture_lead_details", "book_appointment", "schedule_callback", ...toolNames]),
-    ),
-  });
+  if (!parseOk) {
+    redirect(`/portal/agents/${encodeURIComponent(id)}?tab=tools&error=${encodeURIComponent("Invalid live connector data.")}`);
+  }
+  let ok = false;
+  let errMsg = "Could not save live connectors.";
+  try {
+    const existing = await getAgent(id);
+    const currentTrigger = existing.trigger_config ?? {};
+    const toolNames = liveTools
+      .map((t) => (t && typeof t === "object" && "name" in t ? String((t as { name?: unknown }).name ?? "") : ""))
+      .filter(Boolean);
+    await updateAgent(id, {
+      trigger_config: { ...currentTrigger, live_tools: liveTools },
+      tools_enabled: Array.from(
+        new Set(["capture_lead_details", "book_appointment", "schedule_callback", ...toolNames]),
+      ),
+    });
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/portal/agents/${encodeURIComponent(id)}?tab=tools&error=${encodeURIComponent(errMsg)}`);
+  }
   revalidatePath(`/portal/agents/${id}`);
   redirect(`/portal/agents/${encodeURIComponent(id)}?tab=tools&saved=tools`);
 }
@@ -131,7 +160,8 @@ function parseItemsText(raw: string): Array<Record<string, unknown>> {
     const parts = trimmed.split("|").map((p) => p.trim());
     const name = parts[0];
     if (!name) continue;
-    const priceInr = Number((parts[1] ?? "0").replace(/[^0-9]/g, "")) || 0;
+    const priceRaw = (parts[1] ?? "0").trim();
+    const rangeMatch = priceRaw.match(/^(\d+)\s*-\s*(\d+)$/);
     const durationMins = parts[2] ? Number(parts[2].replace(/[^0-9]/g, "")) || undefined : undefined;
     const synonyms = parts[3]
       ? parts[3]
@@ -139,7 +169,18 @@ function parseItemsText(raw: string): Array<Record<string, unknown>> {
           .map((s) => s.trim())
           .filter(Boolean)
       : [name.toLowerCase()];
-    items.push({ name, price_inr: priceInr, duration_mins: durationMins, synonyms });
+    if (rangeMatch) {
+      items.push({
+        name,
+        min_price_inr: Number(rangeMatch[1]),
+        max_price_inr: Number(rangeMatch[2]),
+        duration_mins: durationMins,
+        synonyms,
+      });
+    } else {
+      const priceInr = Number(priceRaw.replace(/[^0-9]/g, "")) || 0;
+      items.push({ name, price_inr: priceInr, duration_mins: durationMins, synonyms });
+    }
   }
   return items;
 }
@@ -208,8 +249,19 @@ async function saveKnowledgeFromAgentAction(form: FormData) {
 async function deleteAgentAction(form: FormData) {
   "use server";
   const id = String(form.get("agent_id") ?? "").trim();
-  if (id) {
-    await deleteAgent(id).catch(() => undefined);
+  if (!id) {
+    redirect("/portal/agents?error=Missing%20employee%20ID.");
+  }
+  let ok = false;
+  let errMsg = "Could not delete AI employee.";
+  try {
+    await deleteAgent(id);
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/portal/agents/${encodeURIComponent(id)}?tab=overview&error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/agents");
   redirect("/portal/agents?saved=deleted");
@@ -253,11 +305,11 @@ export default async function AgentWorkspacePage({
 
   const initialItems: CatalogItemRow[] = activeGraph
     ? Object.entries(activeGraph.entity_price_map ?? {}).map(([key, val]) => {
-        const digits = String(val).replace(/[^0-9]/g, "");
+        const extracted = extractEntityPrice(val);
         return {
           name: key.replaceAll("_", " "),
-          priceInr: digits || "0",
-          durationMins: "30",
+          priceInr: extracted.priceInr || "0",
+          durationMins: extracted.durationMins,
           synonyms: key.replaceAll("_", ", "),
         };
       })

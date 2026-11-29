@@ -60,16 +60,32 @@ async def _warm_up(warm: Callable[[], Awaitable[None]]) -> None:
         logger.warning("the access token for the model could not be fetched yet: %s", error)
 
 
-async def _register_phone_line(settings: Settings) -> None:
-    """Register the number with LiveKit SIP, trying again while LiveKit is still starting."""
-    for attempt in range(1, 11):
+async def _register_phone_line(settings: Settings, stop: asyncio.Event | None = None) -> None:
+    """Register the number with LiveKit SIP, retrying until registered or stopped."""
+    attempt = 0
+    while stop is None or not stop.is_set():
+        attempt += 1
         try:
             await ensure_phone_line(settings)
             return
         except Exception as error:
-            logger.warning("the phone line is not registered yet (try %d): %s", attempt, type(error).__name__)
-            await asyncio.sleep(6)
-    logger.error("the phone line could not be registered with LiveKit SIP")
+            delay = 6.0 if attempt < 10 else 30.0
+            logger.warning(
+                "the phone line is not registered yet (try %d): %s",
+                attempt,
+                type(error).__name__,
+            )
+            if stop is not None:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=delay)
+                    return
+                except TimeoutError:
+                    continue
+            else:
+                if attempt >= 10:
+                    logger.error("the phone line could not be registered with LiveKit SIP")
+                    return
+                await asyncio.sleep(delay)
 
 
 def install_signal_handlers(stop: asyncio.Event) -> None:
@@ -94,7 +110,11 @@ async def run_worker(
     stop = asyncio.Event()
     install_signal_handlers(stop)
 
-    app = build_health_app(status)
+    token_secret = settings.worker_logs_token or settings.admin_api_token
+    app = build_health_app(
+        status,
+        logs_token=token_secret.get_secret_value() if token_secret is not None else None,
+    )
     calls: ControlApi | None = None
     warm_up: asyncio.Task[None] | None = None
     phone: PhoneCalls | None = None
@@ -111,7 +131,7 @@ async def run_worker(
     if settings.phone_number_e164 is not None and providers is not None:
         phone = PhoneCalls(settings, providers, services)
         add_phone_routes(app, phone)
-        register = asyncio.create_task(_register_phone_line(settings))
+        register = asyncio.create_task(_register_phone_line(settings, stop))
         logger.info("the phone line is enabled")
         if settings.billing_database_url is not None:
             # Leads sent in by a business are rung from here (lead_calls.py).

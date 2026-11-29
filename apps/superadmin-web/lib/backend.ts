@@ -240,17 +240,22 @@ export const replyToEscalation = (
   body: { reply_text: string; save_to_fact_graph: boolean; schedule_callback: boolean },
 ) => gatewayJsonWrite<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, body);
 
-export const creditTenantWallet = (tenantId: string, amountPaise: number) =>
-  gatewayJsonWrite<{ tenant_id: string; credited_paise: number; wallet_balance_paise: number }>(
-    `/tenants/${encodeURIComponent(tenantId)}/credit`,
-    { amount_paise: amountPaise },
-  );
+export const creditTenantWallet = (tenantId: string, amountPaise: number, operationId?: string) =>
+  gatewayJsonWrite<{
+    tenant_id: string;
+    credited_paise: number;
+    already_credited?: boolean;
+    wallet_balance_paise: number;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/credit`, {
+    amount_paise: amountPaise,
+    ...(operationId ? { operation_id: operationId } : {}),
+  });
 
 export const updateTenantCompliance = (
   tenantId: string,
   body: {
     kyc_status: string;
-    a2p_declaration_ref: string | null;
+    a2p_declaration_ref?: string | null;
     dlt_entity_id?: string | null;
     account_status?: "ACTIVE" | "OFFBOARDED";
   },
@@ -287,7 +292,7 @@ export const createTenantAgent = (tenantId: string, body: Record<string, unknown
     body,
   );
 
-export const sovereignUnlockTenant = (tenantId: string, creditPaise = 50000) =>
+export const sovereignUnlockTenant = (tenantId: string, creditPaise = 50000, operationId?: string) =>
   gatewayJsonWrite<{
     tenant_id: string;
     kyc_status: string;
@@ -295,7 +300,11 @@ export const sovereignUnlockTenant = (tenantId: string, creditPaise = 50000) =>
     a2p_declaration_ref: string;
     active_fact_graph_id: string;
     credited_paise: number;
-  }>(`/tenants/${encodeURIComponent(tenantId)}/unlock-all`, { credit_paise: creditPaise });
+    already_credited?: boolean;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/unlock-all`, {
+    credit_paise: creditPaise,
+    ...(operationId ? { operation_id: operationId } : {}),
+  });
 
 export const launchTenantCampaign = (
   tenantId: string,

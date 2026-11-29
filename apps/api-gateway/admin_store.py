@@ -13,6 +13,8 @@ import json
 import logging
 import sys
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -34,6 +36,7 @@ _DB_PKG = Path(__file__).resolve().parents[2] / "packages" / "database"
 def _ensure_db_on_path() -> None:
     if _DB_PKG.is_dir() and str(_DB_PKG) not in sys.path:
         sys.path.insert(0, str(_DB_PKG))
+
 
 CALL_STATUSES: Final = frozenset(
     {
@@ -99,10 +102,18 @@ def recording_file(uri: str | None, recordings_dir: str | None) -> Path | None:
 
 
 class AdminStore:
-    def __init__(self, platform_database_url: str, max_size: int = 3) -> None:
+    def __init__(
+        self,
+        platform_database_url: str,
+        max_size: int = 3,
+        *,
+        app_database_url: str | None = None,
+    ) -> None:
         self._url = platform_database_url
+        self._app_url = app_database_url
         self._max_size = max_size
         self._pool: asyncpg.Pool | None = None
+        self._app_pool: asyncpg.Pool | None = None
         self._create_lock = asyncio.Lock()
 
     async def _get_pool(self) -> asyncpg.Pool:
@@ -113,10 +124,30 @@ class AdminStore:
                 )
             return self._pool
 
+    async def _get_app_pool(self) -> asyncpg.Pool:
+        if self._app_url is None:
+            return await self._get_pool()
+        async with self._create_lock:
+            if self._app_pool is None:
+                self._app_pool = await asyncpg.create_pool(
+                    self._app_url, min_size=0, max_size=self._max_size, max_inactive_connection_lifetime=30.0
+                )
+            return self._app_pool
+
+    @asynccontextmanager
+    async def _tenant_tx(self, tenant_id: uuid.UUID) -> AsyncIterator[Any]:
+        pool = await self._get_app_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
+            yield conn
+
     async def aclose(self) -> None:
         if self._pool is not None:
             await self._pool.close()
             self._pool = None
+        if self._app_pool is not None:
+            await self._app_pool.close()
+            self._app_pool = None
 
     async def tenants(self) -> list[dict[str, Any]]:
         pool = await self._get_pool()
@@ -161,6 +192,7 @@ class AdminStore:
         tenant_id: uuid.UUID,
         amount_paise: int,
         *,
+        operation_id: uuid.UUID | None = None,
         redis_cluster_url: str | None = None,
         redis_remap_host: str | None = None,
     ) -> dict[str, Any]:
@@ -174,7 +206,7 @@ class AdminStore:
         )
 
         pool = await self._get_pool()
-        payment_id = uuid.uuid4()
+        payment_id = operation_id or uuid.uuid4()
         async with pool.acquire() as conn:
             try:
                 event_id = await post_manual_wallet_credit(
@@ -186,6 +218,7 @@ class AdminStore:
                 )
             except MissingBillingAccountError as err:
                 raise LookupError(str(err)) from err
+            already_applied = event_id is None
             new_balance = int(await ledger_balance_paise(conn, tenant_id))
 
             if event_id is not None and redis_cluster_url:
@@ -201,8 +234,8 @@ class AdminStore:
                         remap_host=redis_remap_host,
                     )
                     client = create_redis_cluster(cfg)
-                    await client.initialize()
                     try:
+                        await client.initialize()
                         scripts = BillingScripts(client)
                         outcome = await credit_wallet(
                             scripts,
@@ -213,7 +246,7 @@ class AdminStore:
                         synced = outcome.code in ("CREDIT_APPLIED", "CREDIT_ALREADY_APPLIED")
                         if outcome.code == "WALLET_NOT_LOADED":
                             rebuilt = await rebuild_wallet(client, scripts, conn, tenant_id)
-                            synced = rebuilt.status in ("LOADED", "ALREADY_LOADED")
+                            synced = rebuilt.status == "LOADED"
                         if synced:
                             await conn.execute(
                                 "UPDATE outbox_events SET status = 'DELIVERED', delivered_at = NOW() "
@@ -234,7 +267,8 @@ class AdminStore:
         return {
             "tenant_id": str(tenant_id),
             "payment_id": str(payment_id),
-            "credited_paise": amount_paise,
+            "credited_paise": 0 if already_applied else amount_paise,
+            "already_credited": already_applied,
             "wallet_balance_paise": new_balance,
         }
 
@@ -243,15 +277,14 @@ class AdminStore:
         tenant_id: uuid.UUID,
         *,
         kyc_status: str,
-        a2p_declaration_ref: str | None,
+        a2p_declaration_ref: str | None = None,
+        update_a2p_declaration: bool = True,
         dlt_entity_id: str | None = None,
         account_status: str | None = None,
     ) -> dict[str, Any] | None:
         pool = await self._get_pool()
         clean_a2p = (
-            a2p_declaration_ref.strip()
-            if a2p_declaration_ref and a2p_declaration_ref.strip()
-            else None
+            a2p_declaration_ref.strip() if a2p_declaration_ref and a2p_declaration_ref.strip() else None
         )
         clean_dlt = dlt_entity_id.strip() if dlt_entity_id and dlt_entity_id.strip() else None
         clean_acct = account_status.strip().upper() if account_status and account_status.strip() else None
@@ -261,7 +294,7 @@ class AdminStore:
             """
             UPDATE tenants
             SET kyc_status = $2,
-                a2p_declaration_ref = $3,
+                a2p_declaration_ref = CASE WHEN $6 THEN $3 ELSE a2p_declaration_ref END,
                 dlt_entity_id = COALESCE($4, dlt_entity_id),
                 account_status = COALESCE($5, account_status),
                 offboarded_at = CASE
@@ -277,6 +310,7 @@ class AdminStore:
             clean_a2p,
             clean_dlt,
             clean_acct,
+            update_a2p_declaration,
         )
         return None if row is None else _row(row)
 
@@ -422,16 +456,44 @@ class AdminStore:
                 """,
                 tenant_id,
             )
-            kyc_audit = await conn.fetchrow(
-                """
-                SELECT metadata, created_at
-                FROM audit_logs
-                WHERE tenant_id = $1 AND action = 'KYC_SUBMITTED'
-                ORDER BY created_at DESC
-                LIMIT 1
-                """,
-                tenant_id,
-            )
+            kyc_record = None
+            try:
+                kyc_row = await conn.fetchrow(
+                    """
+                    SELECT entity_type, legal_business_name, tax_id, dlt_entity_id, status, created_at
+                    FROM tenant_kyc_submissions
+                    WHERE tenant_id = $1 AND pii_erased_at IS NULL
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    tenant_id,
+                )
+                if kyc_row is not None:
+                    kyc_record = {
+                        "metadata": {
+                            "entity_type": kyc_row["entity_type"],
+                            "legal_business_name": kyc_row["legal_business_name"],
+                            "tax_id": kyc_row["tax_id"],
+                            "dlt_entity_id": kyc_row["dlt_entity_id"],
+                            "status": kyc_row["status"],
+                        },
+                        "created_at": _plain(kyc_row["created_at"]),
+                    }
+            except asyncpg.UndefinedTableError:
+                kyc_record = None
+            if kyc_record is None:
+                kyc_audit = await conn.fetchrow(
+                    """
+                    SELECT metadata, created_at
+                    FROM audit_logs
+                    WHERE tenant_id = $1 AND action = 'KYC_SUBMITTED'
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    tenant_id,
+                )
+                if kyc_audit is not None:
+                    kyc_record = _row(kyc_audit, ("metadata",))
 
         rev_paise = int(cogs_row["revenue_paise"]) if cogs_row else 0
         cogs_sub = int(cogs_row["cogs_subpaise"]) if cogs_row else 0
@@ -457,33 +519,44 @@ class AdminStore:
             "recent_calls": [_row(r, ("engine",)) for r in call_rows],
             "open_escalations": [_row(r) for r in esc_rows],
             "recent_ledger": [_row(r, ("metadata",)) for r in ledger_rows],
-            "kyc_submission": (
-                _row(kyc_audit, ("metadata",)) if kyc_audit is not None else None
-            ),
+            "kyc_submission": kyc_record,
         }
 
     async def update_tenant_agent(
         self, tenant_id: uuid.UUID, agent_id: uuid.UUID, body: dict[str, Any]
     ) -> dict[str, Any] | None:
         pool = await self._get_pool()
-        async with pool.acquire() as conn:
+        async with pool.acquire() as conn, conn.transaction():
             current = await conn.fetchrow(
-                "SELECT * FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                "SELECT * FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 "
+                "AND deleted_at IS NULL FOR UPDATE",
                 tenant_id,
                 agent_id,
             )
             if current is None:
                 return None
-            vc = (
-                json.dumps(body["voice_config"])
-                if "voice_config" in body
-                else current["voice_config"]
+            existing_vc = (
+                json.loads(current["voice_config"])
+                if isinstance(current["voice_config"], str)
+                else dict(current["voice_config"] or {})
             )
-            tc = (
-                json.dumps(body["trigger_config"])
-                if "trigger_config" in body
-                else current["trigger_config"]
+            if "voice_config" in body and isinstance(body["voice_config"], dict):
+                merged_vc = {**existing_vc, **body["voice_config"]}
+                vc: Any = json.dumps(merged_vc)
+            else:
+                vc = current["voice_config"]
+
+            existing_tc = (
+                json.loads(current["trigger_config"])
+                if isinstance(current["trigger_config"], str)
+                else dict(current["trigger_config"] or {})
             )
+            if "trigger_config" in body and isinstance(body["trigger_config"], dict):
+                merged_tc = {**existing_tc, **body["trigger_config"]}
+                tc: Any = json.dumps(merged_tc)
+            else:
+                tc = current["trigger_config"]
+
             raw_tools = (
                 body["tools_enabled"]
                 if "tools_enabled" in body and isinstance(body["tools_enabled"], list)
@@ -534,9 +607,7 @@ class AdminStore:
             )
         return None if row is None else _row(row, ("voice_config", "trigger_config"))
 
-    async def create_tenant_agent(
-        self, tenant_id: uuid.UUID, body: dict[str, Any]
-    ) -> dict[str, Any]:
+    async def create_tenant_agent(self, tenant_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
         pool = await self._get_pool()
         primary_lang = str(body.get("primary_language") or "te-IN")
         supported = (
@@ -608,6 +679,7 @@ class AdminStore:
         tenant_id: uuid.UUID,
         *,
         credit_paise: int = 0,
+        operation_id: uuid.UUID | None = None,
         redis_cluster_url: str | None = None,
         redis_remap_host: str | None = None,
     ) -> dict[str, Any]:
@@ -617,6 +689,7 @@ class AdminStore:
                 """
                 UPDATE tenants
                 SET account_status = 'ACTIVE',
+                    offboarded_at = NULL,
                     kyc_status = 'VERIFIED',
                     a2p_declaration_ref = COALESCE(a2p_declaration_ref, 'ADMIN_SOVEREIGN_APPROVED'),
                     dlt_entity_id = COALESCE(dlt_entity_id, 'ADMIN-SOVEREIGN')
@@ -644,40 +717,42 @@ class AdminStore:
                         "items": [{"name": "Standard Service", "price_inr": 500}],
                     }
                 )
-                next_ver = await conn.fetchval(
-                    "SELECT COALESCE(MAX(version_number), 0) + 1 "
-                    "FROM tenant_fact_graphs WHERE tenant_id = $1",
-                    tenant_id,
-                )
-                fg_id = await conn.fetchval(
-                    """
-                    INSERT INTO tenant_fact_graphs (
-                        tenant_id, version_number, status, canonical_json,
-                        compiled_prompt_prefix, entity_price_map, policy_claim_map,
-                        hours_map, fact_map, item_lexicon, strict_bargaining_policy,
-                        max_discount_pct
+                async with self._tenant_tx(tenant_id) as app_conn:
+                    next_ver = await app_conn.fetchval(
+                        "SELECT COALESCE(MAX(version_number), 0) + 1 "
+                        "FROM tenant_fact_graphs WHERE tenant_id = $1",
+                        tenant_id,
                     )
-                    VALUES ($1, $2, 'ACTIVE', $3::jsonb, $4, $5::jsonb, $6::jsonb, $7::jsonb,
-                            $8::jsonb, $9::jsonb, $10, $11)
-                    RETURNING fact_graph_id
-                    """,
-                    tenant_id,
-                    int(next_ver or 1),
-                    json.dumps(bundle.canonical_json),
-                    bundle.compiled_prompt_prefix,
-                    json.dumps(bundle.entity_price_map),
-                    json.dumps(bundle.policy_claim_map),
-                    json.dumps(bundle.hours_map),
-                    json.dumps(bundle.fact_map),
-                    json.dumps(bundle.item_lexicon),
-                    bundle.bargaining_policy,
-                    bundle.max_discount_pct,
-                )
+                    fg_id = await app_conn.fetchval(
+                        """
+                        INSERT INTO tenant_fact_graphs (
+                            tenant_id, version_number, status, canonical_json,
+                            compiled_prompt_prefix, entity_price_map, policy_claim_map,
+                            hours_map, fact_map, item_lexicon, strict_bargaining_policy,
+                            max_discount_pct
+                        )
+                        VALUES ($1, $2, 'ACTIVE', $3::jsonb, $4, $5::jsonb, $6::jsonb, $7::jsonb,
+                                $8::jsonb, $9::jsonb, $10, $11)
+                        RETURNING fact_graph_id
+                        """,
+                        tenant_id,
+                        int(next_ver or 1),
+                        json.dumps(bundle.canonical_json),
+                        bundle.compiled_prompt_prefix,
+                        json.dumps(bundle.entity_price_map),
+                        json.dumps(bundle.policy_claim_map),
+                        json.dumps(bundle.hours_map),
+                        json.dumps(bundle.fact_map),
+                        json.dumps(bundle.item_lexicon),
+                        bundle.bargaining_policy,
+                        bundle.max_discount_pct,
+                    )
         credited: dict[str, Any] | None = None
         if credit_paise > 0:
             credited = await self.credit_tenant_wallet(
                 tenant_id,
                 credit_paise,
+                operation_id=operation_id,
                 redis_cluster_url=redis_cluster_url,
                 redis_remap_host=redis_remap_host,
             )
@@ -687,7 +762,8 @@ class AdminStore:
             "account_status": str(t_row["account_status"]),
             "a2p_declaration_ref": str(t_row["a2p_declaration_ref"]),
             "active_fact_graph_id": str(fg_id),
-            "credited_paise": credit_paise,
+            "credited_paise": credited["credited_paise"] if credited else 0,
+            "already_credited": bool(credited.get("already_credited")) if credited else False,
             "wallet_balance_paise": credited["wallet_balance_paise"] if credited else None,
         }
 
@@ -711,16 +787,20 @@ class AdminStore:
         added = 0
         updated = 0
         invalid: list[dict[str, Any]] = []
-        async with pool.acquire() as conn, conn.transaction():
+        async with pool.acquire() as conn:
             t_row = await conn.fetchrow(
                 "SELECT tenant_id, legal_business_name, spoken_brand_name, industry_vertical, "
                 "owner_mobile_e164, a2p_declaration_ref "
                 "FROM tenants WHERE tenant_id = $1 AND pii_erased_at IS NULL",
                 tenant_id,
             )
-            if t_row is None:
-                raise LookupError("Tenant not found.")
-            fg_id = await conn.fetchval(
+        if t_row is None:
+            raise LookupError("Tenant not found.")
+        declaration = str(t_row["a2p_declaration_ref"] or "").strip() or "ADMIN_SOVEREIGN_APPROVED"
+        initial_status = "RUNNING" if start_immediately else "DRAFT"
+
+        async with self._tenant_tx(tenant_id) as app_conn:
+            fg_id = await app_conn.fetchval(
                 "SELECT fact_graph_id FROM tenant_fact_graphs "
                 "WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1",
                 tenant_id,
@@ -735,12 +815,12 @@ class AdminStore:
                         "items": [{"name": "Standard Service", "price_inr": 500}],
                     }
                 )
-                next_ver = await conn.fetchval(
+                next_ver = await app_conn.fetchval(
                     "SELECT COALESCE(MAX(version_number), 0) + 1 "
                     "FROM tenant_fact_graphs WHERE tenant_id = $1",
                     tenant_id,
                 )
-                fg_id = await conn.fetchval(
+                fg_id = await app_conn.fetchval(
                     """
                     INSERT INTO tenant_fact_graphs (
                         tenant_id, version_number, status, canonical_json,
@@ -764,9 +844,7 @@ class AdminStore:
                     bundle.bargaining_policy,
                     bundle.max_discount_pct,
                 )
-            declaration = str(t_row["a2p_declaration_ref"] or "ADMIN_SOVEREIGN_APPROVED")
-            initial_status = "RUNNING" if start_immediately else "DRAFT"
-            camp = await conn.fetchrow(
+            camp = await app_conn.fetchrow(
                 """
                 INSERT INTO campaigns (
                     tenant_id, name, call_category, trai_route,
@@ -798,7 +876,7 @@ class AdminStore:
                 cust_name = str(item.get("name") or "").strip()[:120] or None
                 note = str(item.get("note") or "").strip()[:500] or None
                 facts = json.dumps({"note": note} if note else {})
-                lead_row = await conn.fetchrow(
+                lead_row = await app_conn.fetchrow(
                     """
                     INSERT INTO campaign_leads AS l (
                         tenant_id, campaign_id, phone_e164, customer_name, dynamic_session_facts, source
@@ -853,11 +931,20 @@ class AdminStore:
                 raise ValueError("calling_window must be TRAI_09_21_IST or ANYTIME_24X7")
         pool = await self._get_pool()
         async with pool.acquire() as conn:
+            if clean_status == "RUNNING":
+                existing = await conn.fetchrow(
+                    "SELECT a2p_declaration_ref FROM campaigns WHERE tenant_id = $1 AND campaign_id = $2",
+                    tenant_id,
+                    campaign_id,
+                )
+                if existing is None:
+                    return None
+                if not str(existing["a2p_declaration_ref"] or "").strip():
+                    raise ValueError("Campaign has no A2P declaration on file.")
             row = await conn.fetchrow(
                 """
                 UPDATE campaigns
                 SET status = $3,
-                    a2p_declaration_ref = COALESCE(a2p_declaration_ref, 'ADMIN_SOVEREIGN_APPROVED'),
                     calling_window = COALESCE($4, calling_window)
                 WHERE tenant_id = $1 AND campaign_id = $2
                 RETURNING campaign_id, name, call_category, trai_route, status,
@@ -874,9 +961,7 @@ class AdminStore:
             await lead_store._notify_dialer(str(campaign_id), tenant_id)
         return _row(row)
 
-    async def assign_tenant_number(
-        self, tenant_id: uuid.UUID, number_id: uuid.UUID
-    ) -> dict[str, Any]:
+    async def assign_tenant_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> dict[str, Any]:
         pool = await self._get_pool()
         row = await pool.fetchrow(
             """
@@ -898,7 +983,9 @@ class AdminStore:
         row = await pool.fetchrow(
             """
             UPDATE telecom_number_inventory
-            SET assigned_tenant_id = NULL, assigned_agent_id = NULL
+            SET assigned_tenant_id = NULL,
+                assigned_agent_id = NULL,
+                status = CASE WHEN provider = 'BYOT' THEN 'RETIRED' ELSE status END
             WHERE number_id = $1 AND assigned_tenant_id = $2
             RETURNING number_id
             """,

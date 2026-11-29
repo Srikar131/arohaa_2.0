@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     browser_call_enabled: bool = False
     browser_livekit_url: str = "ws://localhost:7880"
     browser_call_tenant_slug: str = "arohha"
+    worker_logs_token: SecretStr | None = None
+    admin_api_token: SecretStr | None = None
 
     @field_validator("livekit_url")
     @classmethod

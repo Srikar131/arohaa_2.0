@@ -38,6 +38,7 @@ import contextlib
 import datetime as dt
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -382,6 +383,31 @@ def _words(text: str) -> list[str]:
     return [word for word in (part.strip(".,!?;:\"'()।").lower() for part in text.split()) if word]
 
 
+_NEGATED_LANG_WORDS = frozenset(
+    {"no", "not", "never", "dont", "don't", "cannot", "cant", "can't", "nahi", "radhu", "ledu", "mat"}
+)
+
+
+def _has_positive_lang_request(
+    lowered: str,
+    lang_word: str,
+    phrases: Sequence[str],
+    action_words: set[str],
+) -> bool:
+    for clause in re.split(r"[.!?\n,;]+", lowered):
+        clause = clause.strip()
+        if not clause:
+            continue
+        clause_word_set = set(_words(clause))
+        if lang_word not in clause_word_set:
+            continue
+        if clause_word_set & _NEGATED_LANG_WORDS:
+            continue
+        if any(phrase in clause for phrase in phrases) or bool(clause_word_set & action_words):
+            return True
+    return False
+
+
 def _call_language(
     text: str,
     current: str,
@@ -403,33 +429,18 @@ def _call_language(
     lowered = text.lower()
     words = _words(text)
     word_set = set(words)
-    if "te-IN" in allowed and (
-        any(
-            phrase in lowered
-            for phrase in ("speak in telugu", "talk in telugu", "telugu lo", "telugu please", "speak telugu")
-        )
-        or (
-            "telugu" in word_set
-            and bool(word_set & {"speak", "talk", "matladandi", "matladu", "cheppandi", "bolo"})
-        )
+    if "te-IN" in allowed and _has_positive_lang_request(
+        lowered,
+        "telugu",
+        ("speak in telugu", "talk in telugu", "telugu lo", "telugu please", "speak telugu"),
+        {"speak", "talk", "matladandi", "matladu", "cheppandi", "bolo"},
     ):
         return "te-IN"
-    if "hi-IN" in allowed and (
-        any(
-            phrase in lowered
-            for phrase in (
-                "speak in hindi",
-                "talk in hindi",
-                "hindi mein",
-                "hindi lo",
-                "hindi please",
-                "speak hindi",
-            )
-        )
-        or (
-            "hindi" in word_set
-            and bool(word_set & {"speak", "talk", "bolo", "baat", "batao", "bataiye", "matladandi"})
-        )
+    if "hi-IN" in allowed and _has_positive_lang_request(
+        lowered,
+        "hindi",
+        ("speak in hindi", "talk in hindi", "hindi mein", "hindi lo", "hindi please", "speak hindi"),
+        {"speak", "talk", "bolo", "baat", "batao", "bataiye", "matladandi"},
     ):
         return "hi-IN"
     if "en-IN" in allowed and (
@@ -528,9 +539,7 @@ class CallSession:
         self._on_transfer = on_transfer
         self._tool_executor = tool_executor or ToolExecutor(
             on_transfer=(
-                (lambda reason: on_transfer(settings.room_name, reason))
-                if on_transfer is not None
-                else None
+                (lambda reason: on_transfer(settings.room_name, reason)) if on_transfer is not None else None
             ),
             live_tools=facts.live_tools,
             caller_e164=log.caller_e164 if log is not None else None,
@@ -732,10 +741,11 @@ class CallSession:
                 billed_pulses = self._meter.billed_pulses if self._meter is not None else 0
                 revenue_paise = self._meter.charged_paise if self._meter is not None else 0
                 asr_sec = float(billed) if billed is not None else self._asr_audio_seconds
-                has_db_row = self._call_log is not None and self._call_log.is_open
+                active_log = self._call_log if self._call_log is not None and self._call_log.is_open else None
+                has_db_row = active_log is not None
                 metrics = CallUsageMetrics(
-                    call_id=self._call_log.call_id if has_db_row else uuid.UUID(int=0),
-                    tenant_id=self._call_log.tenant_id if has_db_row else uuid.UUID(int=0),
+                    call_id=active_log.call_id if active_log is not None else uuid.UUID(int=0),
+                    tenant_id=active_log.tenant_id if active_log is not None else uuid.UUID(int=0),
                     call_duration_seconds=call_seconds,
                     billed_pulses=billed_pulses,
                     retail_revenue_paise=revenue_paise,

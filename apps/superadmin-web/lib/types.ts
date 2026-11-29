@@ -74,7 +74,7 @@ export interface Lead {
   seconds_to_call: number | null;
 }
 
-export interface Tenant {
+export interface TenantBase {
   tenant_id: string;
   slug: string;
   spoken_brand_name: string;
@@ -95,6 +95,9 @@ export interface Tenant {
   rate_per_minute_paise?: number | null;
   wallet_balance_paise?: number;
   created_at: string;
+}
+
+export interface Tenant extends TenantBase {
   active_fact_version: number | null;
   calls: number;
   last_call_at: string | null;
@@ -484,7 +487,7 @@ export interface DidNumber {
 }
 
 export interface TenantDetail {
-  tenant: Tenant & {
+  tenant: TenantBase & {
     owner_email?: string | null;
     owner_name?: string | null;
     fallback_human_e164?: string | null;

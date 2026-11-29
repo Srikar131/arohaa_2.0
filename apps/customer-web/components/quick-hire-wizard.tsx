@@ -56,7 +56,7 @@ export function QuickHireWizard({
   const [roleTitle, setRoleTitle] = useState("Admissions & Lead Advisor");
   const [promptSummary, setPromptSummary] = useState<string>(JOB_MODES[0].defaultPrompt);
   const [services, setServices] = useState<ServiceInput[]>([
-    { name: "General Consultation", priceInr: "500" },
+    { name: "", priceInr: "" },
   ]);
 
   const selectJob = (mode: (typeof JOB_MODES)[number]) => {
@@ -69,7 +69,7 @@ export function QuickHireWizard({
 
   const serializedItems = JSON.stringify(
     services
-      .filter((s) => s.name.trim())
+      .filter((s) => s.name.trim() && s.priceInr.trim() !== "")
       .map((s) => ({
         name: s.name.trim(),
         price_inr: Math.max(0, Math.round(Number(s.priceInr) || 0)),
@@ -250,8 +250,8 @@ export function QuickHireWizard({
 
         <div className="form-grid">
           <label className="field">
-            <span>City</span>
-            <input name="city" defaultValue="Hyderabad" />
+            <span>City (optional)</span>
+            <input name="city" placeholder="e.g. Hyderabad" />
           </label>
           <label className="field">
             <span>Website URL (optional, auto-imports services)</span>

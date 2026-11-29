@@ -219,9 +219,7 @@ def build_manual_fact_graph(payload: Mapping[str, Any]) -> CompiledFactBundle:
         item_id = _make_item_id(name, idx, used_item_ids)
         raw_synonyms = raw_item.get("synonyms") or []
         synonyms = [
-            " ".join(str(s).split())[:80]
-            for s in raw_synonyms
-            if isinstance(s, str) and " ".join(s.split())
+            " ".join(str(s).split())[:80] for s in raw_synonyms if isinstance(s, str) and " ".join(s.split())
         ][:12]
         if not synonyms:
             synonyms = [name.lower()]
@@ -401,9 +399,7 @@ def build_manual_fact_graph(payload: Mapping[str, Any]) -> CompiledFactBundle:
     canonical_json = validated.model_dump(mode="json", by_alias=True, exclude_none=True)
     hours_map = {
         "timezone": "Asia/Kolkata",
-        "weekly": {
-            day: [[w["open"], w["close"]] for w in schedule[day]] for day in _WEEKDAYS
-        },
+        "weekly": {day: [[w["open"], w["close"]] for w in schedule[day]] for day in _WEEKDAYS},
         "overrides": {},
     }
     prefix = _build_prompt_prefix(
@@ -437,34 +433,55 @@ def build_website_fact_graph(
     industry_vertical: str,
     owner_mobile_e164: str | None = None,
     primary_language: str = "en-IN",
+    extra_items: Sequence[Mapping[str, Any]] = (),
+    extra_about: Sequence[str] = (),
+    address: Mapping[str, Any] | None = None,
+    schedule: Mapping[str, Any] | None = None,
 ) -> CompiledFactBundle:
     """Upgrade an ``ExtractedWebsiteDraft`` into a full ``FactGraphV2`` bundle for live voice calls."""
     items: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
     for label, raw_price in draft.entity_price_map.items():
         match = _PRICE_DIGITS_RE.search(str(raw_price))
         if not match:
             continue
         rupees = int(match.group(1).replace(",", ""))
+        norm = " ".join(label.lower().split())
+        seen_names.add(norm)
         items.append({"name": label, "price_inr": rupees, "synonyms": [label.lower()]})
+
+    for raw_extra in extra_items:
+        extra_name = " ".join(str(raw_extra.get("name") or "").split())
+        if not extra_name or extra_name.lower() in seen_names:
+            continue
+        seen_names.add(extra_name.lower())
+        items.append(dict(raw_extra))
 
     about = [
         _strip_digits(line)
         for line in (draft.canonical_json.get("highlights") or ())
         if isinstance(line, str) and _strip_digits(line)
     ][:10]
+    for extra_line in extra_about:
+        clean = _strip_digits(str(extra_line))
+        if clean and clean not in about and len(about) < 12:
+            about.append(clean)
 
     phones = draft.canonical_json.get("phones") or []
     business_phone = str(phones[0]) if phones else (owner_mobile_e164 or "")
     lang = primary_language if primary_language in _LANGUAGES else "en-IN"
-    return build_manual_fact_graph(
-        {
-            "legal_name": legal_name,
-            "brand_name": brand_name,
-            "industry_vertical": industry_vertical,
-            "persona_name": "Sri",
-            "primary_language": lang,
-            "business_phone": business_phone,
-            "items": items,
-            "about_lines": about,
-        }
-    )
+    manual_payload: dict[str, Any] = {
+        "legal_name": legal_name,
+        "brand_name": brand_name,
+        "industry_vertical": industry_vertical,
+        "persona_name": "Sri",
+        "primary_language": lang,
+        "business_phone": business_phone,
+        "items": items,
+        "about_lines": about,
+    }
+    if address:
+        manual_payload["address"] = dict(address)
+    if schedule:
+        manual_payload["schedule"] = dict(schedule)
+    return build_manual_fact_graph(manual_payload)

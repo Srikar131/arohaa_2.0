@@ -40,10 +40,10 @@ async function createCampaignAction(form: FormData) {
   const agentId = String(form.get("agent_id") ?? "").trim();
   const startNow = form.get("start_immediately") === "on";
   const initialLeads = parseBulkLines(String(form.get("initial_leads_text") ?? ""));
-  let ok = false;
-  let errMsg = "Could not create campaign.";
   let createdId = "";
   let uploadedSummary = "";
+  let createErr = "";
+  let uploadErr = "";
   try {
     const created = await createCampaign({
       name: String(form.get("name") ?? "").trim(),
@@ -54,18 +54,28 @@ async function createCampaignAction(form: FormData) {
       start_immediately: startNow,
     });
     createdId = created.campaign_id;
-    if (initialLeads.length > 0) {
+  } catch (err) {
+    createErr = err instanceof Error ? err.message : "Could not create campaign.";
+  }
+  if (!createdId) {
+    redirect(`/portal/campaigns?error=${encodeURIComponent(createErr)}`);
+  }
+  if (initialLeads.length > 0) {
+    try {
       const up = await bulkUploadCampaignLeads(createdId, initialLeads);
       uploadedSummary = `${up.added}:${up.updated}:${up.invalid.length}`;
+    } catch (err) {
+      uploadErr = err instanceof Error ? err.message : "Campaign created, but lead upload failed.";
     }
-    ok = true;
-  } catch (err) {
-    errMsg = err instanceof Error ? err.message : errMsg;
-  }
-  if (!ok) {
-    redirect(`/portal/campaigns?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/campaigns");
+  if (uploadErr) {
+    redirect(
+      `/portal/campaigns?campaign=${encodeURIComponent(createdId)}&error=${encodeURIComponent(
+        `Campaign created, but initial lead upload failed: ${uploadErr}`,
+      )}`,
+    );
+  }
   if (uploadedSummary) {
     redirect(
       `/portal/campaigns?campaign=${encodeURIComponent(createdId)}&uploaded=${encodeURIComponent(uploadedSummary)}`,

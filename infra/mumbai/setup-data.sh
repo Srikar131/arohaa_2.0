@@ -115,6 +115,12 @@ else
   psql_owner -q -f - <"$migrations/009_numbers_routing_and_agent_binding.sql"
   echo "applied migration 009 (numbers routing and agent binding)"
 fi
+if [ "$(psql_owner -tAc "SELECT to_regclass('public.tenant_kyc_submissions') IS NOT NULL")" = "t" ]; then
+  echo "migration 010 is already applied"
+else
+  psql_owner -q -f - <"$migrations/010_security_and_kyc_hardening.sql"
+  echo "applied migration 010 (google sub and erasable kyc submissions)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

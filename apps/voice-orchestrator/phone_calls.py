@@ -93,13 +93,39 @@ async def ensure_phone_line(settings: Settings) -> None:
     )
     try:
         trunks = await client.sip.list_sip_inbound_trunk(livekit_api.ListSIPInboundTrunkRequest())
-        trunk = next((item for item in trunks.items if number in item.numbers), None)
-        if trunk is not None and set(getattr(trunk, "allowed_addresses", ())) != set(allowed_cidrs):
-            await client.sip.delete_sip_trunk(
-                livekit_api.DeleteSIPTrunkRequest(sip_trunk_id=trunk.sip_trunk_id)
+        old_trunk = next((item for item in trunks.items if number in item.numbers), None)
+        trunk = old_trunk
+        rule_ensured = False
+        if old_trunk is not None and set(getattr(old_trunk, "allowed_addresses", ())) != set(allowed_cidrs):
+            preserved_numbers = list(dict.fromkeys([*list(old_trunk.numbers), number]))
+            new_trunk = await client.sip.create_sip_inbound_trunk(
+                livekit_api.CreateSIPInboundTrunkRequest(
+                    trunk=livekit_api.SIPInboundTrunkInfo(
+                        name=TRUNK_NAME,
+                        numbers=preserved_numbers,
+                        allowed_addresses=allowed_cidrs,
+                    )
+                )
             )
-            logger.info("recreating inbound SIP trunk with updated allowed CIDRs")
-            trunk = None
+            rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
+            if not any(new_trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
+                await client.sip.create_sip_dispatch_rule(
+                    livekit_api.CreateSIPDispatchRuleRequest(
+                        name=RULE_NAME,
+                        trunk_ids=[new_trunk.sip_trunk_id],
+                        rule=livekit_api.SIPDispatchRule(
+                            dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
+                                room_prefix=ROOM_PREFIX
+                            )
+                        ),
+                    )
+                )
+            await client.sip.delete_sip_trunk(
+                livekit_api.DeleteSIPTrunkRequest(sip_trunk_id=old_trunk.sip_trunk_id)
+            )
+            logger.info("replaced inbound SIP trunk with updated allowed CIDRs")
+            trunk = new_trunk
+            rule_ensured = True
         if trunk is None:
             trunk = await client.sip.create_sip_inbound_trunk(
                 livekit_api.CreateSIPInboundTrunkRequest(
@@ -111,20 +137,21 @@ async def ensure_phone_line(settings: Settings) -> None:
                 )
             )
             logger.info("registered the phone number with LiveKit SIP")
-        rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
-        if not any(trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
-            await client.sip.create_sip_dispatch_rule(
-                livekit_api.CreateSIPDispatchRuleRequest(
-                    name=RULE_NAME,
-                    trunk_ids=[trunk.sip_trunk_id],
-                    rule=livekit_api.SIPDispatchRule(
-                        dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
-                            room_prefix=ROOM_PREFIX
-                        )
-                    ),
+        if not rule_ensured:
+            rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
+            if not any(trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
+                await client.sip.create_sip_dispatch_rule(
+                    livekit_api.CreateSIPDispatchRuleRequest(
+                        name=RULE_NAME,
+                        trunk_ids=[trunk.sip_trunk_id],
+                        rule=livekit_api.SIPDispatchRule(
+                            dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
+                                room_prefix=ROOM_PREFIX
+                            )
+                        ),
+                    )
                 )
-            )
-            logger.info("each caller now gets a room of their own")
+                logger.info("each caller now gets a room of their own")
     finally:
         await client.aclose()
 
@@ -297,6 +324,7 @@ class PhoneCalls:
         tenant_slug: str | None = None,
         agent_id: uuid.UUID | None = None,
         meter_billing: bool = False,
+        ring_timeout_seconds: int | None = None,
     ) -> dict[str, str | None]:
         """Ring the business owner's own mobile and, once they answer, run the call.
 
@@ -318,7 +346,8 @@ class PhoneCalls:
         if meter_billing:
             await self._check_outbound_balance(tenant_id)
         effective_declaration = declaration or "OWNER_SELF_TEST"
-        room, trunk = await self._ring(owner)
+        bounded_ring = max(5, min(_RING_SECONDS, int(ring_timeout_seconds or 18)))
+        room, trunk = await self._ring(owner, max_ring_seconds=bounded_ring)
         task = asyncio.create_task(
             self._answer(
                 room,
@@ -395,14 +424,23 @@ class PhoneCalls:
         task.add_done_callback(lambda _: self._calls.pop(room, None))
         return {"room": room, "to_last4": clean_phone[-4:]}
 
-    async def _ring(self, number: str, *, tenant_id: uuid.UUID | None = None) -> tuple[str, TrunkSpec]:
+    async def _ring(
+        self, number: str, *, tenant_id: uuid.UUID | None = None, max_ring_seconds: int | None = None
+    ) -> tuple[str, TrunkSpec]:
         """Ring a number through the lowest-cost healthy outbound trunk, with automatic failover."""
         await self._trunks.load_trunks()
         candidates = self._trunks.candidates_for_outbound(tenant_id)
         if not candidates:
             raise DialRefusedError("No healthy outbound SIP trunk is available right now.")
         last_detail = "No trunk answered"
+        started = asyncio.get_running_loop().time()
+        ring_cap = max(5, min(_RING_SECONDS, int(max_ring_seconds))) if max_ring_seconds else _RING_SECONDS
         for trunk in candidates:
+            elapsed = asyncio.get_running_loop().time() - started
+            remaining = ring_cap - elapsed
+            if remaining < 2.0:
+                break
+            per_attempt_s = max(2, int(remaining))
             room = f"{OUTBOUND_ROOM_PREFIX}{secrets.token_hex(6)}"
             client = self._client()
             acquired = False
@@ -410,18 +448,23 @@ class PhoneCalls:
                 await self._trunks.acquire_outbound(trunk)
                 acquired = True
                 trunk_id = await self._ensure_livekit_outbound_trunk(client, trunk)
-                await client.sip.create_sip_participant(
-                    livekit_api.CreateSIPParticipantRequest(
-                        sip_trunk_id=trunk_id,
-                        sip_call_to=number,
-                        room_name=room,
-                        participant_identity=f"callee-{uuid.uuid4().hex[:8]}",
-                        participant_name="Callee",
-                        wait_until_answered=True,
-                        ringing_timeout={"seconds": _RING_SECONDS},
+                async with asyncio.timeout(per_attempt_s + 1.0):
+                    await client.sip.create_sip_participant(
+                        livekit_api.CreateSIPParticipantRequest(
+                            sip_trunk_id=trunk_id,
+                            sip_call_to=number,
+                            room_name=room,
+                            participant_identity=f"callee-{uuid.uuid4().hex[:8]}",
+                            participant_name="Callee",
+                            wait_until_answered=True,
+                            ringing_timeout={"seconds": per_attempt_s},
+                        )
                     )
-                )
                 return room, trunk
+            except TimeoutError:
+                await self._hang_up(room)
+                last_detail = "No answer within ring window"
+                break
             except Exception as error:
                 await self._hang_up(room)
                 last_detail = getattr(error, "message", None) or type(error).__name__
@@ -648,9 +691,7 @@ class PhoneCalls:
         target_slug = slug or settings.phone_tenant_slug
         resolved_agent = agent_id or (lead.agent_id if lead is not None else None)
         prefer_role = (
-            None
-            if resolved_agent is not None
-            else ("INBOUND_RECEPTIONIST" if not outbound else None)
+            None if resolved_agent is not None else ("INBOUND_RECEPTIONIST" if not outbound else None)
         )
         try:
             facts = await load_tenant_facts(
@@ -767,8 +808,8 @@ class PhoneCalls:
             await self._hang_up(room)
             return web.json_response({"status": "busy"})
         attributes = dict(participant.attributes)
-        tenant_slug, inbound_route, telco_route_key, _, agent_id = (
-            await self._resolve_inbound_route(attributes)
+        tenant_slug, inbound_route, telco_route_key, _, agent_id = await self._resolve_inbound_route(
+            attributes
         )
         task = asyncio.create_task(
             self._answer(

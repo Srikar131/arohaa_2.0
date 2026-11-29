@@ -48,6 +48,15 @@ MAX_OUTPUT_TOKENS: Final = 400
 HISTORY_EXCHANGES: Final = 6
 RECENT_ITEM_TURNS: Final = 3
 
+
+@dataclass(frozen=True, slots=True)
+class _LiveToolSpoken:
+    """Trusted internal carrier for verified live-tool speech (cannot be forged by model JSON)."""
+
+    line: str
+    tool: str
+
+
 _INSTRUCTIONS: Final = """\
 You are {persona}, the AI phone assistant of {brand}. You are on a live phone call. Callers speak \
 Telugu, Hindi or English, and often mix English words into Telugu or Hindi.
@@ -136,15 +145,9 @@ _OUTBOUND_GREETING_NEUTRAL_HI: Final = (
     "नमस्ते, मैं {persona} हूँ, {brand} से AI assistant. क्या अभी एक minute बात हो सकती है?"
 )
 
-_LEAD_GREETING_MALE_HI: Final = (
-    "नमस्ते, मैं {persona} बोल रहा हूँ, {brand} का AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
-)
-_LEAD_GREETING_FEMALE_HI: Final = (
-    "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
-)
-_LEAD_GREETING_NEUTRAL_HI: Final = (
-    "नमस्ते, मैं {persona} हूँ, {brand} से AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
-)
+_LEAD_GREETING_MALE_HI: Final = "नमस्ते, मैं {persona} बोल रहा हूँ, {brand} का AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+_LEAD_GREETING_FEMALE_HI: Final = "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+_LEAD_GREETING_NEUTRAL_HI: Final = "नमस्ते, मैं {persona} हूँ, {brand} से AI assistant. आपने हमारे यहाँ enquiry की थी, क्या अभी एक minute बात हो सकती है?"  # noqa: E501
 
 _OUTBOUND_GREETING: Final = {
     "te-IN": "నమస్కారం అండి, నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. ఇప్పుడు ఒక నిమిషం మాట్లాడొచ్చా?",
@@ -234,9 +237,7 @@ class TenantFacts:
             instructions += (
                 "\n\nLIVE DATA TOOLS\nCall the matching function tool immediately whenever the caller asks "
                 "for real-time status, availability, pricing lookup, or account details; the phone system "
-                "speaks the verified tool response automatically.\n"
-                + "\n".join(lines)
-                + "\n"
+                "speaks the verified tool response automatically.\n" + "\n".join(lines) + "\n"
             )
         if self.emotion_instruction:
             instructions += f"\n\nVOICE TONE & STYLE\n{self.emotion_instruction}\n"
@@ -401,9 +402,7 @@ class VoiceLoop:
                                 "name": result.tool_name,
                                 "ok": result.ok,
                                 "summary": result.summary,
-                                "data": {
-                                    k: v for k, v in result.data.items() if not str(k).startswith("_")
-                                },
+                                "data": {k: v for k, v in result.data.items() if not str(k).startswith("_")},
                             }
                         )
                         spoken_map = result.data.get("_spoken_by_lang")
@@ -411,7 +410,13 @@ class VoiceLoop:
                             line = str(spoken_map.get(language) or spoken_map.get("en-IN") or "").strip()
                             if line:
                                 spoke_live_tool = True
-                                yield {"__live_tool_spoken__": line, "tool": result.tool_name}
+                                say_json = json.dumps({"say": line}, ensure_ascii=False)
+                                trace.model_output = (
+                                    f"{trace.model_output.rstrip()}\n{say_json}"
+                                    if trace.model_output.strip()
+                                    else say_json
+                                )
+                                yield _LiveToolSpoken(line=line, tool=result.tool_name)
                         else:
                             tool_notes.append(f"{result.tool_name}: {result.summary}")
                 elif isinstance(event, LlmTextDelta) and event.text:
@@ -497,11 +502,10 @@ class VoiceLoop:
         segments = self._model_segments(transcript, language, trace, emotion_hint=emotion_hint)
         try:
             async for segment in segments:
-                if isinstance(segment, Mapping) and "__live_tool_spoken__" in segment:
+                if isinstance(segment, _LiveToolSpoken):
                     if trace.first_checked_at is None:
                         trace.first_checked_at = time.perf_counter()
-                    line = str(segment["__live_tool_spoken__"])
-                    yield Spoken((line,), "TEMPLATE", template=f"TOOL:{segment.get('tool', 'live')}")
+                    yield Spoken((segment.line,), "TEMPLATE", template=f"TOOL:{segment.tool}")
                     continue
                 if held is not None:
                     # The model's unfinished sentence: a template may not follow it.

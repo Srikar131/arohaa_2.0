@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui-client";
 import { dateTime } from "@/lib/format";
@@ -41,15 +41,22 @@ export function LiveLogViewer({ initial }: { initial: SystemLogsResponse }) {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string>(() => new Date().toISOString());
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const fetchLogs = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const qs = new URLSearchParams({ limit: "250", source, level });
-      const res = await fetch(`/api/logs?${qs}`, { cache: "no-store" });
+      const res = await fetch(`/api/logs?${qs}`, { cache: "no-store", signal: controller.signal });
       const data = (await res.json().catch(() => null)) as
         | (SystemLogsResponse & { error?: string })
         | null;
+      if (seq !== requestSeqRef.current) return;
       if (!res.ok || !data) {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
@@ -58,14 +65,21 @@ export function LiveLogViewer({ initial }: { initial: SystemLogsResponse }) {
       setError(null);
       setLastUpdated(new Date().toISOString());
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Could not refresh logs.");
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [source, level]);
 
   useEffect(() => {
     void fetchLogs();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [fetchLogs]);
 
   useEffect(() => {

@@ -341,11 +341,15 @@ class ControlApi:
             tts = self._engines.tts(engine.tts_engine)
             raw_tenant = body.get("tenant")
             tenant_slug = (
-                str(raw_tenant).strip()
-                if isinstance(raw_tenant, str) and raw_tenant.strip()
-                else None
+                str(raw_tenant).strip() if isinstance(raw_tenant, str) and raw_tenant.strip() else None
             )
             meter_billing = body.get("meter_billing") is True
+            raw_ring = body.get("ring_timeout_seconds")
+            ring_timeout: int | None = (
+                int(raw_ring)
+                if isinstance(raw_ring, int) and not isinstance(raw_ring, bool) and raw_ring > 0
+                else None
+            )
             placed = await self._phone.call_owner(
                 engine,
                 llm,
@@ -353,6 +357,7 @@ class ControlApi:
                 tenant_slug=tenant_slug,
                 agent_id=agent_uuid,
                 meter_billing=meter_billing,
+                ring_timeout_seconds=ring_timeout,
             )
         except (_BadRequest, DialRefusedError, EngineUnavailableError) as error:
             return _error(str(error), 400)

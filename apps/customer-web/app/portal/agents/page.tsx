@@ -12,8 +12,19 @@ async function toggleAgentAction(form: FormData) {
   "use server";
   const id = String(form.get("agent_id") ?? "").trim();
   const nextActive = form.get("next_active") === "true";
-  if (id) {
-    await updateAgent(id, { is_active: nextActive }).catch(() => undefined);
+  if (!id) {
+    redirect("/portal/agents?error=Missing%20employee%20ID.");
+  }
+  let ok = false;
+  let errMsg = "Could not update AI employee.";
+  try {
+    await updateAgent(id, { is_active: nextActive });
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/portal/agents?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/agents");
   revalidatePath("/portal");

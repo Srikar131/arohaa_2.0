@@ -127,15 +127,65 @@ export interface VoiceCatalogResponse {
   presets: Record<"male" | "female", { gender: "male" | "female"; voices: Record<string, string> }>;
 }
 
+export type EntityPriceEntry =
+  | string
+  | number
+  | {
+      price_type?: string;
+      exact?: number;
+      min?: number;
+      max?: number;
+      duration_mins?: number;
+      negotiable?: boolean;
+    };
+
 export interface FactGraphVersion {
   fact_graph_id: string;
   version_number: number;
   status: string;
-  entity_price_map: Record<string, string>;
+  entity_price_map: Record<string, EntityPriceEntry>;
   hours_map: Record<string, string>;
   fact_map: Record<string, string>;
   strict_bargaining_policy?: string;
   created_at: string;
+}
+
+export function extractEntityPrice(val: EntityPriceEntry | undefined): {
+  priceInr: string;
+  durationMins: string;
+} {
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return { priceInr: String(Math.max(0, Math.round(val))), durationMins: "30" };
+  }
+  if (typeof val === "string") {
+    const rangeMatch = val.match(/(\d+)\s*-\s*(\d+)/);
+    if (rangeMatch) {
+      return { priceInr: `${rangeMatch[1]}-${rangeMatch[2]}`, durationMins: "30" };
+    }
+    const digits = val.replace(/[^0-9]/g, "");
+    return { priceInr: digits || "0", durationMins: "30" };
+  }
+  if (val && typeof val === "object") {
+    const dur =
+      typeof val.duration_mins === "number" && val.duration_mins > 0
+        ? String(val.duration_mins)
+        : "30";
+    if (typeof val.exact === "number" && Number.isFinite(val.exact)) {
+      return { priceInr: String(Math.max(0, Math.round(val.exact))), durationMins: dur };
+    }
+    if (
+      typeof val.min === "number" &&
+      typeof val.max === "number" &&
+      Number.isFinite(val.min) &&
+      Number.isFinite(val.max)
+    ) {
+      return {
+        priceInr: `${Math.max(0, Math.round(val.min))}-${Math.max(0, Math.round(val.max))}`,
+        durationMins: dur,
+      };
+    }
+  }
+  return { priceInr: "", durationMins: "30" };
 }
 
 export interface CampaignItem {
@@ -325,18 +375,27 @@ export async function loginWithPassword(
 
 export async function googleLoginLookup(
   email: string,
+  sub: string,
   fullName?: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ registered: boolean; access_token?: string; tenant_id?: string; email?: string; full_name?: string }> {
+): Promise<{
+  registered: boolean;
+  email_conflict?: boolean;
+  access_token?: string;
+  tenant_id?: string;
+  email?: string;
+  full_name?: string;
+}> {
   const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
   const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google`, {
     method: "POST",
     cache: "no-store",
+    redirect: "error",
     headers: {
       "Content-Type": "application/json",
       "X-Customer-Auth-Secret": secret,
     },
-    body: JSON.stringify({ email: email.trim(), full_name: fullName?.trim() || null }),
+    body: JSON.stringify({ email: email.trim(), sub: sub.trim(), full_name: fullName?.trim() || null }),
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
@@ -345,6 +404,7 @@ export async function googleLoginLookup(
   }
   return (await response.json()) as {
     registered: boolean;
+    email_conflict?: boolean;
     access_token?: string;
     tenant_id?: string;
     email?: string;
@@ -352,9 +412,36 @@ export async function googleLoginLookup(
   };
 }
 
+export async function linkGoogleAccount(
+  sub: string,
+  email: string,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ linked: boolean; user_id: string; tenant_id: string; email: string }> {
+  const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google/link`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-Customer-Auth-Secret": secret,
+    },
+    body: JSON.stringify({ sub: sub.trim(), email: email.trim() }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Google link failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { linked: boolean; user_id: string; tenant_id: string; email: string };
+}
+
 export async function googleRegisterBusiness(
   payload: {
     email: string;
+    sub: string;
     owner_name: string;
     business_name: string;
     legal_name?: string;
@@ -367,6 +454,7 @@ export async function googleRegisterBusiness(
   const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google/register`, {
     method: "POST",
     cache: "no-store",
+    redirect: "error",
     headers: {
       "Content-Type": "application/json",
       "X-Customer-Auth-Secret": secret,
@@ -466,7 +554,7 @@ export const quickSetupEmployee = (body: {
   website_url?: string | null;
   update_facts?: boolean;
 }) =>
-  customerFetch<{ agent: CustomerAgent; fact_graph: FactGraphVersion }>("/onboarding/quick-setup", {
+  customerFetch<{ agent: CustomerAgent; fact_graph: FactGraphVersion | null }>("/onboarding/quick-setup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

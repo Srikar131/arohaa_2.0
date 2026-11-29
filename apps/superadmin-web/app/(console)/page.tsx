@@ -32,12 +32,21 @@ function split(ms: number | null): { value: string; unit?: string } {
 async function quickVerifyAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
-  const slug = String(form.get("slug") ?? "TENANT").trim().toUpperCase();
-  if (tenantId) {
+  if (!tenantId) {
+    redirect("/?error=Missing%20business%20ID.");
+  }
+  let ok = false;
+  let errMsg = "Could not verify KYC.";
+  try {
     await updateTenantCompliance(tenantId, {
       kyc_status: "VERIFIED",
-      a2p_declaration_ref: `VERIFIED-${slug.slice(0, 16)}`,
-    }).catch(() => undefined);
+    });
+    ok = true;
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : errMsg;
+  }
+  if (!ok) {
+    redirect(`/?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/");
   revalidatePath("/tenants");
@@ -47,8 +56,23 @@ async function quickVerifyAction(form: FormData) {
 async function quickCreditAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
-  if (tenantId) {
-    await creditTenantWallet(tenantId, 50000).catch(() => undefined);
+  const operationId = String(form.get("operation_id") ?? "").trim() || undefined;
+  if (!tenantId) {
+    redirect("/?error=Missing%20business%20ID.");
+  }
+  let ok = false;
+  let errMsg = "Could not credit business wallet.";
+  try {
+    await creditTenantWallet(tenantId, 50000, operationId);
+    ok = true;
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : errMsg;
+    errMsg = /timeout|abort/i.test(raw)
+      ? "Wallet credit timed out; check the tenant ledger before retrying."
+      : raw;
+  }
+  if (!ok) {
+    redirect(`/?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/");
   revalidatePath("/tenants");
@@ -58,9 +82,9 @@ async function quickCreditAction(form: FormData) {
 export default async function CommandDeckPage({
   searchParams,
 }: {
-  searchParams: Promise<{ hours?: string; saved?: string }>;
+  searchParams: Promise<{ hours?: string; saved?: string; error?: string }>;
 }) {
-  const { hours: rawHours, saved } = await searchParams;
+  const { hours: rawHours, saved, error } = await searchParams;
   const asked = Number(rawHours);
   const hours = RANGES.some((range) => range.hours === asked) ? asked : 24;
 
@@ -102,15 +126,23 @@ export default async function CommandDeckPage({
         </div>
       </PageHead>
 
+      {error ? (
+        <p className="notice" data-tone="bad" role="alert" style={{ marginBottom: 14 }}>
+          <span>{error}</span>
+        </p>
+      ) : null}
+
       {saved ? (
         <p className="notice" data-tone="info" style={{ marginBottom: 14 }}>
           <span>
             {saved === "verified"
-              ? "Business KYC verified and outbound calling enabled."
+              ? "Business KYC verified. Confirm A2P declaration in Tenant 360° to enable outbound lead dialing."
               : "Credited ₹500.00 to business wallet."}
           </span>
         </p>
       ) : null}
+
+      {tenantsRes.error ? <Problem error={tenantsRes.error} /> : null}
 
       {pendingKyc.length > 0 || lowBalance.length > 0 || (stats?.open_questions ?? 0) > 0 ? (
         <section className="panel" style={{ marginBottom: 20 }}>
@@ -159,13 +191,13 @@ export default async function CommandDeckPage({
                       <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
                         <form action={quickVerifyAction}>
                           <input type="hidden" name="tenant_id" value={t.tenant_id} />
-                          <input type="hidden" name="slug" value={t.slug} />
                           <button className="btn btn-small btn-primary" type="submit">
-                            Verify KYC &amp; Outbound
+                            Verify KYC
                           </button>
                         </form>
                         <form action={quickCreditAction}>
                           <input type="hidden" name="tenant_id" value={t.tenant_id} />
+                          <input type="hidden" name="operation_id" value={crypto.randomUUID()} />
                           <button className="btn btn-small" type="submit">
                             + ₹500
                           </button>
@@ -196,6 +228,7 @@ export default async function CommandDeckPage({
                         <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
                           <form action={quickCreditAction}>
                             <input type="hidden" name="tenant_id" value={t.tenant_id} />
+                            <input type="hidden" name="operation_id" value={crypto.randomUUID()} />
                             <button className="btn btn-small" type="submit">
                               + ₹500
                             </button>

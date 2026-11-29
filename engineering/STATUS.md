@@ -38,4 +38,4 @@ Commit and push to GitHub (CodeRabbit auto-reviews PRs), run `& "C:\Program File
 - 140 tracked adversarial tests remain in `tests/adversarial/carried_into_milestone_1.txt` (from Phase 0, under FR-41).
 - Native Telugu and Hindi review sheet (`engineering/review/telugu-hindi-language-review.md`) awaits founder/native review.
 - Real-time latency P50 is ~1.7–1.9 s (target 1.2 s) with occasional Vertex Gemini stalls.
-- Pre-launch external outbound lead dialing requires `kyc_status = VERIFIED`, `a2p_declaration_ref`, wallet balance, and `09:00–21:00 IST`; owner self-test calls (`Call My Phone`) work 24×7 with starter credits.
+- Standard customer external lead dialing defaults to `09:00–21:00 IST` (`TRAI_09_21_IST`) and requires `kyc_status = VERIFIED`, `a2p_declaration_ref`, and wallet balance; `ANYTIME_24X7` override is permitted for sovereign operator test runs and opted-in service/transactional campaigns with recipient consent on file. Owner self-test calls (`Call My Phone`) work 24×7 after KYC/forwarding verification.

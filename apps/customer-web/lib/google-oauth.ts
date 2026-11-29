@@ -33,10 +33,22 @@ export function googleRedirectUri(origin: string): string {
 }
 
 export function requestOrigin(request: Request): string {
+  const configured =
+    process.env.PUBLIC_CUSTOMER_ORIGIN?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall through to request origin
+    }
+  }
   const url = new URL(request.url);
-  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || url.protocol.replace(":", "");
-  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host") || url.host;
-  return `${proto}://${host}`;
+  if (process.env.TRUST_PROXY_HEADERS === "true") {
+    const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || url.protocol.replace(":", "");
+    const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host") || url.host;
+    return `${proto}://${host}`;
+  }
+  return url.origin;
 }
 
 export function signValue(payload: string): string {
@@ -75,11 +87,11 @@ export function decodeGooglePendingCookie(token: string | undefined | null): Goo
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as PendingPayload;
-    if (!parsed.email || !parsed.exp || Date.now() > parsed.exp) return null;
+    if (!parsed.email || !parsed.sub || !parsed.exp || Date.now() > parsed.exp) return null;
     return {
       email: parsed.email,
       fullName: parsed.fullName || "",
-      sub: parsed.sub || "",
+      sub: parsed.sub,
       picture: parsed.picture,
     };
   } catch {

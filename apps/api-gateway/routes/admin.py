@@ -46,16 +46,25 @@ async def overview(store: Store, hours: Annotated[int, Query(ge=1, le=24 * 30)] 
     return await store.overview(hours)
 
 
-def _fetch_worker_logs(worker_url: str, limit: int) -> tuple[list[dict[str, Any]], bool]:
+def _fetch_worker_logs(
+    worker_url: str, limit: int, *, token: str | None = None
+) -> tuple[list[dict[str, Any]], bool]:
     base = worker_url.strip().rstrip("/")
     if not base.startswith(("http://", "https://")):
         return ([], False)
-    req = urllib.request.Request(f"{base}/logs?limit={limit}", method="GET")  # noqa: S310
+    headers: dict[str, str] = {}
+    if token:
+        headers["X-Worker-Internal-Token"] = token
+    req = urllib.request.Request(f"{base}/logs?limit={limit}", headers=headers, method="GET")  # noqa: S310
     try:
         with urllib.request.urlopen(req, timeout=2.0) as resp:  # noqa: S310
             payload = json.loads(resp.read().decode("utf-8"))
+            if not isinstance(payload, dict):
+                return ([], False)
             items = payload.get("logs")
-            return (list(items) if isinstance(items, list) else [], True)
+            if not isinstance(items, list) or not all(isinstance(it, dict) for it in items):
+                return ([], False)
+            return ([dict(it) for it in items], True)
     except (urllib.error.URLError, OSError, ValueError):
         return ([], False)
 
@@ -79,8 +88,15 @@ async def system_logs(
 
     worker_reachable = True
     if src in {"all", "voice-worker"}:
-        worker_url = str(request.app.state.settings.voice_worker_url)
-        worker_items, worker_reachable = await asyncio.to_thread(_fetch_worker_logs, worker_url, limit)
+        settings = request.app.state.settings
+        worker_url = str(settings.voice_worker_url)
+        token_secret = getattr(settings, "worker_logs_token", None) or getattr(
+            settings, "admin_api_token", None
+        )
+        worker_token = token_secret.get_secret_value() if token_secret is not None else None
+        worker_items, worker_reachable = await asyncio.to_thread(
+            _fetch_worker_logs, worker_url, limit, token=worker_token
+        )
         merged.extend(worker_items)
 
     if src in {"all", "audit"} and hasattr(store, "recent_audit_logs"):
@@ -144,6 +160,19 @@ async def create_tenant_agent(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(err)) from None
 
 
+def _parse_operation_id(request: Request, body: dict[str, Any] | None) -> uuid.UUID | None:
+    raw = (body or {}).get("operation_id") or request.headers.get("x-idempotency-key")
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        return uuid.UUID(text)
+    except ValueError:
+        return uuid.uuid5(uuid.NAMESPACE_URL, f"arohha-admin-op:{text}")
+
+
 @router.post("/tenants/{tenant_id}/unlock-all")
 async def sovereign_unlock_tenant(
     request: Request,
@@ -154,11 +183,13 @@ async def sovereign_unlock_tenant(
     raw_credit = (body or {}).get("credit_paise", 50000)
     if not isinstance(raw_credit, int) or isinstance(raw_credit, bool) or raw_credit < 0:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "credit_paise must be >= 0 integer")
+    operation_id = _parse_operation_id(request, body)
     settings = request.app.state.settings
     try:
         return await store.sovereign_unlock_tenant(
             tenant_id,
             credit_paise=raw_credit,
+            operation_id=operation_id,
             redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
             redis_remap_host=settings.redis_cluster_remap_host,
         )
@@ -186,17 +217,25 @@ async def launch_tenant_campaign(
     leads_raw = body.get("leads")
     if not isinstance(leads_raw, list) or not leads_raw:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "at least 1 lead is required")
+    if any(not isinstance(item, dict) for item in leads_raw):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "each lead entry must be an object")
+    raw_window = body.get("calling_window")
+    if raw_window is not None and not isinstance(raw_window, str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "calling_window must be a string or null")
+    raw_start = body.get("start_immediately", True)
+    if not isinstance(raw_start, bool):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start_immediately must be a boolean")
     lead_store: LeadStore | None = getattr(request.app.state, "lead_store", None)
     try:
         return await store.launch_tenant_campaign(
             tenant_id,
             name=name,
             agent_id=agent_uuid,
-            calling_window=str(body.get("calling_window") or "ANYTIME_24X7"),
+            calling_window=raw_window if raw_window is not None else "ANYTIME_24X7",
             call_category=str(body.get("call_category") or "SERVICE"),
             trai_route=str(body.get("trai_route") or "1600"),
             leads_input=leads_raw,
-            start_immediately=bool(body.get("start_immediately", True)),
+            start_immediately=raw_start,
             lead_store=lead_store,
         )
     except LookupError as err:
@@ -213,13 +252,16 @@ async def update_tenant_campaign(
     campaign_id: uuid.UUID,
     body: Annotated[dict[str, Any], Body()],
 ) -> dict[str, Any]:
+    raw_window = body.get("calling_window")
+    if raw_window is not None and not isinstance(raw_window, str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "calling_window must be a string or null")
     lead_store: LeadStore | None = getattr(request.app.state, "lead_store", None)
     try:
         updated = await store.set_tenant_campaign_status(
             tenant_id,
             campaign_id,
             status=str(body.get("status") or "RUNNING"),
-            calling_window=body.get("calling_window"),
+            calling_window=raw_window,
             lead_store=lead_store,
         )
     except ValueError as err:
@@ -296,11 +338,13 @@ async def credit_tenant(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "amount_paise must be a positive whole number"
         )
+    operation_id = _parse_operation_id(request, body)
     settings = request.app.state.settings
     try:
         return await store.credit_tenant_wallet(
             tenant_id,
             raw_amount,
+            operation_id=operation_id,
             redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
             redis_remap_host=settings.redis_cluster_remap_host,
         )
@@ -335,6 +379,7 @@ async def update_tenant_compliance(
             tenant_id,
             kyc_status=kyc_status,
             a2p_declaration_ref=declaration,
+            update_a2p_declaration="a2p_declaration_ref" in body,
             dlt_entity_id=dlt_id,
             account_status=account_status,
         )

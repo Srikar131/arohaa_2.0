@@ -10,6 +10,18 @@ from typing import Any
 import asyncpg
 
 _SUBPAISE_PER_PAISA = 10_000
+_BIGINT_MAX = 9_223_372_036_854_775_807
+_JSON_DECODE_KEYS = frozenset(
+    {
+        "voice_profile",
+        "features",
+        "telco_rates_subpaise",
+        "asr_rates_subpaise_per_sec",
+        "llm_rates_subpaise_per_1m",
+        "tts_rates_subpaise_per_char",
+        "whatsapp_rates_subpaise",
+    }
+)
 _INDIA_TTS_ENGINES = frozenset({"sarvam", "sarvam_clone"})
 _EMOTIONS = frozenset({"WARM_FRIENDLY", "ENERGETIC_SALES", "CALM_PROFESSIONAL", "EMPATHETIC_SUPPORT"})
 _VOICE_LANGS = ("te-IN", "hi-IN", "en-IN")
@@ -83,7 +95,7 @@ def _to_json(row: asyncpg.Record) -> dict[str, Any]:
             out[k] = v.isoformat()
         elif hasattr(v, "quantize"):
             out[k] = float(v)
-        elif k == "voice_profile" and isinstance(v, str):
+        elif k in _JSON_DECODE_KEYS and isinstance(v, str):
             out[k] = json.loads(v)
         else:
             out[k] = v
@@ -286,22 +298,20 @@ class FinOpsStore:
         raw_features = body.get("features")
         incoming_features: dict[str, Any] = dict(raw_features) if isinstance(raw_features, dict) else {}
         if "signup_bonus_paise" in incoming_features:
-            bonus = int(incoming_features["signup_bonus_paise"])
-            if bonus < 0:
-                raise ValueError("signup_bonus_paise must be 0 or greater")
-            incoming_features["signup_bonus_paise"] = bonus
+            raw_bonus = incoming_features["signup_bonus_paise"]
+            if (
+                raw_bonus is None
+                or isinstance(raw_bonus, bool)
+                or not isinstance(raw_bonus, int)
+                or raw_bonus < 0
+                or raw_bonus > _BIGINT_MAX
+            ):
+                raise ValueError(
+                    "signup_bonus_paise must be a whole integer between 0 and 9223372036854775807"
+                )
+            incoming_features["signup_bonus_paise"] = raw_bonus
         pool = await self._get_pool()
         async with pool.acquire() as conn:
-            existing_features = await conn.fetchval(
-                "SELECT features FROM billing_plans WHERE slug = $1",
-                str(body["slug"]),
-            )
-            merged_features: dict[str, Any] = {}
-            if isinstance(existing_features, str):
-                merged_features = json.loads(existing_features)
-            elif isinstance(existing_features, dict):
-                merged_features = dict(existing_features)
-            merged_features.update(incoming_features)
             row = await conn.fetchrow(
                 "INSERT INTO billing_plans ("
                 "  slug, display_name, billing_mode, monthly_base_fee_paise, rate_per_minute_paise, "
@@ -315,7 +325,7 @@ class FinOpsStore:
                 "  included_minutes = EXCLUDED.included_minutes, "
                 "  max_concurrent_calls = EXCLUDED.max_concurrent_calls, "
                 "  max_agents = EXCLUDED.max_agents, "
-                "  features = EXCLUDED.features, "
+                "  features = COALESCE(billing_plans.features, '{}'::jsonb) || EXCLUDED.features, "
                 "  voice_profile = COALESCE($12::jsonb, billing_plans.voice_profile), "
                 "  is_active = EXCLUDED.is_active "
                 "RETURNING plan_id, slug, display_name, billing_mode, monthly_base_fee_paise, "
@@ -329,7 +339,7 @@ class FinOpsStore:
                 int(body.get("included_minutes", 0)),
                 int(body.get("max_concurrent_calls", 5)),
                 int(body.get("max_agents", 3)),
-                json.dumps(merged_features),
+                json.dumps(incoming_features),
                 json.dumps(voice_profile),
                 bool(body.get("is_active", True)),
                 json.dumps(voice_profile) if body.get("voice_profile") is not None else None,

@@ -43,8 +43,15 @@ async function savePlanAction(form: FormData) {
   if (!Number.isFinite(pace) || pace < 0.75 || pace > 1.35) {
     redirect("/plans?error=Speaking%20speed%20must%20be%20between%200.75%20and%201.35.");
   }
-  const bonusInr = Number(form.get("signup_bonus_inr") ?? 50);
-  const signupBonusPaise = Number.isFinite(bonusInr) && bonusInr >= 0 ? Math.round(bonusInr * 100) : 5000;
+  const rawBonus = form.get("signup_bonus_inr");
+  let signupBonusPaise = 5000;
+  if (rawBonus !== null && String(rawBonus).trim() !== "") {
+    const bonusInr = Number(String(rawBonus).trim());
+    if (!Number.isFinite(bonusInr) || bonusInr < 0 || bonusInr > 10_000_000) {
+      redirect("/plans?error=Signup%20free%20credits%20must%20be%200%20or%20greater.");
+    }
+    signupBonusPaise = Math.round(bonusInr * 100);
+  }
   let ok = false;
   let errMsg = "Could not save plan.";
   try {

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { CallsTable } from "@/components/calls-table";
-import { Badge, Empty, Metric, PageHead } from "@/components/ui";
+import { attempt, Badge, Empty, Metric, PageHead, Problem } from "@/components/ui";
 import {
   assignTenantDid,
   assignTenantPlan,
+  BackendError,
   createTenantAgent,
   creditTenantWallet,
   getBillingPlans,
@@ -26,71 +27,121 @@ import { dateTime, language, percent, rupees, rupeesFromSubpaise } from "@/lib/f
 export const metadata: Metadata = { title: "Tenant 360° Throne" };
 export const dynamic = "force-dynamic";
 
+function errText(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+async function runTenantMutation(
+  tenantId: string,
+  fn: () => Promise<unknown>,
+  savedMessage: string,
+  fallbackError: string,
+) {
+  let ok = false;
+  let errMsg = fallbackError;
+  try {
+    await fn();
+    ok = true;
+  } catch (err) {
+    errMsg = errText(err, fallbackError);
+  }
+  if (!ok) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=${encodeURIComponent(errMsg)}`);
+  }
+  revalidatePath(`/tenants/${tenantId}`);
+  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=${encodeURIComponent(savedMessage)}`);
+}
+
 async function creditAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const amountPaise = Math.round(Number(form.get("amount_inr")) * 100);
-  if (tenantId && Number.isFinite(amountPaise) && amountPaise > 0) {
-    await creditTenantWallet(tenantId, amountPaise).catch(() => undefined);
+  const operationId = String(form.get("operation_id") ?? "").trim() || undefined;
+  if (!tenantId || !Number.isFinite(amountPaise) || amountPaise <= 0) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=Enter%20a%20positive%20credit%20amount.`);
   }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Wallet%20credited`);
+  await runTenantMutation(
+    tenantId,
+    () => creditTenantWallet(tenantId, amountPaise, operationId),
+    "Wallet credited",
+    "Could not credit wallet.",
+  );
 }
 
 async function switchPlanAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const planSlug = String(form.get("plan_slug") ?? "").trim();
-  if (tenantId && planSlug) {
-    await assignTenantPlan(tenantId, planSlug).catch(() => undefined);
+  if (!tenantId || !planSlug) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=Select%20a%20valid%20plan.`);
   }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Plan%20updated`);
+  await runTenantMutation(
+    tenantId,
+    () => assignTenantPlan(tenantId, planSlug),
+    "Plan updated",
+    "Could not assign plan.",
+  );
 }
 
 async function complianceAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
-  if (tenantId) {
-    await updateTenantCompliance(tenantId, {
-      kyc_status: String(form.get("kyc_status") ?? "VERIFIED"),
-      a2p_declaration_ref: String(form.get("a2p_declaration_ref") ?? "").trim() || null,
-      dlt_entity_id: String(form.get("dlt_entity_id") ?? "").trim() || null,
-      account_status: (String(form.get("account_status") ?? "ACTIVE") as "ACTIVE" | "OFFBOARDED"),
-    }).catch(() => undefined);
+  if (!tenantId) {
+    redirect("/tenants");
   }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Compliance%20updated`);
+  await runTenantMutation(
+    tenantId,
+    () =>
+      updateTenantCompliance(tenantId, {
+        kyc_status: String(form.get("kyc_status") ?? "VERIFIED"),
+        a2p_declaration_ref: String(form.get("a2p_declaration_ref") ?? "").trim() || null,
+        dlt_entity_id: String(form.get("dlt_entity_id") ?? "").trim() || null,
+        account_status: String(form.get("account_status") ?? "ACTIVE") as "ACTIVE" | "OFFBOARDED",
+      }),
+    "Compliance updated",
+    "Could not update compliance.",
+  );
 }
 
 async function assignDidAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const numberId = String(form.get("number_id") ?? "").trim();
-  if (tenantId && numberId) {
-    await assignTenantDid(tenantId, numberId).catch(() => undefined);
+  if (!tenantId || !numberId) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=Select%20a%20number%20to%20assign.`);
   }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Number%20assigned`);
+  await runTenantMutation(
+    tenantId,
+    () => assignTenantDid(tenantId, numberId),
+    "Number assigned",
+    "Could not assign number.",
+  );
 }
 
 async function releaseDidAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const numberId = String(form.get("number_id") ?? "").trim();
-  if (tenantId && numberId) {
-    await releaseTenantDid(tenantId, numberId).catch(() => undefined);
+  if (!tenantId || !numberId) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=Missing%20number%20ID.`);
   }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Number%20released`);
+  await runTenantMutation(
+    tenantId,
+    () => releaseTenantDid(tenantId, numberId),
+    "Number released",
+    "Could not release number.",
+  );
 }
 
 async function seedPoolAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
-  await seedDidPool().catch(() => undefined);
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=DID%20pool%20seeded`);
+  await runTenantMutation(
+    tenantId,
+    () => seedDidPool(),
+    "DID pool seeded",
+    "Could not seed DID pool.",
+  );
 }
 
 async function updateAgentAction(form: FormData) {
@@ -107,50 +158,93 @@ async function updateAgentAction(form: FormData) {
       ? [primaryLanguage]
       : Array.from(new Set([primaryLanguage, "te-IN", "hi-IN", "en-IN"]));
   let liveTools: Array<Record<string, unknown>> = [];
+  let toolsValid = false;
   try {
     const rawTools = JSON.parse(String(form.get("live_tools_json") ?? "[]")) as unknown;
-    if (Array.isArray(rawTools)) {
-      liveTools = rawTools.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"));
+    if (
+      Array.isArray(rawTools) &&
+      rawTools.every(
+        (item) =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          !Array.isArray(item) &&
+          typeof (item as Record<string, unknown>).name === "string" &&
+          typeof (item as Record<string, unknown>).endpoint_url === "string",
+      )
+    ) {
+      liveTools = rawTools as Array<Record<string, unknown>>;
+      toolsValid = true;
     }
   } catch {
-    liveTools = [];
+    toolsValid = false;
+  }
+  if (!toolsValid) {
+    redirect(
+      `/tenants/${encodeURIComponent(tenantId)}?error=${encodeURIComponent(
+        "Invalid Live HTTP Tool Connectors JSON: expected an array of objects with name and endpoint_url.",
+      )}`,
+    );
   }
   const liveToolNames = liveTools.map((t) => String(t.name ?? "").trim()).filter(Boolean);
-  if (tenantId && agentId) {
-    await updateTenantAgent(tenantId, agentId, {
-      name: String(form.get("name") ?? "").trim(),
-      role: String(form.get("role") ?? "OUTBOUND_SALES"),
-      persona_name: String(form.get("persona_name") ?? "").trim(),
-      primary_language: primaryLanguage,
-      supported_languages: supported,
-      system_instructions: String(form.get("system_instructions") ?? "").trim(),
-      voice_config: {
-        language_mode: languageMode,
-        asr_language: languageMode === "STRICT" ? primaryLanguage : "auto",
-        emotion,
-        pace,
-        barge_in: bargeIn,
-      },
-      trigger_config: { live_tools: liveTools },
-      tools_enabled: Array.from(
-        new Set(["capture_lead_details", "book_appointment", "schedule_callback", ...liveToolNames]),
-      ),
-      is_active: form.get("is_active") === "true",
-    }).catch(() => undefined);
-  }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=AI%20employee%20updated`);
+  await runTenantMutation(
+    tenantId,
+    async () => {
+      const currentDetail = await getTenantDetail(tenantId);
+      const existingAgent = currentDetail.agents.find((a) => a.agent_id === agentId);
+      const existingVc = existingAgent?.voice_config ?? {};
+      const existingTc = existingAgent?.trigger_config ?? {};
+      const priorLiveToolNames = new Set(
+        (existingTc.live_tools ?? [])
+          .map((t) => String((t as { name?: unknown }).name ?? "").trim())
+          .filter(Boolean),
+      );
+      const retainedTools = (existingAgent?.tools_enabled ?? []).filter(
+        (name) => !priorLiveToolNames.has(name),
+      );
+      await updateTenantAgent(tenantId, agentId, {
+        name: String(form.get("name") ?? "").trim(),
+        role: String(form.get("role") ?? "OUTBOUND_SALES"),
+        persona_name: String(form.get("persona_name") ?? "").trim(),
+        primary_language: primaryLanguage,
+        supported_languages: supported,
+        system_instructions: String(form.get("system_instructions") ?? "").trim(),
+        voice_config: {
+          ...existingVc,
+          language_mode: languageMode,
+          asr_language: languageMode === "STRICT" ? primaryLanguage : "auto",
+          emotion,
+          pace,
+          barge_in: bargeIn,
+        },
+        trigger_config: { ...existingTc, live_tools: liveTools },
+        tools_enabled: Array.from(
+          new Set([
+            ...retainedTools,
+            "capture_lead_details",
+            "book_appointment",
+            "schedule_callback",
+            ...liveToolNames,
+          ]),
+        ),
+        is_active: form.get("is_active") === "true",
+      });
+    },
+    "AI employee updated",
+    "Could not update AI employee.",
+  );
 }
 
 async function sovereignUnlockAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const creditInr = Math.max(0, Math.round(Number(form.get("credit_inr") ?? "500") || 0));
-  if (tenantId) {
-    await sovereignUnlockTenant(tenantId, creditInr * 100).catch(() => undefined);
-  }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=All%20restrictions%20unlocked`);
+  const operationId = String(form.get("operation_id") ?? "").trim() || undefined;
+  await runTenantMutation(
+    tenantId,
+    () => sovereignUnlockTenant(tenantId, creditInr * 100, operationId),
+    "All restrictions unlocked",
+    "Could not unlock tenant limits.",
+  );
 }
 
 async function createAgentAction(form: FormData) {
@@ -162,27 +256,29 @@ async function createAgentAction(form: FormData) {
     languageMode === "STRICT"
       ? [primaryLanguage]
       : Array.from(new Set([primaryLanguage, "te-IN", "hi-IN", "en-IN"]));
-  if (tenantId) {
-    await createTenantAgent(tenantId, {
-      name: String(form.get("name") ?? "AI Voice Specialist").trim(),
-      role: String(form.get("role") ?? "OUTBOUND_SALES"),
-      persona_name: String(form.get("persona_name") ?? "Kavya").trim(),
-      primary_language: primaryLanguage,
-      supported_languages: supported,
-      voice_config: {
-        gender: String(form.get("gender") ?? "female"),
-        language_mode: languageMode,
-        asr_language: languageMode === "STRICT" ? primaryLanguage : "auto",
-        emotion: String(form.get("emotion") ?? "WARM_FRIENDLY"),
-        pace: Number(form.get("pace") ?? "1") || 1.0,
-        barge_in: form.get("barge_in") !== "false",
-      },
-      system_instructions: String(form.get("system_instructions") ?? "").trim(),
-      is_active: true,
-    }).catch(() => undefined);
-  }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=AI%20employee%20created`);
+  await runTenantMutation(
+    tenantId,
+    () =>
+      createTenantAgent(tenantId, {
+        name: String(form.get("name") ?? "AI Voice Specialist").trim(),
+        role: String(form.get("role") ?? "OUTBOUND_SALES"),
+        persona_name: String(form.get("persona_name") ?? "Kavya").trim(),
+        primary_language: primaryLanguage,
+        supported_languages: supported,
+        voice_config: {
+          gender: String(form.get("gender") ?? "female"),
+          language_mode: languageMode,
+          asr_language: languageMode === "STRICT" ? primaryLanguage : "auto",
+          emotion: String(form.get("emotion") ?? "WARM_FRIENDLY"),
+          pace: Number(form.get("pace") ?? "1") || 1.0,
+          barge_in: form.get("barge_in") !== "false",
+        },
+        system_instructions: String(form.get("system_instructions") ?? "").trim(),
+        is_active: true,
+      }),
+    "AI employee created",
+    "Could not create AI employee.",
+  );
 }
 
 function parseCampaignLines(raw: string): Array<{ phone: string; name?: string; note?: string }> {
@@ -205,8 +301,14 @@ async function launchCampaignAction(form: FormData) {
   "use server";
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const leads = parseCampaignLines(String(form.get("leads_text") ?? ""));
-  if (tenantId && leads.length > 0) {
-    await launchTenantCampaign(tenantId, {
+  if (!tenantId || leads.length === 0) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=Enter%20at%20least%20one%20phone%20number.`);
+  }
+  let ok = false;
+  let savedMsg = "Bulk campaign launched";
+  let errMsg = "Could not launch bulk campaign.";
+  try {
+    const res = await launchTenantCampaign(tenantId, {
       name: String(form.get("name") ?? "Operator Bulk Test").trim(),
       agent_id: String(form.get("agent_id") ?? "").trim() || null,
       calling_window:
@@ -215,10 +317,29 @@ async function launchCampaignAction(form: FormData) {
           : "ANYTIME_24X7",
       leads,
       start_immediately: true,
-    }).catch(() => undefined);
+    });
+    const accepted = res.added + res.updated;
+    const rejectedDesc = res.invalid
+      .slice(0, 5)
+      .map((r) => `row ${r.row} (${r.error})`)
+      .join("; ");
+    if (accepted === 0) {
+      errMsg = `No numbers were accepted${rejectedDesc ? `: ${rejectedDesc}` : "."}`;
+    } else {
+      ok = true;
+      savedMsg =
+        res.invalid.length > 0
+          ? `Campaign launched with ${accepted} accepted; ${res.invalid.length} rejected (${rejectedDesc})`
+          : `Bulk campaign launched (${accepted} leads queued)`;
+    }
+  } catch (err) {
+    errMsg = errText(err, errMsg);
+  }
+  if (!ok) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Bulk%20campaign%20launched`);
+  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=${encodeURIComponent(savedMsg)}`);
 }
 
 async function toggleCampaignAction(form: FormData) {
@@ -230,14 +351,16 @@ async function toggleCampaignAction(form: FormData) {
     | "TRAI_09_21_IST"
     | "ANYTIME_24X7"
     | "";
-  if (tenantId && campaignId) {
-    await updateTenantCampaign(tenantId, campaignId, {
-      status,
-      ...(callingWindow ? { calling_window: callingWindow } : {}),
-    }).catch(() => undefined);
-  }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Campaign%20updated`);
+  await runTenantMutation(
+    tenantId,
+    () =>
+      updateTenantCampaign(tenantId, campaignId, {
+        status,
+        ...(callingWindow ? { calling_window: callingWindow } : {}),
+      }),
+    "Campaign updated",
+    "Could not update campaign.",
+  );
 }
 
 async function replyEscAction(form: FormData) {
@@ -245,15 +368,20 @@ async function replyEscAction(form: FormData) {
   const tenantId = String(form.get("tenant_id") ?? "").trim();
   const escId = String(form.get("escalation_id") ?? "").trim();
   const replyText = String(form.get("reply_text") ?? "").trim();
-  if (escId && replyText) {
-    await replyToEscalation(escId, {
-      reply_text: replyText,
-      save_to_fact_graph: true,
-      schedule_callback: false,
-    }).catch(() => undefined);
+  if (!escId || !replyText) {
+    redirect(`/tenants/${encodeURIComponent(tenantId)}?error=Enter%20a%20reply%20first.`);
   }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(`/tenants/${encodeURIComponent(tenantId)}?saved=Escalation%20resolved`);
+  await runTenantMutation(
+    tenantId,
+    () =>
+      replyToEscalation(escId, {
+        reply_text: replyText,
+        save_to_fact_graph: true,
+        schedule_callback: false,
+      }),
+    "Escalation resolved",
+    "Could not save escalation reply.",
+  );
 }
 
 export default async function TenantThronePage({
@@ -261,16 +389,23 @@ export default async function TenantThronePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   const { id } = await params;
-  const { saved } = await searchParams;
+  const { saved, error } = await searchParams;
 
-  const [detail, plans] = await Promise.all([
-    getTenantDetail(id).catch(() => null),
+  const [detailRes, plans] = await Promise.all([
+    attempt(() => getTenantDetail(id)),
     getBillingPlans().catch(() => []),
   ]);
 
+  if (detailRes.error) {
+    if (detailRes.error instanceof BackendError && detailRes.error.status === 404) {
+      notFound();
+    }
+    return <Problem error={detailRes.error} />;
+  }
+  const detail = detailRes.data;
   if (!detail) {
     notFound();
   }
@@ -296,6 +431,7 @@ export default async function TenantThronePage({
           <form action={sovereignUnlockAction}>
             <input type="hidden" name="tenant_id" value={t.tenant_id} />
             <input type="hidden" name="credit_inr" value="500" />
+            <input type="hidden" name="operation_id" value={crypto.randomUUID()} />
             <button className="btn btn-primary" type="submit">
               Unlock All Limits + ₹500
             </button>
@@ -307,6 +443,12 @@ export default async function TenantThronePage({
           </form>
         </div>
       </PageHead>
+
+      {error ? (
+        <p className="notice" data-tone="bad" role="alert" style={{ marginBottom: 14 }}>
+          <span>{error}</span>
+        </p>
+      ) : null}
 
       {saved ? (
         <p className="notice" data-tone="info" style={{ marginBottom: 14 }}>
@@ -353,9 +495,10 @@ export default async function TenantThronePage({
           <div className="panel-body stack">
             <form action={creditAction} className="filters" style={{ marginBottom: 0 }}>
               <input type="hidden" name="tenant_id" value={t.tenant_id} />
+              <input type="hidden" name="operation_id" value={crypto.randomUUID()} />
               <div className="field" style={{ width: 150 }}>
                 <label htmlFor="credit_inr">Credit Wallet (INR)</label>
-                <input id="credit_inr" name="amount_inr" type="number" min={10} step={50} defaultValue={500} className="input mono" />
+                <input id="credit_inr" name="amount_inr" type="number" min={10} step={10} defaultValue={500} className="input mono" />
               </div>
               <button className="btn btn-primary" type="submit">
                 + Credit Funds
@@ -547,16 +690,16 @@ export default async function TenantThronePage({
                   <div className="panel-body stack">
                     <div className="filters" style={{ marginBottom: 0 }}>
                       <div className="field">
-                        <label>Persona</label>
-                        <input name="persona_name" defaultValue={a.persona_name} className="input" required />
+                        <label htmlFor={`persona-${a.agent_id}`}>Persona</label>
+                        <input id={`persona-${a.agent_id}`} name="persona_name" defaultValue={a.persona_name} className="input" required />
                       </div>
                       <div className="field">
-                        <label>Title</label>
-                        <input name="name" defaultValue={a.name} className="input" required />
+                        <label htmlFor={`title-${a.agent_id}`}>Title</label>
+                        <input id={`title-${a.agent_id}`} name="name" defaultValue={a.name} className="input" required />
                       </div>
                       <div className="field">
-                        <label>Role</label>
-                        <select name="role" defaultValue={a.role} className="select">
+                        <label htmlFor={`role-${a.agent_id}`}>Role</label>
+                        <select id={`role-${a.agent_id}`} name="role" defaultValue={a.role} className="select">
                           <option value="OUTBOUND_SALES">OUTBOUND_SALES</option>
                           <option value="INBOUND_RECEPTIONIST">INBOUND_RECEPTIONIST</option>
                           <option value="SPEED_TO_LEAD">SPEED_TO_LEAD</option>
@@ -566,23 +709,23 @@ export default async function TenantThronePage({
                         </select>
                       </div>
                       <div className="field">
-                        <label>Primary Language</label>
-                        <select name="primary_language" defaultValue={a.primary_language} className="select">
+                        <label htmlFor={`lang-${a.agent_id}`}>Primary Language</label>
+                        <select id={`lang-${a.agent_id}`} name="primary_language" defaultValue={a.primary_language} className="select">
                           <option value="te-IN">Telugu (te-IN)</option>
                           <option value="hi-IN">Hindi (hi-IN)</option>
                           <option value="en-IN">English (en-IN)</option>
                         </select>
                       </div>
                       <div className="field">
-                        <label>Language Mode</label>
-                        <select name="language_mode" defaultValue={langMode} className="select">
+                        <label htmlFor={`mode-${a.agent_id}`}>Language Mode</label>
+                        <select id={`mode-${a.agent_id}`} name="language_mode" defaultValue={langMode} className="select">
                           <option value="AUTO">AUTO (Multilingual Switch)</option>
                           <option value="STRICT">STRICT (Locked)</option>
                         </select>
                       </div>
                       <div className="field">
-                        <label>Emotion</label>
-                        <select name="emotion" defaultValue={emotion} className="select">
+                        <label htmlFor={`emotion-${a.agent_id}`}>Emotion</label>
+                        <select id={`emotion-${a.agent_id}`} name="emotion" defaultValue={emotion} className="select">
                           <option value="WARM_FRIENDLY">Warm &amp; Friendly</option>
                           <option value="CALM_EMPATHETIC">Calm &amp; Empathetic</option>
                           <option value="CONFIDENT_CONSULTATIVE">Confident Consultative</option>
@@ -590,35 +733,35 @@ export default async function TenantThronePage({
                         </select>
                       </div>
                       <div className="field">
-                        <label>Pace</label>
-                        <select name="pace" defaultValue={pace} className="select">
+                        <label htmlFor={`pace-${a.agent_id}`}>Pace</label>
+                        <select id={`pace-${a.agent_id}`} name="pace" defaultValue={pace} className="select">
                           <option value="0.9">0.9x</option>
                           <option value="1">1.0x</option>
                           <option value="1.08">1.08x</option>
                         </select>
                       </div>
                       <div className="field">
-                        <label>Interruptions</label>
-                        <select name="barge_in" defaultValue={bargeIn} className="select">
+                        <label htmlFor={`barge-${a.agent_id}`}>Interruptions</label>
+                        <select id={`barge-${a.agent_id}`} name="barge_in" defaultValue={bargeIn} className="select">
                           <option value="true">Enabled</option>
                           <option value="false">Disabled</option>
                         </select>
                       </div>
                       <div className="field">
-                        <label>Status</label>
-                        <select name="is_active" defaultValue={a.is_active ? "true" : "false"} className="select">
+                        <label htmlFor={`status-${a.agent_id}`}>Status</label>
+                        <select id={`status-${a.agent_id}`} name="is_active" defaultValue={a.is_active ? "true" : "false"} className="select">
                           <option value="true">Active</option>
                           <option value="false">Paused</option>
                         </select>
                       </div>
                     </div>
                     <div className="field">
-                      <label>System Instructions</label>
-                      <textarea name="system_instructions" defaultValue={a.system_instructions} className="textarea" rows={2} />
+                      <label htmlFor={`instr-${a.agent_id}`}>System Instructions</label>
+                      <textarea id={`instr-${a.agent_id}`} name="system_instructions" defaultValue={a.system_instructions} className="textarea" rows={2} />
                     </div>
                     <div className="field">
-                      <label>Live HTTP Tool Connectors JSON</label>
-                      <textarea name="live_tools_json" defaultValue={liveToolsJson} className="textarea mono" rows={3} />
+                      <label htmlFor={`tools-${a.agent_id}`}>Live HTTP Tool Connectors JSON</label>
+                      <textarea id={`tools-${a.agent_id}`} name="live_tools_json" defaultValue={liveToolsJson} className="textarea mono" rows={3} />
                     </div>
                     <div>
                       <button className="btn btn-primary btn-small" type="submit">
@@ -639,47 +782,48 @@ export default async function TenantThronePage({
             <div className="panel-body stack">
               <div className="filters" style={{ marginBottom: 0 }}>
                 <div className="field">
-                  <label>Persona</label>
-                  <input name="persona_name" defaultValue="Kavya" className="input" required />
+                  <label htmlFor="new_agent_persona">Persona</label>
+                  <input id="new_agent_persona" name="persona_name" defaultValue="Kavya" className="input" required />
                 </div>
                 <div className="field">
-                  <label>Title</label>
-                  <input name="name" defaultValue="Outbound Voice Specialist" className="input" required />
+                  <label htmlFor="new_agent_title">Title</label>
+                  <input id="new_agent_title" name="name" defaultValue="Outbound Voice Specialist" className="input" required />
                 </div>
                 <div className="field">
-                  <label>Role</label>
-                  <select name="role" defaultValue="OUTBOUND_SALES" className="select">
+                  <label htmlFor="new_agent_role">Role</label>
+                  <select id="new_agent_role" name="role" defaultValue="OUTBOUND_SALES" className="select">
                     <option value="OUTBOUND_SALES">OUTBOUND_SALES</option>
                     <option value="INBOUND_RECEPTIONIST">INBOUND_RECEPTIONIST</option>
                     <option value="SPEED_TO_LEAD">SPEED_TO_LEAD</option>
                   </select>
                 </div>
                 <div className="field">
-                  <label>Language</label>
-                  <select name="primary_language" defaultValue="te-IN" className="select">
+                  <label htmlFor="new_agent_lang">Language</label>
+                  <select id="new_agent_lang" name="primary_language" defaultValue="te-IN" className="select">
                     <option value="te-IN">Telugu (te-IN)</option>
                     <option value="hi-IN">Hindi (hi-IN)</option>
                     <option value="en-IN">English (en-IN)</option>
                   </select>
                 </div>
                 <div className="field">
-                  <label>Mode</label>
-                  <select name="language_mode" defaultValue="AUTO" className="select">
+                  <label htmlFor="new_agent_mode">Mode</label>
+                  <select id="new_agent_mode" name="language_mode" defaultValue="AUTO" className="select">
                     <option value="AUTO">AUTO (Multilingual)</option>
                     <option value="STRICT">STRICT (Locked)</option>
                   </select>
                 </div>
                 <div className="field">
-                  <label>Gender</label>
-                  <select name="gender" defaultValue="female" className="select">
+                  <label htmlFor="new_agent_gender">Gender</label>
+                  <select id="new_agent_gender" name="gender" defaultValue="female" className="select">
                     <option value="female">Female</option>
                     <option value="male">Male</option>
                   </select>
                 </div>
               </div>
               <div className="field">
-                <label>System Instructions</label>
+                <label htmlFor="new_agent_instr">System Instructions</label>
                 <textarea
+                  id="new_agent_instr"
                   name="system_instructions"
                   defaultValue="Greet callers warmly, detect their language automatically, answer from verified facts, and offer help cleanly."
                   className="textarea"
@@ -730,12 +874,12 @@ export default async function TenantThronePage({
             <div className="panel-body stack">
               <div className="filters" style={{ marginBottom: 0 }}>
                 <div className="field" style={{ flex: 1 }}>
-                  <label>Campaign Name</label>
-                  <input name="name" defaultValue="Founder Live Plivo Test" className="input" required />
+                  <label htmlFor="camp_name">Campaign Name</label>
+                  <input id="camp_name" name="name" defaultValue="Founder Live Plivo Test" className="input" required />
                 </div>
                 <div className="field" style={{ flex: 1 }}>
-                  <label>Assign AI Employee</label>
-                  <select name="agent_id" defaultValue={detail.agents[0]?.agent_id ?? ""} className="select">
+                  <label htmlFor="camp_agent_id">Assign AI Employee</label>
+                  <select id="camp_agent_id" name="agent_id" defaultValue={detail.agents[0]?.agent_id ?? ""} className="select">
                     <option value="">Default Active Employee</option>
                     {detail.agents.map((a) => (
                       <option key={a.agent_id} value={a.agent_id}>
@@ -745,16 +889,17 @@ export default async function TenantThronePage({
                   </select>
                 </div>
                 <div className="field" style={{ width: 210 }}>
-                  <label>Calling Window</label>
-                  <select name="calling_window" defaultValue="ANYTIME_24X7" className="select">
+                  <label htmlFor="camp_window">Calling Window</label>
+                  <select id="camp_window" name="calling_window" defaultValue="ANYTIME_24X7" className="select">
                     <option value="ANYTIME_24X7">24/7 Anytime (Unrestricted)</option>
                     <option value="TRAI_09_21_IST">09:00–21:00 IST</option>
                   </select>
                 </div>
               </div>
               <div className="field">
-                <label>Numbers List (one per line: phone, name, optional note)</label>
+                <label htmlFor="camp_leads_text">Numbers List (one per line: phone, name, optional note)</label>
                 <textarea
+                  id="camp_leads_text"
                   name="leads_text"
                   rows={4}
                   placeholder={"+919848012345, Ravi, Interested in demo"}

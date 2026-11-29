@@ -78,6 +78,7 @@ async function googleRegisterAction(form: FormData) {
   try {
     const created = await googleRegisterBusiness({
       email: profile.email,
+      sub: profile.sub,
       owner_name: ownerName,
       business_name: businessName,
       legal_name: legalName || businessName,

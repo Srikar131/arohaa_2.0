@@ -40,6 +40,10 @@ set_line ADMIN_API_TOKEN "$(openssl rand -hex 32)"
 set_line CONSOLE_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=')"
 set_line CONSOLE_SESSION_SECRET "$(openssl rand -hex 32)"
 set_line CUSTOMER_SESSION_SECRET "$(openssl rand -hex 32)"
+worker_logs_token="$(grep "^WORKER_LOGS_TOKEN=" "$voice_env" | head -n 1 | cut -d= -f2- || true)"
+if [ -n "$worker_logs_token" ]; then
+  set_line WORKER_LOGS_TOKEN "$worker_logs_token"
+fi
 
 compose() {
   sudo docker compose --env-file "$stack_env" --env-file "$voice_env" -f "$compose_file" "$@"

@@ -759,6 +759,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
 
     class _FakeCustomerStore:
         async def register_business(self, **kwargs: Any) -> dict[str, Any]:
+            assert "default_starter_credits_paise" in kwargs
             return {
                 "tenant_id": str(tid),
                 "user_id": str(uid),
@@ -768,9 +769,25 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "email": kwargs["email"],
                 "full_name": kwargs["owner_name"],
                 "plan_slug": "pilot-payg",
-                "starter_credits_paise": kwargs.get("default_starter_credits_paise", 5000),
+                "starter_credits_paise": kwargs["default_starter_credits_paise"],
                 "api_key": "arohha_live_new",
             }
+
+        async def find_user_by_google_sub(self, google_sub: str) -> dict[str, Any] | None:
+            if google_sub == "sub-existing":
+                return {
+                    "tenant_id": str(tid),
+                    "user_id": str(uid),
+                    "role": "TENANT_OWNER",
+                    "slug": "care-dental",
+                    "brand_name": "Care Dental",
+                    "email": "srikar@caredental.in",
+                    "full_name": "Srikar",
+                }
+            return None
+
+        async def email_exists(self, email: str) -> bool:
+            return email.strip().lower() == "existing@caredental.in"
 
         async def login_user(self, *, email: str, password: str) -> dict[str, Any]:
             return {
@@ -789,9 +806,16 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "slug": "care-dental",
                 "spoken_brand_name": "Care Dental",
                 "active_fact_version": 1,
-                "wallet_balance_paise": 5000,
-                "kyc_submitted": False,
-                "plan": {"slug": "pilot-payg", "billing_mode": "PREPAID_WALLET", "voice_profile": {"pace": 1.05}},
+                "wallet_balance_paise": 7500,
+                "kyc_status": "VERIFIED",
+                "forwarding_verified": True,
+                "a2p_declaration_ref": "FOUNDER-PILOT-TEST",
+                "kyc_submitted": True,
+                "plan": {
+                    "slug": "pilot-payg",
+                    "billing_mode": "PREPAID_WALLET",
+                    "voice_profile": {"pace": 1.05},
+                },
             }
 
         async def quick_setup_employee(
@@ -817,7 +841,11 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             tax_id: str,
             dlt_entity_id: str | None = None,
         ) -> dict[str, Any]:
-            return {"submitted": True, "legal_business_name": legal_business_name, "dlt_entity_id": dlt_entity_id}
+            return {
+                "submitted": True,
+                "legal_business_name": legal_business_name,
+                "dlt_entity_id": dlt_entity_id,
+            }
 
         async def create_manual_fact_graph(
             self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
@@ -951,10 +979,12 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             tenant_id: uuid.UUID,
             *,
             kyc_status: str,
-            a2p_declaration_ref: str | None,
+            a2p_declaration_ref: str | None = None,
+            update_a2p_declaration: bool = True,
             dlt_entity_id: str | None = None,
             account_status: str | None = None,
         ) -> dict[str, Any]:
+            del update_a2p_declaration
             return {
                 "tenant_id": str(tenant_id),
                 "kyc_status": kyc_status,
@@ -975,7 +1005,12 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
 
     class _FakeLeadStore:
         async def create_key(self, tenant_id: uuid.UUID, name: str) -> dict[str, str]:
-            return {"key_id": str(uuid.uuid4()), "name": name, "key": "arohha_live_1", "key_prefix": "arohha_live_"}
+            return {
+                "key_id": str(uuid.uuid4()),
+                "name": name,
+                "key": "arohha_live_1",
+                "key_prefix": "arohha_live_",
+            }
 
         async def add_lead(self, tenant_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
             return {"lead_id": str(uuid.uuid4()), "status": "PENDING", "created": True}
@@ -990,6 +1025,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         redis_cluster_url=SecretStr("redis://127.0.0.1:6379"),
         admin_api_token=SecretStr(admin_tok),
         customer_session_secret=SecretStr("cust_secret_" + "y" * 32),
+        signup_starter_credits_paise=7500,
     )
     app = create_app(settings=settings, probes=())
     app.state.customer_store = _FakeCustomerStore()
@@ -1009,8 +1045,32 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             },
         )
         assert reg.status_code == 201
-        assert reg.json()["starter_credits_paise"] == 5000
+        assert reg.json()["starter_credits_paise"] == 7500
         tok = reg.json()["access_token"]
+
+        auth_sec = settings.customer_session_secret.get_secret_value()  # type: ignore[union-attr]
+        g_reg = client.post(
+            "/customer/v1/auth/google/register",
+            headers={"X-Customer-Auth-Secret": auth_sec},
+            json={
+                "business_name": "Google Dental",
+                "owner_name": "Srikar",
+                "email": "g@caredental.in",
+                "sub": "google-sub-7500",
+                "owner_mobile_e164": "+919876543211",
+            },
+        )
+        assert g_reg.status_code == 201
+        assert g_reg.json()["starter_credits_paise"] == 7500
+
+        g_conflict = client.post(
+            "/customer/v1/auth/google",
+            headers={"X-Customer-Auth-Secret": auth_sec},
+            json={"email": "existing@caredental.in", "sub": "unlinked-sub"},
+        )
+        assert g_conflict.status_code == 200
+        assert g_conflict.json()["registered"] is False
+        assert g_conflict.json()["email_conflict"] is True
 
         qsetup = client.post(
             "/customer/v1/onboarding/quick-setup",
@@ -1213,7 +1273,11 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                     return 200, {"status": "answered", "room": "out-owner-1", "to_last4": "3210"}
                 assert path == "/lab/ask"
                 assert payload["enforce_agent_language"] is True
-                return 200, {"model": "gemini-3.5-flash", "spoken": [{"kind": "say", "text": "నమస్కారం"}], "escalated": False}
+                return 200, {
+                    "model": "gemini-3.5-flash",
+                    "spoken": [{"kind": "say", "text": "నమస్కారం"}],
+                    "escalated": False,
+                }
 
             customer_routes._post_worker_json = _fake_post_worker
             try:

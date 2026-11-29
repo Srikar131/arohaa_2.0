@@ -100,16 +100,33 @@ export default async function CustomerLeadsPage({
       ) : null}
 
       {me && !canDialExternal ? (
-        <section className="notice" data-tone="warn">
-          <strong>Verify your business to call customer leads:</strong> Complete{" "}
-          <Link href="/portal/numbers?tab=buy" style={{ textDecoration: "underline", fontWeight: 600 }}>
-            Business KYC &amp; Phone Setup
-          </Link>{" "}
-          before dialing external customer numbers. You can still test on your own phone anytime inside any{" "}
-          <Link href="/portal/agents" style={{ textDecoration: "underline", fontWeight: 600 }}>
-            AI Employee&apos;s Test tab
-          </Link>
-          .
+        <section className="notice" data-tone="warn" style={{ display: "grid", gap: 4 }}>
+          <strong>Complete setup before dialing customer leads:</strong>
+          {!me.a2p_declaration_ref ? (
+            <span>
+              1. Complete{" "}
+              <Link href="/portal/numbers?tab=buy" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                Business KYC &amp; Phone Setup
+              </Link>{" "}
+              to activate outbound caller declaration.
+            </span>
+          ) : null}
+          {me.active_fact_version === null ? (
+            <span>
+              {!me.a2p_declaration_ref ? "2. " : ""}Add and activate{" "}
+              <Link href="/portal/knowledge" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                Business Knowledge &amp; Prices
+              </Link>{" "}
+              so your AI employee has verified facts to speak.
+            </span>
+          ) : null}
+          <span>
+            You can test in Browser Rehearsal anytime inside any{" "}
+            <Link href="/portal/agents" style={{ textDecoration: "underline", fontWeight: 600 }}>
+              AI Employee&apos;s Test tab
+            </Link>
+            .
+          </span>
         </section>
       ) : null}
 

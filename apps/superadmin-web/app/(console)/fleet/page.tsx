@@ -77,7 +77,7 @@ export default async function FleetPage() {
             <p className="muted" style={{ margin: 0 }}>
               <strong>Outbound &amp; Bulk Calls:</strong> Active whenever Plivo SIP credentials and{" "}
               <span className="mono">CALLER_ID_E164</span> are present in <span className="mono">.secrets/voice.env</span>.
-              Launch lists 24×7 from any tenant&apos;s Command page.
+              Customer outbound leads default to <span className="mono">09:00–21:00 IST</span>; sovereign operator test runs and opted-in service/transactional campaigns with recipient consent can launch <span className="mono">24×7</span> from Tenant 360°.
             </p>
             <p className="muted" style={{ margin: 0 }}>
               <strong>Inbound SIP Calls:</strong> Set Plivo Origination URI to your Mumbai LiveKit SIP host port{" "}

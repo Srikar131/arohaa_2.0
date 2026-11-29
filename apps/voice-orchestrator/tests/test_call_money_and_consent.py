@@ -6,6 +6,7 @@ the Mumbai server.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import uuid
 from typing import Any
@@ -22,6 +23,13 @@ class _Pool:
     def __init__(self, account: dict[str, Any] | None) -> None:
         self.account = account
         self.statements: list[tuple[Any, ...]] = []
+
+    @contextlib.asynccontextmanager
+    async def acquire(self) -> Any:
+        yield self
+
+    async def fetch(self, *_: Any) -> list[dict[str, Any]]:
+        return []
 
     async def fetchrow(self, *_: Any) -> dict[str, Any] | None:
         return self.account

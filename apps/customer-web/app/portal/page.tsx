@@ -156,7 +156,9 @@ export default async function CustomerHomePage() {
             View All Conversations
           </Link>
         </div>
-        {!callsRes.data || callsRes.data.length === 0 ? (
+        {callsRes.error ? (
+          <ErrorNotice error={callsRes.error} />
+        ) : !callsRes.data || callsRes.data.length === 0 ? (
           <EmptyState
             title="No conversations yet"
             detail="Place your first test call inside any AI Employee's Test & Routing tab."

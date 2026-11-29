@@ -7,6 +7,7 @@ import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/comp
 import {
   activateFactGraph,
   createManualFactGraph,
+  extractEntityPrice,
   getMe,
   ingestWebsiteUrl,
   listFactGraphs,
@@ -23,7 +24,8 @@ function parseItemsText(raw: string): Array<Record<string, unknown>> {
     const parts = trimmed.split("|").map((p) => p.trim());
     const name = parts[0];
     if (!name) continue;
-    const priceInr = Number((parts[1] ?? "0").replace(/[^0-9]/g, "")) || 0;
+    const priceRaw = (parts[1] ?? "0").trim();
+    const rangeMatch = priceRaw.match(/^(\d+)\s*-\s*(\d+)$/);
     const durationMins = parts[2] ? Number(parts[2].replace(/[^0-9]/g, "")) || undefined : undefined;
     const synonyms = parts[3]
       ? parts[3]
@@ -31,12 +33,23 @@ function parseItemsText(raw: string): Array<Record<string, unknown>> {
           .map((s) => s.trim())
           .filter(Boolean)
       : [name.toLowerCase()];
-    items.push({
-      name,
-      price_inr: priceInr,
-      duration_mins: durationMins,
-      synonyms,
-    });
+    if (rangeMatch) {
+      items.push({
+        name,
+        min_price_inr: Number(rangeMatch[1]),
+        max_price_inr: Number(rangeMatch[2]),
+        duration_mins: durationMins,
+        synonyms,
+      });
+    } else {
+      const priceInr = Number(priceRaw.replace(/[^0-9]/g, "")) || 0;
+      items.push({
+        name,
+        price_inr: priceInr,
+        duration_mins: durationMins,
+        synonyms,
+      });
+    }
   }
   return items;
 }
@@ -165,11 +178,11 @@ export default async function KnowledgePage({
   const activeGraph = (loaded.data ?? []).find((g) => g.status === "ACTIVE") ?? (loaded.data ?? [])[0];
   const initialItems: CatalogItemRow[] = activeGraph
     ? Object.entries(activeGraph.entity_price_map ?? {}).map(([key, val]) => {
-        const digits = String(val).replace(/[^0-9]/g, "");
+        const extracted = extractEntityPrice(val);
         return {
           name: key.replaceAll("_", " "),
-          priceInr: digits || "0",
-          durationMins: "30",
+          priceInr: extracted.priceInr || "0",
+          durationMins: extracted.durationMins,
           synonyms: key.replaceAll("_", ", "),
         };
       })

@@ -272,6 +272,7 @@ export default async function NumbersPage({
                           <input type="hidden" name="number_id" value={num.number_id} />
                           <select
                             name="agent_id"
+                            aria-label={`Answering employee for ${num.e164_number}`}
                             defaultValue={num.assigned_agent_id ?? ""}
                             style={{ padding: "6px 8px", borderRadius: 6, border: "1px solid var(--border)" }}
                           >
@@ -405,6 +406,7 @@ export default async function NumbersPage({
                             <input type="hidden" name="number_id" value={item.number_id} />
                             <select
                               name="agent_id"
+                              aria-label={`Answering employee for ${item.e164_number}`}
                               defaultValue={agents[0]?.agent_id ?? ""}
                               style={{ padding: "6px 8px", borderRadius: 6, border: "1px solid var(--border)" }}
                             >

@@ -170,8 +170,12 @@ export default async function TenantsPage({
                         style={{ width: 72, height: 28 }}
                         aria-label={`Credit INR for ${tenant.spoken_brand_name}`}
                       />
-                      <button className="btn btn-small" type="submit">
-                        + ₹
+                      <button
+                        className="btn btn-small"
+                        type="submit"
+                        aria-label={`Credit wallet for ${tenant.spoken_brand_name}`}
+                      >
+                        Credit
                       </button>
                     </form>
                   </td>

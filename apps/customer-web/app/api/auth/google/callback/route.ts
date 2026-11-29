@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { googleLoginLookup } from "@/lib/customer-api";
+import { googleLoginLookup, linkGoogleAccount } from "@/lib/customer-api";
 import {
   decodeGooglePendingCookie,
   encodeGooglePendingCookie,
@@ -12,7 +12,7 @@ import {
   requestOrigin,
   verifySignedValue,
 } from "@/lib/google-oauth";
-import { setCustomerSession } from "@/lib/session";
+import { getCustomerToken, setCustomerSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +40,25 @@ export async function GET(request: Request): Promise<Response> {
       code,
       redirectUri: googleRedirectUri(origin),
     });
-    const lookup = await googleLoginLookup(profile.email, profile.fullName);
+    if (!profile.sub) {
+      throw new Error("Google profile did not include a verified subject identifier.");
+    }
+    const existingToken = await getCustomerToken();
+    if (existingToken) {
+      await linkGoogleAccount(profile.sub, profile.email, existingToken);
+      return NextResponse.redirect(`${origin}/portal`);
+    }
+    const lookup = await googleLoginLookup(profile.email, profile.sub, profile.fullName);
     if (lookup.registered && lookup.access_token && lookup.tenant_id) {
       await setCustomerSession(lookup.access_token, lookup.tenant_id);
       return NextResponse.redirect(`${origin}/portal`);
+    }
+    if (lookup.email_conflict) {
+      return NextResponse.redirect(
+        `${origin}/login?error=${encodeURIComponent(
+          "An account with this email already exists. Sign in with your password first, then click Continue with Google to link it.",
+        )}`,
+      );
     }
 
     const encoded = encodeGooglePendingCookie(profile);

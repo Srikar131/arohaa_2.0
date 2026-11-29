@@ -342,11 +342,13 @@ export function CustomerPlayground({
           </div>
         </div>
 
-        {phoneNotice ? (
-          <p className="notice" data-tone={phoneNotice.ok ? "ok" : "bad"} style={{ margin: 0 }}>
-            {phoneNotice.text}
-          </p>
-        ) : null}
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {phoneNotice ? (
+            <p className="notice" data-tone={phoneNotice.ok ? "ok" : "bad"} style={{ margin: 0 }}>
+              {phoneNotice.text}
+            </p>
+          ) : null}
+        </div>
 
         {activeAgent ? (
           <div className="row" style={{ gap: 8, flexWrap: "wrap", fontSize: 13 }}>
@@ -358,7 +360,7 @@ export function CustomerPlayground({
               Voice: {activeAgent.voice_config?.voices?.[activeAgent.primary_language] ?? "Plan Default"}
             </span>
             <span className="muted">
-              Browser rehearsal runs free at ₹0.00; Call My Phone works 24×7 using starter credits (external customer calls run 09:00–21:00 IST after KYC).
+              Browser rehearsal runs free at ₹0.00; Call My Phone works 24×7 once KYC or call forwarding is verified (external customer calls default to 09:00–21:00 IST).
             </span>
           </div>
         ) : null}
