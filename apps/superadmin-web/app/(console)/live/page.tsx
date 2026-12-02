@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
+import { LabTabs } from "@/components/lab-tabs";
 import { LiveCall } from "@/components/live-call";
 import { attempt, PageHead, Problem } from "@/components/ui";
 import { getLabOptions, getTenants } from "@/lib/backend";
 
-export const metadata: Metadata = { title: "Live call (Tenant Simulator)" };
+export const metadata: Metadata = { title: "Tenant Live Simulator" };
 export const dynamic = "force-dynamic";
 
 export default async function LivePage() {
@@ -13,13 +13,10 @@ export default async function LivePage() {
   return (
     <>
       <PageHead
-        title="Live call (Tenant Simulator)"
-        lead="Simulate a signed-up business tenant's active Fact-Graph, AI Agent, and wallet over browser voice, owner phone, or interactive chat."
-      >
-        <Link className="btn" href="/playground">
-          Open Product Playground (No Tenant) →
-        </Link>
-      </PageHead>
+        title="Voice & Agent R&D Lab"
+        lead="Simulate a signed-up business tenant's active Fact-Graph, AI Employee, and wallet over browser voice, owner phone, or interactive chat."
+      />
+      <LabTabs />
       {options.error ? <Problem error={options.error} /> : null}
       {tenants.error ? <Problem error={tenants.error} /> : null}
       {options.data && tenants.data ? (

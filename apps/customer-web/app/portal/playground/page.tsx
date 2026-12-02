@@ -20,23 +20,23 @@ export default async function CustomerPlaygroundPage({
   return (
     <>
       <PageHeader
-        title="Step 3: Agent Playground"
-        subtitle="Talk live from your browser or test text + Sarvam audio with any agent before connecting phone numbers."
+        title="Rehearse & Test Call"
+        subtitle="Call your own phone, talk live in your browser, or test replies with audio before connecting a public number."
       >
-        <Link className="btn btn-primary" href="/portal/numbers">
-          Next: Step 4 — Phone Numbers &amp; Routing →
+        <Link className="btn btn-primary" href="/portal/numbers?tab=buy">
+          Attach Number &amp; Verify →
         </Link>
       </PageHeader>
 
       {!hasFacts ? (
         <div style={{ display: "grid", gap: 12 }}>
           <EmptyState
-            title="Complete Step 1 (Business & Facts) first"
-            detail="Save and activate your services, pricing, and policies before testing in the Playground."
+            title="Set up your first AI employee first"
+            detail="Create an AI employee or save your business knowledge before testing."
           />
           <div>
-            <Link className="btn btn-primary" href="/portal/knowledge">
-              Go to Step 1: Business &amp; Facts →
+            <Link className="btn btn-primary" href="/portal/onboarding">
+              Hire AI Employee →
             </Link>
           </div>
         </div>
@@ -46,6 +46,7 @@ export default async function CustomerPlaygroundPage({
           hasFacts={hasFacts}
           agents={agents}
           initialAgentId={agent}
+          ownerMobile={me?.owner_mobile_e164}
         />
       )}
     </>

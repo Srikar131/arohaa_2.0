@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fact_builder import build_manual_fact_graph, build_website_fact_graph
 from fastapi.testclient import TestClient
+from lead_store import LEADS_SCOPE, PORTAL_SESSION_SCOPE, ApiKeyOwner
 from main import create_app
 from outbox_relay import UnsafeWebhookTargetError, sign_outbox_payload, validate_webhook_url_safe
 from providers.dlt_dnd import IndiaDltDndLookupProvider
@@ -548,8 +549,12 @@ def test_phase3_http_routes_crm_customer_and_finops() -> None:
             self.tid = tid
             self.dispatched: list[tuple[uuid.UUID, dict[str, Any]]] = []
 
-        async def key_owner(self, api_key: str) -> uuid.UUID | None:
-            return self.tid if api_key == "arohha_live_test_key" else None
+        async def key_owner(self, api_key: str) -> ApiKeyOwner | None:
+            if api_key == "arohha_live_test_key":
+                return ApiKeyOwner(self.tid, uuid.uuid4(), (LEADS_SCOPE, PORTAL_SESSION_SCOPE))
+            if api_key == "arohha_live_leads_only":
+                return ApiKeyOwner(self.tid, uuid.uuid4(), (LEADS_SCOPE,))
+            return None
 
         async def add_lead(self, tenant_id: uuid.UUID, payload: dict[str, Any]) -> dict[str, Any]:
             self.dispatched.append((tenant_id, payload))
@@ -618,6 +623,11 @@ def test_phase3_http_routes_crm_customer_and_finops() -> None:
     app.state.crm_service = CrmWebhookService(None)
 
     with TestClient(app) as client:
+        # A key that only sends leads, as every key a business creates is, never becomes a login.
+        leads_only = client.post("/customer/v1/auth/session", json={"api_key": "arohha_live_leads_only"})
+        assert leads_only.status_code == 403
+        assert "access_token" not in leads_only.text
+
         auth_res = client.post("/customer/v1/auth/session", json={"api_key": "arohha_live_test_key"})
         assert auth_res.status_code == 200
         bearer = auth_res.json()["access_token"]
@@ -759,6 +769,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
 
     class _FakeCustomerStore:
         async def register_business(self, **kwargs: Any) -> dict[str, Any]:
+            assert "default_starter_credits_paise" in kwargs
             return {
                 "tenant_id": str(tid),
                 "user_id": str(uid),
@@ -768,8 +779,25 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "email": kwargs["email"],
                 "full_name": kwargs["owner_name"],
                 "plan_slug": "pilot-payg",
+                "starter_credits_paise": kwargs["default_starter_credits_paise"],
                 "api_key": "arohha_live_new",
             }
+
+        async def find_user_by_google_sub(self, google_sub: str) -> dict[str, Any] | None:
+            if google_sub == "sub-existing":
+                return {
+                    "tenant_id": str(tid),
+                    "user_id": str(uid),
+                    "role": "TENANT_OWNER",
+                    "slug": "care-dental",
+                    "brand_name": "Care Dental",
+                    "email": "srikar@caredental.in",
+                    "full_name": "Srikar",
+                }
+            return None
+
+        async def email_exists(self, email: str) -> bool:
+            return email.strip().lower() == "existing@caredental.in"
 
         async def login_user(self, *, email: str, password: str) -> dict[str, Any]:
             return {
@@ -788,7 +816,45 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 "slug": "care-dental",
                 "spoken_brand_name": "Care Dental",
                 "active_fact_version": 1,
-                "plan": {"slug": "pilot-payg", "voice_profile": {"pace": 1.05}},
+                "wallet_balance_paise": 7500,
+                "kyc_status": "VERIFIED",
+                "forwarding_verified": True,
+                "a2p_declaration_ref": "FOUNDER-PILOT-TEST",
+                "kyc_submitted": True,
+                "plan": {
+                    "slug": "pilot-payg",
+                    "billing_mode": "PREPAID_WALLET",
+                    "voice_profile": {"pace": 1.05},
+                },
+            }
+
+        async def quick_setup_employee(
+            self, tenant_id: uuid.UUID, payload: Mapping[str, Any]
+        ) -> dict[str, Any]:
+            return {
+                "agent": {
+                    "agent_id": str(uuid.uuid4()),
+                    "name": payload["role_title"],
+                    "persona_name": payload["employee_name"],
+                    "primary_language": payload["primary_language"],
+                },
+                "fact_graph": {"fact_graph_id": str(uuid.uuid4()), "version_number": 1, "status": "ACTIVE"},
+            }
+
+        async def submit_kyc_request(
+            self,
+            tenant_id: uuid.UUID,
+            user_id: uuid.UUID,
+            *,
+            entity_type: str,
+            legal_business_name: str,
+            tax_id: str,
+            dlt_entity_id: str | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "submitted": True,
+                "legal_business_name": legal_business_name,
+                "dlt_entity_id": dlt_entity_id,
             }
 
         async def create_manual_fact_graph(
@@ -842,7 +908,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             return {"agent_id": str(agent_id), "deleted": True, "mode": "hard"}
 
         async def get_agent(self, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> dict[str, Any] | None:
-            return None
+            return {"agent_id": str(agent_id), "name": "Test Agent", "primary_language": "te-IN"}
 
         async def get_telephony_overview(self, tenant_id: uuid.UUID) -> dict[str, Any]:
             return {
@@ -919,12 +985,22 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             }
 
         async def update_tenant_compliance(
-            self, tenant_id: uuid.UUID, *, kyc_status: str, a2p_declaration_ref: str | None
+            self,
+            tenant_id: uuid.UUID,
+            *,
+            kyc_status: str,
+            a2p_declaration_ref: str | None = None,
+            update_a2p_declaration: bool = True,
+            dlt_entity_id: str | None = None,
+            account_status: str | None = None,
         ) -> dict[str, Any]:
+            del update_a2p_declaration
             return {
                 "tenant_id": str(tenant_id),
                 "kyc_status": kyc_status,
                 "a2p_declaration_ref": a2p_declaration_ref,
+                "dlt_entity_id": dlt_entity_id,
+                "account_status": account_status or "ACTIVE",
             }
 
         async def aclose(self) -> None:
@@ -939,7 +1015,12 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
 
     class _FakeLeadStore:
         async def create_key(self, tenant_id: uuid.UUID, name: str) -> dict[str, str]:
-            return {"key_id": str(uuid.uuid4()), "name": name, "key": "arohha_live_1", "key_prefix": "arohha_live_"}
+            return {
+                "key_id": str(uuid.uuid4()),
+                "name": name,
+                "key": "arohha_live_1",
+                "key_prefix": "arohha_live_",
+            }
 
         async def add_lead(self, tenant_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
             return {"lead_id": str(uuid.uuid4()), "status": "PENDING", "created": True}
@@ -954,6 +1035,7 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         redis_cluster_url=SecretStr("redis://127.0.0.1:6379"),
         admin_api_token=SecretStr(admin_tok),
         customer_session_secret=SecretStr("cust_secret_" + "y" * 32),
+        signup_starter_credits_paise=7500,
     )
     app = create_app(settings=settings, probes=())
     app.state.customer_store = _FakeCustomerStore()
@@ -973,7 +1055,60 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             },
         )
         assert reg.status_code == 201
+        assert reg.json()["starter_credits_paise"] == 7500
         tok = reg.json()["access_token"]
+
+        auth_sec = settings.customer_session_secret.get_secret_value()  # type: ignore[union-attr]
+        g_reg = client.post(
+            "/customer/v1/auth/google/register",
+            headers={"X-Customer-Auth-Secret": auth_sec},
+            json={
+                "business_name": "Google Dental",
+                "owner_name": "Srikar",
+                "email": "g@caredental.in",
+                "sub": "google-sub-7500",
+                "owner_mobile_e164": "+919876543211",
+            },
+        )
+        assert g_reg.status_code == 201
+        assert g_reg.json()["starter_credits_paise"] == 7500
+
+        g_conflict = client.post(
+            "/customer/v1/auth/google",
+            headers={"X-Customer-Auth-Secret": auth_sec},
+            json={"email": "existing@caredental.in", "sub": "unlinked-sub"},
+        )
+        assert g_conflict.status_code == 200
+        assert g_conflict.json()["registered"] is False
+        assert g_conflict.json()["email_conflict"] is True
+
+        qsetup = client.post(
+            "/customer/v1/onboarding/quick-setup",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={
+                "job_mode": "INSTANT",
+                "employee_name": "Kavya",
+                "role_title": "Course Advisor",
+                "primary_language": "te-IN",
+                "gender": "female",
+                "prompt_summary": "Call new leads within 30s.",
+            },
+        )
+        assert qsetup.status_code == 201
+        assert qsetup.json()["agent"]["persona_name"] == "Kavya"
+
+        kyc_res = client.post(
+            "/customer/v1/compliance/kyc",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={
+                "entity_type": "BUSINESS",
+                "legal_business_name": "Care Dental Pvt Ltd",
+                "tax_id": "ABCDE1234F",
+                "acceptable_use_accepted": True,
+            },
+        )
+        assert kyc_res.status_code == 200
+        assert kyc_res.json()["submitted"] is True
 
         me = client.get("/customer/v1/auth/me", headers={"Authorization": f"Bearer {tok}"})
         assert me.status_code == 200
@@ -1143,9 +1278,16 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 if path == "/call/start":
                     assert payload["meter_billing"] is False
                     return 200, {"room": "playground-1", "token": "jwt", "livekit_url": "ws://127.0.0.1:7880"}
+                if path == "/call/owner":
+                    assert payload["meter_billing"] is True
+                    return 200, {"status": "answered", "room": "out-owner-1", "to_last4": "3210"}
                 assert path == "/lab/ask"
                 assert payload["enforce_agent_language"] is True
-                return 200, {"model": "gemini-3.5-flash", "spoken": [{"kind": "say", "text": "నమస్కారం"}], "escalated": False}
+                return 200, {
+                    "model": "gemini-3.5-flash",
+                    "spoken": [{"kind": "say", "text": "నమస్కారం"}],
+                    "escalated": False,
+                }
 
             customer_routes._post_worker_json = _fake_post_worker
             try:
@@ -1156,6 +1298,14 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 )
                 assert pg_call.status_code == 200
                 assert pg_call.json()["room"] == "playground-1"
+
+                pg_owner = client.post(
+                    "/customer/v1/playground/call-owner",
+                    headers={"Authorization": f"Bearer {tok}"},
+                    json={"agent_id": str(aid)},
+                )
+                assert pg_owner.status_code == 200
+                assert pg_owner.json()["to_last4"] == "3210"
 
                 pg_ask = client.post(
                     "/customer/v1/playground/ask",
@@ -1168,3 +1318,102 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 customer_routes._post_worker_json = orig_post_worker
         finally:
             customer_routes._fetch_worker_speak = monkeypatch_orig
+
+
+def test_customer_call_detail_decodes_jsonb_and_streams_recording(tmp_path: Any) -> None:
+    from customer_store import _row_to_dict
+
+    cid = uuid.uuid4()
+    tid = uuid.uuid4()
+    wav_dir = tmp_path / str(tid)
+    wav_dir.mkdir(parents=True, exist_ok=True)
+    wav_path = wav_dir / f"{cid}.wav"
+    wav_path.write_bytes(b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00")
+    wav_uri = str(wav_path.as_uri())
+
+    raw_row: Any = {
+        "call_id": cid,
+        "tenant_id": tid,
+        "transcript_redacted": json.dumps([{"speaker": "caller", "turn": 1, "text": "Hello", "at_ms": 1200}]),
+        "structured_extraction": json.dumps({"interest": "voice automation"}),
+        "detected_languages": ["en-IN"],
+        "recording_s3_uri": wav_uri,
+    }
+
+    class _RecordStub(dict[str, Any]):
+        pass
+
+    decoded = _row_to_dict(_RecordStub(raw_row))  # type: ignore[arg-type]
+    assert isinstance(decoded["transcript_redacted"], list)
+    assert decoded["transcript_redacted"][0]["text"] == "Hello"
+    assert decoded["structured_extraction"]["interest"] == "voice automation"
+
+    settings = Settings(
+        app_env="development",
+        allow_mock_providers=True,
+        database_url=SecretStr("postgresql://arohha_app:pw@127.0.0.1:1/db"),
+        redis_cluster_url=SecretStr("redis://127.0.0.1:6379"),
+        customer_session_secret=SecretStr("cust-secret-at-least-32-chars-long-00"),
+        recordings_dir=str(tmp_path),
+    )
+
+    class _FakeCallStore:
+        async def aclose(self) -> None:
+            return None
+
+        async def get_call_detail(self, tenant_id: uuid.UUID, call_id: uuid.UUID) -> dict[str, Any] | None:
+            if tenant_id == tid and call_id == cid:
+                return {
+                    **decoded,
+                    "call_id": str(cid),
+                    "tenant_id": str(tid),
+                    "call_status": "COMPLETED_RESOLVED",
+                    "direction": "INBOUND",
+                    "duration_seconds": 18,
+                    "charged_amount_paise": 300,
+                    "zero_guess_intercepts": 0,
+                    "barge_in_count": 0,
+                    "p50_turn_latency_ms": 1100,
+                    "p95_turn_latency_ms": 1400,
+                    "started_at": "2026-12-02T10:00:00+00:00",
+                    "ended_at": "2026-12-02T10:00:18+00:00",
+                }
+            return None
+
+        async def get_call_recording_uri(self, tenant_id: uuid.UUID, call_id: uuid.UUID) -> str | None:
+            if tenant_id == tid and call_id == cid:
+                return wav_uri
+            return None
+
+    app = create_app(settings=settings, probes=())
+    app.state.customer_store = _FakeCallStore()
+    tok = issue_customer_token(
+        user_id=uuid.uuid4(),
+        tenant_id=tid,
+        role="TENANT_OWNER",
+        secret="cust-secret-at-least-32-chars-long-00",
+    )
+    other_tok = issue_customer_token(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        role="TENANT_OWNER",
+        secret="cust-secret-at-least-32-chars-long-00",
+    )
+    with TestClient(app) as client:
+        res = client.get(f"/customer/v1/calls/{cid}", headers={"Authorization": f"Bearer {tok}"})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["has_recording"] is True
+        assert body["recording_s3_uri"] == "available"
+        assert isinstance(body["transcript_redacted"], list)
+
+        rec = client.get(f"/customer/v1/calls/{cid}/recording", headers={"Authorization": f"Bearer {tok}"})
+        assert rec.status_code == 200
+        assert rec.headers["content-type"].startswith("audio/wav")
+        assert rec.content.startswith(b"RIFF")
+
+        forbidden = client.get(
+            f"/customer/v1/calls/{cid}/recording",
+            headers={"Authorization": f"Bearer {other_tok}"},
+        )
+        assert forbidden.status_code == 404

@@ -6,42 +6,77 @@ import {
   ChartLineUp,
   CurrencyInr,
   Flask,
-  PhoneCall,
   PhoneOutgoing,
   PlugsConnected,
   SlidersHorizontal,
+  TerminalWindow,
   Waveform,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const ITEMS = [
-  { href: "/", label: "Overview", icon: ChartLineUp },
-  { href: "/playground", label: "Playground", icon: Flask },
-  { href: "/live", label: "Live call", icon: PhoneCall },
-  { href: "/calls", label: "Calls", icon: Waveform },
-  { href: "/leads", label: "Leads", icon: PhoneOutgoing },
-  { href: "/needs-you", label: "Needs you", icon: BellRinging },
-  { href: "/voices", label: "Voices and models", icon: Waveform },
-  { href: "/tenants", label: "Tenants", icon: Buildings },
-  { href: "/finops", label: "Wallets & FinOps", icon: CurrencyInr },
-  { href: "/plans", label: "Plans & rates", icon: SlidersHorizontal },
-  { href: "/fleet", label: "Carrier fleet", icon: PlugsConnected },
+const GROUPS = [
+  {
+    title: "Command",
+    items: [
+      { href: "/", label: "Command Deck", icon: ChartLineUp, matchPrefix: false },
+      { href: "/tenants", label: "Tenants 360°", icon: Buildings, matchPrefix: true },
+    ],
+  },
+  {
+    title: "Live Ops",
+    items: [
+      { href: "/calls", label: "Calls", icon: Waveform, matchPrefix: true },
+      { href: "/needs-you", label: "Needs you", icon: BellRinging, matchPrefix: true },
+      { href: "/leads", label: "Leads", icon: PhoneOutgoing, matchPrefix: true },
+      { href: "/logs", label: "Live Logs", icon: TerminalWindow, matchPrefix: true },
+    ],
+  },
+  {
+    title: "Commercial",
+    items: [
+      { href: "/finops", label: "Wallets & FinOps", icon: CurrencyInr, matchPrefix: true },
+      { href: "/plans", label: "Plans & Voice", icon: SlidersHorizontal, matchPrefix: true },
+    ],
+  },
+  {
+    title: "Infra & R&D",
+    items: [
+      { href: "/fleet", label: "Carrier fleet", icon: PlugsConnected, matchPrefix: true },
+      {
+        href: "/playground",
+        label: "Voice & Agent Lab",
+        icon: Flask,
+        matchPrefix: true,
+        aliases: ["/live", "/voices"],
+      },
+    ],
+  },
 ] as const;
 
 export function Nav() {
   const pathname = usePathname();
   return (
     <nav className="nav" aria-label="Sections">
-      {ITEMS.map(({ href, label, icon: Icon }) => {
-        const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
-        return (
-          <Link key={href} href={href} aria-current={current ? "page" : undefined}>
-            <Icon size={17} weight={current ? "fill" : "regular"} />
-            {label}
-          </Link>
-        );
-      })}
+      {GROUPS.map((group) => (
+        <div key={group.title} style={{ display: "contents" }}>
+          <div className="nav-group">{group.title}</div>
+          {group.items.map((item) => {
+            const aliases: readonly string[] = "aliases" in item ? item.aliases : [];
+            const current =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href) || aliases.some((a) => pathname.startsWith(a));
+            const Icon = item.icon;
+            return (
+              <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined}>
+                <Icon size={17} weight={current ? "fill" : "regular"} />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 }

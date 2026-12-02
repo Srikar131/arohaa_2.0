@@ -69,6 +69,26 @@ export default async function FleetPage() {
       />
 
       <section className="section">
+        <div className="panel">
+          <div className="panel-head">
+            <h2>Plivo Live Outbound &amp; Inbound Setup</h2>
+          </div>
+          <div className="panel-body stack">
+            <p className="muted" style={{ margin: 0 }}>
+              <strong>Outbound &amp; Bulk Calls:</strong> Active whenever Plivo SIP credentials and{" "}
+              <span className="mono">CALLER_ID_E164</span> are present in <span className="mono">.secrets/voice.env</span>.
+              Customer outbound leads default to <span className="mono">09:00–21:00 IST</span>; sovereign operator test runs and opted-in service/transactional campaigns with recipient consent can launch <span className="mono">24×7</span> from Tenant 360°.
+            </p>
+            <p className="muted" style={{ margin: 0 }}>
+              <strong>Inbound SIP Calls:</strong> Set Plivo Origination URI to your Mumbai LiveKit SIP host port{" "}
+              <span className="mono">5060</span>, open UDP/TCP <span className="mono">5060</span> in GCP firewall, and set{" "}
+              <span className="mono">SIP_INBOUND_ALLOWED_CIDRS=13.52.9.0/25,18.214.109.128/25</span>. The voice worker auto-syncs the LiveKit inbound SIP trunk allowlist on startup.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
         <div className="section-head">
           <h2>Provision / Update SIP Trunk</h2>
         </div>

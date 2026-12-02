@@ -43,9 +43,7 @@ class AgentRegistry:
             conn = await asyncpg.connect(self._url, timeout=8)
             try:
                 async with conn.transaction():
-                    await conn.execute(
-                        "SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id)
-                    )
+                    await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
                     if agent_id is not None:
                         row = await conn.fetchrow(
                             """

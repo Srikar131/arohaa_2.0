@@ -38,6 +38,7 @@ done
 # LiveKit's API key and secret, created once.
 set_line LIVEKIT_API_KEY "API$(openssl rand -hex 6)"
 set_line LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
+set_line WORKER_LOGS_TOKEN "$(openssl rand -hex 32)"
 # The three keys behind the consent rows, created once and never printed: the root key that
 # wraps each caller's own key, and the masters of the per-tenant lookup and chain keys. Losing
 # them makes every stored caller number unreadable and the consent chain unverifiable, so

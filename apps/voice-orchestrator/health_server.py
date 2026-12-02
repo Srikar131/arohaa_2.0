@@ -6,12 +6,14 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from aiohttp import web
+from live_logs import GLOBAL_WORKER_LOGS
 from livekit_probe import ProbeResult
 
 logger = logging.getLogger(__name__)
@@ -67,12 +69,35 @@ async def _readyz(request: web.Request) -> web.Response:
     return web.json_response(body, status=200 if ready else 503)
 
 
+async def _logs(request: web.Request) -> web.Response:
+    expected = request.app.get(LOGS_TOKEN_KEY)
+    if not expected:
+        return web.json_response({"error": "unauthorized"}, status=401)
+    given = request.headers.get("X-Worker-Internal-Token", "").strip()
+    if not given:
+        auth = request.headers.get("Authorization", "").strip()
+        if auth.lower().startswith("bearer "):
+            given = auth[7:].strip()
+    if not given or not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    raw_limit = request.query.get("limit", "200")
+    try:
+        limit = max(1, min(int(raw_limit), 500))
+    except ValueError:
+        limit = 200
+    return web.json_response({"logs": GLOBAL_WORKER_LOGS.recent(limit)})
+
+
 STATUS_KEY: web.AppKey[WorkerStatus] = web.AppKey("worker_status", WorkerStatus)
+LOGS_TOKEN_KEY: web.AppKey[str] = web.AppKey("logs_token", str)
 
 
-def build_health_app(status: WorkerStatus) -> web.Application:
+def build_health_app(status: WorkerStatus, *, logs_token: str | None = None) -> web.Application:
     app = web.Application()
     app[STATUS_KEY] = status
+    if logs_token and logs_token.strip():
+        app[LOGS_TOKEN_KEY] = logs_token.strip()
     app.router.add_get("/healthz", _healthz)
     app.router.add_get("/readyz", _readyz)
+    app.router.add_get("/logs", _logs)
     return app

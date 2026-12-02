@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import re
 import secrets
 import sys
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +18,19 @@ import asyncpg
 from auth import hash_password, verify_password
 from crm_connectors import CRM_PROVIDERS
 from escalation_service import EscalationReplyRequest, EscalationService
-from fact_builder import build_manual_fact_graph, build_website_fact_graph
+from fact_builder import (
+    CompiledFactBundle,
+    FactGraphBuildError,
+    build_manual_fact_graph,
+    build_website_fact_graph,
+    manual_form_source,
+)
 from lead_store import LeadRejectedError, LeadStore, normalise_phone
-from website_ingestor import ingest_website_url
+from website_ingestor import UnsafeIngestUrlError, ingest_website_url
 
 from arohha_contracts.providers import KeyManagementProvider, PaymentOrderRequest, PaymentsProvider
+
+logger = logging.getLogger("customer-store")
 
 _DB_PKG = Path(__file__).resolve().parents[2] / "packages" / "database"
 
@@ -36,6 +45,7 @@ async def _ledger_balance(conn: Any, tenant_id: uuid.UUID) -> int:
     from billing.journal import ledger_balance_paise
 
     return int(await ledger_balance_paise(conn, tenant_id))
+
 
 _DISALLOWED_AGENT_TOOLS: frozenset[str] = frozenset({"transfer_to_human", "request_human_transfer"})
 
@@ -262,14 +272,30 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
 }
 
 
+_JSONB_LIST_COLUMNS: frozenset[str] = frozenset({"transcript_redacted"})
+_JSONB_DICT_COLUMNS: frozenset[str] = frozenset(
+    {
+        "structured_extraction",
+        "voice_config",
+        "trigger_config",
+        "objective_schema",
+        "config",
+        "entity_price_map",
+        "policy_claim_map",
+        "hours_map",
+        "fact_map",
+        "item_lexicon",
+        "canonical_json",
+        "voice_profile",
+        "features",
+    }
+)
+
+
 def _agent_dict(row: asyncpg.Record) -> dict[str, Any]:
     out = _row_to_dict(row)
-    vc = out.get("voice_config")
-    if isinstance(vc, str):
-        try:
-            out["voice_config"] = json.loads(vc)
-        except ValueError:
-            out["voice_config"] = {}
+    if not isinstance(out.get("voice_config"), dict):
+        out["voice_config"] = {}
     return out
 
 
@@ -280,6 +306,18 @@ def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
             out[key] = str(value)
         elif isinstance(value, dt.datetime | dt.date):
             out[key] = value.isoformat()
+        elif isinstance(value, str) and key in _JSONB_LIST_COLUMNS:
+            try:
+                parsed = json.loads(value)
+                out[key] = parsed if isinstance(parsed, list) else []
+            except ValueError:
+                out[key] = []
+        elif isinstance(value, str) and key in _JSONB_DICT_COLUMNS:
+            try:
+                parsed = json.loads(value)
+                out[key] = parsed if isinstance(parsed, dict) else {}
+            except ValueError:
+                out[key] = {}
         else:
             out[key] = value
     return out
@@ -347,7 +385,11 @@ class CustomerStore:
         owner_mobile_e164: str,
         industry_vertical: str = "GENERAL",
         plan_slug: str = "pilot-payg",
+        google_sub: str | None = None,
         lead_store: LeadStore | None = None,
+        default_starter_credits_paise: int = 5000,
+        redis_cluster_url: str | None = None,
+        redis_remap_host: str | None = None,
     ) -> dict[str, Any]:
         clean_email = email.strip().lower()
         clean_phone = normalise_phone(owner_mobile_e164)
@@ -355,92 +397,163 @@ class CustomerStore:
         clean_legal = " ".join((legal_name or business_name).split())[:200]
         clean_owner = " ".join(owner_name.split())[:120]
         clean_vertical = " ".join(industry_vertical.split()).upper()[:50] or "GENERAL"
+        clean_google_sub = google_sub.strip()[:128] if google_sub and google_sub.strip() else None
         pw_hash = hash_password(password)
 
         pool = await self._get_platform_pool()
-        async with pool.acquire() as conn, conn.transaction():
-            existing_user = await conn.fetchval(
-                "SELECT 1 FROM users_rbac WHERE LOWER(email) = $1 OR phone_e164 = $2 LIMIT 1",
-                clean_email,
-                clean_phone,
-            )
-            if existing_user:
-                raise DuplicateAccountError("An account with this email or mobile number already exists.")
-            existing_tenant = await conn.fetchval(
-                "SELECT 1 FROM tenants WHERE owner_mobile_e164 = $1 LIMIT 1",
-                clean_phone,
-            )
-            if existing_tenant:
-                raise DuplicateAccountError("A business with this owner mobile number already exists.")
-
-            slug = _slugify(clean_brand)
-            if await conn.fetchval("SELECT 1 FROM tenants WHERE slug = $1", slug):
-                slug = f"{slug[:45]}-{secrets.token_hex(2)}"
-
-            tenant_row = await conn.fetchrow(
-                """
-                INSERT INTO tenants (
-                    slug, legal_business_name, spoken_brand_name, industry_vertical,
-                    owner_mobile_e164, fallback_human_e164, active_voice_model_id
+        bonus_paise = max(0, int(default_starter_credits_paise))
+        event_id: uuid.UUID | None = None
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                existing_user = await conn.fetchval(
+                    "SELECT 1 FROM users_rbac WHERE LOWER(email) = $1 OR phone_e164 = $2 "
+                    "OR ($3::text IS NOT NULL AND google_sub = $3) LIMIT 1",
+                    clean_email,
+                    clean_phone,
+                    clean_google_sub,
                 )
-                VALUES ($1, $2, $3, $4, $5, $5, NULL)
-                RETURNING tenant_id, slug, spoken_brand_name
-                """,
-                slug,
-                clean_legal,
-                clean_brand,
-                clean_vertical,
-                clean_phone,
-            )
-            assert tenant_row is not None
-            tenant_id = uuid.UUID(str(tenant_row["tenant_id"]))
-
-            user_row = await conn.fetchrow(
-                """
-                INSERT INTO users_rbac (
-                    tenant_id, email, phone_e164, full_name, role,
-                    password_hash, password_updated_at, last_login_at
+                if existing_user:
+                    raise DuplicateAccountError(
+                        "An account with this email, mobile number, or Google account already exists."
+                    )
+                existing_tenant = await conn.fetchval(
+                    "SELECT 1 FROM tenants WHERE owner_mobile_e164 = $1 LIMIT 1",
+                    clean_phone,
                 )
-                VALUES ($1, $2, $3, $4, 'TENANT_OWNER', $5, NOW(), NOW())
-                RETURNING user_id, role
-                """,
-                tenant_id,
-                clean_email,
-                clean_phone,
-                clean_owner,
-                pw_hash,
-            )
-            assert user_row is not None
+                if existing_tenant:
+                    raise DuplicateAccountError("A business with this owner mobile number already exists.")
 
-            plan = await conn.fetchrow(
-                """
-                SELECT plan_id, slug, display_name, billing_mode, rate_per_minute_paise
-                FROM billing_plans
-                WHERE (slug = $1 OR is_active)
-                ORDER BY (slug = $1) DESC, rate_per_minute_paise DESC
-                LIMIT 1
-                """,
-                plan_slug,
-            )
-            if plan is not None:
-                await conn.execute(
+                slug = _slugify(clean_brand)
+                if await conn.fetchval("SELECT 1 FROM tenants WHERE slug = $1", slug):
+                    slug = f"{slug[:45]}-{secrets.token_hex(2)}"
+
+                tenant_row = await conn.fetchrow(
                     """
-                    INSERT INTO billing_accounts (tenant_id, plan_id, billing_mode, rate_per_minute_paise)
-                    VALUES ($1, $2, $3, $4)
+                    INSERT INTO tenants (
+                        slug, legal_business_name, spoken_brand_name, industry_vertical,
+                        owner_mobile_e164, fallback_human_e164, active_voice_model_id
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $5, NULL)
+                    RETURNING tenant_id, slug, spoken_brand_name
+                    """,
+                    slug,
+                    clean_legal,
+                    clean_brand,
+                    clean_vertical,
+                    clean_phone,
+                )
+                assert tenant_row is not None
+                tenant_id = uuid.UUID(str(tenant_row["tenant_id"]))
+
+                user_row = await conn.fetchrow(
+                    """
+                    INSERT INTO users_rbac (
+                        tenant_id, email, phone_e164, full_name, role,
+                        password_hash, password_updated_at, last_login_at, google_sub
+                    )
+                    VALUES ($1, $2, $3, $4, 'TENANT_OWNER', $5, NOW(), NOW(), $6)
+                    RETURNING user_id, role
                     """,
                     tenant_id,
-                    plan["plan_id"],
-                    plan["billing_mode"],
-                    plan["rate_per_minute_paise"],
+                    clean_email,
+                    clean_phone,
+                    clean_owner,
+                    pw_hash,
+                    clean_google_sub,
                 )
-            else:
-                await conn.execute(
+                assert user_row is not None
+
+                plan = await conn.fetchrow(
                     """
-                    INSERT INTO billing_accounts (tenant_id, billing_mode, rate_per_minute_paise)
-                    VALUES ($1, 'PREPAID_WALLET', 600)
+                    SELECT plan_id, slug, display_name, billing_mode, rate_per_minute_paise, features
+                    FROM billing_plans
+                    WHERE (slug = $1 OR is_active)
+                    ORDER BY (slug = $1) DESC, rate_per_minute_paise DESC
+                    LIMIT 1
                     """,
-                    tenant_id,
+                    plan_slug,
                 )
+                if plan is not None:
+                    await conn.execute(
+                        """
+                        INSERT INTO billing_accounts (tenant_id, plan_id, billing_mode, rate_per_minute_paise)
+                        VALUES ($1, $2, $3, $4)
+                        """,
+                        tenant_id,
+                        plan["plan_id"],
+                        plan["billing_mode"],
+                        plan["rate_per_minute_paise"],
+                    )
+                    raw_features = plan["features"]
+                    parsed_features = (
+                        json.loads(raw_features)
+                        if isinstance(raw_features, str)
+                        else (dict(raw_features) if isinstance(raw_features, Mapping) else {})
+                    )
+                    if "signup_bonus_paise" in parsed_features:
+                        with suppress(TypeError, ValueError):
+                            bonus_paise = max(0, int(parsed_features["signup_bonus_paise"]))
+                else:
+                    await conn.execute(
+                        """
+                        INSERT INTO billing_accounts (tenant_id, billing_mode, rate_per_minute_paise)
+                        VALUES ($1, 'PREPAID_WALLET', 600)
+                        """,
+                        tenant_id,
+                    )
+
+                if bonus_paise > 0:
+                    _ensure_db_on_path()
+                    from billing.journal import post_manual_wallet_credit
+
+                    event_id = await post_manual_wallet_credit(
+                        conn,
+                        tenant_id=tenant_id,
+                        adjustment_id=uuid.uuid4(),
+                        amount_paise=bonus_paise,
+                        reason="signup_starter_credits",
+                    )
+
+            if event_id is not None and redis_cluster_url:
+                try:
+                    from billing.rebuild import rebuild_wallet
+                    from billing.runtime import RuntimeConfig, create_redis_cluster
+                    from billing.scripts import BillingScripts
+                    from billing.wallet import credit_wallet
+
+                    cfg = RuntimeConfig(
+                        database_url=self._platform_database_url or self._database_url,
+                        redis_url=redis_cluster_url,
+                        remap_host=redis_remap_host,
+                    )
+                    client = create_redis_cluster(cfg)
+                    try:
+                        await client.initialize()
+                        scripts = BillingScripts(client)
+                        outcome = await credit_wallet(
+                            scripts,
+                            tenant_id=str(tenant_id),
+                            event_id=str(event_id),
+                            amount_paise=bonus_paise,
+                        )
+                        synced = outcome.code in ("CREDIT_APPLIED", "CREDIT_ALREADY_APPLIED")
+                        if outcome.code == "WALLET_NOT_LOADED":
+                            rebuilt = await rebuild_wallet(client, scripts, conn, tenant_id)
+                            synced = rebuilt.status == "LOADED"
+                        if synced:
+                            await conn.execute(
+                                "UPDATE outbox_events SET status = 'DELIVERED', delivered_at = NOW() "
+                                "WHERE event_id = $1",
+                                event_id,
+                            )
+                    finally:
+                        await client.aclose()
+                except Exception as err:
+                    logger.warning(
+                        "redis starter credit sync skipped for %s: %s",
+                        tenant_id,
+                        type(err).__name__,
+                    )
 
         default_key: str | None = None
         if lead_store is not None:
@@ -456,6 +569,7 @@ class CustomerStore:
             "email": clean_email,
             "full_name": clean_owner,
             "plan_slug": str(plan["slug"]) if plan is not None else "pilot-payg",
+            "starter_credits_paise": bonus_paise,
             "api_key": default_key,
         }
 
@@ -492,12 +606,138 @@ class CustomerStore:
             "brand_name": str(row["spoken_brand_name"]),
         }
 
+    async def find_user_by_google_sub(self, google_sub: str) -> dict[str, Any] | None:
+        clean_sub = google_sub.strip()
+        if not clean_sub:
+            return None
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT u.user_id, u.tenant_id, u.email, u.full_name, u.role,
+                       t.slug, t.spoken_brand_name
+                FROM users_rbac AS u
+                JOIN tenants AS t ON t.tenant_id = u.tenant_id
+                WHERE u.google_sub = $1
+                  AND u.pii_erased_at IS NULL
+                  AND t.account_status = 'ACTIVE'
+                  AND t.pii_erased_at IS NULL
+                """,
+                clean_sub,
+            )
+            if row is None:
+                return None
+            await conn.execute(
+                "UPDATE users_rbac SET last_login_at = NOW() WHERE user_id = $1",
+                row["user_id"],
+            )
+        return {
+            "tenant_id": str(row["tenant_id"]),
+            "user_id": str(row["user_id"]),
+            "role": str(row["role"]),
+            "email": str(row["email"]),
+            "full_name": str(row["full_name"] or ""),
+            "slug": str(row["slug"]),
+            "brand_name": str(row["spoken_brand_name"]),
+        }
+
+    async def email_exists(self, email: str) -> bool:
+        clean_email = email.strip().lower()
+        if not clean_email:
+            return False
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            found = await conn.fetchval(
+                "SELECT 1 FROM users_rbac WHERE LOWER(email) = $1 AND pii_erased_at IS NULL LIMIT 1",
+                clean_email,
+            )
+        return found is not None
+
+    async def link_google_account(
+        self,
+        *,
+        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        google_sub: str,
+        email: str,
+    ) -> dict[str, Any]:
+        clean_sub = google_sub.strip()[:128]
+        clean_email = email.strip().lower()
+        if not clean_sub or not clean_email:
+            raise ValueError("Google account subject and email are required.")
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            existing_sub = await conn.fetchval(
+                "SELECT user_id FROM users_rbac WHERE google_sub = $1 AND user_id <> $2 LIMIT 1",
+                clean_sub,
+                user_id,
+            )
+            if existing_sub is not None:
+                raise DuplicateAccountError("This Google account is already linked to another user.")
+            row = await conn.fetchrow(
+                """
+                UPDATE users_rbac
+                SET google_sub = $3, last_login_at = NOW()
+                WHERE user_id = $1
+                  AND tenant_id = $2
+                  AND LOWER(email) = $4
+                  AND pii_erased_at IS NULL
+                RETURNING user_id, tenant_id, email, full_name, role
+                """,
+                user_id,
+                tenant_id,
+                clean_sub,
+                clean_email,
+            )
+            if row is None:
+                raise ValueError("Signed-in account email does not match the Google account email.")
+        return {
+            "linked": True,
+            "user_id": str(row["user_id"]),
+            "tenant_id": str(row["tenant_id"]),
+            "email": str(row["email"]),
+        }
+
+    async def find_user_by_email(self, email: str) -> dict[str, Any] | None:
+        clean_email = email.strip().lower()
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT u.user_id, u.tenant_id, u.email, u.full_name, u.role,
+                       t.slug, t.spoken_brand_name
+                FROM users_rbac AS u
+                JOIN tenants AS t ON t.tenant_id = u.tenant_id
+                WHERE LOWER(u.email) = $1
+                  AND u.pii_erased_at IS NULL
+                  AND t.account_status = 'ACTIVE'
+                  AND t.pii_erased_at IS NULL
+                """,
+                clean_email,
+            )
+            if row is None:
+                return None
+            await conn.execute(
+                "UPDATE users_rbac SET last_login_at = NOW() WHERE user_id = $1",
+                row["user_id"],
+            )
+        return {
+            "tenant_id": str(row["tenant_id"]),
+            "user_id": str(row["user_id"]),
+            "role": str(row["role"]),
+            "email": str(row["email"]),
+            "full_name": str(row["full_name"] or ""),
+            "slug": str(row["slug"]),
+            "brand_name": str(row["spoken_brand_name"]),
+        }
+
     async def get_session_profile(self, tenant_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any] | None:
         async with self._tenant_tx(tenant_id) as conn:
             tenant_row = await conn.fetchrow(
                 """
                 SELECT tenant_id, slug, spoken_brand_name, legal_business_name,
-                       industry_vertical, owner_mobile_e164, kyc_status, a2p_declaration_ref
+                       industry_vertical, owner_mobile_e164, kyc_status, a2p_declaration_ref,
+                       dlt_entity_id, forwarding_verified
                 FROM tenants WHERE tenant_id = $1
                 """,
                 tenant_id,
@@ -518,6 +758,10 @@ class CustomerStore:
                 "SELECT version_number FROM tenant_fact_graphs WHERE tenant_id = $1 AND status = 'ACTIVE'",
                 tenant_id,
             )
+            kyc_audit = await conn.fetchval(
+                "SELECT 1 FROM audit_logs WHERE tenant_id = $1 AND action = 'KYC_SUBMITTED' LIMIT 1",
+                tenant_id,
+            )
             user_row = None
             if user_id != tenant_id:
                 user_row = await conn.fetchrow(
@@ -530,6 +774,8 @@ class CustomerStore:
         if acct_row is not None and acct_row["voice_profile"] is not None:
             raw_vp = acct_row["voice_profile"]
             voice_profile = json.loads(raw_vp) if isinstance(raw_vp, str) else dict(raw_vp)
+        kyc_status = str(tenant_row["kyc_status"])
+        dlt_id = tenant_row["dlt_entity_id"]
         return {
             "tenant_id": str(tenant_row["tenant_id"]),
             "slug": str(tenant_row["slug"]),
@@ -537,7 +783,10 @@ class CustomerStore:
             "legal_business_name": str(tenant_row["legal_business_name"]),
             "industry_vertical": str(tenant_row["industry_vertical"]),
             "owner_mobile_e164": str(tenant_row["owner_mobile_e164"] or ""),
-            "kyc_status": str(tenant_row["kyc_status"]),
+            "kyc_status": kyc_status,
+            "kyc_submitted": bool(kyc_status == "VERIFIED" or dlt_id or kyc_audit),
+            "forwarding_verified": bool(tenant_row["forwarding_verified"]),
+            "dlt_entity_id": dlt_id,
             "a2p_declaration_ref": tenant_row["a2p_declaration_ref"],
             "active_fact_version": fg_version,
             "wallet_balance_paise": balance_paise,
@@ -691,7 +940,28 @@ class CustomerStore:
                 tenant_id,
                 call_id,
             )
-            return _row_to_dict(row) if row is not None else None
+            if row is None:
+                return None
+            out = _row_to_dict(row)
+            if not isinstance(out.get("transcript_redacted"), list):
+                out["transcript_redacted"] = []
+            if not isinstance(out.get("structured_extraction"), dict):
+                out["structured_extraction"] = {}
+            langs = out.get("detected_languages")
+            out["detected_languages"] = [str(lang) for lang in langs] if isinstance(langs, list) else []
+            out["has_recording"] = bool(out.get("recording_s3_uri"))
+            return out
+
+    async def get_call_recording_uri(self, tenant_id: uuid.UUID, call_id: uuid.UUID) -> str | None:
+        async with self._tenant_tx(tenant_id) as conn:
+            row = await conn.fetchrow(
+                "SELECT recording_s3_uri FROM call_sessions WHERE tenant_id = $1 AND call_id = $2",
+                tenant_id,
+                call_id,
+            )
+            if row is None or not row["recording_s3_uri"]:
+                return None
+            return str(row["recording_s3_uri"])
 
     async def list_agents(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:
@@ -841,11 +1111,19 @@ class CustomerStore:
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
                 "SELECT fact_graph_id, version_number, status, entity_price_map, policy_claim_map, "
-                "  hours_map, fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct, created_at "
+                "  hours_map, fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct, "
+                "  created_at, canonical_json, compiled_prompt_prefix "
                 "FROM tenant_fact_graphs WHERE tenant_id = $1 ORDER BY version_number DESC LIMIT 20",
                 tenant_id,
             )
-            return [_row_to_dict(r) for r in rows]
+            versions = [_row_to_dict(r) for r in rows]
+            for version in versions:
+                # The form needs a few saved values back. The stored document and the prompt page
+                # themselves stay on the server.
+                version["form"] = manual_form_source(
+                    version.pop("canonical_json", None), version.pop("compiled_prompt_prefix", None)
+                )
+            return versions
 
     async def create_manual_fact_graph(
         self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
@@ -1230,6 +1508,7 @@ class CustomerStore:
                     reply_text=owner_response_text,
                     save_to_fact_graph=promote_to_fact_graph,
                 ),
+                tenant_id=tenant_id,
             )
             if result is None:
                 raise LookupError("escalation not found or already resolved")
@@ -1553,9 +1832,9 @@ class CustomerStore:
         if not clean_sip or len(clean_sip) < 4 or " " in clean_sip:
             raise ValueError("Valid SIP Trunk domain/IP (e.g. sip.exotel.com) is required.")
         lower_sip = clean_sip.lower()
-        if any(
-            bad in lower_sip for bad in ("127.0.0.1", "localhost", "169.254.")
-        ) or lower_sip.startswith("0."):
+        if any(bad in lower_sip for bad in ("127.0.0.1", "localhost", "169.254.")) or lower_sip.startswith(
+            "0."
+        ):
             raise ValueError("SIP address cannot point to a loopback or metadata address.")
         await self._verify_tenant_agent(tenant_id, agent_id)
 
@@ -1677,6 +1956,293 @@ class CustomerStore:
             "currency": order.currency,
             "receipt": order.receipt,
             "status": order.status,
+        }
+
+    async def quick_setup_employee(self, tenant_id: uuid.UUID, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """One-screen employee setup: compiles verified facts if needed and creates the AI employee."""
+        job_mode = str(payload.get("job_mode") or "INSTANT").strip().upper()
+        role_map = {
+            "INSTANT": "SPEED_TO_LEAD",
+            "INBOUND": "INBOUND_RECEPTIONIST",
+            "BULK": "OUTBOUND_SALES",
+        }
+        mapped_role = role_map.get(job_mode, "SPEED_TO_LEAD")
+        employee_name = " ".join(str(payload.get("employee_name") or "Kavya").split())[:80] or "Kavya"
+        role_title = (
+            " ".join(str(payload.get("role_title") or "AI Voice Assistant").split())[:120]
+            or "AI Voice Assistant"
+        )
+        primary_language = str(payload.get("primary_language") or "te-IN").strip()
+        if primary_language not in ("te-IN", "hi-IN", "en-IN"):
+            primary_language = "en-IN"
+        gender = "male" if str(payload.get("gender") or "female").strip().lower() == "male" else "female"
+        prompt_summary = str(payload.get("prompt_summary") or "").strip()
+        website_url = str(payload.get("website_url") or "").strip()
+
+        async with self._tenant_tx(tenant_id) as conn:
+            tenant_row = await conn.fetchrow(
+                "SELECT legal_business_name, spoken_brand_name, industry_vertical, owner_mobile_e164 "
+                "FROM tenants WHERE tenant_id = $1",
+                tenant_id,
+            )
+            active_fg = await conn.fetchrow(
+                "SELECT fact_graph_id, version_number, status FROM tenant_fact_graphs "
+                "WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1",
+                tenant_id,
+            )
+
+        vertical = str(tenant_row["industry_vertical"]) if tenant_row else "GENERAL"
+        brand_name = str(tenant_row["spoken_brand_name"]) if tenant_row else "Business"
+        legal_name = str(tenant_row["legal_business_name"]) if tenant_row else brand_name
+        owner_phone = (
+            str(tenant_row["owner_mobile_e164"]) if tenant_row and tenant_row["owner_mobile_e164"] else None
+        )
+
+        fg_result: dict[str, Any] | None = _row_to_dict(active_fg) if active_fg is not None else None
+        raw_items = list(payload.get("items") or ())
+        clean_items = [
+            dict(it) for it in raw_items if isinstance(it, Mapping) and str(it.get("name") or "").strip()
+        ]
+        update_facts = bool(payload.get("update_facts", True))
+
+        raw_city = str(payload.get("city") or "").strip()
+        raw_state = str(payload.get("state") or "").strip()
+        raw_line1 = str(payload.get("address_line1") or "").strip()
+        raw_pincode = str(payload.get("pincode") or "").strip()
+        has_confirmed_address = bool(raw_city and re.match(r"^[1-9]\d{5}$", raw_pincode))
+        address_arg: dict[str, Any] | None = (
+            {
+                "line1": raw_line1 or raw_city,
+                "city": raw_city,
+                "state": raw_state or "India",
+                "pincode": raw_pincode,
+            }
+            if has_confirmed_address
+            else None
+        )
+
+        raw_open = str(payload.get("open_time") or "").strip()
+        raw_close = str(payload.get("close_time") or "").strip()
+        clock_re = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+        schedule_arg: dict[str, Any] | None = None
+        if clock_re.match(raw_open) and clock_re.match(raw_close) and raw_open < raw_close:
+            day_win = [{"open": raw_open, "close": raw_close}]
+            schedule_arg = {
+                "mon": day_win,
+                "tue": day_win,
+                "wed": day_win,
+                "thu": day_win,
+                "fri": day_win,
+                "sat": day_win,
+                "sun": [],
+            }
+
+        about_lines = [line.strip() for line in prompt_summary.splitlines() if line.strip()][:6]
+        pending_bundle: CompiledFactBundle | None = None
+        source_upload_url: str | None = None
+
+        if website_url:
+            with suppress(UnsafeIngestUrlError, FactGraphBuildError):
+                draft = await ingest_website_url(website_url, business_name=brand_name)
+                pending_bundle = build_website_fact_graph(
+                    draft,
+                    legal_name=legal_name,
+                    brand_name=brand_name,
+                    industry_vertical=vertical,
+                    owner_mobile_e164=owner_phone,
+                    primary_language=primary_language,
+                    extra_items=clean_items if update_facts else (),
+                    extra_about=about_lines,
+                    address=address_arg,
+                    schedule=schedule_arg,
+                )
+                source_upload_url = draft.source_url
+
+        if pending_bundle is None and clean_items and (update_facts or active_fg is None):
+            manual_payload: dict[str, Any] = {
+                "legal_name": legal_name,
+                "brand_name": brand_name,
+                "industry_vertical": vertical,
+                "persona_name": employee_name,
+                "primary_language": primary_language,
+                "business_phone": owner_phone or "",
+                "items": clean_items,
+                "about_lines": about_lines
+                or [f"{brand_name} assists callers politely and answers strictly from verified facts."],
+            }
+            if address_arg is not None:
+                manual_payload["address"] = address_arg
+            if schedule_arg is not None:
+                manual_payload["schedule"] = schedule_arg
+            pending_bundle = build_manual_fact_graph(manual_payload)
+
+        preset_voices = dict(VOICE_GENDER_PRESETS[gender]["voices"])
+        raw_mode = str(payload.get("language_mode") or "AUTO").strip().upper()
+        lang_mode = "STRICT" if raw_mode == "STRICT" else "AUTO"
+        extra_langs = [lang for lang in ("en-IN", "hi-IN", "te-IN") if lang != primary_language]
+        supported = [primary_language] if lang_mode == "STRICT" else [primary_language, *extra_langs]
+        default_instr = prompt_summary or (
+            f"Represent {brand_name} warmly as {employee_name}, answer strictly from verified facts, "
+            "and help callers book an appointment or callback."
+        )
+        voice_cfg = {
+            "gender": gender,
+            "voices": preset_voices,
+            "language_mode": lang_mode,
+            "asr_language": primary_language if lang_mode == "STRICT" else "auto",
+            "emotion": "WARM_FRIENDLY",
+            "pace": 1.0,
+            "barge_in": True,
+        }
+        tools_list = ["capture_lead_details", "book_appointment", "schedule_callback"]
+
+        async with self._tenant_tx(tenant_id) as conn:
+            if pending_bundle is not None:
+                if source_upload_url is not None:
+                    await conn.execute(
+                        "INSERT INTO uploads (tenant_id, upload_kind, source_url, status) "
+                        "VALUES ($1, 'WEBSITE_URL', $2, 'EXTRACTED')",
+                        tenant_id,
+                        source_upload_url,
+                    )
+                await conn.execute(
+                    "UPDATE tenant_fact_graphs SET status = 'ARCHIVED' "
+                    "WHERE tenant_id = $1 AND status = 'ACTIVE'",
+                    tenant_id,
+                )
+                next_ver = await conn.fetchval(
+                    "SELECT COALESCE(MAX(version_number), 0) + 1 "
+                    "FROM tenant_fact_graphs WHERE tenant_id = $1",
+                    tenant_id,
+                )
+                fg_row = await conn.fetchrow(
+                    "INSERT INTO tenant_fact_graphs (tenant_id, version_number, status, canonical_json, "
+                    "  compiled_prompt_prefix, entity_price_map, policy_claim_map, hours_map, "
+                    "  fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct) "
+                    "VALUES ($1, $2, 'ACTIVE', $3::jsonb, $4, $5::jsonb, $6::jsonb, $7::jsonb, "
+                    "  $8::jsonb, $9::jsonb, $10, $11) "
+                    "RETURNING fact_graph_id, version_number, status, entity_price_map, "
+                    "  hours_map, fact_map, strict_bargaining_policy, max_discount_pct, created_at",
+                    tenant_id,
+                    int(next_ver or 1),
+                    json.dumps(pending_bundle.canonical_json),
+                    pending_bundle.compiled_prompt_prefix,
+                    json.dumps(pending_bundle.entity_price_map),
+                    json.dumps(pending_bundle.policy_claim_map),
+                    json.dumps(pending_bundle.hours_map),
+                    json.dumps(pending_bundle.fact_map),
+                    json.dumps(pending_bundle.item_lexicon),
+                    pending_bundle.bargaining_policy,
+                    pending_bundle.max_discount_pct,
+                )
+                assert fg_row is not None
+                fg_result = _row_to_dict(fg_row)
+
+            agent_row = await conn.fetchrow(
+                "INSERT INTO tenant_agents (tenant_id, name, role, vertical, persona_name, "
+                "  primary_language, supported_languages, voice_config, llm_model, "
+                "  system_instructions, objective_schema, trigger_config, tools_enabled, is_active) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12::jsonb, $13, $14) "
+                "RETURNING agent_id, name, role, vertical, persona_name, primary_language, "
+                "  supported_languages, voice_config, llm_model, system_instructions, "
+                "  objective_schema, trigger_config, tools_enabled, is_active, created_at, updated_at",
+                tenant_id,
+                role_title,
+                mapped_role,
+                vertical,
+                employee_name,
+                primary_language,
+                supported,
+                json.dumps(voice_cfg),
+                "gemini-3.5-flash",
+                default_instr,
+                json.dumps({}),
+                json.dumps({}),
+                tools_list,
+                True,
+            )
+            assert agent_row is not None
+            agent = _agent_dict(agent_row)
+
+        return {"agent": agent, "fact_graph": fg_result}
+
+    async def submit_kyc_request(
+        self,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        *,
+        entity_type: str,
+        legal_business_name: str,
+        tax_id: str,
+        dlt_entity_id: str | None = None,
+    ) -> dict[str, Any]:
+        clean_legal = " ".join(legal_business_name.split())[:200]
+        clean_tax = tax_id.strip().upper()[:40]
+        clean_dlt = dlt_entity_id.strip()[:64] if dlt_entity_id and dlt_entity_id.strip() else None
+        clean_entity_type = entity_type.strip().upper()
+        if clean_entity_type not in {"INDIVIDUAL", "BUSINESS"}:
+            raise ValueError("entity_type must be INDIVIDUAL or BUSINESS.")
+        if not clean_legal or not clean_tax:
+            raise ValueError("Legal name and PAN/GSTIN are required.")
+
+        pool = await self._get_platform_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            updated = await conn.fetchrow(
+                """
+                UPDATE tenants
+                SET legal_business_name = $2,
+                    dlt_entity_id = COALESCE($3, dlt_entity_id)
+                WHERE tenant_id = $1 AND pii_erased_at IS NULL
+                RETURNING tenant_id
+                """,
+                tenant_id,
+                clean_legal,
+                clean_dlt,
+            )
+            if updated is None:
+                raise LookupError("Business account not found or erased.")
+            actor_id = None if user_id == tenant_id else user_id
+            submission_id = await conn.fetchval(
+                """
+                INSERT INTO tenant_kyc_submissions (
+                    tenant_id, submitted_by, entity_type, legal_business_name, tax_id, dlt_entity_id
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING submission_id
+                """,
+                tenant_id,
+                actor_id,
+                clean_entity_type,
+                clean_legal,
+                clean_tax,
+                clean_dlt,
+            )
+            await conn.execute(
+                """
+                INSERT INTO audit_logs (
+                    tenant_id, actor_user_id, actor_kind, action,
+                    target_kind, target_id, reason, metadata
+                )
+                VALUES ($1, $2, 'USER', 'KYC_SUBMITTED', 'tenant_kyc_submission', $3, $4, $5::jsonb)
+                """,
+                tenant_id,
+                actor_id,
+                str(submission_id),
+                "Customer submitted KYC & acceptable-use declaration",
+                json.dumps(
+                    {
+                        "kyc_submission_id": str(submission_id),
+                        "entity_type": clean_entity_type,
+                        "has_dlt_entity_id": clean_dlt is not None,
+                        "submitted_at": dt.datetime.now(dt.UTC).isoformat(),
+                    }
+                ),
+            )
+        return {
+            "submitted": True,
+            "submission_id": str(submission_id),
+            "legal_business_name": clean_legal,
+            "dlt_entity_id": clean_dlt,
         }
 
     async def aclose(self) -> None:

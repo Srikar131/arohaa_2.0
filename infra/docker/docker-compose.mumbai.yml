@@ -365,8 +365,10 @@ services:
     memswap_limit: 384m
     depends_on:
       - api-gateway
+    # Its own file, written by setup-console.sh with only what the portal reads. The portal
+    # faces customers, so it never holds the admin token, the operator password or a database URL.
     env_file:
-      - ../../.secrets/console.env
+      - ../../.secrets/customer-web.env
     environment:
       HOSTNAME: 127.0.0.1
       PORT: "3000"

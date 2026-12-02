@@ -198,9 +198,7 @@ class CallMeter:
                 )
                 if pending:
                     for row in pending:
-                        await deliver_wallet_credit(
-                            scripts, connection, self._tenant_id, row["event_id"]
-                        )
+                        await deliver_wallet_credit(scripts, connection, self._tenant_id, row["event_id"])
                     outcome = await reserve_pulse(
                         scripts,
                         tenant_id=str(self._tenant_id),

@@ -288,6 +288,7 @@ class SarvamRealtimeAsrMockSession:
                 ("mode", update.mode),
                 ("stream_type", update.stream_type),
                 ("endpointing", update.endpointing),
+                ("silence_duration_ms", update.silence_duration_ms),
             )
             if value is not None
         }

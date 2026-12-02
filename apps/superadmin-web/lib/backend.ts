@@ -19,8 +19,10 @@ import type {
   Lead,
   Overview,
   SipTrunk,
+  SystemLogsResponse,
   Tenant,
   TenantAgentSummary,
+  TenantDetail,
   VendorRateCard,
 } from "@/lib/types";
 
@@ -238,18 +240,135 @@ export const replyToEscalation = (
   body: { reply_text: string; save_to_fact_graph: boolean; schedule_callback: boolean },
 ) => gatewayJsonWrite<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, body);
 
-export const creditTenantWallet = (tenantId: string, amountPaise: number) =>
-  gatewayJsonWrite<{ tenant_id: string; credited_paise: number; wallet_balance_paise: number }>(
-    `/tenants/${encodeURIComponent(tenantId)}/credit`,
-    { amount_paise: amountPaise },
-  );
+export const creditTenantWallet = (tenantId: string, amountPaise: number, operationId?: string) =>
+  gatewayJsonWrite<{
+    tenant_id: string;
+    credited_paise: number;
+    already_credited?: boolean;
+    wallet_balance_paise: number;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/credit`, {
+    amount_paise: amountPaise,
+    ...(operationId ? { operation_id: operationId } : {}),
+  });
 
 export const updateTenantCompliance = (
   tenantId: string,
-  body: { kyc_status: string; a2p_declaration_ref: string | null },
+  body: {
+    kyc_status: string;
+    a2p_declaration_ref?: string | null;
+    dlt_entity_id?: string | null;
+    account_status?: "ACTIVE" | "OFFBOARDED";
+  },
 ) =>
-  gatewayJsonWrite<{ tenant_id: string; kyc_status: string; a2p_declaration_ref: string | null }>(
+  gatewayJsonWrite<{
+    tenant_id: string;
+    kyc_status: string;
+    a2p_declaration_ref: string | null;
+    dlt_entity_id?: string | null;
+    account_status?: string;
+  }>(
     `/tenants/${encodeURIComponent(tenantId)}/compliance`,
     body,
     "PATCH",
   );
+
+export const getTenantDetail = (tenantId: string) =>
+  gatewayJson<TenantDetail>(`/tenants/${encodeURIComponent(tenantId)}`);
+
+export const updateTenantAgent = (
+  tenantId: string,
+  agentId: string,
+  body: Record<string, unknown>,
+) =>
+  gatewayJsonWrite<TenantAgentSummary>(
+    `/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}`,
+    body,
+    "PATCH",
+  );
+
+export const createTenantAgent = (tenantId: string, body: Record<string, unknown>) =>
+  gatewayJsonWrite<TenantAgentSummary>(
+    `/tenants/${encodeURIComponent(tenantId)}/agents`,
+    body,
+  );
+
+export const sovereignUnlockTenant = (tenantId: string, creditPaise = 50000, operationId?: string) =>
+  gatewayJsonWrite<{
+    tenant_id: string;
+    kyc_status: string;
+    account_status: string;
+    a2p_declaration_ref: string;
+    active_fact_graph_id: string;
+    credited_paise: number;
+    already_credited?: boolean;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/unlock-all`, {
+    credit_paise: creditPaise,
+    ...(operationId ? { operation_id: operationId } : {}),
+  });
+
+export const launchTenantCampaign = (
+  tenantId: string,
+  body: {
+    name: string;
+    agent_id?: string | null;
+    calling_window: "TRAI_09_21_IST" | "ANYTIME_24X7";
+    call_category?: string;
+    trai_route?: string;
+    leads: Array<{ phone: string; name?: string; note?: string }>;
+    start_immediately?: boolean;
+  },
+) =>
+  gatewayJsonWrite<{
+    campaign_id: string;
+    name: string;
+    status: string;
+    calling_window: string;
+    added: number;
+    updated: number;
+    invalid: Array<{ row: number; phone: string; error: string }>;
+  }>(`/tenants/${encodeURIComponent(tenantId)}/campaigns/launch`, body);
+
+export const updateTenantCampaign = (
+  tenantId: string,
+  campaignId: string,
+  body: { status: "DRAFT" | "RUNNING" | "PAUSED"; calling_window?: "TRAI_09_21_IST" | "ANYTIME_24X7" },
+) =>
+  gatewayJsonWrite<{
+    campaign_id: string;
+    status: string;
+    calling_window: string;
+  }>(
+    `/tenants/${encodeURIComponent(tenantId)}/campaigns/${encodeURIComponent(campaignId)}`,
+    body,
+    "PATCH",
+  );
+
+export const assignTenantDid = (tenantId: string, numberId: string) =>
+  gatewayJsonWrite<Record<string, unknown>>(
+    `/tenants/${encodeURIComponent(tenantId)}/numbers/assign`,
+    { number_id: numberId },
+  );
+
+export const releaseTenantDid = (tenantId: string, numberId: string) =>
+  gatewayJsonWrite<{ released: boolean }>(
+    `/tenants/${encodeURIComponent(tenantId)}/numbers/${encodeURIComponent(numberId)}/release`,
+    {},
+  );
+
+export const impersonateTenant = (tenantId: string) =>
+  gatewayJsonWrite<{ access_token: string; tenant_id: string; slug: string }>(
+    `/tenants/${encodeURIComponent(tenantId)}/impersonate`,
+    {},
+  );
+
+export function getSystemLogs(params: {
+  limit?: number;
+  source?: string;
+  level?: string;
+}): Promise<SystemLogsResponse> {
+  const query = new URLSearchParams();
+  query.set("limit", String(params.limit ?? 200));
+  if (params.source && params.source !== "all") query.set("source", params.source);
+  if (params.level && params.level !== "ALL") query.set("level", params.level);
+  return gatewayJson<SystemLogsResponse>(`/logs?${query}`);
+}

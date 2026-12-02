@@ -73,9 +73,7 @@ class CustomerMemoryStore:
             conn = await asyncpg.connect(self._url, timeout=6)
             try:
                 async with conn.transaction():
-                    await conn.execute(
-                        "SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id)
-                    )
+                    await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
                     row = await conn.fetchrow(
                         """
                         SELECT phone_e164, preferred_language, customer_name, profile_facts,
@@ -111,9 +109,7 @@ class CustomerMemoryStore:
             conn = await asyncpg.connect(self._url, timeout=8)
             try:
                 async with conn.transaction():
-                    await conn.execute(
-                        "SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id)
-                    )
+                    await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
                     await conn.execute(
                         """
                         INSERT INTO customer_memory (

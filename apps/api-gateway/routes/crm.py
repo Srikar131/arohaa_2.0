@@ -26,6 +26,7 @@ def _import_billing_journal() -> tuple[Any, Any]:
 
     return ledger_balance_paise, post_wallet_topup
 
+
 router = APIRouter(prefix="/v1", tags=["webhooks"])
 
 _META_STATUS_MAP: dict[str, WhatsappStatus] = {
@@ -134,8 +135,7 @@ def _require_payments(request: Request) -> Any:
         raise HTTPException(
             status_code=503,
             detail=(
-                "payments port not enabled; configure PROVIDER_PAYMENTS and "
-                "remove GATEWAY_VENDOR_PORTS=none"
+                "payments port not enabled; configure PROVIDER_PAYMENTS and remove GATEWAY_VENDOR_PORTS=none"
             ),
         ) from err
 
@@ -150,8 +150,7 @@ def _require_whatsapp(request: Request) -> Any:
         raise HTTPException(
             status_code=503,
             detail=(
-                "whatsapp port not enabled; configure PROVIDER_WHATSAPP and "
-                "remove GATEWAY_VENDOR_PORTS=none"
+                "whatsapp port not enabled; configure PROVIDER_WHATSAPP and remove GATEWAY_VENDOR_PORTS=none"
             ),
         ) from err
 
@@ -318,6 +317,7 @@ async def whatsapp_webhook(request: Request) -> dict[str, Any]:
                                 save_to_fact_graph=promote,
                                 schedule_callback=True,
                             ),
+                            tenant_id=tenant_uuid,
                         )
                     replies_recorded += 1
 

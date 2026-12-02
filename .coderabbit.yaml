@@ -1,0 +1,36 @@
+language: en-US
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/*.lock"
+    - "!**/node_modules/**"
+    - "!**/.next/**"
+    - "!**/*.wav"
+  path_instructions:
+    - path: "apps/api-gateway/**"
+      instructions: >
+        Check tenant isolation (tenant_id scoping), SSRF protections on outbound URLs,
+        constant-time secret comparisons, and PostgreSQL CHECK/FK constraints against
+        packages/database/migrations/001_init_arohha_schema.sql.
+    - path: "apps/voice-orchestrator/**"
+      instructions: >
+        Check low-latency audio loop safety, bounded timeouts for external HTTP live tools,
+        SSRF protections, language detection / auto-switch behavior, and zero-guess guardrails.
+    - path: "apps/customer-web/**"
+      instructions: >
+        Check signed HMAC OAuth state/pending cookies, CSRF protection, Server Action error
+        handling, and Next.js App Router security boundaries.
+    - path: "apps/superadmin-web/**"
+      instructions: >
+        Check admin bearer-token boundary (server-side only, never exposed to client components)
+        and strict input validation.
+chat:
+  auto_reply: true

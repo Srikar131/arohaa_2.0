@@ -86,6 +86,115 @@ function Timing({ summary }: { summary: TurnEntry }) {
   );
 }
 
+/** One stage of a turn in the X-ray: what went in, what came out, and how long it took. */
+function Stage({
+  name,
+  took,
+  children,
+}: {
+  name: string;
+  took?: number | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <li>
+      <div className="xray-stage">
+        <b>{name}</b>
+        {took !== null && took !== undefined && took >= 0 ? <span className="mono">{duration(took)}</span> : null}
+      </div>
+      <div className="xray-body">{children}</div>
+    </li>
+  );
+}
+
+/**
+ * The turn stage by stage, in the order it happened: what was heard, what the model drafted,
+ * what the tools returned, what the fact check decided, and what was spoken. Every value is one
+ * the worker stored for this turn; nothing here is worked out again in the browser.
+ */
+function XRay({ turn, summary }: { turn: Turn; summary: TurnEntry }) {
+  const ms = summary.ms;
+  const caller = turn.lines.filter((line) => line.speaker === "caller");
+  const agent = turn.lines.filter((line) => line.speaker === "agent");
+  const tools = summary.tool_calls ?? [];
+  const blocked = summary.escalated || summary.reasons.length > 0;
+  const checkTook =
+    ms.transcript_to_first_checked !== null && ms.transcript_to_llm_first_text !== null
+      ? ms.transcript_to_first_checked - ms.transcript_to_llm_first_text
+      : null;
+  const voiceTook =
+    ms.transcript_to_first_audio !== null && ms.transcript_to_first_checked !== null
+      ? ms.transcript_to_first_audio - ms.transcript_to_first_checked
+      : null;
+  const detected = summary.asr_language;
+  return (
+    <details className="raw xray">
+      <summary>
+        {summary.reasons.length > 0
+          ? `Why the safe script: ${summary.reasons.map(reason).join(", ")}`
+          : "X-ray: heard, model, fact check, voice"}
+      </summary>
+      <ol className="xray-steps">
+        <Stage name="Heard" took={ms.speech_end_to_transcript}>
+          {caller.map((line, index) => (
+            <p key={`${line.at_ms}-${index}`}>{line.text}</p>
+          ))}
+          {summary.heard_raw ? <p className="muted">Before repair: {summary.heard_raw}</p> : null}
+          <p className="muted">
+            {detected ? `Speech-to-text reported ${language(detected)}. ` : ""}
+            Answered in {language(summary.language)}.
+            {summary.caller_emotion && summary.caller_emotion !== "NEUTRAL"
+              ? ` Caller mood: ${summary.caller_emotion.replaceAll("_", " ").toLowerCase()}.`
+              : ""}
+          </p>
+        </Stage>
+        <Stage name="Model draft" took={ms.transcript_to_llm_first_text}>
+          {summary.llm_error ? <pre>{summary.llm_error}</pre> : null}
+          {summary.model_output ? <pre>{summary.model_output}</pre> : <p className="muted">No draft.</p>}
+          {summary.tokens ? (
+            <p className="muted">
+              Tokens: <span className="mono">{summary.tokens.prompt ?? 0}</span> in (
+              <span className="mono">{summary.tokens.cached ?? 0}</span> cached),{" "}
+              <span className="mono">{summary.tokens.output ?? 0}</span> out
+            </p>
+          ) : null}
+        </Stage>
+        {tools.length > 0 ? (
+          <Stage name="Tools">
+            {tools.map((tool, index) => (
+              <p key={`${tool.name}-${index}`}>
+                <span className="mono">{tool.name ?? "tool"}</span>{" "}
+                <Badge tone={tool.ok ? "ok" : "bad"}>{tool.ok ? "returned" : "failed"}</Badge>{" "}
+                {tool.summary ?? ""}
+              </p>
+            ))}
+          </Stage>
+        ) : null}
+        <Stage name="Fact check" took={checkTook}>
+          <p>
+            <Badge tone={blocked ? "warn" : "ok"}>{blocked ? "blocked" : "passed"}</Badge>{" "}
+            {summary.reasons.length > 0 ? summary.reasons.map(reason).join(", ") : null}
+          </p>
+        </Stage>
+        <Stage name="Spoken" took={voiceTook}>
+          {agent.length > 0 ? (
+            agent.map((line, index) => (
+              <p key={`${line.at_ms}-${index}`}>
+                {line.text}{" "}
+                {line.kind && line.kind !== "SAY" ? (
+                  <Badge>{line.kind.replaceAll("_", " ").toLowerCase()}</Badge>
+                ) : null}
+              </p>
+            ))
+          ) : (
+            <p className="muted">Nothing was spoken.</p>
+          )}
+        </Stage>
+      </ol>
+    </details>
+  );
+}
+
 export function TurnBlock({
   turn,
   activeAt,
@@ -129,24 +238,7 @@ export function TurnBlock({
         </button>
       ))}
       {summary ? <Timing summary={summary} /> : null}
-      {summary && (summary.reasons.length > 0 || summary.llm_error || summary.model_output) ? (
-        <details className="raw">
-          <summary>
-            {summary.reasons.length > 0
-              ? `Why the safe script: ${summary.reasons.map(reason).join(", ")}`
-              : "What the model wrote"}
-          </summary>
-          {summary.llm_error ? <pre>{summary.llm_error}</pre> : null}
-          {summary.model_output ? <pre>{summary.model_output}</pre> : null}
-          {summary.tokens ? (
-            <p style={{ marginTop: 6 }}>
-              Tokens: <span className="mono">{summary.tokens.prompt ?? 0}</span> in (
-              <span className="mono">{summary.tokens.cached ?? 0}</span> cached),{" "}
-              <span className="mono">{summary.tokens.output ?? 0}</span> out
-            </p>
-          ) : null}
-        </details>
-      ) : null}
+      {summary ? <XRay turn={turn} summary={summary} /> : null}
     </div>
   );
 }

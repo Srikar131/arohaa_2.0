@@ -1,263 +1,203 @@
 import Link from "next/link";
 
 import { EmptyState, ErrorNotice, KpiCard, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
-import { getMe, getRoiReport, getTelephonyOverview, listAgents, listCampaigns } from "@/lib/customer-api";
-import { formatDuration, formatRupeesFromPaise } from "@/lib/format";
+import {
+  getMe,
+  getRoiReport,
+  getTelephonyOverview,
+  listAgents,
+  listCalls,
+  listEscalations,
+} from "@/lib/customer-api";
+import { formatDateTimeIST, formatDuration, formatRupeesFromPaise } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-const WINDOWS = [7, 30, 90] as const;
-
-export default async function CustomerRoiPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ days?: string }>;
-}) {
-  const rawDays = Number((await searchParams).days);
-  const days = WINDOWS.includes(rawDays as (typeof WINDOWS)[number]) ? rawDays : 30;
-  const [loaded, meRes, agentsRes, campaignsRes, telephonyRes] = await Promise.all([
-    tryLoad(() => getRoiReport(days)),
+export default async function CustomerHomePage() {
+  const [meRes, roiRes, agentsRes, telephonyRes, escRes, callsRes] = await Promise.all([
     tryLoad(() => getMe()),
+    tryLoad(() => getRoiReport(30)),
     tryLoad(() => listAgents()),
-    tryLoad(() => listCampaigns()),
     tryLoad(() => getTelephonyOverview()),
+    tryLoad(() => listEscalations()),
+    tryLoad(() => listCalls(undefined, 5)),
   ]);
 
   const me = meRes.data;
   const agents = agentsRes.data ?? [];
   const activeAgents = agents.filter((a) => a.is_active);
-  const campaigns = campaignsRes.data ?? [];
-  const runningCampaigns = campaigns.filter((c) => c.status === "RUNNING");
   const assignedNumbers = telephonyRes.data?.assigned_numbers ?? [];
-  const hasForwardingOrNumber =
+  const hasNumber =
     assignedNumbers.length > 0 || Boolean(telephonyRes.data?.forwarding?.carrier_operator);
+  const pendingEsc = (escRes.data ?? []).filter((e) => e.status === "PENDING");
+  const totalCalls = roiRes.data?.kpis.total_calls ?? 0;
+  const isVerified = me?.kyc_status === "VERIFIED";
 
-  const hasFacts = Boolean(me && me.active_fact_version !== null);
-  const hasAgents = agents.length > 0;
-  const hasActiveAgent = activeAgents.length > 0;
-  const hasCampaignOrCalls = campaigns.length > 0 || (loaded.data?.kpis.total_calls ?? 0) > 0;
-
-  const maxDailyCalls = loaded.data
-    ? Math.max(1, ...loaded.data.daily_series.map((row) => row.calls))
-    : 1;
+  const firstAgent = activeAgents[0] ?? agents[0];
 
   return (
     <>
       <PageHeader
-        title="Business Dashboard & Launch Flow"
-        subtitle="Complete these 5 steps: add verified business facts, configure & lock your AI agent's language/voice, test in Playground, claim/forward a phone number, and launch calls."
+        title={`Welcome${me?.spoken_brand_name ? `, ${me.spoken_brand_name}` : ""}`}
+        subtitle="Build an AI employee, test it with your starter credits, and connect a business number when you are ready to go live."
       >
-        <div className="row">
-          <div className="segmented" role="group" aria-label="Timeframe">
-            {WINDOWS.map((w) => (
-              <Link
-                key={w}
-                href={`/portal?days=${w}`}
-                aria-current={w === days ? "true" : undefined}
-              >
-                {w}d
-              </Link>
-            ))}
-          </div>
-          <a className="btn" href={`/api/export/roi?days=${days}`}>
-            Export CSV
-          </a>
+        <div className="row" style={{ gap: 8 }}>
+          <Link className="btn btn-primary" href="/portal/onboarding">
+            + Hire AI Employee
+          </Link>
+          {firstAgent ? (
+            <Link className="btn" href={`/portal/agents/${firstAgent.agent_id}?tab=test`}>
+              Test Call
+            </Link>
+          ) : null}
         </div>
       </PageHeader>
 
-      <section className="card" style={{ marginBottom: 20 }}>
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>5-Step Launch &amp; Calling Flow</h2>
+      {roiRes.error ? <ErrorNotice error={roiRes.error} /> : null}
+
+      <section className="card" style={{ display: "grid", gap: 10 }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <strong style={{ fontSize: 15 }}>Go-Live Checklist</strong>
           {me ? (
             <span className="muted" style={{ fontSize: 13 }}>
-              Plan: <strong>{me.plan.display_name}</strong> • KYC: <strong>{me.kyc_status}</strong> • A2P:{" "}
-              <strong>{me.a2p_declaration_ref ? "Approved" : "Pending in Control Room"}</strong>
+              Credits: <strong>{formatRupeesFromPaise(me.wallet_balance_paise)}</strong> · Verification:{" "}
+              <strong>{isVerified ? "Verified" : me.kyc_submitted ? "Under review" : "Not submitted"}</strong>
             </span>
           ) : null}
         </div>
-        <div className="kpi-grid">
-          <div className="card" style={{ marginBottom: 0 }}>
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>1. Business &amp; Facts</strong>
-              <StatusPill status={hasFacts ? "ACTIVE" : "PENDING"} />
+
+        <div className="checklist-row">
+          <div>
+            <strong>1. Hire your first AI employee</strong>
+            <div className="muted" style={{ fontSize: 13 }}>
+              {agents.length > 0
+                ? `${agents.length} AI employee(s) created (${activeAgents.length} live).`
+                : "Pick Inbound, Instant Leads, or Bulk Calling and add your key services."}
             </div>
-            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              {hasFacts
-                ? `Fact-Graph v${me?.active_fact_version} is live. Add or speak prices, timings, and policies.`
-                : "Add your services, prices, address, and policies so the AI never guesses."}
-            </p>
-            <Link className={hasFacts ? "btn" : "btn btn-primary"} href="/portal/knowledge">
-              {hasFacts ? "Edit Business Facts" : "Start Step 1 →"}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <StatusPill status={agents.length > 0 ? "ACTIVE" : "PENDING"} />
+            <Link
+              className={agents.length === 0 ? "btn btn-primary" : "btn"}
+              href={firstAgent ? `/portal/agents/${firstAgent.agent_id}` : "/portal/onboarding"}
+            >
+              {firstAgent ? `Open ${firstAgent.persona_name}` : "Hire Employee →"}
             </Link>
           </div>
+        </div>
 
-          <div className="card" style={{ marginBottom: 0 }}>
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>2. AI Agent Team &amp; Voices</strong>
-              <StatusPill status={hasAgents && hasActiveAgent ? "ACTIVE" : "PENDING"} />
+        <div className="checklist-row">
+          <div>
+            <strong>2. Run a test call (Browser or My Phone)</strong>
+            <div className="muted" style={{ fontSize: 13 }}>
+              {totalCalls > 0
+                ? `${totalCalls} call(s) logged in the last 30 days.`
+                : "Use your starter credits to ring your own mobile or rehearse free in browser."}
             </div>
-            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              {hasAgents
-                ? `${agents.length} agent(s) configured (${activeAgents.length} active). Lock Telugu/Hindi/English & pick voices.`
-                : "Choose Outbound Sales or Receptionist, lock language & Sarvam voice, and publish."}
-            </p>
-            <Link className={hasFacts && !hasAgents ? "btn btn-primary" : "btn"} href="/portal/agents">
-              {hasAgents ? "Manage Team & Voices" : "Configure Agents →"}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <StatusPill status={totalCalls > 0 ? "ACTIVE" : "PENDING"} />
+            <Link
+              className={agents.length > 0 && totalCalls === 0 ? "btn btn-primary" : "btn"}
+              href={firstAgent ? `/portal/agents/${firstAgent.agent_id}?tab=test` : "/portal/playground"}
+            >
+              Test Now →
             </Link>
           </div>
+        </div>
 
-          <div className="card" style={{ marginBottom: 0 }}>
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>3. Agent Playground</strong>
-              <StatusPill status={hasFacts && hasAgents ? "ACTIVE" : "DRAFT"} />
+        <div className="checklist-row">
+          <div>
+            <strong>3. Attach a phone number &amp; complete verification</strong>
+            <div className="muted" style={{ fontSize: 13 }}>
+              {hasNumber && isVerified
+                ? "Phone number and business verification are active."
+                : "Claim an Indian DID or forward your existing mobile and submit KYC to call external leads."}
             </div>
-            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              Talk live from your browser mic or chat with voice playback to verify native script before dialing.
-            </p>
-            <Link className={hasFacts && hasAgents ? "btn btn-primary" : "btn"} href="/portal/playground">
-              Open Playground →
-            </Link>
           </div>
-
-          <div className="card" style={{ marginBottom: 0 }}>
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>4. Phone Numbers &amp; BYOC</strong>
-              <StatusPill status={hasForwardingOrNumber ? "ACTIVE" : "PENDING"} />
-            </div>
-            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              {assignedNumbers.length > 0
-                ? `${assignedNumbers.length} dedicated number(s) active. Manage agent binding or BYOC.`
-                : "Claim an Indian DID, set up DoT call forwarding, or connect Exotel/Plivo/Tata SIP."}
-            </p>
-            <Link className={!hasForwardingOrNumber ? "btn btn-primary" : "btn"} href="/portal/numbers">
-              Setup Phone Numbers →
+          <div className="row" style={{ gap: 8 }}>
+            <StatusPill status={hasNumber && isVerified ? "ACTIVE" : "PENDING"} />
+            <Link className={!hasNumber || !isVerified ? "btn btn-primary" : "btn"} href="/portal/numbers?tab=buy">
+              Setup Number &amp; KYC →
             </Link>
-          </div>
-
-          <div className="card" style={{ marginBottom: 0 }}>
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <strong>5. Bulk Calling &amp; Test Calls</strong>
-              <StatusPill status={hasCampaignOrCalls ? "ACTIVE" : "DRAFT"} />
-            </div>
-            <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              {campaigns.length > 0
-                ? `${campaigns.length} campaign(s) (${runningCampaigns.length} running). Upload CSV/lists or test a single call.`
-                : "Upload a phone number list for Outbound Sales or dial one test number now."}
-            </p>
-            <div className="row" style={{ gap: 8 }}>
-              <Link className="btn btn-primary" href="/portal/campaigns">
-                Bulk Campaigns
-              </Link>
-              <Link className="btn" href="/portal/leads">
-                Test Call
-              </Link>
-            </div>
           </div>
         </div>
       </section>
 
-      {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
-
-      {loaded.data ? (
-        <>
-          <div className="kpi-grid">
-            <KpiCard
-              label="Total Calls"
-              value={String(loaded.data.kpis.total_calls)}
-              hint={`${loaded.data.kpis.answer_rate_pct}% handled / answered`}
-            />
-            <KpiCard
-              label="Qualified & Booked"
-              value={String(loaded.data.kpis.converted_outcomes)}
-              hint={`${formatRupeesFromPaise(loaded.data.kpis.cost_per_conversion_paise)} per outcome`}
-            />
-            <KpiCard
-              label="Avg Latency (p50 / p95)"
-              value={`${loaded.data.kpis.median_turn_latency_ms} ms`}
-              hint={`p95: ${loaded.data.kpis.p95_turn_latency_ms} ms • Avg ${formatDuration(loaded.data.kpis.avg_duration_seconds)}`}
-            />
-            <KpiCard
-              label="Wallet Balance"
-              value={formatRupeesFromPaise(loaded.data.wallet_balance_paise)}
-              hint={`Period spend: ${formatRupeesFromPaise(loaded.data.kpis.total_spend_paise)}`}
-            />
-          </div>
-
-          <div className="kpi-grid">
-            <KpiCard
-              label="Resolved Calls"
-              value={String(loaded.data.kpis.resolved_calls)}
-              hint="Zero-guess fact-verified completions"
-            />
-            <KpiCard
-              label="Needs-You Pending"
-              value={String(loaded.data.kpis.pending_escalations)}
-              hint={`${loaded.data.kpis.resolved_escalations} resolved by owner`}
-            />
-            <KpiCard
-              label="Missed Calls Rescued"
-              value={String(loaded.data.kpis.missed_recovered_calls)}
-              hint="Instant WhatsApp recovery sent"
-            />
-            <KpiCard
-              label="Zero-Guess Intercepts"
-              value={String(loaded.data.kpis.zero_guess_intercepts)}
-              hint="Unsafe prices/claims blocked safely"
-            />
-          </div>
-
-          <section className="card">
-            <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>
-              Daily Call Volume &amp; Resolutions ({days} days)
-            </h2>
-            {loaded.data.daily_series.length === 0 ? (
-              <EmptyState
-                title="No calls recorded in this window"
-                detail="Complete Steps 1–4 above to start placing real outbound calls or browser tests."
-              />
-            ) : (
-              <div style={{ display: "grid", gap: 8 }}>
-                {loaded.data.daily_series.map((row) => {
-                  const pct = Math.max(4, Math.round((row.calls / maxDailyCalls) * 100));
-                  return (
-                    <div
-                      key={row.day}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "100px 1fr 160px",
-                        alignItems: "center",
-                        gap: 12,
-                        fontSize: 13,
-                      }}
-                    >
-                      <span className="mono muted">{row.day}</span>
-                      <div
-                        style={{
-                          height: 12,
-                          borderRadius: 999,
-                          background: "var(--surface-alt)",
-                          overflow: "hidden",
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${pct}%`,
-                            height: "100%",
-                            background: "var(--accent)",
-                          }}
-                        />
-                      </div>
-                      <span className="mono" style={{ textAlign: "right" }}>
-                        {row.calls} calls • {row.resolved} resolved
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </>
+      {roiRes.data ? (
+        <div className="kpi-grid">
+          <KpiCard
+            label="Total Calls (30d)"
+            value={String(roiRes.data.kpis.total_calls)}
+            hint={`${roiRes.data.kpis.answer_rate_pct}% answered`}
+          />
+          <KpiCard
+            label="Qualified & Booked"
+            value={String(roiRes.data.kpis.converted_outcomes)}
+            hint={`${roiRes.data.kpis.resolved_calls} resolved`}
+          />
+          <KpiCard
+            label="Needs You Waiting"
+            value={String(pendingEsc.length)}
+            hint="Questions AI refused to guess"
+          />
+          <KpiCard
+            label="Credits Balance"
+            value={formatRupeesFromPaise(roiRes.data.wallet_balance_paise)}
+            hint={`30d spend: ${formatRupeesFromPaise(roiRes.data.kpis.total_spend_paise)}`}
+          />
+        </div>
       ) : null}
+
+      <section className="card">
+        <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 16 }}>Recent Conversations</h2>
+          <Link className="btn" href="/portal/calls">
+            View All Conversations
+          </Link>
+        </div>
+        {callsRes.error ? (
+          <ErrorNotice error={callsRes.error} />
+        ) : !callsRes.data || callsRes.data.length === 0 ? (
+          <EmptyState
+            title="No conversations yet"
+            detail="Place your first test call inside any AI Employee's Test & Routing tab."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Time (IST)</th>
+                  <th>Direction</th>
+                  <th>Caller</th>
+                  <th>Status</th>
+                  <th>Duration</th>
+                  <th>Proof</th>
+                </tr>
+              </thead>
+              <tbody>
+                {callsRes.data.map((c) => (
+                  <tr key={c.call_id}>
+                    <td className="mono">{formatDateTimeIST(c.started_at)}</td>
+                    <td>{c.direction}</td>
+                    <td className="mono">{c.caller_e164 ?? "Withheld"}</td>
+                    <td>
+                      <StatusPill status={c.call_status} />
+                    </td>
+                    <td>{formatDuration(c.duration_seconds)}</td>
+                    <td>
+                      <Link href={`/portal/calls/${c.call_id}`} style={{ fontWeight: 600 }}>
+                        Open →
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
   );
 }

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { groupTurns, TurnBlock } from "@/components/transcript";
 import { Notice } from "@/components/ui-client";
 import { clock } from "@/lib/format";
+import { downloadText, transcriptText } from "@/lib/transcript-text";
 import type { TranscriptEntry } from "@/lib/types";
 
 const SPEEDS = [1, 1.5, 2];
@@ -66,6 +67,7 @@ export function CallReview({
   hasRecording: boolean;
 }) {
   const turns = useMemo(() => groupTurns(entries), [entries]);
+  const saveTranscript = () => downloadText(`call-${callId}.txt`, transcriptText(callId, entries));
   const lineTimes = useMemo(
     () => turns.flatMap((turn) => turn.lines.map((line) => line.at_ms)).sort((left, right) => left - right),
     [turns],
@@ -236,6 +238,12 @@ export function CallReview({
                 </button>
               ))}
             </div>
+            <a className="btn btn-small" href={src} download={`call-${callId}.wav`}>
+              Download recording
+            </a>
+            <button className="btn btn-small" type="button" onClick={saveTranscript}>
+              Download transcript
+            </button>
             <div className="legend">
               <span>
                 <i style={{ background: "var(--caller)" }} />
@@ -259,6 +267,11 @@ export function CallReview({
           <Notice tone="info">
             This call has no recording. One is written when a call ends after the caller&apos;s audio arrived.
           </Notice>
+          {turns.length > 0 ? (
+            <button className="btn btn-small" type="button" onClick={saveTranscript} style={{ marginTop: 8 }}>
+              Download transcript
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className="transcript">

@@ -168,9 +168,7 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
             name="Appointment Reminder",
             role="APPOINTMENT_REMINDER",
             persona="Kavya",
-            instructions=(
-                "Remind the patient about their scheduled doctor visit and confirm or reschedule."
-            ),
+            instructions=("Remind the patient about their scheduled doctor visit and confirm or reschedule."),
             slots=("customer_name", "timeline"),
             tools=("book_appointment", "schedule_callback", "mark_do_not_call"),
             trigger=_REMINDER_TRIGGER,
@@ -258,9 +256,7 @@ VERTICAL_PRESETS: Final[Mapping[str, tuple[AgentSpec, ...]]] = {
             name="Service & Renewal Reminder",
             role="APPOINTMENT_REMINDER",
             persona="Meera",
-            instructions=(
-                "Remind car/bike owners about scheduled servicing or pick-up & drop slots."
-            ),
+            instructions=("Remind car/bike owners about scheduled servicing or pick-up & drop slots."),
             slots=("customer_name", "timeline"),
             tools=("book_appointment", "schedule_callback", "mark_do_not_call"),
             trigger=_REMINDER_TRIGGER,

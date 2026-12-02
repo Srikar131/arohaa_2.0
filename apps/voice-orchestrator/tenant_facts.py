@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -10,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import asyncpg
+from agents.tools import LiveToolSpec, parse_live_tools
 from call_session import (
     ASR_LANGUAGES,
     ASR_MODEL,
@@ -64,6 +66,30 @@ def _parse_agent_voice_config(raw_vc: Any) -> tuple[dict[str, str], str | None, 
     return voices, gender, language_mode
 
 
+def _parse_agent_voice_extras(raw_vc: Any) -> dict[str, Any]:
+    if isinstance(raw_vc, str):
+        try:
+            raw_vc = json.loads(raw_vc)
+        except ValueError:
+            return {}
+    if not isinstance(raw_vc, Mapping):
+        return {}
+    extras: dict[str, Any] = {}
+    if raw_vc.get("pace") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            extras["pace"] = max(PACE_MIN, min(PACE_MAX, round(float(raw_vc["pace"]), 2)))
+    if raw_vc.get("emotion"):
+        emo = str(raw_vc["emotion"]).strip().upper()
+        if emo in EMOTION_STYLES:
+            extras["emotion"] = emo
+    if "barge_in" in raw_vc and raw_vc["barge_in"] is not None:
+        extras["barge_in"] = raw_vc["barge_in"] is not False
+    if raw_vc.get("silence_ms") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            extras["silence_ms"] = max(200, min(2000, int(raw_vc["silence_ms"])))
+    return extras
+
+
 def tenant_facts(
     slug: str,
     tenant_id: uuid.UUID | None,
@@ -78,8 +104,13 @@ def tenant_facts(
     agent_voices: Mapping[str, str] | None = None,
     agent_gender: str | None = None,
     tools_enabled: tuple[str, ...] = (),
+    live_tools: tuple[LiveToolSpec, ...] = (),
     supported_languages: Sequence[str] | None = None,
     language_mode: str = "AUTO",
+    agent_pace: float | None = None,
+    agent_emotion: str | None = None,
+    agent_barge_in: bool | None = None,
+    agent_silence_ms: int | None = None,
 ) -> TenantFacts:
     """Build the call's view of a fact list from its stored columns."""
     identity = canonical_json["business_identity"]
@@ -113,6 +144,11 @@ def tenant_facts(
         agent_voices=dict(agent_voices or {}),
         agent_gender=agent_gender,
         tools_enabled=safe_tools,
+        live_tools=live_tools,
+        agent_pace=agent_pace,
+        agent_emotion=agent_emotion,
+        agent_barge_in=agent_barge_in,
+        agent_silence_ms=agent_silence_ms,
     )
 
 
@@ -167,7 +203,7 @@ async def load_tenant_facts(
                     agent_row = await connection.fetchrow(
                         """
                         SELECT agent_id, persona_name, primary_language, supported_languages,
-                               voice_config, system_instructions, tools_enabled
+                               voice_config, system_instructions, tools_enabled, trigger_config
                         FROM tenant_agents
                         WHERE agent_id = $1 AND is_active AND deleted_at IS NULL
                         LIMIT 1
@@ -178,7 +214,7 @@ async def load_tenant_facts(
                     agent_row = await connection.fetchrow(
                         """
                         SELECT agent_id, persona_name, primary_language, supported_languages,
-                               voice_config, system_instructions, tools_enabled
+                               voice_config, system_instructions, tools_enabled, trigger_config
                         FROM tenant_agents
                         WHERE is_active AND deleted_at IS NULL
                         ORDER BY ($1::text IS NOT NULL AND role = $1) DESC, updated_at DESC, created_at DESC
@@ -225,8 +261,12 @@ async def load_tenant_facts(
     agent_voices: dict[str, str] = {}
     agent_gender: str | None = None
     language_mode = "AUTO"
+    voice_extras: dict[str, Any] = {}
+    live_tools: tuple[LiveToolSpec, ...] = ()
     if agent_row is not None:
         agent_voices, agent_gender, parsed_mode = _parse_agent_voice_config(agent_row["voice_config"])
+        voice_extras = _parse_agent_voice_extras(agent_row["voice_config"])
+        live_tools = parse_live_tools(agent_row["trigger_config"])
         if parsed_mode is not None:
             language_mode = parsed_mode
         elif supported_langs is not None and len(supported_langs) == 1:
@@ -248,8 +288,13 @@ async def load_tenant_facts(
         agent_voices=agent_voices,
         agent_gender=agent_gender,
         tools_enabled=tuple(agent_row["tools_enabled"] or ()) if agent_row is not None else (),
+        live_tools=live_tools,
         supported_languages=supported_langs,
         language_mode=language_mode,
+        agent_pace=voice_extras.get("pace"),
+        agent_emotion=voice_extras.get("emotion"),
+        agent_barge_in=voice_extras.get("barge_in"),
+        agent_silence_ms=voice_extras.get("silence_ms"),
     )
 
 
@@ -275,9 +320,13 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
     entity_price_map: dict[str, Any] = {}
     item_lexicon: dict[str, list[str]] = {}
     raw_items = payload.get("items_text")
-    item_lines = str(raw_items).splitlines() if isinstance(raw_items, str) and raw_items.strip() else [
-        "General Consultation | 500 | 30 | consultation, checkup",
-    ]
+    item_lines = (
+        str(raw_items).splitlines()
+        if isinstance(raw_items, str) and raw_items.strip()
+        else [
+            "General Consultation | 500 | 30 | consultation, checkup",
+        ]
+    )
     for idx, line in enumerate(item_lines, start=1):
         parts = [p.strip() for p in line.split("|")]
         name = parts[0] if parts else ""
@@ -405,6 +454,10 @@ def engine_options_from_profile(
     primary_language: str | None = None,
     supported_languages: Sequence[str] | None = None,
     language_mode: str = "AUTO",
+    agent_pace: float | None = None,
+    agent_emotion: str | None = None,
+    agent_barge_in: bool | None = None,
+    agent_silence_ms: int | None = None,
 ) -> EngineOptions:
     """Build India-compliant ``EngineOptions`` from a commercial plan's ``voice_profile`` JSON."""
     raw = dict(profile or {})
@@ -431,14 +484,23 @@ def engine_options_from_profile(
         silence_ms = max(200, min(2000, int(raw.get("silence_ms", 500))))
     except (TypeError, ValueError):
         silence_ms = 500
+    if agent_silence_ms is not None:
+        silence_ms = max(200, min(2000, int(agent_silence_ms)))
+    adaptive_turns = raw.get("adaptive_turns") is True
     barge_in = raw.get("barge_in", True) is not False
+    if agent_barge_in is not None:
+        barge_in = bool(agent_barge_in)
     try:
         pace = max(PACE_MIN, min(PACE_MAX, round(float(raw.get("pace", 1.0)), 2)))
     except (TypeError, ValueError):
         pace = 1.0
+    if agent_pace is not None:
+        pace = max(PACE_MIN, min(PACE_MAX, round(float(agent_pace), 2)))
     emotion = str(raw.get("emotion") or "WARM_FRIENDLY")
     if emotion not in EMOTION_STYLES:
         emotion = "WARM_FRIENDLY"
+    if agent_emotion and agent_emotion in EMOTION_STYLES:
+        emotion = agent_emotion
     voices = dict(VOICES)
     raw_voices = raw.get("voices")
     if isinstance(raw_voices, Mapping):
@@ -458,6 +520,7 @@ def engine_options_from_profile(
         asr_language=asr_language,
         redetect_language=redetect_language,
         silence_ms=silence_ms,
+        adaptive_turns=adaptive_turns,
         barge_in=barge_in,
         pace=pace,
         emotion=emotion,
@@ -475,6 +538,10 @@ async def load_plan_voice_profile(
     primary_language: str | None = None,
     supported_languages: Sequence[str] | None = None,
     language_mode: str = "AUTO",
+    agent_pace: float | None = None,
+    agent_emotion: str | None = None,
+    agent_barge_in: bool | None = None,
+    agent_silence_ms: int | None = None,
 ) -> EngineOptions:
     """Resolve the tenant's global plan-level voice & model settings (v1 single-setting-per-plan)."""
     try:
@@ -515,4 +582,8 @@ async def load_plan_voice_profile(
         primary_language=primary_language,
         supported_languages=supported_languages,
         language_mode=language_mode,
+        agent_pace=agent_pace,
+        agent_emotion=agent_emotion,
+        agent_barge_in=agent_barge_in,
+        agent_silence_ms=agent_silence_ms,
     )

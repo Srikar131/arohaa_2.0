@@ -9,6 +9,7 @@ import {
   getFinOpsAlerts,
   getFinOpsCalls,
   getFinOpsPnl,
+  getRateCards,
   getTenants,
 } from "@/lib/backend";
 import { dateTime, percent, rupees, rupeesFromSubpaise } from "@/lib/format";
@@ -50,14 +51,22 @@ export default async function FinOpsPage({
   const { days: daysParam, error, saved } = await searchParams;
   const asked = Number(daysParam);
   const days = WINDOWS.includes(asked as (typeof WINDOWS)[number]) ? rawValidDays(asked) : 30;
-  const [pnlRes, alertsRes, callsRes, tenantsRes] = await Promise.all([
+  const [pnlRes, alertsRes, callsRes, tenantsRes, cardsRes] = await Promise.all([
     attempt(() => getFinOpsPnl(days)),
     attempt(() => getFinOpsAlerts(20)),
     attempt(() => getFinOpsCalls(30)),
     attempt(() => getTenants()),
+    attempt(() => getRateCards()),
   ]);
 
   const s = pnlRes.data?.summary;
+  const activeCard = cardsRes.data?.find((c) => c.is_active) ?? null;
+  const displayedCard = activeCard ?? cardsRes.data?.[0] ?? null;
+  const avgCogsPerMinInr =
+    s && s.total_seconds > 0
+      ? s.total_cogs_subpaise / 1_000_000 / (s.total_seconds / 60)
+      : 4.2;
+  const hasMeasuredCalls = Boolean(s && s.total_seconds > 0);
 
   return (
     <>
@@ -183,7 +192,55 @@ export default async function FinOpsPage({
               value={rupeesFromSubpaise(s.total_revenue_paise * 10_000 - s.total_cogs_subpaise)}
               note="Exact subpaise delta"
             />
+            <Metric
+              label="Avg Real Cost / Min"
+              value={hasMeasuredCalls ? `₹${avgCogsPerMinInr.toFixed(2)}/m` : "₹4.20/m est."}
+              note={hasMeasuredCalls ? `Across ${Math.max(1, Math.round(s.total_seconds / 60))} real min` : "Baseline until first measured call"}
+            />
           </dl>
+
+          <section className="section">
+            <div className="section-head">
+              <h2>Retail Pricing &amp; Margin Simulator (excl. 18% GST)</h2>
+              <span className="muted" style={{ fontSize: 12 }}>
+                Based on {hasMeasuredCalls ? `measured ₹${avgCogsPerMinInr.toFixed(2)}/min COGS` : "₹4.20/min Gemini Flash baseline"}
+              </span>
+            </div>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Retail Price / Min</th>
+                    <th>Per 30s Pulse</th>
+                    <th>Your Real COGS / Min</th>
+                    <th>Net Profit / Min</th>
+                    <th>Gross Margin</th>
+                    <th>Customer Pays (incl. 18% GST)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[6, 8, 10, 12].map((retail) => {
+                    const profit = retail - avgCogsPerMinInr;
+                    const margin = (profit / retail) * 100;
+                    return (
+                      <tr key={retail}>
+                        <td className="mono"><strong>₹{retail.toFixed(2)}/min</strong></td>
+                        <td className="mono">₹{(retail / 2).toFixed(2)}</td>
+                        <td className="mono">₹{avgCogsPerMinInr.toFixed(4)}</td>
+                        <td className="mono">₹{profit.toFixed(2)}</td>
+                        <td>
+                          <Badge tone={margin >= 45 ? "ok" : margin >= 25 ? "warn" : "bad"}>
+                            {percent(margin)}
+                          </Badge>
+                        </td>
+                        <td className="mono">₹{(retail * 1.18).toFixed(2)}/min</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           <section className="section">
             <div className="section-head">
@@ -336,6 +393,7 @@ export default async function FinOpsPage({
                   <th>ASR+LLM+TTS</th>
                   <th>Infra+WA</th>
                   <th>Total COGS</th>
+                  <th>Real ₹/Min</th>
                   <th>Margin</th>
                 </tr>
               </thead>
@@ -355,11 +413,50 @@ export default async function FinOpsPage({
                       {rupeesFromSubpaise(c.infra_cost_subpaise + c.whatsapp_cost_subpaise)}
                     </td>
                     <td className="mono">{rupeesFromSubpaise(c.total_cogs_subpaise)}</td>
+                    <td className="mono">
+                      <strong>
+                        {rupeesFromSubpaise(c.total_cogs_subpaise / Math.max(c.call_duration_seconds / 60, 1 / 60))}
+                      </strong>
+                    </td>
                     <td className="mono">{percent(c.gross_margin_percentage)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+      ) : null}
+
+      {displayedCard ? (
+        <section className="section">
+          <div className="section-head">
+            <h2>
+              {activeCard
+                ? `Active Vendor Rate Card (${displayedCard.rate_card_version})`
+                : `Archived Vendor Rate Card (${displayedCard.rate_card_version}) — Worker Default In Use`}
+            </h2>
+          </div>
+          <div className="panel">
+            <div className="panel-body">
+              <dl className="kv">
+                <dt>Plivo Inbound / Outbound</dt>
+                <dd className="mono">
+                  {rupeesFromSubpaise(displayedCard.telco_rates_subpaise.PLIVO_INBOUND ?? 0)} / min
+                </dd>
+                <dt>Sarvam ASR</dt>
+                <dd className="mono">
+                  {rupeesFromSubpaise((displayedCard.asr_rates_subpaise_per_sec["saaras:v3-realtime"] ?? 0) * 60)} / min
+                </dd>
+                <dt>Sarvam TTS</dt>
+                <dd className="mono">
+                  {rupeesFromSubpaise((displayedCard.tts_rates_subpaise_per_char.sarvam ?? 0) * 1000)} / 1k chars
+                </dd>
+                <dt>Infra + LiveKit</dt>
+                <dd className="mono">
+                  {rupeesFromSubpaise(displayedCard.infra_worker_subpaise_per_sec * 60 + displayedCard.livekit_subpaise_per_min)} / min
+                </dd>
+              </dl>
+            </div>
           </div>
         </section>
       ) : null}

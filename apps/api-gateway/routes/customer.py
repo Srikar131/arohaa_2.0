@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import hmac
+import http.client
 import json
+import secrets
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from typing import Annotated, Any, cast
 
+from admin_store import recording_file
 from auth import (
     CustomerAuthError,
     CustomerSession,
@@ -25,10 +32,15 @@ from customer_store import (
 )
 from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from lead_store import LeadRejectedError, LeadsNotEnabledError
+from fastapi.responses import FileResponse
+from lead_store import PORTAL_SESSION_SCOPE, LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
-from pydantic import BaseModel, Field
-from website_ingestor import UnsafeIngestUrlError
+from pydantic import BaseModel, ConfigDict, Field
+from website_ingestor import (
+    UnsafeIngestUrlError,
+    _PinnedHTTPSConnection,
+    _resolve_public_target_sync,
+)
 
 router = APIRouter(prefix="/customer/v1", tags=["customer"])
 
@@ -81,6 +93,17 @@ class PasswordLoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ServiceCatalogItemInput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    name: str = Field(min_length=1, max_length=160)
+    price_inr: int | float | str | None = None
+    min_price_inr: int | float | str | None = None
+    max_price_inr: int | float | str | None = None
+    duration_mins: int | None = None
+    synonyms: list[str] = Field(default_factory=list)
+
+
 class ManualFactGraphRequest(BaseModel):
     brand_name: str | None = Field(default=None, max_length=120)
     legal_name: str | None = Field(default=None, max_length=200)
@@ -89,7 +112,7 @@ class ManualFactGraphRequest(BaseModel):
     business_phone: str | None = Field(default=None, max_length=20)
     address: dict[str, Any] = Field(default_factory=dict)
     schedule: dict[str, Any] | None = None
-    items: list[dict[str, Any]] = Field(default_factory=list)
+    items: list[ServiceCatalogItemInput] = Field(default_factory=list)
     policies: list[dict[str, Any]] = Field(default_factory=list)
     bargaining_policy: str = Field(default="ZERO_DISCOUNT")
     max_discount_pct: int = Field(default=0, ge=0, le=50)
@@ -225,11 +248,238 @@ class TopupOrderBody(BaseModel):
     amount_paise: int = Field(ge=100, strict=True)
 
 
+class QuickSetupRequest(BaseModel):
+    job_mode: str = Field(default="INSTANT", pattern="^(INSTANT|INBOUND|BULK)$")
+    employee_name: str = Field(default="Kavya", min_length=2, max_length=80)
+    role_title: str = Field(default="AI Voice Assistant", min_length=2, max_length=120)
+    primary_language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
+    language_mode: str = Field(default="AUTO", pattern="^(STRICT|AUTO)$")
+    gender: str = Field(default="female", pattern="^(male|female)$")
+    prompt_summary: str = Field(default="", max_length=2000)
+    items: list[ServiceCatalogItemInput] = Field(default_factory=list)
+    city: str | None = Field(default=None, max_length=80)
+    state: str | None = Field(default=None, max_length=80)
+    pincode: str | None = Field(default=None, max_length=10)
+    open_time: str | None = Field(default=None, max_length=10)
+    close_time: str | None = Field(default=None, max_length=10)
+    website_url: str | None = Field(default=None, max_length=1000)
+    update_facts: bool = True
+
+
+class GoogleAuthLookupRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    sub: str = Field(min_length=3, max_length=128)
+    full_name: str | None = Field(default=None, max_length=120)
+
+
+class GoogleAuthLinkRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    sub: str = Field(min_length=3, max_length=128)
+
+
+class GoogleAuthRegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    sub: str = Field(min_length=3, max_length=128)
+    owner_name: str = Field(min_length=2, max_length=120)
+    business_name: str = Field(min_length=2, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=200)
+    owner_mobile_e164: str = Field(min_length=10, max_length=20)
+    industry_vertical: str = Field(default="GENERAL", max_length=50)
+    plan_slug: str = Field(default="pilot-payg", max_length=64)
+
+
+class LiveToolTestRequest(BaseModel):
+    endpoint_url: str = Field(min_length=10, max_length=1000)
+    method: str = Field(default="POST", pattern="^(GET|POST)$")
+    auth_token: str | None = Field(default=None, max_length=500)
+    hmac_secret: str | None = Field(default=None, max_length=500)
+    sample_args: dict[str, Any] = Field(default_factory=dict)
+
+
+def _require_internal_customer_secret(request: Request) -> str:
+    secret = _session_secret(request)
+    if not secret:
+        raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    given = request.headers.get("x-customer-auth-secret", "")
+    if not given or not hmac.compare_digest(given.encode("utf-8"), secret.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="invalid customer auth secret")
+    return secret
+
+
+_MAX_TOOL_TEST_BYTES = 32_768
+_TOOL_TEST_DEADLINE_S = 4.0
+
+
+def _read_bounded_response(resp: http.client.HTTPResponse, *, cap: int, deadline: float) -> str:
+    chunks: list[bytes] = []
+    remaining = cap
+    while remaining > 0:
+        if time.monotonic() >= deadline:
+            break
+        block = resp.read(min(4096, remaining))
+        if not block:
+            break
+        chunks.append(block)
+        remaining -= len(block)
+    return b"".join(chunks).decode("utf-8", errors="replace")
+
+
+def _run_live_tool_test(body: LiveToolTestRequest) -> dict[str, Any]:
+    started = time.perf_counter()
+    deadline = time.monotonic() + _TOOL_TEST_DEADLINE_S
+    has_credentials = bool(
+        (body.auth_token and body.auth_token.strip()) or (body.hmac_secret and body.hmac_secret.strip())
+    )
+    current_url = body.endpoint_url.strip()
+    if body.method == "GET":
+        qs = urllib.parse.urlencode({k: str(v) for k, v in body.sample_args.items()})
+        if qs:
+            sep = "&" if "?" in current_url else "?"
+            current_url = f"{current_url}{sep}{qs}"
+
+    headers: dict[str, str] = {"Accept": "application/json"}
+    req_body: bytes | None = None
+    if body.method == "POST":
+        req_body = json.dumps(body.sample_args, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    initial_parsed = urllib.parse.urlsplit(current_url)
+    initial_origin = (
+        initial_parsed.scheme.lower(),
+        (initial_parsed.hostname or "").lower(),
+        initial_parsed.port or (443 if initial_parsed.scheme.lower() == "https" else 80),
+    )
+
+    try:
+        for _ in range(3):
+            remaining_s = deadline - time.monotonic()
+            if remaining_s <= 0:
+                return {
+                    "ok": False,
+                    "status_code": 504,
+                    "latency_ms": round((time.perf_counter() - started) * 1000),
+                    "response": "Tool endpoint timed out.",
+                }
+            parsed, pinned_ip = _resolve_public_target_sync(current_url)
+            scheme = parsed.scheme.lower()
+            host = (parsed.hostname or "").lower()
+            port = parsed.port or (443 if scheme == "https" else 80)
+            if has_credentials and scheme != "https":
+                return {
+                    "ok": False,
+                    "status_code": 422,
+                    "latency_ms": round((time.perf_counter() - started) * 1000),
+                    "response": "HTTPS is required when sending bearer tokens or HMAC signatures.",
+                }
+            req_headers = dict(headers)
+            req_headers["Host"] = f"{host}:{port}" if parsed.port else host
+            if body.auth_token and body.auth_token.strip():
+                req_headers["Authorization"] = f"Bearer {body.auth_token.strip()}"
+            if req_body is not None and body.hmac_secret and body.hmac_secret.strip():
+                ts = str(int(time.time()))
+                sig = hmac.new(
+                    body.hmac_secret.strip().encode("utf-8"),
+                    ts.encode("utf-8") + b"." + req_body,
+                    hashlib.sha256,
+                ).hexdigest()
+                req_headers["X-Arohha-Timestamp"] = ts
+                req_headers["X-Arohha-Signature"] = sig
+
+            path = parsed.path or "/"
+            if parsed.query:
+                path = f"{path}?{parsed.query}"
+            sock_timeout = max(0.2, min(4.0, remaining_s))
+            conn: http.client.HTTPConnection
+            if scheme == "https":
+                conn = _PinnedHTTPSConnection(pinned_ip, host, port, timeout=sock_timeout)
+            else:
+                conn = http.client.HTTPConnection(pinned_ip, port, timeout=sock_timeout)
+            try:
+                conn.request(body.method, path, body=req_body, headers=req_headers)
+                resp = conn.getresponse()
+                if resp.status in (301, 302, 303, 307, 308):
+                    location = resp.getheader("Location")
+                    if not location:
+                        return {
+                            "ok": False,
+                            "status_code": resp.status,
+                            "latency_ms": round((time.perf_counter() - started) * 1000),
+                            "response": "Redirect without Location header.",
+                        }
+                    next_url = urllib.parse.urljoin(current_url, location)
+                    next_parsed = urllib.parse.urlsplit(next_url)
+                    next_scheme = next_parsed.scheme.lower()
+                    next_origin = (
+                        next_scheme,
+                        (next_parsed.hostname or "").lower(),
+                        next_parsed.port or (443 if next_scheme == "https" else 80),
+                    )
+                    if scheme == "https" and next_scheme != "https":
+                        return {
+                            "ok": False,
+                            "status_code": 422,
+                            "latency_ms": round((time.perf_counter() - started) * 1000),
+                            "response": "Blocked HTTPS-to-HTTP downgrade redirect.",
+                        }
+                    if has_credentials and next_origin != initial_origin:
+                        return {
+                            "ok": False,
+                            "status_code": 422,
+                            "latency_ms": round((time.perf_counter() - started) * 1000),
+                            "response": "Blocked cross-origin redirect for credentialed tool endpoint.",
+                        }
+                    current_url = next_url
+                    continue
+                if resp.status >= 400:
+                    raw_err = _read_bounded_response(resp, cap=500, deadline=deadline)
+                    return {
+                        "ok": False,
+                        "status_code": resp.status,
+                        "latency_ms": round((time.perf_counter() - started) * 1000),
+                        "response": raw_err,
+                    }
+                raw_text = _read_bounded_response(resp, cap=_MAX_TOOL_TEST_BYTES, deadline=deadline)[:2000]
+                elapsed = round((time.perf_counter() - started) * 1000)
+                parsed_json: Any = raw_text
+                with contextlib.suppress(ValueError):
+                    parsed_json = json.loads(raw_text)
+                return {
+                    "ok": True,
+                    "status_code": resp.status,
+                    "latency_ms": elapsed,
+                    "response": parsed_json,
+                }
+            finally:
+                conn.close()
+        return {
+            "ok": False,
+            "status_code": 422,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "response": "Too many redirects from tool endpoint.",
+        }
+    except (UnsafeIngestUrlError, OSError, http.client.HTTPException, TimeoutError) as err:
+        return {
+            "ok": False,
+            "status_code": 502,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "response": str(err),
+        }
+
+
+class KycSubmitRequest(BaseModel):
+    entity_type: str = Field(default="BUSINESS", pattern="^(INDIVIDUAL|BUSINESS)$")
+    legal_business_name: str = Field(min_length=2, max_length=200)
+    tax_id: str = Field(min_length=5, max_length=40)
+    dlt_entity_id: str | None = Field(default=None, max_length=64)
+    acceptable_use_accepted: bool = False
+
+
 @router.post("/auth/register", status_code=201)
 async def register_business(body: RegisterRequest, request: Request) -> dict[str, Any]:
     secret = _session_secret(request)
     if not secret:
         raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    settings = request.app.state.settings
     try:
         account = await _store(request).register_business(
             business_name=body.business_name,
@@ -241,6 +491,9 @@ async def register_business(body: RegisterRequest, request: Request) -> dict[str
             industry_vertical=body.industry_vertical,
             plan_slug=body.plan_slug,
             lead_store=getattr(request.app.state, "lead_store", None),
+            default_starter_credits_paise=settings.signup_starter_credits_paise,
+            redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
+            redis_remap_host=settings.redis_cluster_remap_host,
         )
     except DuplicateAccountError as err:
         raise HTTPException(status_code=409, detail=str(err)) from err
@@ -281,6 +534,92 @@ async def login_business(body: PasswordLoginRequest, request: Request) -> dict[s
     }
 
 
+@router.post("/auth/google")
+async def google_login_lookup(body: GoogleAuthLookupRequest, request: Request) -> dict[str, Any]:
+    secret = _require_internal_customer_secret(request)
+    store = _store(request)
+    account = await store.find_user_by_google_sub(body.sub)
+    if account is None:
+        conflict = await store.email_exists(body.email)
+        return {
+            "registered": False,
+            "email_conflict": bool(conflict),
+            "email": body.email.strip().lower(),
+            "full_name": (body.full_name or "").strip(),
+        }
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=uuid.UUID(account["tenant_id"]),
+        user_id=uuid.UUID(account["user_id"]),
+        role=account["role"],
+    )
+    return {
+        "registered": True,
+        "access_token": token,
+        "token_type": "bearer",
+        **account,
+    }
+
+
+@router.post("/auth/google/link")
+async def google_link_account(
+    body: GoogleAuthLinkRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    _require_internal_customer_secret(request)
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).link_google_account(
+                user_id=session.user_id,
+                tenant_id=session.tenant_id,
+                google_sub=body.sub,
+                email=body.email,
+            ),
+        )
+    except DuplicateAccountError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    except ValueError as err:
+        raise HTTPException(status_code=403, detail=str(err)) from err
+
+
+@router.post("/auth/google/register", status_code=201)
+async def google_register_business(body: GoogleAuthRegisterRequest, request: Request) -> dict[str, Any]:
+    secret = _require_internal_customer_secret(request)
+    settings = request.app.state.settings
+    random_pw = secrets.token_urlsafe(24)
+    try:
+        account = await _store(request).register_business(
+            business_name=body.business_name,
+            legal_name=body.legal_name,
+            owner_name=body.owner_name,
+            email=body.email,
+            password=random_pw,
+            owner_mobile_e164=body.owner_mobile_e164,
+            industry_vertical=body.industry_vertical,
+            plan_slug=body.plan_slug,
+            google_sub=body.sub,
+            lead_store=getattr(request.app.state, "lead_store", None),
+            default_starter_credits_paise=settings.signup_starter_credits_paise,
+            redis_cluster_url=settings.redis_cluster_url.get_secret_value(),
+            redis_remap_host=settings.redis_cluster_remap_host,
+        )
+    except DuplicateAccountError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    except (LeadRejectedError, ValueError) as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    token = issue_customer_token(
+        secret=secret,
+        tenant_id=uuid.UUID(account["tenant_id"]),
+        user_id=uuid.UUID(account["user_id"]),
+        role=account["role"],
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        **account,
+    }
+
+
 @router.get("/auth/me")
 async def get_me(request: Request, session: SessionDep) -> dict[str, Any]:
     profile = await _store(request).get_session_profile(session.tenant_id, session.user_id)
@@ -297,7 +636,13 @@ async def exchange_api_key_for_session(body: ApiKeyLoginRequest, request: Reques
     owner = await request.app.state.lead_store.key_owner(body.api_key)
     if owner is None:
         raise HTTPException(status_code=401, detail="invalid API key")
-    tenant_id: uuid.UUID = getattr(owner, "tenant_id", owner)
+    # A key that sends leads sits in a website or a CRM. It must not become the owner's login.
+    if PORTAL_SESSION_SCOPE not in getattr(owner, "scopes", ()):
+        raise HTTPException(
+            status_code=403,
+            detail="This API key cannot sign in to the portal. Sign in with your email and password.",
+        )
+    tenant_id: uuid.UUID = owner.tenant_id
     token = issue_customer_token(
         secret=secret,
         tenant_id=tenant_id,
@@ -335,7 +680,23 @@ async def get_call(
     detail = await _store(request).get_call_detail(session.tenant_id, call_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="call not found")
+    path = recording_file(detail.get("recording_s3_uri"), request.app.state.settings.recordings_dir)
+    detail["has_recording"] = path is not None
+    detail["recording_s3_uri"] = "available" if path is not None else None
     return cast(dict[str, Any], detail)
+
+
+@router.get("/calls/{call_id}/recording")
+async def get_call_recording(
+    call_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+) -> FileResponse:
+    uri = await _store(request).get_call_recording_uri(session.tenant_id, call_id)
+    path = recording_file(uri, request.app.state.settings.recordings_dir)
+    if path is None:
+        raise HTTPException(status_code=404, detail="this call has no recording")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/voices")
@@ -362,11 +723,21 @@ async def create_agent_from_preset(
     if not preset_key:
         raise HTTPException(status_code=422, detail="preset or vertical is required")
     try:
-        return cast(
-            dict[str, Any], await _store(request).create_preset_agent(session.tenant_id, preset_key)
-        )
+        return cast(dict[str, Any], await _store(request).create_preset_agent(session.tenant_id, preset_key))
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.get("/agents/{agent_id}")
+async def get_agent(
+    agent_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    agent = await _store(request).get_agent(session.tenant_id, agent_id)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="agent not found")
+    return cast(dict[str, Any], agent)
 
 
 @router.patch("/agents/{agent_id}")
@@ -573,9 +944,7 @@ def _fetch_worker_speak(worker_url: str, payload: dict[str, Any]) -> tuple[bytes
 
 
 @router.post("/voice/preview")
-async def preview_plan_voice(
-    body: VoicePreviewRequest, request: Request, session: SessionDep
-) -> Response:
+async def preview_plan_voice(body: VoicePreviewRequest, request: Request, session: SessionDep) -> Response:
     store = _store(request)
     profile = await store.get_session_profile(session.tenant_id, session.user_id)
     if profile is None:
@@ -787,9 +1156,7 @@ async def start_playground_call(
 
 
 @router.post("/playground/ask")
-async def playground_ask(
-    body: PlaygroundAskBody, request: Request, session: SessionDep
-) -> dict[str, Any]:
+async def playground_ask(body: PlaygroundAskBody, request: Request, session: SessionDep) -> dict[str, Any]:
     store = _store(request)
     profile = await store.get_session_profile(session.tenant_id, session.user_id)
     if profile is None:
@@ -835,9 +1202,7 @@ async def list_numbers(request: Request, session: SessionDep) -> dict[str, Any]:
 
 
 @router.post("/numbers/claim", status_code=201)
-async def claim_pool_number(
-    body: ClaimNumberBody, request: Request, session: SessionDep
-) -> dict[str, Any]:
+async def claim_pool_number(body: ClaimNumberBody, request: Request, session: SessionDep) -> dict[str, Any]:
     try:
         return cast(
             dict[str, Any],
@@ -870,9 +1235,7 @@ async def update_number_agent(
 
 
 @router.post("/numbers/{number_id}/release")
-async def release_number(
-    number_id: uuid.UUID, request: Request, session: SessionDep
-) -> dict[str, bool]:
+async def release_number(number_id: uuid.UUID, request: Request, session: SessionDep) -> dict[str, bool]:
     released = await _store(request).release_number(session.tenant_id, number_id)
     if not released:
         raise HTTPException(status_code=404, detail="number not found")
@@ -935,11 +1298,126 @@ async def create_topup_order(body: TopupOrderBody, request: Request, session: Se
         raise HTTPException(
             status_code=503,
             detail=(
-                "payments port not enabled; configure PROVIDER_PAYMENTS and "
-                "remove GATEWAY_VENDOR_PORTS=none"
+                "payments port not enabled; configure PROVIDER_PAYMENTS and remove GATEWAY_VENDOR_PORTS=none"
             ),
         ) from err
     res = await _store(request).create_topup_order(
         session.tenant_id, amount_paise=body.amount_paise, payments=payments
     )
     return cast(dict[str, Any], res)
+
+
+@router.post("/onboarding/quick-setup", status_code=201)
+async def quick_setup_employee(
+    body: QuickSetupRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).quick_setup_employee(session.tenant_id, body.model_dump()),
+        )
+    except FactGraphBuildError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/compliance/kyc")
+async def submit_kyc(body: KycSubmitRequest, request: Request, session: SessionDep) -> dict[str, Any]:
+    if not body.acceptable_use_accepted:
+        raise HTTPException(
+            status_code=422, detail="Please accept the Acceptable Use Policy before submitting."
+        )
+    try:
+        return cast(
+            dict[str, Any],
+            await _store(request).submit_kyc_request(
+                session.tenant_id,
+                session.user_id,
+                entity_type=body.entity_type,
+                legal_business_name=body.legal_business_name,
+                tax_id=body.tax_id,
+                dlt_entity_id=body.dlt_entity_id,
+            ),
+        )
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from err
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/playground/call-owner")
+async def call_owner_playground(
+    body: PlaygroundCallBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    store = _store(request)
+    profile = await store.get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    if profile.get("active_fact_version") is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Complete your AI employee setup before placing a test phone call.",
+        )
+    has_verified_number = (
+        profile.get("kyc_status") == "VERIFIED"
+        or bool(profile.get("forwarding_verified"))
+        or bool(profile.get("a2p_declaration_ref"))
+    )
+    if not has_verified_number:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Verify business KYC or call forwarding before dialing your mobile. "
+                "Use free Browser Rehearsal in the meantime."
+            ),
+        )
+    billing_mode = str((profile.get("plan") or {}).get("billing_mode") or "PREPAID_WALLET")
+    wallet_paise = int(profile.get("wallet_balance_paise") or 0)
+    if billing_mode == "PREPAID_WALLET" and wallet_paise < 300:
+        raise HTTPException(
+            status_code=402,
+            detail="Add credits to place a test phone call, or use free Browser Rehearsal.",
+        )
+    worker_url = request.app.state.settings.voice_worker_url
+    payload: dict[str, Any] = {
+        "tenant": profile["slug"],
+        "meter_billing": True,
+        "ring_timeout_seconds": 18,
+    }
+    if body.agent_id is not None:
+        payload["agent_id"] = str(body.agent_id)
+    try:
+        _, result = await asyncio.to_thread(_post_worker_json, worker_url, "/call/owner", payload)
+        return result
+    except urllib.error.HTTPError as err:
+        raw_err = err.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        with contextlib.suppress(ValueError):
+            detail = str(json.loads(raw_err).get("error") or raw_err)
+        raise HTTPException(status_code=err.code if 400 <= err.code < 500 else 502, detail=detail) from None
+    except urllib.error.URLError as err:
+        raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None
+
+
+@router.post("/agents/{agent_id}/test-tool")
+async def test_live_tool_connector(
+    agent_id: uuid.UUID,
+    body: LiveToolTestRequest,
+    request: Request,
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        await validate_webhook_url_safe(body.endpoint_url)
+    except UnsafeWebhookTargetError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    has_creds = bool(
+        (body.auth_token and body.auth_token.strip()) or (body.hmac_secret and body.hmac_secret.strip())
+    )
+    if has_creds and urllib.parse.urlsplit(body.endpoint_url.strip()).scheme.lower() != "https":
+        raise HTTPException(
+            status_code=422,
+            detail="HTTPS is required when testing a connector with bearer tokens or HMAC secrets.",
+        )
+    agent = await _store(request).get_agent(session.tenant_id, agent_id)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="agent not found")
+    return await asyncio.to_thread(_run_live_tool_test, body)

@@ -322,13 +322,18 @@ class AsrSessionConfig:
 
 @dataclass(frozen=True, slots=True)
 class AsrConfigUpdate:
-    """``config.update``: fields that change at the next utterance boundary. ``None`` leaves a field."""
+    """``config.update``: fields that change at the next utterance boundary. ``None`` leaves a field.
+
+    ``silence_duration_ms`` is the exception: it applies at once, to the utterance under way, and
+    only while the session ends turns on silence.
+    """
 
     language_code: str | None = None
     prompt: str | None = None
     mode: AsrMode | None = None
     stream_type: AsrStreamType | None = None
     endpointing: AsrEndpointing | None = None
+    silence_duration_ms: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

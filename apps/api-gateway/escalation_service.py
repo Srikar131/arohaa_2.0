@@ -47,8 +47,19 @@ class EscalationService:
             return self._app_pool, self._platform_pool
 
     async def reply_to_escalation(
-        self, escalation_id: uuid.UUID, req: EscalationReplyRequest
+        self,
+        escalation_id: uuid.UUID,
+        req: EscalationReplyRequest,
+        *,
+        tenant_id: uuid.UUID | None = None,
     ) -> dict[str, Any] | None:
+        """Record the reply. ``tenant_id`` is the business the caller is signed in as.
+
+        The lookup runs as the platform role, which sees every business, so a caller acting for
+        one business must pass its ``tenant_id``: a question that belongs to another business is
+        then reported as not found. Only the operator console, which acts across businesses,
+        leaves it unset.
+        """
         pools = await self._pools()
         if pools is None:
             return None
@@ -59,8 +70,10 @@ class EscalationService:
             SELECT tenant_id, call_id, caller_phone, caller_language, unverified_question_transcript
             FROM needs_you_escalations
             WHERE escalation_id = $1 AND status = 'PENDING'
+              AND ($2::uuid IS NULL OR tenant_id = $2::uuid)
             """,
             escalation_id,
+            tenant_id,
         )
         if meta is None:
             return None

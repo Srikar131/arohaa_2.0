@@ -38,7 +38,9 @@ import contextlib
 import datetime as dt
 import json
 import logging
+import re
 import time
+import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
@@ -47,8 +49,8 @@ from agents.memory import CustomerMemoryStore
 from agents.post_call import PostCallProcessor, extract_post_call_intelligence
 from agents.tools import ToolExecutor
 from call_billing import LOW_BALANCE_CLOSE_SECONDS, BillingUnavailableError, CallMeter
-from call_cogs import CallCogsWriter, CallUsageMetrics
-from call_log import CallLog
+from call_cogs import CallCogsWriter, CallUsageMetrics, calculate_call_cogs
+from call_log import CallLog, mask_numbers
 from call_recorder import CallRecorder
 from consent_record import ConsentRecorder, purpose_for
 from engines import LLM_MODELS, TTS_ENGINES
@@ -56,6 +58,7 @@ from livekit import rtc
 from pipeline.answer_templates import LANGUAGES
 from pipeline.asr_normalizer import AsrNormalizer, build_asr_biasing, clarification_prompt
 from pipeline.audio_frontend import AudioFrontend
+from pipeline.caller_emotion import detect_caller_emotion
 from pipeline.prosody_normalizer import ProsodyNormalizer
 from pipeline.turn_detector import IndicTurnDetector, VoicemailDetector
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
@@ -153,6 +156,19 @@ _ROMANIZED_HI_WORDS: Final = frozenset(
         "khula",
         "milega",
         "kijiye",
+        "bata",
+        "bataye",
+        "karna",
+        "milegi",
+        "kab",
+        "kyu",
+        "hamara",
+        "tumhara",
+        "kaisa",
+        "kaisi",
+        "kitni",
+        "jarur",
+        "zaroor",
     ]
 )
 _ROMANIZED_TE_WORDS: Final = frozenset(
@@ -182,6 +198,17 @@ _ROMANIZED_TE_WORDS: Final = frozenset(
         "istaru",
         "chestara",
         "matladacha",
+        "miru",
+        "cheppu",
+        "ivvandi",
+        "chesara",
+        "vastundi",
+        "kavala",
+        "unnara",
+        "matladandi",
+        "telusukovali",
+        "cheyandi",
+        "cheppagalara",
     ]
 )
 _ROMANIZED_WORDS: Final = _ROMANIZED_HI_WORDS | _ROMANIZED_TE_WORDS
@@ -269,6 +296,9 @@ class EngineOptions:
     # With ``auto``: detect the language afresh after every caller sentence.
     redetect_language: bool = True
     silence_ms: int = 500
+    # Move the silence window while the caller speaks: shorter after a finished question, longer
+    # after a word that shows they are mid-thought. Off, the window stays at ``silence_ms``.
+    adaptive_turns: bool = False
     # Let the caller interrupt the agent while it is speaking.
     barge_in: bool = True
     pace: float = 1.0
@@ -302,6 +332,7 @@ class EngineOptions:
             "asr_language": self.asr_language,
             "redetect_language": self.redetect_language,
             "silence_ms": self.silence_ms,
+            "adaptive_turns": self.adaptive_turns,
             "barge_in": self.barge_in,
             "pace": float(self._round_pace()),
             "emotion": self.emotion,
@@ -341,6 +372,10 @@ class _Heard:
     final_at: float
     last_loud_at: float | None
     unclear: bool = False
+    # For the call review: the words as speech-to-text gave them, before any repair, and the
+    # language it reported. ``language`` above is the one the call then answered in.
+    raw: str = ""
+    asr_language: str | None = None
 
 
 def _script_language(text: str) -> str | None:
@@ -354,6 +389,31 @@ def _script_language(text: str) -> str | None:
 
 def _words(text: str) -> list[str]:
     return [word for word in (part.strip(".,!?;:\"'()।").lower() for part in text.split()) if word]
+
+
+_NEGATED_LANG_WORDS = frozenset(
+    {"no", "not", "never", "dont", "don't", "cannot", "cant", "can't", "nahi", "radhu", "ledu", "mat"}
+)
+
+
+def _has_positive_lang_request(
+    lowered: str,
+    lang_word: str,
+    phrases: Sequence[str],
+    action_words: set[str],
+) -> bool:
+    for clause in re.split(r"[.!?\n,;]+", lowered):
+        clause = clause.strip()
+        if not clause:
+            continue
+        clause_word_set = set(_words(clause))
+        if lang_word not in clause_word_set:
+            continue
+        if clause_word_set & _NEGATED_LANG_WORDS:
+            continue
+        if any(phrase in clause for phrase in phrases) or bool(clause_word_set & action_words):
+            return True
+    return False
 
 
 def _call_language(
@@ -374,10 +434,41 @@ def _call_language(
     if len(allowed) == 1:
         return allowed[0]
     safe_current = current if current in allowed else allowed[0]
+    lowered = text.lower()
+    words = _words(text)
+    word_set = set(words)
+    if "te-IN" in allowed and _has_positive_lang_request(
+        lowered,
+        "telugu",
+        ("speak in telugu", "talk in telugu", "telugu lo", "telugu please", "speak telugu"),
+        {"speak", "talk", "matladandi", "matladu", "cheppandi", "bolo"},
+    ):
+        return "te-IN"
+    if "hi-IN" in allowed and _has_positive_lang_request(
+        lowered,
+        "hindi",
+        ("speak in hindi", "talk in hindi", "hindi mein", "hindi lo", "hindi please", "speak hindi"),
+        {"speak", "talk", "bolo", "baat", "batao", "bataiye", "matladandi"},
+    ):
+        return "hi-IN"
+    if "en-IN" in allowed and (
+        any(
+            phrase in lowered
+            for phrase in (
+                "speak in english",
+                "talk in english",
+                "in english",
+                "english please",
+                "english lo",
+                "english mein",
+            )
+        )
+        or ("english" in word_set and bool(word_set & {"speak", "talk", "please", "matladandi", "bolo"}))
+    ):
+        return "en-IN"
     script = _script_language(text)
     if script is not None and script in allowed:
         return script
-    words = _words(text)
     te_hits = sum(word in _ROMANIZED_TE_WORDS for word in words)
     hi_hits = sum(word in _ROMANIZED_HI_WORDS for word in words)
     if te_hits >= 2 and te_hits > hi_hits and "te-IN" in allowed:
@@ -389,7 +480,10 @@ def _call_language(
     if (
         sarvam_language in ("te-IN", "hi-IN")
         and sarvam_language in allowed
-        and len(words) < _ENGLISH_SENTENCE_WORDS
+        and (
+            len(words) < _ENGLISH_SENTENCE_WORDS
+            or (safe_current == "en-IN" and (te_hits >= 1 or hi_hits >= 1))
+        )
     ):
         return sarvam_language
     if safe_current == "en-IN":
@@ -453,15 +547,19 @@ class CallSession:
         self._on_transfer = on_transfer
         self._tool_executor = tool_executor or ToolExecutor(
             on_transfer=(
-                (lambda reason: on_transfer(settings.room_name, reason))
-                if on_transfer is not None
-                else None
-            )
+                (lambda reason: on_transfer(settings.room_name, reason)) if on_transfer is not None else None
+            ),
+            live_tools=facts.live_tools,
+            caller_e164=log.caller_e164 if log is not None else None,
         )
         self._frontend = AudioFrontend()
         self._asr_biasing = build_asr_biasing(facts)
         self._asr_normalizer = AsrNormalizer.from_facts(facts)
         self._turn_detector = IndicTurnDetector(settings.engine.silence_ms)
+        # The silence window the speech-to-text session holds now, and whether moving it still
+        # works on this call: one refusal from the vendor turns it off until the call ends.
+        self._asr_silence_ms = settings.engine.silence_ms
+        self._adaptive_turns = settings.engine.adaptive_turns
         self._amd = VoicemailDetector()
         self._prosody = ProsodyNormalizer(facts.phoneme_lexicon)
         self._consent_written = False
@@ -511,6 +609,7 @@ class CallSession:
         else:
             self._language = facts.primary_language if facts.primary_language in LANGUAGES else "en-IN"
         self._turns = 0
+        self._consecutive_barge_ins = 0
         self._tts_characters = 0
         self._asr_audio_seconds = 0.0
         self._asr_speech_seconds = 0.0
@@ -647,32 +746,57 @@ class CallSession:
                     extraction=extraction,
                     language=self._language,
                 )
-            if self._cogs is not None and self._call_log is not None and self._call_log.is_open:
+            if self._cogs is not None:
                 call_seconds = (
                     round(self._recorder.seconds()) if self._recorder.started else round(worker_seconds)
                 )
                 billed_pulses = self._meter.billed_pulses if self._meter is not None else 0
                 revenue_paise = self._meter.charged_paise if self._meter is not None else 0
-                await self._cogs.record(
-                    CallUsageMetrics(
-                        call_id=self._call_log.call_id,
-                        tenant_id=self._call_log.tenant_id,
-                        call_duration_seconds=call_seconds,
-                        billed_pulses=billed_pulses,
-                        retail_revenue_paise=revenue_paise,
-                        telco_route_key=self._settings.telco_route_key,
-                        asr_model=self._engine.asr_model,
-                        asr_audio_seconds=float(billed) if billed is not None else self._asr_audio_seconds,
-                        asr_speech_seconds=self._asr_speech_seconds,
-                        llm_model_id=self._engine.llm_model,
-                        llm_input_tokens_uncached=self._llm_input_uncached,
-                        llm_input_tokens_cached=self._llm_input_cached,
-                        llm_output_tokens=self._llm_output_tokens,
-                        tts_provider=self._engine.tts_engine,
-                        tts_characters=self._tts_characters,
-                        infra_worker_seconds=worker_seconds,
-                    )
+                asr_sec = float(billed) if billed is not None else self._asr_audio_seconds
+                active_log = self._call_log if self._call_log is not None and self._call_log.is_open else None
+                has_db_row = active_log is not None
+                metrics = CallUsageMetrics(
+                    call_id=active_log.call_id if active_log is not None else uuid.UUID(int=0),
+                    tenant_id=active_log.tenant_id if active_log is not None else uuid.UUID(int=0),
+                    call_duration_seconds=call_seconds,
+                    billed_pulses=billed_pulses,
+                    retail_revenue_paise=revenue_paise,
+                    telco_route_key=self._settings.telco_route_key,
+                    asr_model=self._engine.asr_model,
+                    asr_audio_seconds=asr_sec,
+                    asr_speech_seconds=self._asr_speech_seconds,
+                    llm_model_id=self._engine.llm_model,
+                    llm_input_tokens_uncached=self._llm_input_uncached,
+                    llm_input_tokens_cached=self._llm_input_cached,
+                    llm_output_tokens=self._llm_output_tokens,
+                    tts_provider=self._engine.tts_engine,
+                    tts_characters=self._tts_characters,
+                    infra_worker_seconds=worker_seconds,
                 )
+                if has_db_row:
+                    cogs_res = await self._cogs.record(metrics)
+                else:
+                    cogs_res = calculate_call_cogs(metrics, await self._cogs.active_rate_card())
+                if cogs_res is not None:
+                    dur_min = max(call_seconds, 1) / 60.0
+                    total_inr = round(cogs_res.total_cogs_subpaise / 1_000_000, 4)
+                    per_min_inr = round(total_inr / dur_min, 4)
+                    self._log(
+                        "cogs_summary",
+                        duration_s=call_seconds,
+                        total_inr=total_inr,
+                        per_min_inr=per_min_inr,
+                        telco_inr=round(cogs_res.telco_cost_subpaise / 1_000_000, 4),
+                        asr_inr=round(cogs_res.asr_cost_subpaise / 1_000_000, 4),
+                        llm_inr=round(cogs_res.llm_cost_subpaise / 1_000_000, 4),
+                        tts_inr=round(cogs_res.tts_cost_subpaise / 1_000_000, 4),
+                        infra_inr=round(cogs_res.infra_cost_subpaise / 1_000_000, 4),
+                        llm_in_uncached=self._llm_input_uncached,
+                        llm_in_cached=self._llm_input_cached,
+                        llm_out=self._llm_output_tokens,
+                        tts_chars=self._tts_characters,
+                        asr_sec=round(asr_sec, 2),
+                    )
             self._log(
                 "call_ended",
                 reason=self._end_reason,
@@ -830,6 +954,24 @@ class CallSession:
             )
         )
 
+    async def _set_silence_window(self, asr: StreamingAsrSession, silence_ms: int) -> None:
+        """Tell speech-to-text how much silence ends the caller's turn, when that has changed.
+
+        A caller who has plainly finished ("price entha?") is answered after a short pause, and one
+        who stopped on "kani..." is given longer to go on. If the vendor refuses the change, the
+        call keeps the window it has and stops asking.
+        """
+        if not self._adaptive_turns or silence_ms == self._asr_silence_ms:
+            return
+        try:
+            await asr.update_config(AsrConfigUpdate(silence_duration_ms=silence_ms))
+        except ProviderError as error:
+            self._adaptive_turns = False
+            self._log("silence_window_refused", error=f"{type(error).__name__}: {error}")
+            return
+        self._log("silence_window", ms=silence_ms, was=self._asr_silence_ms)
+        self._asr_silence_ms = silence_ms
+
     async def _pump_microphone(self, track: rtc.Track) -> None:
         stream = rtc.AudioStream(track, sample_rate=ASR_SAMPLE_RATE, num_channels=1, frame_size_ms=_FRAME_MS)
         try:
@@ -868,7 +1010,7 @@ class CallSession:
                         self._hold()
                 elif isinstance(event, AsrPartialTranscript):
                     now = time.perf_counter()
-                    self._turn_detector.on_partial(event.text, now)
+                    await self._set_silence_window(asr, self._turn_detector.on_partial(event.text, now))
                     if self._settings.direction == "OUTBOUND":
                         amd_hit = self._amd.check(event.text, elapsed_seconds=now - self._started_at)
                         if amd_hit is not None:
@@ -895,6 +1037,8 @@ class CallSession:
                             self._final_status = "NO_ANSWER"
                             self._end("voicemail or carrier message")
                             return
+                    # The next thing the caller says starts from the plan's own window again.
+                    await self._set_silence_window(asr, self._engine.silence_ms)
                     self._language = _call_language(
                         event.text,
                         self._language,
@@ -915,6 +1059,8 @@ class CallSession:
                             getattr(asr, "final_arrived_at", None) or now,
                             self._last_loud_at,
                             unclear=normalized.is_unclear,
+                            raw=event.text.strip(),
+                            asr_language=event.language,
                         )
                     )
                     self._log("heard", text=normalized.text, sarvam_language=event.language)
@@ -931,6 +1077,7 @@ class CallSession:
             self._asr = None
             await asr.aclose()
             self._asr = await self._open_asr()
+            self._asr_silence_ms = self._engine.silence_ms
 
     # -- answering ------------------------------------------------------------
 
@@ -1001,6 +1148,8 @@ class CallSession:
                             extra.speech_ended_at,
                             extra.final_at,
                             extra.last_loud_at,
+                            raw=f"{heard.raw} {extra.raw}".strip(),
+                            asr_language=extra.asr_language,
                         )
                         self._log("turn_restarted", transcript=heard.text)
                     continue
@@ -1026,6 +1175,7 @@ class CallSession:
         if self._meter is not None:
             self._meter.turns(number)
         trace = TurnTrace()
+        emo = detect_caller_emotion(heard.text, consecutive_barge_ins=self._consecutive_barge_ins)
         since_last_sound = _ms(time.perf_counter(), heard.last_loud_at) or 0
         await self._show(
             "caller",
@@ -1042,7 +1192,9 @@ class CallSession:
                 trace.spoken.append(prompt)
                 await self._say(prompt, heard.language, kind="CLARIFY", turn=number)
             else:
-                async for part in self._loop.answer(heard.text, heard.language, trace):
+                async for part in self._loop.answer(
+                    heard.text, heard.language, trace, emotion_hint=emo.prompt_hint
+                ):
                     kinds.append(part.template or part.kind)
                     for clause in part.clauses:
                         trace.spoken.append(clause)
@@ -1052,6 +1204,7 @@ class CallSession:
             cut_short = self._audio_started and not self._closing_call
             self._stop_speaking()
             if cut_short:
+                self._consecutive_barge_ins += 1
                 self._loop.interrupted(heard.text, heard.language, trace)
                 at_ms = self._recorder.elapsed_ms()
                 entry = {"speaker": "system", "kind": "INTERRUPTED", "turn": number, "at_ms": at_ms}
@@ -1062,6 +1215,7 @@ class CallSession:
             raise
         finally:
             await self._finish_speaking()
+        self._consecutive_barge_ins = 0
         usage = trace.usage
         if usage is not None:
             cached = usage.cached_content_token_count or 0
@@ -1079,6 +1233,14 @@ class CallSession:
         }
         summary: dict[str, Any] = {
             "language": heard.language,
+            "asr_language": heard.asr_language,
+            # Shown only when a repair changed the words, so the review can see what was heard.
+            "heard_raw": mask_numbers(heard.raw) if heard.raw and heard.raw != heard.text else None,
+            "caller_emotion": emo.mood,
+            "tool_calls": [
+                {"name": call.get("name"), "ok": call.get("ok"), "summary": call.get("summary")}
+                for call in trace.tool_calls
+            ],
             "model_output": trace.model_output.strip(),
             "kinds": kinds,
             "escalated": trace.escalated,
@@ -1184,11 +1346,13 @@ class CallSession:
                 elif isinstance(event, TtsUtteranceDone):
                     break
                 elif isinstance(event, TtsSessionClosed):
+                    self._tts_characters += getattr(session, "characters_sent", 0)
                     self._tts.pop(language, None)
                     raise ProviderUnavailableError(
                         f"Sarvam text-to-speech closed the session ({event.close_code}: {event.reason})"
                     )
         except TimeoutError:
+            self._tts_characters += getattr(session, "characters_sent", 0)
             self._tts.pop(language, None)
             await session.aclose()
             raise ProviderUnavailableError("Sarvam text-to-speech sent no audio in time") from None

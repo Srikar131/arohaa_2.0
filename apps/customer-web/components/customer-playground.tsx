@@ -59,11 +59,13 @@ export function CustomerPlayground({
   hasFacts,
   agents,
   initialAgentId,
+  ownerMobile,
 }: {
   brandName: string;
   hasFacts: boolean;
   agents: CustomerAgent[];
   initialAgentId?: string;
+  ownerMobile?: string;
 }) {
   const defaultAgent =
     agents.find((a) => a.agent_id === initialAgentId) ??
@@ -72,6 +74,8 @@ export function CustomerPlayground({
 
   const [selectedAgentId, setSelectedAgentId] = useState<string>(defaultAgent?.agent_id ?? "");
   const [channel, setChannel] = useState<"voice" | "chat">("voice");
+  const [phoneCalling, setPhoneCalling] = useState(false);
+  const [phoneNotice, setPhoneNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const activeAgent = useMemo(
     () => agents.find((a) => a.agent_id === selectedAgentId),
@@ -262,35 +266,88 @@ export function CustomerPlayground({
 
   const busy = phase === "starting" || phase === "live";
 
+  const callMyPhone = useCallback(async () => {
+    setPhoneCalling(true);
+    setPhoneNotice(null);
+    try {
+      const response = await fetch("/api/playground/call-owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent_id: selectedAgentId || null }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        detail?: string;
+        error?: string;
+        to_last4?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(body?.detail || body?.error || `HTTP ${response.status}`);
+      }
+      setPhoneNotice({
+        ok: true,
+        text: `Ringing your mobile ending in ${body?.to_last4 ?? "****"} now. Pick up to speak with your AI employee.`,
+      });
+    } catch (err) {
+      setPhoneNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : "Could not place test call.",
+      });
+    } finally {
+      setPhoneCalling(false);
+    }
+  }, [selectedAgentId]);
+
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <section className="card" style={{ display: "grid", gap: 12 }}>
         <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <div style={{ minWidth: 260, flex: 1 }}>
             <label className="field">
-              <span>Select AI Agent to Test ({brandName})</span>
+              <span>Select AI Employee to Test ({brandName})</span>
               <select
                 value={selectedAgentId}
                 disabled={busy || agents.length === 0}
                 onChange={(e) => setSelectedAgentId(e.target.value)}
               >
-                {agents.length === 0 ? <option value="">Default Business Agent</option> : null}
+                {agents.length === 0 ? <option value="">Default Business Employee</option> : null}
                 {agents.map((a) => (
                   <option key={a.agent_id} value={a.agent_id}>
-                    {a.name} — {a.persona_name} ({a.primary_language}, {humanizeStatus(a.role)})
+                    {a.persona_name} — {a.name} ({a.primary_language}, {humanizeStatus(a.role)})
                   </option>
                 ))}
               </select>
             </label>
           </div>
-          <div className="segmented" role="group" aria-label="Playground Channel">
-            <button type="button" aria-pressed={channel === "voice"} onClick={() => setChannel("voice")}>
-              Live Browser Voice Call
+          <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={!hasFacts || phoneCalling || busy}
+              onClick={() => void callMyPhone()}
+            >
+              {phoneCalling
+                ? "Dialing your phone…"
+                : ownerMobile
+                  ? `Call My Phone (${ownerMobile.slice(-4)})`
+                  : "Call My Phone"}
             </button>
-            <button type="button" aria-pressed={channel === "chat"} onClick={() => setChannel("chat")}>
-              Text Chat + Audio Reply
-            </button>
+            <div className="segmented" role="group" aria-label="Playground Channel">
+              <button type="button" aria-pressed={channel === "voice"} onClick={() => setChannel("voice")}>
+                Live Browser Voice
+              </button>
+              <button type="button" aria-pressed={channel === "chat"} onClick={() => setChannel("chat")}>
+                Text + Audio Rehearsal
+              </button>
+            </div>
           </div>
+        </div>
+
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {phoneNotice ? (
+            <p className="notice" data-tone={phoneNotice.ok ? "ok" : "bad"} style={{ margin: 0 }}>
+              {phoneNotice.text}
+            </p>
+          ) : null}
         </div>
 
         {activeAgent ? (
@@ -302,7 +359,9 @@ export function CustomerPlayground({
             <span className="badge">
               Voice: {activeAgent.voice_config?.voices?.[activeAgent.primary_language] ?? "Plan Default"}
             </span>
-            <span className="muted">Runs free inside Playground even at ₹0.00 wallet balance.</span>
+            <span className="muted">
+              Browser rehearsal runs free at ₹0.00; Call My Phone works 24×7 once KYC or call forwarding is verified (external customer calls default to 09:00–21:00 IST).
+            </span>
           </div>
         ) : null}
       </section>

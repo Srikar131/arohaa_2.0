@@ -8,6 +8,7 @@ export interface Engine {
   silence_ms: number;
   /** Absent on calls made before interruption was built. */
   barge_in?: boolean;
+  adaptive_turns?: boolean;
   pace?: number;
   emotion?: string;
   /** Absent on calls made before other voice engines could be chosen: those used Sarvam. */
@@ -32,6 +33,10 @@ export interface Overview {
   model_failed_turns: number;
   /** Questions waiting on a person, across all time, not only this range. */
   open_questions: number;
+  total_tenants?: number;
+  pending_kyc_tenants?: number;
+  low_balance_tenants?: number;
+  unassigned_dids?: number;
 }
 
 export interface Escalation {
@@ -70,7 +75,7 @@ export interface Lead {
   seconds_to_call: number | null;
 }
 
-export interface Tenant {
+export interface TenantBase {
   tenant_id: string;
   slug: string;
   spoken_brand_name: string;
@@ -80,13 +85,20 @@ export interface Tenant {
   account_status: string;
   kyc_status: string;
   a2p_declaration_ref?: string | null;
+  dlt_entity_id?: string | null;
+  owner_mobile_e164?: string | null;
   owner_last4?: string | null;
+  agents_count?: number;
+  open_escalations_count?: number;
   plan_slug?: string | null;
   plan_name?: string | null;
   billing_mode?: string | null;
   rate_per_minute_paise?: number | null;
   wallet_balance_paise?: number;
   created_at: string;
+}
+
+export interface Tenant extends TenantBase {
   active_fact_version: number | null;
   calls: number;
   last_call_at: string | null;
@@ -101,6 +113,11 @@ export interface TenantAgentSummary {
   primary_language: string;
   supported_languages: string[];
   voice_config: Record<string, unknown>;
+  trigger_config?: {
+    live_tools?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  };
+  llm_model?: string;
   system_instructions: string;
   tools_enabled: string[];
   is_active: boolean;
@@ -160,6 +177,12 @@ export interface TurnEntry {
   turn: number;
   at_ms: number;
   language: string;
+  /** What speech-to-text reported, before the call chose its reply language. */
+  asr_language?: string | null;
+  /** The words before a repair changed them. Absent when nothing was repaired. */
+  heard_raw?: string | null;
+  caller_emotion?: string;
+  tool_calls?: { name: string | null; ok: boolean | null; summary: string | null }[];
   model_output: string;
   kinds: string[];
   escalated: boolean;
@@ -213,8 +236,51 @@ export interface BusinessCallSummary {
   last_call_at: string | null;
 }
 
+export interface CallCogsDetail {
+  call_duration_seconds: number;
+  billed_pulses: number;
+  retail_revenue_paise: number;
+  telco_cost_subpaise: number;
+  asr_cost_subpaise: number;
+  llm_cost_subpaise: number;
+  tts_cost_subpaise: number;
+  infra_cost_subpaise: number;
+  whatsapp_cost_subpaise: number;
+  total_cogs_subpaise: number;
+  telco_pulses: number;
+  asr_audio_seconds: number;
+  asr_speech_seconds: number;
+  llm_input_tokens_uncached: number;
+  llm_input_tokens_cached: number;
+  llm_output_tokens: number;
+  llm_model_id: string;
+  tts_characters: number;
+  tts_provider: string;
+  infra_worker_seconds: number;
+  rate_card_version: string;
+  gross_margin_percentage: number;
+  created_at: string;
+}
+
 export interface CallDetail extends Call {
   transcript: TranscriptEntry[];
+  cogs?: CallCogsDetail | null;
+}
+
+export interface SystemLogEntry {
+  id: string;
+  seq: number;
+  ts: string;
+  source: "voice-worker" | "api-gateway" | "audit";
+  level: string;
+  logger: string;
+  message: string;
+  fields?: Record<string, unknown>;
+}
+
+export interface SystemLogsResponse {
+  logs: SystemLogEntry[];
+  worker_reachable: boolean;
 }
 
 export interface VoiceOption {
@@ -378,6 +444,7 @@ export interface PlanVoiceProfile {
   redetect_language?: boolean;
   silence_ms: number;
   barge_in: boolean;
+  adaptive_turns?: boolean;
 }
 
 export interface BillingPlan {
@@ -425,4 +492,79 @@ export interface DidNumber {
   assigned_tenant_name: string | null;
   status: string;
   a2p_declaration_ref: string | null;
+}
+
+export interface TenantDetail {
+  tenant: TenantBase & {
+    owner_email?: string | null;
+    owner_name?: string | null;
+    fallback_human_e164?: string | null;
+    carrier_operator?: string | null;
+    forwarding_setup_method?: string | null;
+    forwarding_verified?: boolean;
+    pulse_cost_paise?: number | null;
+  };
+  cogs_30d: {
+    calls: number;
+    revenue_paise: number;
+    cogs_subpaise: number;
+    gross_margin_pct: number;
+  };
+  agents: Array<TenantAgentSummary & { created_at?: string }>;
+  active_fact_graph: {
+    fact_graph_id: string;
+    version_number: number;
+    status: string;
+    entity_price_map: Record<string, unknown>;
+    policy_claim_map: Record<string, unknown>;
+    hours_map: Record<string, unknown>;
+    strict_bargaining_policy: string;
+    max_discount_pct: number;
+    created_at: string;
+  } | null;
+  assigned_numbers: Array<{
+    number_id: string;
+    e164_number: string;
+    number_type: string;
+    telecom_circle: string;
+    provider: string;
+    monthly_rental_cost_paise: number;
+    status: string;
+    assigned_agent_id: string | null;
+  }>;
+  available_dids: Array<{
+    number_id: string;
+    e164_number: string;
+    number_type: string;
+    telecom_circle: string;
+    provider: string;
+    monthly_rental_cost_paise: number;
+  }>;
+  campaigns: Array<{
+    campaign_id: string;
+    name: string;
+    call_category: string;
+    trai_route: string;
+    status: string;
+    calling_window: string | null;
+    lead_count: number;
+    answered_count: number;
+    created_at: string;
+  }>;
+  recent_calls: Call[];
+  open_escalations: Escalation[];
+  recent_ledger: Array<{
+    entry_id: string;
+    reference_type: string;
+    debit_account: string;
+    credit_account: string;
+    amount_paise: number;
+    balance_after_paise: number;
+    metadata: Record<string, unknown>;
+    created_at: string;
+  }>;
+  kyc_submission: {
+    metadata: Record<string, unknown>;
+    created_at: string;
+  } | null;
 }

@@ -47,11 +47,13 @@ class Settings(BaseSettings):
     # worker writes call recordings.
     platform_database_url: SecretStr | None = None
     admin_api_token: SecretStr | None = None
+    worker_logs_token: SecretStr | None = None
     recordings_dir: str | None = None
     voice_worker_url: str = "http://127.0.0.1:8088"
     # Customer SaaS dashboard session signing secret + optional Cloud KMS resource for CRM secrets.
     customer_session_secret: SecretStr | None = None
     crm_kms_key_id: str | None = None
+    signup_starter_credits_paise: int = Field(default=5000, ge=0, le=500_000)
 
     @field_validator("database_url")
     @classmethod

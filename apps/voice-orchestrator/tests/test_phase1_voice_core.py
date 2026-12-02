@@ -286,7 +286,11 @@ def test_plan_voice_profile_pace_emotion_and_no_human_transfer() -> None:
             "pace": 1.15,
             "emotion": "ENERGETIC_SALES",
             "llm_model": "gemini-3.5-flash",
-            "voices": {"te-IN": "kavitha_te_conversation", "hi-IN": "simran_hi_conversation", "en-IN": "simran_en_conversation"},
+            "voices": {
+                "te-IN": "kavitha_te_conversation",
+                "hi-IN": "simran_hi_conversation",
+                "en-IN": "simran_en_conversation",
+            },
         },
         default_llm_model="gemini-3.5-flash",
         voice_overrides={
@@ -368,7 +372,10 @@ def test_gateway_fact_builder_compiles_for_voice_worker_templates() -> None:
         language="te-IN",
     )
     turn = speak_turn(
-        [{"template": "PRICE", "item_id": "CONSULTATION"}, {"template": "POLICY", "policy_key": "parking_available"}],
+        [
+            {"template": "PRICE", "item_id": "CONSULTATION"},
+            {"template": "POLICY", "policy_key": "parking_available"},
+        ],
         loaded.data,
         SessionFacts(),
         ctx,

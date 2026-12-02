@@ -39,9 +39,11 @@ async function createCampaignAction(form: FormData) {
   "use server";
   const agentId = String(form.get("agent_id") ?? "").trim();
   const startNow = form.get("start_immediately") === "on";
-  let ok = false;
-  let errMsg = "Could not create campaign.";
+  const initialLeads = parseBulkLines(String(form.get("initial_leads_text") ?? ""));
   let createdId = "";
+  let uploadedSummary = "";
+  let createErr = "";
+  let uploadErr = "";
   try {
     const created = await createCampaign({
       name: String(form.get("name") ?? "").trim(),
@@ -52,14 +54,33 @@ async function createCampaignAction(form: FormData) {
       start_immediately: startNow,
     });
     createdId = created.campaign_id;
-    ok = true;
   } catch (err) {
-    errMsg = err instanceof Error ? err.message : errMsg;
+    createErr = err instanceof Error ? err.message : "Could not create campaign.";
   }
-  if (!ok) {
-    redirect(`/portal/campaigns?error=${encodeURIComponent(errMsg)}`);
+  if (!createdId) {
+    redirect(`/portal/campaigns?error=${encodeURIComponent(createErr)}`);
+  }
+  if (initialLeads.length > 0) {
+    try {
+      const up = await bulkUploadCampaignLeads(createdId, initialLeads);
+      uploadedSummary = `${up.added}:${up.updated}:${up.invalid.length}`;
+    } catch (err) {
+      uploadErr = err instanceof Error ? err.message : "Campaign created, but lead upload failed.";
+    }
   }
   revalidatePath("/portal/campaigns");
+  if (uploadErr) {
+    redirect(
+      `/portal/campaigns?campaign=${encodeURIComponent(createdId)}&error=${encodeURIComponent(
+        `Campaign created, but initial lead upload failed: ${uploadErr}`,
+      )}`,
+    );
+  }
+  if (uploadedSummary) {
+    redirect(
+      `/portal/campaigns?campaign=${encodeURIComponent(createdId)}&uploaded=${encodeURIComponent(uploadedSummary)}`,
+    );
+  }
   redirect(`/portal/campaigns?campaign=${encodeURIComponent(createdId)}&saved=created`);
 }
 
@@ -152,11 +173,11 @@ export default async function CampaignsPage({
   return (
     <>
       <PageHeader
-        title="Step 3: Bulk Outbound Campaigns & Numbers"
-        subtitle="Assign any AI agent to a campaign, upload bulk customer phone lists (CSV or paste), choose your calling schedule (09:00–21:00 IST or 24/7), and start calling."
+        title="Outbound Campaigns"
+        subtitle="Assign an AI employee to a campaign, upload phone lists (CSV or paste), choose your calling schedule, and start calling."
       >
         <Link className="btn" href="/portal/leads">
-          Quick Single Test Call →
+          View Leads →
         </Link>
       </PageHeader>
 
@@ -193,14 +214,26 @@ export default async function CampaignsPage({
       ) : null}
 
       {me && (!me.a2p_declaration_ref || me.active_fact_version === null) ? (
-        <section className="card" style={{ borderColor: "var(--warn, #d97706)" }}>
-          <strong>Checklist before clicking Start Calling:</strong>
+        <section className="card" style={{ borderColor: "var(--warn)" }}>
+          <strong>Before starting a live bulk campaign:</strong>
           <ul style={{ margin: "6px 0 0", paddingLeft: 20, fontSize: 14 }}>
             {me.active_fact_version === null ? (
-              <li>Complete Step 1 (Business &amp; Facts) first.</li>
+              <li>
+                Add your services &amp; prices under{" "}
+                <Link href="/portal/knowledge" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                  Business Knowledge
+                </Link>
+                .
+              </li>
             ) : null}
             {!me.a2p_declaration_ref ? (
-              <li>Approve A2P &amp; KYC in Control Room → Tenants before starting live outbound calls.</li>
+              <li>
+                Complete{" "}
+                <Link href="/portal/numbers?tab=buy" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                  Business KYC &amp; Verification
+                </Link>{" "}
+                to unlock outbound dialing to customer lists.
+              </li>
             ) : null}
           </ul>
         </section>
@@ -249,6 +282,14 @@ export default async function CampaignsPage({
                 </select>
               </label>
             </div>
+            <label className="field">
+              <span>Phone Numbers (optional — paste one per line to upload &amp; start in 1 step)</span>
+              <textarea
+                name="initial_leads_text"
+                rows={4}
+                placeholder={"+919848012345, Ravi, Plot visit enquiry\n+919900011223, Priya"}
+              />
+            </label>
             <label className="row" style={{ gap: 8, fontSize: 14 }}>
               <input type="checkbox" name="start_immediately" />
               <span>Start calling automatically as soon as numbers are uploaded</span>

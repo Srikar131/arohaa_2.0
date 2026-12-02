@@ -18,6 +18,7 @@ from call_services import build_call_services
 from control_api import ControlApi, add_control_routes
 from health_server import WorkerStatus, build_health_app
 from lead_calls import LeadDialer
+from live_logs import install_worker_log_handler
 from livekit_probe import LiveKitChecker, LiveKitProbe
 from phone_calls import PhoneCalls, add_phone_routes, ensure_phone_line
 from settings import Settings, load_settings
@@ -59,16 +60,32 @@ async def _warm_up(warm: Callable[[], Awaitable[None]]) -> None:
         logger.warning("the access token for the model could not be fetched yet: %s", error)
 
 
-async def _register_phone_line(settings: Settings) -> None:
-    """Register the number with LiveKit SIP, trying again while LiveKit is still starting."""
-    for attempt in range(1, 11):
+async def _register_phone_line(settings: Settings, stop: asyncio.Event | None = None) -> None:
+    """Register the number with LiveKit SIP, retrying until registered or stopped."""
+    attempt = 0
+    while stop is None or not stop.is_set():
+        attempt += 1
         try:
             await ensure_phone_line(settings)
             return
         except Exception as error:
-            logger.warning("the phone line is not registered yet (try %d): %s", attempt, type(error).__name__)
-            await asyncio.sleep(6)
-    logger.error("the phone line could not be registered with LiveKit SIP")
+            delay = 6.0 if attempt < 10 else 30.0
+            logger.warning(
+                "the phone line is not registered yet (try %d): %s",
+                attempt,
+                type(error).__name__,
+            )
+            if stop is not None:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=delay)
+                    return
+                except TimeoutError:
+                    continue
+            else:
+                if attempt >= 10:
+                    logger.error("the phone line could not be registered with LiveKit SIP")
+                    return
+                await asyncio.sleep(delay)
 
 
 def install_signal_handlers(stop: asyncio.Event) -> None:
@@ -87,12 +104,17 @@ def install_signal_handlers(stop: asyncio.Event) -> None:
 async def run_worker(
     settings: Settings, checker: LiveKitChecker, providers: ResolvedProviders | None = None
 ) -> None:
+    install_worker_log_handler()
     max_age = settings.livekit_probe_interval_seconds * 3 + settings.livekit_probe_timeout_seconds
     status = WorkerStatus(max_age_seconds=max_age)
     stop = asyncio.Event()
     install_signal_handlers(stop)
 
-    app = build_health_app(status)
+    token_secret = settings.worker_logs_token or settings.admin_api_token
+    app = build_health_app(
+        status,
+        logs_token=token_secret.get_secret_value() if token_secret is not None else None,
+    )
     calls: ControlApi | None = None
     warm_up: asyncio.Task[None] | None = None
     phone: PhoneCalls | None = None
@@ -109,7 +131,7 @@ async def run_worker(
     if settings.phone_number_e164 is not None and providers is not None:
         phone = PhoneCalls(settings, providers, services)
         add_phone_routes(app, phone)
-        register = asyncio.create_task(_register_phone_line(settings))
+        register = asyncio.create_task(_register_phone_line(settings, stop))
         logger.info("the phone line is enabled")
         if settings.billing_database_url is not None:
             # Leads sent in by a business are rung from here (lead_calls.py).
@@ -189,6 +211,7 @@ def refuse_engines_outside_india(providers: ResolvedProviders) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    install_worker_log_handler()
     # The provider gate runs first (ADR-009, SC-117), so a refusal names the mock it refused,
     # and every port this worker owns is resolved now rather than on the first call.
     providers = resolve_app_providers_or_exit(VOICE_ORCHESTRATOR_APP, only=CALL_PORTS)

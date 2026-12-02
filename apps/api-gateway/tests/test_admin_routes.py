@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from admin_store import recording_file
@@ -39,6 +39,100 @@ class FakeStore:
             return None
         return [{"agent_id": str(CALL_ID), "name": "Receptionist", "primary_language": "te-IN"}]
 
+    async def tenant_detail(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
+        if tenant_id != CALL_ID:
+            return None
+        return {"tenant": {"tenant_id": str(tenant_id), "slug": "arohha"}, "agents": []}
+
+    async def update_tenant_agent(
+        self, tenant_id: uuid.UUID, agent_id: uuid.UUID, body: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        if tenant_id != CALL_ID or agent_id != CALL_ID:
+            return None
+        return {"agent_id": str(agent_id), "is_active": bool(body.get("is_active", True))}
+
+    async def create_tenant_agent(self, tenant_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
+        if tenant_id != CALL_ID:
+            raise LookupError("Tenant not found.")
+        return {"agent_id": str(CALL_ID), "name": str(body.get("name", "AI Voice Specialist"))}
+
+    async def sovereign_unlock_tenant(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        credit_paise: int = 0,
+        operation_id: uuid.UUID | None = None,
+        redis_cluster_url: str | None = None,
+        redis_remap_host: str | None = None,
+    ) -> dict[str, Any]:
+        del operation_id, redis_cluster_url, redis_remap_host
+        if tenant_id != CALL_ID:
+            raise LookupError("Tenant not found.")
+        return {
+            "tenant_id": str(tenant_id),
+            "kyc_status": "VERIFIED",
+            "account_status": "ACTIVE",
+            "a2p_declaration_ref": "ADMIN_SOVEREIGN_APPROVED",
+            "active_fact_graph_id": str(CALL_ID),
+            "credited_paise": credit_paise,
+        }
+
+    async def launch_tenant_campaign(
+        self,
+        tenant_id: uuid.UUID,
+        *,
+        name: str,
+        agent_id: uuid.UUID | None,
+        calling_window: str,
+        call_category: str,
+        trai_route: str,
+        leads_input: list[dict[str, Any]],
+        start_immediately: bool,
+        lead_store: Any = None,
+    ) -> dict[str, Any]:
+        del call_category, trai_route, lead_store
+        if tenant_id != CALL_ID:
+            raise LookupError("Tenant not found.")
+        return {
+            "campaign_id": str(CALL_ID),
+            "name": name,
+            "agent_id": str(agent_id) if agent_id else None,
+            "calling_window": calling_window,
+            "status": "RUNNING" if start_immediately else "DRAFT",
+            "added": len(leads_input),
+            "updated": 0,
+            "invalid": [],
+        }
+
+    async def set_tenant_campaign_status(
+        self,
+        tenant_id: uuid.UUID,
+        campaign_id: uuid.UUID,
+        *,
+        status: str,
+        calling_window: str | None = None,
+        lead_store: Any = None,
+    ) -> dict[str, Any] | None:
+        del lead_store
+        if tenant_id != CALL_ID or campaign_id != CALL_ID:
+            return None
+        return {
+            "campaign_id": str(campaign_id),
+            "status": status,
+            "calling_window": calling_window or "ANYTIME_24X7",
+        }
+
+    async def assign_tenant_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> dict[str, Any]:
+        return {"number_id": str(number_id), "assigned_tenant_id": str(tenant_id)}
+
+    async def release_tenant_number(self, tenant_id: uuid.UUID, number_id: uuid.UUID) -> bool:
+        return tenant_id == CALL_ID and number_id == CALL_ID
+
+    async def tenant_impersonation_target(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
+        if tenant_id != CALL_ID:
+            return None
+        return {"tenant_id": str(tenant_id), "slug": "arohha", "user_id": str(CALL_ID)}
+
     async def call_business_summary(self) -> list[dict[str, Any]]:
         return [
             {
@@ -64,6 +158,20 @@ class FakeStore:
 
     async def call(self, call_id: uuid.UUID) -> dict[str, Any] | None:
         return {"call_id": str(call_id), "transcript": []} if call_id == CALL_ID else None
+
+    async def recent_audit_logs(self, limit: int = 40) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": "a-1",
+                "seq": 1,
+                "ts": datetime.now(UTC).isoformat(),
+                "source": "audit",
+                "level": "INFO",
+                "logger": "PLATFORM",
+                "message": "KYC_SUBMITTED on tenant (arohha)",
+                "fields": {"tenant": "arohha"},
+            }
+        ][:limit]
 
     async def escalations(self, status: str | None, limit: int) -> list[dict[str, Any]]:
         self.asked.append(("escalations", status, limit))
@@ -263,12 +371,50 @@ def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
     ).read_text(encoding="utf-8")
     assert dockerfile.count("COPY packages/database/redis_lua /srv/lib/redis_lua") == 2
     dockerignore = (
-        Path(__file__).resolve().parents[3]
-        / "infra"
-        / "docker"
-        / "api-gateway.Dockerfile.dockerignore"
+        Path(__file__).resolve().parents[3] / "infra" / "docker" / "api-gateway.Dockerfile.dockerignore"
     ).read_text(encoding="utf-8")
     assert "!packages/database/redis_lua" in dockerignore
+
+
+def test_tenant_360_and_impersonation_routes() -> None:
+    app = app_with(
+        FakeStore(),
+        admin_api_token=SecretStr(TOKEN),
+        customer_session_secret=SecretStr("cust_secret_" + "z" * 32),
+    )
+    with TestClient(app) as client:
+        detail = client.get(f"/admin/v1/tenants/{CALL_ID}", headers=AUTH)
+        assert detail.status_code == 200
+        assert detail.json()["tenant"]["slug"] == "arohha"
+        assert client.get(f"/admin/v1/tenants/{uuid.uuid4()}", headers=AUTH).status_code == 404
+
+        agent_upd = client.patch(
+            f"/admin/v1/tenants/{CALL_ID}/agents/{CALL_ID}",
+            headers=AUTH,
+            json={"is_active": False},
+        )
+        assert agent_upd.status_code == 200
+        assert agent_upd.json()["is_active"] is False
+
+        assigned = client.post(
+            f"/admin/v1/tenants/{CALL_ID}/numbers/assign",
+            headers=AUTH,
+            json={"number_id": str(CALL_ID)},
+        )
+        assert assigned.status_code == 200
+        assert assigned.json()["assigned_tenant_id"] == str(CALL_ID)
+
+        released = client.post(
+            f"/admin/v1/tenants/{CALL_ID}/numbers/{CALL_ID}/release",
+            headers=AUTH,
+        )
+        assert released.status_code == 200
+        assert released.json()["released"] is True
+
+        imp = client.post(f"/admin/v1/tenants/{CALL_ID}/impersonate", headers=AUTH)
+        assert imp.status_code == 200
+        assert imp.json()["slug"] == "arohha"
+        assert imp.json()["access_token"]
 
 
 @pytest.mark.asyncio
@@ -314,7 +460,7 @@ async def test_manual_wallet_credit_uses_ledger_and_outbox_ignores_wallet_credit
             return None
 
     returned_ev = await post_manual_wallet_credit(
-        _FakeConn(),
+        cast(Any, _FakeConn()),
         tenant_id=CALL_ID,
         adjustment_id=uuid.uuid4(),
         amount_paise=50000,
@@ -356,3 +502,92 @@ async def test_manual_wallet_credit_uses_ledger_and_outbox_ignores_wallet_credit
     relay._pool = _Pool()  # type: ignore[assignment]
     await relay.dispatch_pending_batch(limit=10)
     assert "event_type <> 'WALLET_CREDIT'" in captured_fetch[0]
+
+
+def test_admin_logs_merges_gateway_and_audit_entries(monkeypatch: pytest.MonkeyPatch) -> None:
+    import routes.admin as admin_routes
+
+    monkeypatch.setattr(admin_routes, "_fetch_worker_logs", lambda *args, **kwargs: ([], False))
+    app = app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))
+    client = TestClient(app)
+    assert client.get("/admin/v1/tenants", headers=AUTH).status_code == 200
+    response = client.get("/admin/v1/logs?limit=50", headers=AUTH)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["worker_reachable"] is False
+    sources = {item["source"] for item in payload["logs"]}
+    assert "api-gateway" in sources
+    assert "audit" in sources
+    assert any("/admin/v1/tenants" in str(item["message"]) for item in payload["logs"])
+    audit_only = client.get("/admin/v1/logs?source=audit&limit=10", headers=AUTH)
+    assert audit_only.status_code == 200
+    assert {item["source"] for item in audit_only.json()["logs"]} == {"audit"}
+
+
+def test_sovereign_admin_unlock_agent_create_and_campaign_launch() -> None:
+    app = app_with(FakeStore(), admin_api_token=SecretStr(TOKEN))
+    client = TestClient(app)
+
+    unlock = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/unlock-all", headers=AUTH, json={"credit_paise": 50000}
+    )
+    assert unlock.status_code == 200
+    assert unlock.json()["kyc_status"] == "VERIFIED"
+    assert unlock.json()["credited_paise"] == 50000
+
+    agent_resp = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/agents",
+        headers=AUTH,
+        json={"name": "Sales Pro", "persona_name": "Kavya", "primary_language": "te-IN"},
+    )
+    assert agent_resp.status_code == 201
+    assert agent_resp.json()["name"] == "Sales Pro"
+
+    launch = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/launch",
+        headers=AUTH,
+        json={
+            "name": "Festival Bulk Call",
+            "agent_id": str(CALL_ID),
+            "calling_window": "ANYTIME_24X7",
+            "leads": [{"phone": "+919848012345", "name": "Ravi"}],
+            "start_immediately": True,
+        },
+    )
+    assert launch.status_code == 201
+    assert launch.json()["status"] == "RUNNING"
+    assert launch.json()["added"] == 1
+
+    bad_start = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/launch",
+        headers=AUTH,
+        json={
+            "name": "Bad Boolean",
+            "leads": [{"phone": "+919848012345"}],
+            "start_immediately": "false",
+        },
+    )
+    assert bad_start.status_code == 422
+
+    bad_leads = client.post(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/launch",
+        headers=AUTH,
+        json={"name": "Null Lead", "leads": [None]},
+    )
+    assert bad_leads.status_code == 422
+
+    pause = client.patch(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/{CALL_ID}",
+        headers=AUTH,
+        json={"status": "PAUSED", "calling_window": "TRAI_09_21_IST"},
+    )
+    assert pause.status_code == 200
+    assert pause.json()["status"] == "PAUSED"
+    assert pause.json()["calling_window"] == "TRAI_09_21_IST"
+
+    bad_window = client.patch(
+        f"/admin/v1/tenants/{CALL_ID}/campaigns/{CALL_ID}",
+        headers=AUTH,
+        json={"status": "PAUSED", "calling_window": 12},
+    )
+    assert bad_window.status_code == 422

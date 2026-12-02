@@ -56,14 +56,36 @@ export interface CustomerCallSummary {
   ended_at: string | null;
 }
 
+export interface CustomerTranscriptEntry {
+  speaker?: string;
+  kind?: string;
+  turn?: number;
+  text?: string;
+  at_ms?: number;
+  language?: string;
+  escalated?: boolean;
+  reason?: string;
+  reasons?: string[];
+  llm_error?: string | null;
+  ms?: {
+    speech_end_to_transcript?: number | null;
+    transcript_to_llm_first_text?: number | null;
+    transcript_to_first_checked?: number | null;
+    transcript_to_first_audio?: number | null;
+    speech_end_to_first_audio?: number | null;
+    last_loud_frame_to_first_audio?: number | null;
+  };
+}
+
 export interface CustomerCallDetail extends CustomerCallSummary {
   fact_graph_id: string;
   voice_model_id: string;
   did_or_trunk_e164: string;
   barge_in_count: number;
   zero_guess_intercepts: number;
-  transcript_redacted: Array<{ speaker?: string; text?: string; at_ms?: number; language?: string }>;
+  transcript_redacted: CustomerTranscriptEntry[];
   recording_s3_uri: string | null;
+  has_recording?: boolean;
   call_objective: string | null;
 }
 
@@ -72,6 +94,27 @@ export interface AgentVoiceConfig {
   voices?: Record<string, string>;
   language_mode?: "STRICT" | "AUTO";
   asr_language?: string;
+  emotion?: string;
+  pace?: number;
+  barge_in?: boolean;
+  silence_ms?: number;
+}
+
+export interface LiveToolParameter {
+  name: string;
+  description?: string;
+  required?: boolean;
+}
+
+export interface LiveToolConnector {
+  name: string;
+  description: string;
+  endpoint_url: string;
+  method: "GET" | "POST";
+  auth_token?: string;
+  hmac_secret?: string;
+  spoken_key?: string;
+  parameters: LiveToolParameter[];
 }
 
 export interface CustomerAgent {
@@ -83,6 +126,10 @@ export interface CustomerAgent {
   primary_language: string;
   supported_languages: string[];
   voice_config?: AgentVoiceConfig;
+  trigger_config?: {
+    live_tools?: LiveToolConnector[];
+    [key: string]: unknown;
+  };
   llm_model: string;
   system_instructions: string;
   tools_enabled: string[];
@@ -102,15 +149,69 @@ export interface VoiceCatalogResponse {
   presets: Record<"male" | "female", { gender: "male" | "female"; voices: Record<string, string> }>;
 }
 
+export type EntityPriceEntry =
+  | string
+  | number
+  | {
+      price_type?: string;
+      exact?: number;
+      min?: number;
+      max?: number;
+      duration_mins?: number;
+      negotiable?: boolean;
+    };
+
 export interface FactGraphVersion {
   fact_graph_id: string;
   version_number: number;
   status: string;
-  entity_price_map: Record<string, string>;
-  hours_map: Record<string, string>;
-  fact_map: Record<string, string>;
+  entity_price_map: Record<string, EntityPriceEntry>;
+  hours_map: Record<string, unknown>;
+  fact_map: Record<string, unknown>;
+  policy_claim_map?: Record<string, unknown>;
   strict_bargaining_policy?: string;
+  max_discount_pct?: number | null;
+  // Saved values the facts form shows again: assistant name, language, address and "about" lines.
+  form?: Record<string, unknown>;
   created_at: string;
+}
+
+export function extractEntityPrice(val: EntityPriceEntry | undefined): {
+  priceInr: string;
+  durationMins: string;
+} {
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return { priceInr: String(Math.max(0, Math.round(val))), durationMins: "" };
+  }
+  if (typeof val === "string") {
+    const rangeMatch = val.match(/(\d+)\s*-\s*(\d+)/);
+    if (rangeMatch) {
+      return { priceInr: `${rangeMatch[1]}-${rangeMatch[2]}`, durationMins: "" };
+    }
+    const digits = val.replace(/[^0-9]/g, "");
+    return { priceInr: digits || "0", durationMins: "" };
+  }
+  if (val && typeof val === "object") {
+    const dur =
+      typeof val.duration_mins === "number" && val.duration_mins > 0
+        ? String(val.duration_mins)
+        : "";
+    if (typeof val.exact === "number" && Number.isFinite(val.exact)) {
+      return { priceInr: String(Math.max(0, Math.round(val.exact))), durationMins: dur };
+    }
+    if (
+      typeof val.min === "number" &&
+      typeof val.max === "number" &&
+      Number.isFinite(val.min) &&
+      Number.isFinite(val.max)
+    ) {
+      return {
+        priceInr: `${Math.max(0, Math.round(val.min))}-${Math.max(0, Math.round(val.max))}`,
+        durationMins: dur,
+      };
+    }
+  }
+  return { priceInr: "", durationMins: "" };
 }
 
 export interface CampaignItem {
@@ -211,6 +312,8 @@ export interface SessionProfile {
   industry_vertical: string;
   owner_mobile_e164: string;
   kyc_status: string;
+  kyc_submitted?: boolean;
+  dlt_entity_id?: string | null;
   a2p_declaration_ref: string | null;
   active_fact_version: number | null;
   wallet_balance_paise: number;
@@ -296,6 +399,102 @@ export async function loginWithPassword(
   return (await response.json()) as { access_token: string; tenant_id: string };
 }
 
+export async function googleLoginLookup(
+  email: string,
+  sub: string,
+  fullName?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{
+  registered: boolean;
+  email_conflict?: boolean;
+  access_token?: string;
+  tenant_id?: string;
+  email?: string;
+  full_name?: string;
+}> {
+  const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Customer-Auth-Secret": secret,
+    },
+    body: JSON.stringify({ email: email.trim(), sub: sub.trim(), full_name: fullName?.trim() || null }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Google sign-in failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as {
+    registered: boolean;
+    email_conflict?: boolean;
+    access_token?: string;
+    tenant_id?: string;
+    email?: string;
+    full_name?: string;
+  };
+}
+
+export async function linkGoogleAccount(
+  sub: string,
+  email: string,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ linked: boolean; user_id: string; tenant_id: string; email: string }> {
+  const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google/link`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-Customer-Auth-Secret": secret,
+    },
+    body: JSON.stringify({ sub: sub.trim(), email: email.trim() }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Google link failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { linked: boolean; user_id: string; tenant_id: string; email: string };
+}
+
+export async function googleRegisterBusiness(
+  payload: {
+    email: string;
+    sub: string;
+    owner_name: string;
+    business_name: string;
+    legal_name?: string;
+    owner_mobile_e164: string;
+    industry_vertical?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ access_token: string; tenant_id: string; slug: string; api_key?: string | null }> {
+  const secret = process.env.CUSTOMER_SESSION_SECRET?.trim() ?? "";
+  const response = await fetchImpl(`${gatewayBaseUrl()}/customer/v1/auth/google/register`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Customer-Auth-Secret": secret,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new CustomerApiError(body?.detail ?? `Google registration failed (HTTP ${response.status})`, response.status);
+  }
+  return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
+}
+
 export async function exchangeApiKey(
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
@@ -355,13 +554,80 @@ export const listCalls = async (status?: string, limit = 50) => {
   return (await customerFetch<{ calls: CustomerCallSummary[] }>(`/calls?${query}`)).calls;
 };
 
-export const getCallDetail = (callId: string) =>
-  customerFetch<CustomerCallDetail>(`/calls/${encodeURIComponent(callId)}`);
+export const getCallDetail = async (callId: string): Promise<CustomerCallDetail> => {
+  const raw = await customerFetch<CustomerCallDetail>(`/calls/${encodeURIComponent(callId)}`);
+  let entries = raw.transcript_redacted as unknown;
+  if (typeof entries === "string") {
+    try {
+      entries = JSON.parse(entries);
+    } catch {
+      entries = [];
+    }
+  }
+  let extraction = raw.structured_extraction as unknown;
+  if (typeof extraction === "string") {
+    try {
+      extraction = JSON.parse(extraction);
+    } catch {
+      extraction = {};
+    }
+  }
+  return {
+    ...raw,
+    detected_languages: Array.isArray(raw.detected_languages) ? raw.detected_languages : [],
+    transcript_redacted: Array.isArray(entries) ? (entries as CustomerTranscriptEntry[]) : [],
+    structured_extraction:
+      extraction && typeof extraction === "object" && !Array.isArray(extraction)
+        ? (extraction as Record<string, unknown>)
+        : {},
+    has_recording: Boolean(raw.has_recording ?? raw.recording_s3_uri),
+  };
+};
 
 export const getVoiceCatalog = () => customerFetch<VoiceCatalogResponse>("/voices");
 
 export const listAgents = async () =>
   (await customerFetch<{ agents: CustomerAgent[] }>("/agents")).agents;
+
+export const getAgent = (agentId: string) =>
+  customerFetch<CustomerAgent>(`/agents/${encodeURIComponent(agentId)}`);
+
+export const quickSetupEmployee = (body: {
+  job_mode: "INSTANT" | "INBOUND" | "BULK";
+  employee_name: string;
+  role_title: string;
+  primary_language: "te-IN" | "hi-IN" | "en-IN";
+  language_mode?: "STRICT" | "AUTO";
+  gender: "male" | "female";
+  prompt_summary: string;
+  items?: Array<{ name: string; price_inr: number; duration_mins?: number; synonyms?: string[] }>;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  website_url?: string | null;
+  update_facts?: boolean;
+}) =>
+  customerFetch<{ agent: CustomerAgent; fact_graph: FactGraphVersion | null }>("/onboarding/quick-setup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const submitKyc = (body: {
+  entity_type: "INDIVIDUAL" | "BUSINESS";
+  legal_business_name: string;
+  tax_id: string;
+  dlt_entity_id?: string | null;
+  acceptable_use_accepted: boolean;
+}) =>
+  customerFetch<{ submitted: boolean; legal_business_name: string; dlt_entity_id?: string | null }>(
+    "/compliance/kyc",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
 
 export const createAgent = (body: Record<string, unknown>) =>
   customerFetch<CustomerAgent>("/agents", {
