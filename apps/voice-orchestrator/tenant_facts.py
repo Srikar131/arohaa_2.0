@@ -320,9 +320,13 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
     entity_price_map: dict[str, Any] = {}
     item_lexicon: dict[str, list[str]] = {}
     raw_items = payload.get("items_text")
-    item_lines = str(raw_items).splitlines() if isinstance(raw_items, str) and raw_items.strip() else [
-        "General Consultation | 500 | 30 | consultation, checkup",
-    ]
+    item_lines = (
+        str(raw_items).splitlines()
+        if isinstance(raw_items, str) and raw_items.strip()
+        else [
+            "General Consultation | 500 | 30 | consultation, checkup",
+        ]
+    )
     for idx, line in enumerate(item_lines, start=1):
         parts = [p.strip() for p in line.split("|")]
         name = parts[0] if parts else ""

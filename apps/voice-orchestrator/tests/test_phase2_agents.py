@@ -275,3 +275,106 @@ async def test_caller_emotion_and_live_http_tool_connector() -> None:
     spoof_parts = [p async for p in spoof_loop.answer("What is the price?", "en-IN", spoof_trace)]
     assert not any("1 rupee" in c for p in spoof_parts for c in p.clauses)
     assert spoof_trace.escalated is True
+
+
+async def test_policy_topic_groups_repair_and_non_repetitive_escalation() -> None:
+    from copy import deepcopy
+
+    compiled = read_fact_list(FACTS_PATH)
+    docs = deepcopy(compiled.maps_document(str(uuid.uuid4()), 1))
+    docs["policy_claim_map"] = {
+        "wrong_number": True,
+        "legal_threats": "UNSPECIFIED_ESCALATE",
+        "angry_customer": "UNSPECIFIED_ESCALATE",
+        "customer_opt_out": True,
+        "disputed_payment": "UNSPECIFIED_ESCALATE",
+        "max_discount_pct": 0,
+        "medical_emergency": "UNSPECIFIED_ESCALATE",
+        "business_hours_only": True,
+        "payment_confirmation": True,
+        "identity_verification": True,
+        "sensitive_information": False,
+        "call_recording_consent": True,
+    }
+    for key in (
+        "wrong_number",
+        "customer_opt_out",
+        "business_hours_only",
+        "payment_confirmation",
+        "identity_verification",
+        "call_recording_consent",
+    ):
+        docs["fact_map"][f"FACT.say_{key}_te"] = {"fact_type": "TEXT", "value": "అవును అండి."}
+    docs["fact_map"]["FACT.say_sensitive_information_te"] = {"fact_type": "TEXT", "value": "లేదు అండి."}
+
+    srikar_facts = tenant_facts(
+        "srikar-ai",
+        uuid.uuid4(),
+        docs,
+        compiled.canonical_json,
+        compiled.prompt_prefix,
+    )
+
+    class _BroadBusinessLlm:
+        async def stream_generate_content(self, request: LlmStreamRequest) -> AsyncIterator[LlmStreamEvent]:
+            del request
+            yield LlmTextDelta(
+                '{"say": "మాది ఒక AI voice automation platform అండి, business మరియు customer support calls ని automate చేస్తాము."}\n'
+            )
+            yield LlmTextDelta('{"say": "మీ business కోసం demo లేదా callback ఏర్పాటు చేయమంటారా?"}\n')
+            yield LlmStreamFinished("STOP", LlmUsage(100, 0, 30, 0, 130), "gemini-3.5-flash", "r1")
+
+    loop = VoiceLoop(srikar_facts, _BroadBusinessLlm(), "gemini-3.5-flash")  # type: ignore[arg-type]
+    trace = TurnTrace()
+    parts = [p async for p in loop.answer("మీ platform దేని గురించి అసలు?", "te-IN", trace)]
+    assert trace.escalated is False
+    assert any("business" in c for p in parts for c in p.clauses)
+
+    # 1-shot repair fixes a draft caught on free-text rules before audio plays
+    class _RepairLlm:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def stream_generate_content(self, request: LlmStreamRequest) -> AsyncIterator[LlmStreamEvent]:
+            self.calls += 1
+            if self.calls == 1:
+                assert "VERIFIER_REPAIR" not in request.contents[-1].text
+                yield LlmTextDelta('{"say": "మనం సెలవు తీసుకొని తర్వాత మాట్లాడుదాం."}\n')
+            else:
+                assert "VERIFIER_REPAIR" in request.contents[-1].text
+                yield LlmTextDelta(
+                    '{"say": "మీ business calls ని handle చేయడానికి మా AI agents ఎప్పుడూ సిద్ధంగా ఉంటారు అండి."}\n'
+                )
+            yield LlmStreamFinished(
+                "STOP", LlmUsage(50, 0, 20, 0, 70), "gemini-3.5-flash", f"rep-{self.calls}"
+            )
+
+    rep_llm = _RepairLlm()
+    rep_loop = VoiceLoop(srikar_facts, rep_llm, "gemini-3.5-flash")  # type: ignore[arg-type]
+    rep_trace = TurnTrace()
+    rep_parts = [p async for p in rep_loop.answer("ఇంకా చెప్పండి?", "te-IN", rep_trace)]
+    assert rep_llm.calls == 2
+    assert rep_trace.escalated is False
+    assert any("సిద్ధంగా ఉంటారు" in c for p in rep_parts for c in p.clauses)
+
+    # Unanswerable turns cycle escalation wording without poisoning history with rejected drafts
+    class _RepeatedRejectLlm:
+        def __init__(self) -> None:
+            self.requests: list[LlmStreamRequest] = []
+
+        async def stream_generate_content(self, request: LlmStreamRequest) -> AsyncIterator[LlmStreamEvent]:
+            self.requests.append(request)
+            yield LlmTextDelta('{"template": "ESCALATION"}\n')
+            yield LlmStreamFinished("STOP", LlmUsage(20, 0, 10, 0, 30), "gemini-3.5-flash", "esc")
+
+    esc_llm = _RepeatedRejectLlm()
+    esc_loop = VoiceLoop(srikar_facts, esc_llm, "gemini-3.5-flash")  # type: ignore[arg-type]
+    spoken_texts: list[str] = []
+    for q in ("Question one?", "Question two?", "Question three?"):
+        t = TurnTrace()
+        ps = [p async for p in esc_loop.answer(q, "te-IN", t)]
+        assert t.escalated is True
+        spoken_texts.append(" ".join(c for p in ps for c in p.clauses))
+    assert len(set(spoken_texts)) == 3
+    assert "గంటలో" in spoken_texts[0]
+    assert spoken_texts[1] in esc_loop._history[3].text

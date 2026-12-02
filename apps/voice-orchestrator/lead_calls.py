@@ -148,9 +148,7 @@ class LeadDialer:
             MAX_ATTEMPTS,
         )
 
-    async def _claim_batch(
-        self, *, inbox_only: bool, limit: int, in_trai_window: bool = True
-    ) -> list[Lead]:
+    async def _claim_batch(self, *, inbox_only: bool, limit: int, in_trai_window: bool = True) -> list[Lead]:
         if limit <= 0:
             return []
         rows = await (await self._database()).fetch(_CLAIM_LANE_SQL, inbox_only, limit, in_trai_window)
@@ -262,11 +260,7 @@ class LeadDialer:
                 try:
                     if tick % _SWEEP_EVERY == 0:
                         await self._sweep_dnc_and_stuck()
-                    ready = (
-                        self._phone.can_dial
-                        and not self._phone.busy
-                        and self.available_slots() > 0
-                    )
+                    ready = self._phone.can_dial and not self._phone.busy and self.available_slots() > 0
                     if ready:
                         in_trai_window = within_calling_hours(datetime.now(timezone.utc))  # noqa: UP017
                         # Lane 1: Priority <30s Speed-to-Lead Inbox

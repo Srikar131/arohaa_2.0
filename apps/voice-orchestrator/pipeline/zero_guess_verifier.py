@@ -737,7 +737,57 @@ _POLICY_KEY_GENERIC_WORDS = frozenset(
         "options",
         "open",
         "free",
+        "visit",
+        "business",
+        "businesses",
+        "company",
+        "customer",
+        "customers",
+        "client",
+        "clients",
+        "caller",
+        "callers",
+        "call",
+        "calls",
+        "calling",
+        "phone",
+        "number",
+        "numbers",
+        "only",
+        "hours",
+        "hour",
+        "time",
+        "times",
+        "timing",
+        "timings",
+        "information",
+        "info",
+        "confirmation",
+        "confirm",
+        "verification",
+        "verify",
+        "consent",
+        "support",
+        "help",
+        "team",
+        "agent",
+        "agents",
+        "user",
+        "users",
+        "person",
+        "people",
+        "account",
+        "question",
+        "questions",
+        "request",
+        "check",
+        "status",
+        "angry",
+        "wrong",
     )
+)
+_SHORT_BOOLEAN_TOPIC_WORDS = frozenset(
+    {"cod", "gst", "kyc", "otp", "pin", "upi", "vip", "pet", "cab", "gym", "spa"}
 )
 
 
@@ -754,7 +804,12 @@ def _boolean_key_topics(
         if not isinstance(value, bool) and value != _POLICY_UNSPECIFIED:
             continue
         words = tuple(
-            word for word in key.split("_") if len(word) >= 4 and word not in _POLICY_KEY_GENERIC_WORDS
+            dict.fromkeys(
+                word
+                for word in key.split("_")
+                if (len(word) >= 4 or word in _SHORT_BOOLEAN_TOPIC_WORDS)
+                and word not in _POLICY_KEY_GENERIC_WORDS
+            )
         )
         if words:
             topics[key] = words
@@ -1003,7 +1058,7 @@ class CompiledMaps:
             return cached
         words = {token.norm for token in tokenize(text) if token.kind == 0}
         named = tuple(
-            key for key, topics in self._boolean_topics.items() if any(topic in words for topic in topics)
+            key for key, topics in self._boolean_topics.items() if all(topic in words for topic in topics)
         )
         if len(self._boolean_cache) >= 256:
             self._boolean_cache.clear()

@@ -271,14 +271,30 @@ _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
 }
 
 
+_JSONB_LIST_COLUMNS: frozenset[str] = frozenset({"transcript_redacted"})
+_JSONB_DICT_COLUMNS: frozenset[str] = frozenset(
+    {
+        "structured_extraction",
+        "voice_config",
+        "trigger_config",
+        "objective_schema",
+        "config",
+        "entity_price_map",
+        "policy_claim_map",
+        "hours_map",
+        "fact_map",
+        "item_lexicon",
+        "canonical_json",
+        "voice_profile",
+        "features",
+    }
+)
+
+
 def _agent_dict(row: asyncpg.Record) -> dict[str, Any]:
     out = _row_to_dict(row)
-    vc = out.get("voice_config")
-    if isinstance(vc, str):
-        try:
-            out["voice_config"] = json.loads(vc)
-        except ValueError:
-            out["voice_config"] = {}
+    if not isinstance(out.get("voice_config"), dict):
+        out["voice_config"] = {}
     return out
 
 
@@ -289,6 +305,18 @@ def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
             out[key] = str(value)
         elif isinstance(value, dt.datetime | dt.date):
             out[key] = value.isoformat()
+        elif isinstance(value, str) and key in _JSONB_LIST_COLUMNS:
+            try:
+                parsed = json.loads(value)
+                out[key] = parsed if isinstance(parsed, list) else []
+            except ValueError:
+                out[key] = []
+        elif isinstance(value, str) and key in _JSONB_DICT_COLUMNS:
+            try:
+                parsed = json.loads(value)
+                out[key] = parsed if isinstance(parsed, dict) else {}
+            except ValueError:
+                out[key] = {}
         else:
             out[key] = value
     return out
@@ -911,7 +939,28 @@ class CustomerStore:
                 tenant_id,
                 call_id,
             )
-            return _row_to_dict(row) if row is not None else None
+            if row is None:
+                return None
+            out = _row_to_dict(row)
+            if not isinstance(out.get("transcript_redacted"), list):
+                out["transcript_redacted"] = []
+            if not isinstance(out.get("structured_extraction"), dict):
+                out["structured_extraction"] = {}
+            langs = out.get("detected_languages")
+            out["detected_languages"] = [str(lang) for lang in langs] if isinstance(langs, list) else []
+            out["has_recording"] = bool(out.get("recording_s3_uri"))
+            return out
+
+    async def get_call_recording_uri(self, tenant_id: uuid.UUID, call_id: uuid.UUID) -> str | None:
+        async with self._tenant_tx(tenant_id) as conn:
+            row = await conn.fetchrow(
+                "SELECT recording_s3_uri FROM call_sessions WHERE tenant_id = $1 AND call_id = $2",
+                tenant_id,
+                call_id,
+            )
+            if row is None or not row["recording_s3_uri"]:
+                return None
+            return str(row["recording_s3_uri"])
 
     async def list_agents(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:

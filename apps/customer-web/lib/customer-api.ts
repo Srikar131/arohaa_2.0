@@ -56,14 +56,36 @@ export interface CustomerCallSummary {
   ended_at: string | null;
 }
 
+export interface CustomerTranscriptEntry {
+  speaker?: string;
+  kind?: string;
+  turn?: number;
+  text?: string;
+  at_ms?: number;
+  language?: string;
+  escalated?: boolean;
+  reason?: string;
+  reasons?: string[];
+  llm_error?: string | null;
+  ms?: {
+    speech_end_to_transcript?: number | null;
+    transcript_to_llm_first_text?: number | null;
+    transcript_to_first_checked?: number | null;
+    transcript_to_first_audio?: number | null;
+    speech_end_to_first_audio?: number | null;
+    last_loud_frame_to_first_audio?: number | null;
+  };
+}
+
 export interface CustomerCallDetail extends CustomerCallSummary {
   fact_graph_id: string;
   voice_model_id: string;
   did_or_trunk_e164: string;
   barge_in_count: number;
   zero_guess_intercepts: number;
-  transcript_redacted: Array<{ speaker?: string; text?: string; at_ms?: number; language?: string }>;
+  transcript_redacted: CustomerTranscriptEntry[];
   recording_s3_uri: string | null;
+  has_recording?: boolean;
   call_objective: string | null;
 }
 
@@ -528,8 +550,35 @@ export const listCalls = async (status?: string, limit = 50) => {
   return (await customerFetch<{ calls: CustomerCallSummary[] }>(`/calls?${query}`)).calls;
 };
 
-export const getCallDetail = (callId: string) =>
-  customerFetch<CustomerCallDetail>(`/calls/${encodeURIComponent(callId)}`);
+export const getCallDetail = async (callId: string): Promise<CustomerCallDetail> => {
+  const raw = await customerFetch<CustomerCallDetail>(`/calls/${encodeURIComponent(callId)}`);
+  let entries = raw.transcript_redacted as unknown;
+  if (typeof entries === "string") {
+    try {
+      entries = JSON.parse(entries);
+    } catch {
+      entries = [];
+    }
+  }
+  let extraction = raw.structured_extraction as unknown;
+  if (typeof extraction === "string") {
+    try {
+      extraction = JSON.parse(extraction);
+    } catch {
+      extraction = {};
+    }
+  }
+  return {
+    ...raw,
+    detected_languages: Array.isArray(raw.detected_languages) ? raw.detected_languages : [],
+    transcript_redacted: Array.isArray(entries) ? (entries as CustomerTranscriptEntry[]) : [],
+    structured_extraction:
+      extraction && typeof extraction === "object" && !Array.isArray(extraction)
+        ? (extraction as Record<string, unknown>)
+        : {},
+    has_recording: Boolean(raw.has_recording ?? raw.recording_s3_uri),
+  };
+};
 
 export const getVoiceCatalog = () => customerFetch<VoiceCatalogResponse>("/voices");
 

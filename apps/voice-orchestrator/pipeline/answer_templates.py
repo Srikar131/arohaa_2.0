@@ -100,7 +100,76 @@ _GENERIC_KEY_WORDS = frozenset(
         "open",
         "free",
         "visit",
+        "business",
+        "businesses",
+        "company",
+        "customer",
+        "customers",
+        "client",
+        "clients",
+        "caller",
+        "callers",
+        "call",
+        "calls",
+        "calling",
+        "phone",
+        "number",
+        "numbers",
+        "only",
+        "hours",
+        "hour",
+        "time",
+        "times",
+        "timing",
+        "timings",
+        "information",
+        "info",
+        "confirmation",
+        "confirm",
+        "verification",
+        "verify",
+        "consent",
+        "support",
+        "help",
+        "team",
+        "agent",
+        "agents",
+        "user",
+        "users",
+        "person",
+        "people",
+        "account",
+        "question",
+        "questions",
+        "request",
+        "check",
+        "status",
+        "angry",
+        "wrong",
     ]
+)
+_SHORT_TOPIC_WORDS = frozenset({"cod", "gst", "kyc", "otp", "pin", "upi", "vip", "pet", "cab", "gym", "spa"})
+_RESTRICTED_KEY_SUBSTRINGS = (
+    "parking",
+    "park",
+    "insurance",
+    "cashless",
+    "mediclaim",
+    "bima",
+    "arogyasri",
+    "ayushman",
+    "cghs",
+    "discount",
+    "concession",
+    "rebate",
+    "offer",
+    "home_visit",
+    "free",
+    "credit",
+    "udhaar",
+    "udhar",
+    "emi",
+    "installment",
 )
 
 
@@ -200,13 +269,27 @@ _TEXT: dict[str, dict[str, str]] = {
             "I do not have a confirmed answer for that. I will note your question, "
             "and our team will call you back."
         ),
+        "te-IN": ("దీని గురించి నా దగ్గర exact details లేవు అండి. మీ question note చేసుకున్నాను, మా team మీకు call చేస్తారు."),
+        "hi-IN": (
+            "इसकी confirm details मेरे पास नहीं हैं। मैंने आपका question note कर लिया है, हमारी team आपको call करेगी।"
+        ),
+    },
+    "escalation_followup_1": {
+        "en-IN": ("I have added this point for a callback as well so our team can share the exact details."),
+        "te-IN": ("ఈ విషయం కూడా మా team కి note చేసుకున్నాను అండి, వాళ్ళు మళ్ళీ కాల్ చేసి పూర్తి వివరాలు చెప్తారు."),
+        "hi-IN": ("मैंने यह बात भी note कर ली है, हमारी team आपको कॉल बैक करके पूरी details बता देगी।"),
+    },
+    "escalation_followup_2": {
+        "en-IN": (
+            "Our team will call you back to confirm that detail too. Meanwhile, would you like "
+            "to hear about our main services?"
+        ),
         "te-IN": (
-            "దీని గురించి నా దగ్గర exact details లేవు అండి. మీ question note చేసుకున్నాను, "
-            "మా team మీకు call చేస్తారు."
+            "ఆ detail కూడా మా team కాల్ చేస్తారు అప్పుడు confirm చేస్తారు అండి. ఇంతలో మా ప్రధాన services గురించి చెప్పమంటారా?"
         ),
         "hi-IN": (
-            "इसकी confirm details मेरे पास नहीं हैं। मैंने आपका question note कर लिया है, "
-            "हमारी team आपको call करेगी।"
+            "वह detail भी हमारी team वापस कॉल पर confirm कर देगी। "
+            "तब तक क्या आप हमारी मुख्य services के बारे में जानना चाहेंगे?"
         ),
     },
     "minutes": {"en-IN": "{n} minutes", "te-IN": "{n} నిమిషాలు", "hi-IN": "{n} मिनट"},
@@ -608,8 +691,24 @@ class Spoken:
     template: str | None = None
 
 
-def _escalate(data: TemplateData, session: SessionFacts, context: VerifyContext, reason: str) -> Spoken:
-    script = escalation(data, context.language)
+def _escalate(
+    data: TemplateData,
+    session: SessionFacts,
+    context: VerifyContext,
+    reason: str,
+    *,
+    escalation_index: int = 0,
+) -> Spoken:
+    if escalation_index >= 1:
+        spoken_language = context.language if context.language in LANGUAGES else "en-IN"
+        key = "escalation_followup_1" if escalation_index % 2 == 1 else "escalation_followup_2"
+        script = Rendered(
+            "ESCALATION",
+            _TEXT[key][spoken_language],
+            {"status": "ESCALATE", "escalation": True},
+        )
+    else:
+        script = escalation(data, context.language)
     # The promise is checked like any other number. If it fails, the caller hears the plain script.
     if not verify(script.header_line, script.text, data.maps, session, context).passed:
         script = last_resort(context.language)
@@ -617,22 +716,39 @@ def _escalate(data: TemplateData, session: SessionFacts, context: VerifyContext,
 
 
 def speak_answer(
-    selection: Mapping[str, Any], data: TemplateData, session: SessionFacts, context: VerifyContext
+    selection: Mapping[str, Any],
+    data: TemplateData,
+    session: SessionFacts,
+    context: VerifyContext,
+    *,
+    escalation_index: int = 0,
 ) -> Spoken:
     """Render the model's template choice and verify it against what the caller asked."""
     try:
         rendered = render(selection, data, context)
     except _CannotAnswer as error:
-        return _escalate(data, session, context, f"NO_TEMPLATE: {error}")
+        return _escalate(data, session, context, f"NO_TEMPLATE: {error}", escalation_index=escalation_index)
     if rendered[0].header.get("status") == "ESCALATE":
-        return _escalate(data, session, context, "MODEL_CHOSE_ESCALATION")
+        return _escalate(data, session, context, "MODEL_CHOSE_ESCALATION", escalation_index=escalation_index)
     asked_other = _asked_about_another_item(selection, data, context)
     if asked_other is not None:
-        return _escalate(data, session, context, f"TEMPLATE_ANSWERS_ANOTHER_ITEM: asked {asked_other}")
+        return _escalate(
+            data,
+            session,
+            context,
+            f"TEMPLATE_ANSWERS_ANOTHER_ITEM: asked {asked_other}",
+            escalation_index=escalation_index,
+        )
     for part in rendered:
         result = verify(part.header_line, part.text, data.maps, session, context)
         if not result.passed:
-            return _escalate(data, session, context, f"TEMPLATE_{result.outcome}: {result.detail}")
+            return _escalate(
+                data,
+                session,
+                context,
+                f"TEMPLATE_{result.outcome}: {result.detail}",
+                escalation_index=escalation_index,
+            )
     return Spoken(tuple(part.text for part in rendered), "TEMPLATE", template=rendered[0].template)
 
 
@@ -680,10 +796,15 @@ def check_free_text(
         return _blocked(
             BlockReason.BLOCKED_POLICY, (mentions[0].start, mentions[0].end), "FREE_TEXT_POLICY_WORD"
         )
-    topic_words = _policy_topic_words(data)
-    for token in tokens:
-        if token.norm in topic_words:
-            return _blocked(BlockReason.BLOCKED_POLICY, (token.start, token.end), "FREE_TEXT_POLICY_WORD")
+    token_norms = {token.norm for token in tokens}
+    for group in _policy_topic_groups(data):
+        if all(word in token_norms for word in group):
+            first_tok = next(token for token in tokens if token.norm in group)
+            return _blocked(
+                BlockReason.BLOCKED_POLICY,
+                (first_tok.start, first_tok.end),
+                "FREE_TEXT_POLICY_WORD",
+            )
     if find_hours_statements(tokens, clause, segment_ids(tokens), numbers):
         return _blocked(BlockReason.BLOCKED_HOURS, (0, len(clause)), "FREE_TEXT_HOURS")
     day_part = time_of_day_span(tokens)
@@ -698,24 +819,40 @@ def ends_sentence(text: str) -> bool:
 
 
 def speak_safe_script(
-    data: TemplateData, session: SessionFacts, context: VerifyContext, reason: str
+    data: TemplateData,
+    session: SessionFacts,
+    context: VerifyContext,
+    reason: str,
+    *,
+    escalation_index: int = 0,
 ) -> Spoken:
     """The safe script alone, for a turn that has no model output to check (a vendor failure)."""
-    return _escalate(data, session, context, reason)
+    return _escalate(data, session, context, reason, escalation_index=escalation_index)
 
 
 def _blocked(reason: BlockReason, span: tuple[int, int], detail: str) -> VerifyResult:
     return VerifyResult(False, reason, span, detail, None, True)
 
 
-def _policy_topic_words(data: TemplateData) -> frozenset[str]:
-    words: set[str] = set()
+def _policy_topic_groups(data: TemplateData) -> tuple[tuple[str, ...], ...]:
+    groups: list[tuple[str, ...]] = []
     for key, value in data.document["policy_claim_map"].items():
         if key == "max_discount_pct" or key.endswith("_details"):
             continue
+        parts = key.split("_")
+        if ("home" in parts and "visit" in parts) or any(sub in key for sub in _RESTRICTED_KEY_SUBSTRINGS):
+            continue
         if isinstance(value, bool) or value == UNSPECIFIED:
-            words.update(word for word in key.split("_") if len(word) >= 4 and word not in _GENERIC_KEY_WORDS)
-    return frozenset(words)
+            words = tuple(
+                dict.fromkeys(
+                    word
+                    for word in parts
+                    if (len(word) >= 4 or word in _SHORT_TOPIC_WORDS) and word not in _GENERIC_KEY_WORDS
+                )
+            )
+            if words:
+                groups.append(words)
+    return tuple(groups)
 
 
 @dataclass(frozen=True)
@@ -736,6 +873,8 @@ def speak_turn(
     data: TemplateData,
     session: SessionFacts,
     context: VerifyContext,
+    *,
+    escalation_index: int = 0,
 ) -> Turn:
     """Check a turn segment by segment, in order, so it can be spoken as it is produced.
 
@@ -755,17 +894,29 @@ def speak_turn(
             if not clause:
                 continue
             if before_template and not clause.endswith(_SENTENCE_END):
-                part = _escalate(data, session, context, "FREE_TEXT_RUNS_INTO_TEMPLATE")
+                part = _escalate(
+                    data,
+                    session,
+                    context,
+                    "FREE_TEXT_RUNS_INTO_TEMPLATE",
+                    escalation_index=escalation_index,
+                )
             else:
                 result = check_free_text(clause, data, session, context)
                 if result.passed:
                     part = Spoken((clause,), "FREE_TEXT")
                 else:
-                    part = _escalate(data, session, context, f"{result.outcome}: {result.detail}")
+                    part = _escalate(
+                        data,
+                        session,
+                        context,
+                        f"{result.outcome}: {result.detail}",
+                        escalation_index=escalation_index,
+                    )
         elif isinstance(segment, Mapping) and "say" not in segment:
-            part = speak_answer(segment, data, session, context)
+            part = speak_answer(segment, data, session, context, escalation_index=escalation_index)
         else:
-            part = _escalate(data, session, context, "BAD_SEGMENT")
+            part = _escalate(data, session, context, "BAD_SEGMENT", escalation_index=escalation_index)
         spoken.append(part)
         if part.escalated:
             break

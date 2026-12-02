@@ -16,6 +16,7 @@ import urllib.request
 import uuid
 from typing import Annotated, Any, cast
 
+from admin_store import recording_file
 from auth import (
     CustomerAuthError,
     CustomerSession,
@@ -31,6 +32,7 @@ from customer_store import (
 )
 from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
 from lead_store import LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
 from pydantic import BaseModel, ConfigDict, Field
@@ -672,7 +674,23 @@ async def get_call(
     detail = await _store(request).get_call_detail(session.tenant_id, call_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="call not found")
+    path = recording_file(detail.get("recording_s3_uri"), request.app.state.settings.recordings_dir)
+    detail["has_recording"] = path is not None
+    detail["recording_s3_uri"] = "available" if path is not None else None
     return cast(dict[str, Any], detail)
+
+
+@router.get("/calls/{call_id}/recording")
+async def get_call_recording(
+    call_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+) -> FileResponse:
+    uri = await _store(request).get_call_recording_uri(session.tenant_id, call_id)
+    path = recording_file(uri, request.app.state.settings.recordings_dir)
+    if path is None:
+        raise HTTPException(status_code=404, detail="this call has no recording")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/voices")

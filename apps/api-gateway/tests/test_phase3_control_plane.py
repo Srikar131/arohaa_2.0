@@ -1308,3 +1308,102 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
                 customer_routes._post_worker_json = orig_post_worker
         finally:
             customer_routes._fetch_worker_speak = monkeypatch_orig
+
+
+def test_customer_call_detail_decodes_jsonb_and_streams_recording(tmp_path: Any) -> None:
+    from customer_store import _row_to_dict
+
+    cid = uuid.uuid4()
+    tid = uuid.uuid4()
+    wav_dir = tmp_path / str(tid)
+    wav_dir.mkdir(parents=True, exist_ok=True)
+    wav_path = wav_dir / f"{cid}.wav"
+    wav_path.write_bytes(b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00")
+    wav_uri = str(wav_path.as_uri())
+
+    raw_row: Any = {
+        "call_id": cid,
+        "tenant_id": tid,
+        "transcript_redacted": json.dumps([{"speaker": "caller", "turn": 1, "text": "Hello", "at_ms": 1200}]),
+        "structured_extraction": json.dumps({"interest": "voice automation"}),
+        "detected_languages": ["en-IN"],
+        "recording_s3_uri": wav_uri,
+    }
+
+    class _RecordStub(dict[str, Any]):
+        pass
+
+    decoded = _row_to_dict(_RecordStub(raw_row))  # type: ignore[arg-type]
+    assert isinstance(decoded["transcript_redacted"], list)
+    assert decoded["transcript_redacted"][0]["text"] == "Hello"
+    assert decoded["structured_extraction"]["interest"] == "voice automation"
+
+    settings = Settings(
+        app_env="development",
+        allow_mock_providers=True,
+        database_url=SecretStr("postgresql://arohha_app:pw@127.0.0.1:1/db"),
+        redis_cluster_url=SecretStr("redis://127.0.0.1:6379"),
+        customer_session_secret=SecretStr("cust-secret-at-least-32-chars-long-00"),
+        recordings_dir=str(tmp_path),
+    )
+
+    class _FakeCallStore:
+        async def aclose(self) -> None:
+            return None
+
+        async def get_call_detail(self, tenant_id: uuid.UUID, call_id: uuid.UUID) -> dict[str, Any] | None:
+            if tenant_id == tid and call_id == cid:
+                return {
+                    **decoded,
+                    "call_id": str(cid),
+                    "tenant_id": str(tid),
+                    "call_status": "COMPLETED_RESOLVED",
+                    "direction": "INBOUND",
+                    "duration_seconds": 18,
+                    "charged_amount_paise": 300,
+                    "zero_guess_intercepts": 0,
+                    "barge_in_count": 0,
+                    "p50_turn_latency_ms": 1100,
+                    "p95_turn_latency_ms": 1400,
+                    "started_at": "2026-12-02T10:00:00+00:00",
+                    "ended_at": "2026-12-02T10:00:18+00:00",
+                }
+            return None
+
+        async def get_call_recording_uri(self, tenant_id: uuid.UUID, call_id: uuid.UUID) -> str | None:
+            if tenant_id == tid and call_id == cid:
+                return wav_uri
+            return None
+
+    app = create_app(settings=settings, probes=())
+    app.state.customer_store = _FakeCallStore()
+    tok = issue_customer_token(
+        user_id=uuid.uuid4(),
+        tenant_id=tid,
+        role="TENANT_OWNER",
+        secret="cust-secret-at-least-32-chars-long-00",
+    )
+    other_tok = issue_customer_token(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        role="TENANT_OWNER",
+        secret="cust-secret-at-least-32-chars-long-00",
+    )
+    with TestClient(app) as client:
+        res = client.get(f"/customer/v1/calls/{cid}", headers={"Authorization": f"Bearer {tok}"})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["has_recording"] is True
+        assert body["recording_s3_uri"] == "available"
+        assert isinstance(body["transcript_redacted"], list)
+
+        rec = client.get(f"/customer/v1/calls/{cid}/recording", headers={"Authorization": f"Bearer {tok}"})
+        assert rec.status_code == 200
+        assert rec.headers["content-type"].startswith("audio/wav")
+        assert rec.content.startswith(b"RIFF")
+
+        forbidden = client.get(
+            f"/customer/v1/calls/{cid}/recording",
+            headers={"Authorization": f"Bearer {other_tok}"},
+        )
+        assert forbidden.status_code == 404

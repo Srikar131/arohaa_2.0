@@ -178,9 +178,7 @@ class GcpTokenSource:
             if self._cached_token and now < self._expires_at - 60:
                 return self._cached_token
             if self._use_metadata:
-                resp = await self._transport(
-                    "GET", _METADATA_ENDPOINT, headers={"Metadata-Flavor": "Google"}
-                )
+                resp = await self._transport("GET", _METADATA_ENDPOINT, headers={"Metadata-Flavor": "Google"})
             elif self._client_email and self._private_key_pem:
                 iat = int(dt.datetime.now(dt.UTC).timestamp())
                 header = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
