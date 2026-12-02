@@ -50,7 +50,7 @@ from agents.post_call import PostCallProcessor, extract_post_call_intelligence
 from agents.tools import ToolExecutor
 from call_billing import LOW_BALANCE_CLOSE_SECONDS, BillingUnavailableError, CallMeter
 from call_cogs import CallCogsWriter, CallUsageMetrics, calculate_call_cogs
-from call_log import CallLog
+from call_log import CallLog, mask_numbers
 from call_recorder import CallRecorder
 from consent_record import ConsentRecorder, purpose_for
 from engines import LLM_MODELS, TTS_ENGINES
@@ -296,6 +296,9 @@ class EngineOptions:
     # With ``auto``: detect the language afresh after every caller sentence.
     redetect_language: bool = True
     silence_ms: int = 500
+    # Move the silence window while the caller speaks: shorter after a finished question, longer
+    # after a word that shows they are mid-thought. Off, the window stays at ``silence_ms``.
+    adaptive_turns: bool = False
     # Let the caller interrupt the agent while it is speaking.
     barge_in: bool = True
     pace: float = 1.0
@@ -329,6 +332,7 @@ class EngineOptions:
             "asr_language": self.asr_language,
             "redetect_language": self.redetect_language,
             "silence_ms": self.silence_ms,
+            "adaptive_turns": self.adaptive_turns,
             "barge_in": self.barge_in,
             "pace": float(self._round_pace()),
             "emotion": self.emotion,
@@ -368,6 +372,10 @@ class _Heard:
     final_at: float
     last_loud_at: float | None
     unclear: bool = False
+    # For the call review: the words as speech-to-text gave them, before any repair, and the
+    # language it reported. ``language`` above is the one the call then answered in.
+    raw: str = ""
+    asr_language: str | None = None
 
 
 def _script_language(text: str) -> str | None:
@@ -548,6 +556,10 @@ class CallSession:
         self._asr_biasing = build_asr_biasing(facts)
         self._asr_normalizer = AsrNormalizer.from_facts(facts)
         self._turn_detector = IndicTurnDetector(settings.engine.silence_ms)
+        # The silence window the speech-to-text session holds now, and whether moving it still
+        # works on this call: one refusal from the vendor turns it off until the call ends.
+        self._asr_silence_ms = settings.engine.silence_ms
+        self._adaptive_turns = settings.engine.adaptive_turns
         self._amd = VoicemailDetector()
         self._prosody = ProsodyNormalizer(facts.phoneme_lexicon)
         self._consent_written = False
@@ -942,6 +954,24 @@ class CallSession:
             )
         )
 
+    async def _set_silence_window(self, asr: StreamingAsrSession, silence_ms: int) -> None:
+        """Tell speech-to-text how much silence ends the caller's turn, when that has changed.
+
+        A caller who has plainly finished ("price entha?") is answered after a short pause, and one
+        who stopped on "kani..." is given longer to go on. If the vendor refuses the change, the
+        call keeps the window it has and stops asking.
+        """
+        if not self._adaptive_turns or silence_ms == self._asr_silence_ms:
+            return
+        try:
+            await asr.update_config(AsrConfigUpdate(silence_duration_ms=silence_ms))
+        except ProviderError as error:
+            self._adaptive_turns = False
+            self._log("silence_window_refused", error=f"{type(error).__name__}: {error}")
+            return
+        self._log("silence_window", ms=silence_ms, was=self._asr_silence_ms)
+        self._asr_silence_ms = silence_ms
+
     async def _pump_microphone(self, track: rtc.Track) -> None:
         stream = rtc.AudioStream(track, sample_rate=ASR_SAMPLE_RATE, num_channels=1, frame_size_ms=_FRAME_MS)
         try:
@@ -980,7 +1010,7 @@ class CallSession:
                         self._hold()
                 elif isinstance(event, AsrPartialTranscript):
                     now = time.perf_counter()
-                    self._turn_detector.on_partial(event.text, now)
+                    await self._set_silence_window(asr, self._turn_detector.on_partial(event.text, now))
                     if self._settings.direction == "OUTBOUND":
                         amd_hit = self._amd.check(event.text, elapsed_seconds=now - self._started_at)
                         if amd_hit is not None:
@@ -1007,6 +1037,8 @@ class CallSession:
                             self._final_status = "NO_ANSWER"
                             self._end("voicemail or carrier message")
                             return
+                    # The next thing the caller says starts from the plan's own window again.
+                    await self._set_silence_window(asr, self._engine.silence_ms)
                     self._language = _call_language(
                         event.text,
                         self._language,
@@ -1027,6 +1059,8 @@ class CallSession:
                             getattr(asr, "final_arrived_at", None) or now,
                             self._last_loud_at,
                             unclear=normalized.is_unclear,
+                            raw=event.text.strip(),
+                            asr_language=event.language,
                         )
                     )
                     self._log("heard", text=normalized.text, sarvam_language=event.language)
@@ -1043,6 +1077,7 @@ class CallSession:
             self._asr = None
             await asr.aclose()
             self._asr = await self._open_asr()
+            self._asr_silence_ms = self._engine.silence_ms
 
     # -- answering ------------------------------------------------------------
 
@@ -1113,6 +1148,8 @@ class CallSession:
                             extra.speech_ended_at,
                             extra.final_at,
                             extra.last_loud_at,
+                            raw=f"{heard.raw} {extra.raw}".strip(),
+                            asr_language=extra.asr_language,
                         )
                         self._log("turn_restarted", transcript=heard.text)
                     continue
@@ -1196,7 +1233,14 @@ class CallSession:
         }
         summary: dict[str, Any] = {
             "language": heard.language,
+            "asr_language": heard.asr_language,
+            # Shown only when a repair changed the words, so the review can see what was heard.
+            "heard_raw": mask_numbers(heard.raw) if heard.raw and heard.raw != heard.text else None,
             "caller_emotion": emo.mood,
+            "tool_calls": [
+                {"name": call.get("name"), "ok": call.get("ok"), "summary": call.get("summary")}
+                for call in trace.tool_calls
+            ],
             "model_output": trace.model_output.strip(),
             "kinds": kinds,
             "escalated": trace.escalated,

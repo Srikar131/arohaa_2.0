@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fact_builder import build_manual_fact_graph, build_website_fact_graph
 from fastapi.testclient import TestClient
+from lead_store import LEADS_SCOPE, PORTAL_SESSION_SCOPE, ApiKeyOwner
 from main import create_app
 from outbox_relay import UnsafeWebhookTargetError, sign_outbox_payload, validate_webhook_url_safe
 from providers.dlt_dnd import IndiaDltDndLookupProvider
@@ -548,8 +549,12 @@ def test_phase3_http_routes_crm_customer_and_finops() -> None:
             self.tid = tid
             self.dispatched: list[tuple[uuid.UUID, dict[str, Any]]] = []
 
-        async def key_owner(self, api_key: str) -> uuid.UUID | None:
-            return self.tid if api_key == "arohha_live_test_key" else None
+        async def key_owner(self, api_key: str) -> ApiKeyOwner | None:
+            if api_key == "arohha_live_test_key":
+                return ApiKeyOwner(self.tid, uuid.uuid4(), (LEADS_SCOPE, PORTAL_SESSION_SCOPE))
+            if api_key == "arohha_live_leads_only":
+                return ApiKeyOwner(self.tid, uuid.uuid4(), (LEADS_SCOPE,))
+            return None
 
         async def add_lead(self, tenant_id: uuid.UUID, payload: dict[str, Any]) -> dict[str, Any]:
             self.dispatched.append((tenant_id, payload))
@@ -618,6 +623,11 @@ def test_phase3_http_routes_crm_customer_and_finops() -> None:
     app.state.crm_service = CrmWebhookService(None)
 
     with TestClient(app) as client:
+        # A key that only sends leads, as every key a business creates is, never becomes a login.
+        leads_only = client.post("/customer/v1/auth/session", json={"api_key": "arohha_live_leads_only"})
+        assert leads_only.status_code == 403
+        assert "access_token" not in leads_only.text
+
         auth_res = client.post("/customer/v1/auth/session", json={"api_key": "arohha_live_test_key"})
         assert auth_res.status_code == 200
         bearer = auth_res.json()["access_token"]

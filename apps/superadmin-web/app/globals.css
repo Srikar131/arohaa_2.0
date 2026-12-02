@@ -1162,3 +1162,38 @@ audio.inline {
     width: 100%;
   }
 }
+
+/* The turn X-ray: one row per stage, in the order the turn happened. */
+.xray-steps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.xray-steps li {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.xray-stage {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+.xray-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.xray-body p {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .xray-steps li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

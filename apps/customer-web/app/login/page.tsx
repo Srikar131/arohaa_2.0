@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { exchangeApiKey, loginWithPassword } from "@/lib/customer-api";
+import { loginWithPassword } from "@/lib/customer-api";
 import { setCustomerSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -17,28 +17,6 @@ async function passwordSignInAction(form: FormData) {
   let msg = "Invalid email or password.";
   try {
     const session = await loginWithPassword(email, password);
-    await setCustomerSession(session.access_token, session.tenant_id);
-    ok = true;
-  } catch (err) {
-    msg = err instanceof Error ? err.message : msg;
-  }
-  if (!ok) {
-    redirect(`/login?error=${encodeURIComponent(msg)}`);
-  }
-  redirect("/portal");
-}
-
-async function apiKeySignInAction(form: FormData) {
-  "use server";
-  const raw = form.get("api_key");
-  const apiKey = typeof raw === "string" ? raw.trim() : "";
-  if (!apiKey) {
-    redirect("/login?error=Please%20enter%20an%20API%20key.");
-  }
-  let ok = false;
-  let msg = "Could not verify that API key against the gateway.";
-  try {
-    const session = await exchangeApiKey(apiKey);
     await setCustomerSession(session.access_token, session.tenant_id);
     ok = true;
   } catch (err) {
@@ -106,27 +84,6 @@ export default async function CustomerLoginPage({
             Create a business account →
           </Link>
         </div>
-
-        <details style={{ marginTop: 18 }}>
-          <summary className="muted" style={{ cursor: "pointer", fontSize: 13 }}>
-            Or sign in with a Business API Key (<span className="mono">arohha_live_...</span>)
-          </summary>
-          <form action={apiKeySignInAction} style={{ display: "grid", gap: 10, marginTop: 12 }}>
-            <label className="field">
-              <span>Business API Key</span>
-              <input
-                type="password"
-                name="api_key"
-                placeholder="arohha_live_..."
-                required
-                autoComplete="off"
-              />
-            </label>
-            <button className="btn" type="submit">
-              Sign In with API Key
-            </button>
-          </form>
-        </details>
 
         <div style={{ marginTop: 18, fontSize: 13 }} className="muted">
           <Link href="/">← Back to status page</Link>

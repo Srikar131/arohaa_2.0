@@ -8,6 +8,7 @@ export interface Engine {
   silence_ms: number;
   /** Absent on calls made before interruption was built. */
   barge_in?: boolean;
+  adaptive_turns?: boolean;
   pace?: number;
   emotion?: string;
   /** Absent on calls made before other voice engines could be chosen: those used Sarvam. */
@@ -176,6 +177,12 @@ export interface TurnEntry {
   turn: number;
   at_ms: number;
   language: string;
+  /** What speech-to-text reported, before the call chose its reply language. */
+  asr_language?: string | null;
+  /** The words before a repair changed them. Absent when nothing was repaired. */
+  heard_raw?: string | null;
+  caller_emotion?: string;
+  tool_calls?: { name: string | null; ok: boolean | null; summary: string | null }[];
   model_output: string;
   kinds: string[];
   escalated: boolean;
@@ -437,6 +444,7 @@ export interface PlanVoiceProfile {
   redetect_language?: boolean;
   silence_ms: number;
   barge_in: boolean;
+  adaptive_turns?: boolean;
 }
 
 export interface BillingPlan {

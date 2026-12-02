@@ -33,7 +33,7 @@ from customer_store import (
 from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
-from lead_store import LeadRejectedError, LeadsNotEnabledError
+from lead_store import PORTAL_SESSION_SCOPE, LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
 from pydantic import BaseModel, ConfigDict, Field
 from website_ingestor import (
@@ -636,7 +636,13 @@ async def exchange_api_key_for_session(body: ApiKeyLoginRequest, request: Reques
     owner = await request.app.state.lead_store.key_owner(body.api_key)
     if owner is None:
         raise HTTPException(status_code=401, detail="invalid API key")
-    tenant_id: uuid.UUID = getattr(owner, "tenant_id", owner)
+    # A key that sends leads sits in a website or a CRM. It must not become the owner's login.
+    if PORTAL_SESSION_SCOPE not in getattr(owner, "scopes", ()):
+        raise HTTPException(
+            status_code=403,
+            detail="This API key cannot sign in to the portal. Sign in with your email and password.",
+        )
+    tenant_id: uuid.UUID = owner.tenant_id
     token = issue_customer_token(
         secret=secret,
         tenant_id=tenant_id,

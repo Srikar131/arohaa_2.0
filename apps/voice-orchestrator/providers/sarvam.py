@@ -270,6 +270,7 @@ class SarvamAsrSession(_Socket, StreamingAsrSession):
             "mode": update.mode,
             "stream_type": update.stream_type,
             "endpointing": update.endpointing,
+            "silence_duration_ms": update.silence_duration_ms,
         }
         await self._send({"event": "config.update", **{k: v for k, v in fields.items() if v is not None}})
 

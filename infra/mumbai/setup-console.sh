@@ -45,6 +45,25 @@ if [ -n "$worker_logs_token" ]; then
   set_line WORKER_LOGS_TOKEN "$worker_logs_token"
 fi
 
+# The customer portal gets a file of its own, rebuilt on every run from the lines below and
+# nothing else. It faces customers, so the admin token, the operator password and the database
+# URLs stay out of its container. Google sign-in lines are copied only if they are present.
+customer_env="$secrets/customer-web.env"
+customer_keys=(
+  CUSTOMER_SESSION_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI
+  PUBLIC_CUSTOMER_ORIGIN NEXT_PUBLIC_APP_URL CUSTOMER_COOKIE_SECURE SUPERADMIN_WEB_URL
+  TRUST_PROXY_HEADERS APP_ENV
+)
+: >"$customer_env.new"
+chmod 600 "$customer_env.new"
+for key in "${customer_keys[@]}"; do
+  line="$(grep "^$key=" "$console_env" | head -n 1 || true)"
+  if [ -n "$line" ]; then
+    echo "$line" >>"$customer_env.new"
+  fi
+done
+mv "$customer_env.new" "$customer_env"
+
 compose() {
   sudo docker compose --env-file "$stack_env" --env-file "$voice_env" -f "$compose_file" "$@"
 }

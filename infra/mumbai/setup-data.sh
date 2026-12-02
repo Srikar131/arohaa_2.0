@@ -121,6 +121,12 @@ else
   psql_owner -q -f - <"$migrations/010_security_and_kyc_hardening.sql"
   echo "applied migration 010 (google sub and erasable kyc submissions)"
 fi
+if [ "$(psql_owner -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='campaigns' AND column_name='calling_window' AND column_default LIKE '%TRAI_09_21_IST%')")" = "t" ]; then
+  echo "migration 011 is already applied"
+else
+  psql_owner -q -f - <"$migrations/011_calling_window_default_trai.sql"
+  echo "applied migration 011 (campaigns dial 09:00-21:00 unless they choose 24/7)"
+fi
 
 # 5. Connection settings for the fact loader, without disturbing lines added by hand.
 touch "$loader_env"

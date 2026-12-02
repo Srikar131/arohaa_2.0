@@ -23,6 +23,7 @@ from fact_builder import (
     FactGraphBuildError,
     build_manual_fact_graph,
     build_website_fact_graph,
+    manual_form_source,
 )
 from lead_store import LeadRejectedError, LeadStore, normalise_phone
 from website_ingestor import UnsafeIngestUrlError, ingest_website_url
@@ -1110,11 +1111,19 @@ class CustomerStore:
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
                 "SELECT fact_graph_id, version_number, status, entity_price_map, policy_claim_map, "
-                "  hours_map, fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct, created_at "
+                "  hours_map, fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct, "
+                "  created_at, canonical_json, compiled_prompt_prefix "
                 "FROM tenant_fact_graphs WHERE tenant_id = $1 ORDER BY version_number DESC LIMIT 20",
                 tenant_id,
             )
-            return [_row_to_dict(r) for r in rows]
+            versions = [_row_to_dict(r) for r in rows]
+            for version in versions:
+                # The form needs a few saved values back. The stored document and the prompt page
+                # themselves stay on the server.
+                version["form"] = manual_form_source(
+                    version.pop("canonical_json", None), version.pop("compiled_prompt_prefix", None)
+                )
+            return versions
 
     async def create_manual_fact_graph(
         self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
@@ -1499,6 +1508,7 @@ class CustomerStore:
                     reply_text=owner_response_text,
                     save_to_fact_graph=promote_to_fact_graph,
                 ),
+                tenant_id=tenant_id,
             )
             if result is None:
                 raise LookupError("escalation not found or already resolved")

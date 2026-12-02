@@ -25,6 +25,9 @@ from redis.asyncio.cluster import RedisCluster
 from redis.exceptions import RedisError
 
 LEADS_SCOPE: Final = "leads:write"
+# A key may open a portal session only when it was issued with this scope. No key is: the keys a
+# business creates are for sending leads from a website or a CRM, and must not unlock the account.
+PORTAL_SESSION_SCOPE: Final = "portal:session"
 KEY_PREFIX: Final = "arohha_live_"
 LEAD_STREAM_KEY: Final = "{arohha:leads}:due"
 # The same person is not rung again sooner than this, however often their lead is re-sent.
@@ -200,8 +203,9 @@ class LeadStore:
         created = await connection.fetchval(
             """
             INSERT INTO campaigns (tenant_id, name, call_category, trai_route, a2p_declaration_ref,
-                                   fact_graph_id, status, is_lead_inbox)
-            VALUES ($1, 'Leads', 'SERVICE', 'A2P_DECLARED_NUMBER', $2, $3, 'RUNNING', TRUE)
+                                   fact_graph_id, status, is_lead_inbox, calling_window)
+            VALUES ($1, 'Leads', 'SERVICE', 'A2P_DECLARED_NUMBER', $2, $3, 'RUNNING', TRUE,
+                    'TRAI_09_21_IST')
             ON CONFLICT (tenant_id) WHERE is_lead_inbox DO NOTHING
             RETURNING campaign_id
             """,

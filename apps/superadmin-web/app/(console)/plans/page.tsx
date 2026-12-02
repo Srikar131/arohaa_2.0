@@ -80,6 +80,7 @@ async function savePlanAction(form: FormData) {
         redetect_language: true,
         silence_ms: Math.max(200, Math.min(2000, Math.round(Number(form.get("voice_silence_ms")) || 500))),
         barge_in: form.get("voice_barge_in") !== "false",
+        adaptive_turns: form.get("voice_adaptive_turns") === "true",
       },
       is_active: true,
     });
@@ -404,6 +405,18 @@ export default async function PlansAndRateCardsPage({
               >
                 <option value="true">Enabled</option>
                 <option value="false">Disabled</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="voice_adaptive_turns">Adaptive Turn Ending (Telugu / Hindi)</label>
+              <select
+                id="voice_adaptive_turns"
+                name="voice_adaptive_turns"
+                className="select"
+                defaultValue={vp?.adaptive_turns === true ? "true" : "false"}
+              >
+                <option value="false">Off: fixed silence window</option>
+                <option value="true">On: shorter after a finished question, longer mid-thought</option>
               </select>
             </div>
             <div className="field" style={{ justifyContent: "flex-end" }}>

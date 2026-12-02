@@ -486,6 +486,7 @@ def engine_options_from_profile(
         silence_ms = 500
     if agent_silence_ms is not None:
         silence_ms = max(200, min(2000, int(agent_silence_ms)))
+    adaptive_turns = raw.get("adaptive_turns") is True
     barge_in = raw.get("barge_in", True) is not False
     if agent_barge_in is not None:
         barge_in = bool(agent_barge_in)
@@ -519,6 +520,7 @@ def engine_options_from_profile(
         asr_language=asr_language,
         redetect_language=redetect_language,
         silence_ms=silence_ms,
+        adaptive_turns=adaptive_turns,
         barge_in=barge_in,
         pace=pace,
         emotion=emotion,

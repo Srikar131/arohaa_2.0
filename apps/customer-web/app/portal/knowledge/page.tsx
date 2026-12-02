@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { KnowledgeStudio, type CatalogItemRow } from "@/components/knowledge-studio";
+import { factFormInitial } from "@/lib/fact-form";
 import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import {
   activateFactGraph,
@@ -226,6 +227,7 @@ export default async function KnowledgePage({
         ownerMobile={me?.owner_mobile_e164 ?? ""}
         hasActiveFacts={me?.active_fact_version !== null}
         initialItems={initialItems}
+        initial={factFormInitial(activeGraph)}
         saveManualFactsAction={saveManualFactsAction}
       />
 

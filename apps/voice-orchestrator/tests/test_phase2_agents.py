@@ -378,3 +378,29 @@ async def test_policy_topic_groups_repair_and_non_repetitive_escalation() -> Non
     assert len(set(spoken_texts)) == 3
     assert "గంటలో" in spoken_texts[0]
     assert spoken_texts[1] in esc_loop._history[3].text
+
+
+def test_a_tool_sentence_is_checked_before_it_is_spoken() -> None:
+    from pipeline.answer_templates import check_tool_speech, now_ist
+    from pipeline.zero_guess_verifier import VerifyContext
+
+    data = _facts().data
+    context = VerifyContext(caller_last_turn="Where is order ORD-99?", now_ist=now_ist(), language="en-IN")
+
+    # What the tool sent back may be said, numbers included.
+    status = check_tool_speech(
+        "Order ORD-99 is Out for delivery.", ("ORD-99", "Out for delivery"), data, context
+    )
+    assert status.passed
+
+    # A number the tool did not send back is not spoken, wherever it came from.
+    invented = check_tool_speech("Order ORD-99 costs 500 rupees.", ("ORD-99",), data, context)
+    assert not invented.passed
+    assert invented.detail == "TOOL_NUMBER_NOT_IN_REPLY"
+
+    # A policy claim is spoken only from the fact list, even when a tool's own text makes it.
+    policy = check_tool_speech(
+        "Yes, there is a discount on this order.", ("Yes, there is a discount on this order.",), data, context
+    )
+    assert not policy.passed
+    assert policy.detail == "TOOL_POLICY_WORD"

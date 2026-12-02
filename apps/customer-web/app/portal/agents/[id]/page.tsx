@@ -6,6 +6,7 @@ import { AgentToolsEditor } from "@/components/agent-tools-editor";
 import { AgentVoiceEditor } from "@/components/agent-voice-editor";
 import { CustomerPlayground } from "@/components/customer-playground";
 import { KnowledgeStudio, type CatalogItemRow } from "@/components/knowledge-studio";
+import { factFormInitial } from "@/lib/fact-form";
 import { VoiceTextarea } from "@/components/mic-input";
 import { PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import {
@@ -476,6 +477,7 @@ export default async function AgentWorkspacePage({
           ownerMobile={me?.owner_mobile_e164 ?? ""}
           hasActiveFacts={me?.active_fact_version !== null}
           initialItems={initialItems}
+          initial={factFormInitial(activeGraph)}
           saveManualFactsAction={async (formData: FormData) => {
             "use server";
             formData.set("agent_id", id);

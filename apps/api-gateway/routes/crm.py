@@ -317,6 +317,7 @@ async def whatsapp_webhook(request: Request) -> dict[str, Any]:
                                 save_to_fact_graph=promote,
                                 schedule_callback=True,
                             ),
+                            tenant_id=tenant_uuid,
                         )
                     replies_recorded += 1
 

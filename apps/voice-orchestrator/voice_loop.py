@@ -24,6 +24,7 @@ from pipeline.answer_templates import (
     LANGUAGES,
     Spoken,
     TemplateData,
+    check_tool_speech,
     ends_sentence,
     now_ist,
     speak_safe_script,
@@ -51,10 +52,15 @@ RECENT_ITEM_TURNS: Final = 3
 
 @dataclass(frozen=True, slots=True)
 class _LiveToolSpoken:
-    """Trusted internal carrier for verified live-tool speech (cannot be forged by model JSON)."""
+    """A sentence built from a live tool's reply, on its way to the verifier.
+
+    The model's JSON cannot forge one. ``values`` are the plain values the tool sent back; the
+    sentence may carry no number that is not among them.
+    """
 
     line: str
     tool: str
+    values: tuple[str, ...] = ()
 
 
 _INSTRUCTIONS: Final = """\
@@ -352,7 +358,7 @@ def _should_retry_verifier_block(reasons: Sequence[str]) -> bool:
     for r in reasons:
         if r in {"MODEL_CHOSE_ESCALATION", "LLM_FAILED", "EMPTY_ANSWER"}:
             return False
-        if r.startswith(("NO_TEMPLATE:", "TEMPLATE_")):
+        if r.startswith(("NO_TEMPLATE:", "TEMPLATE_", "TOOL_SPEECH_BLOCKED:")):
             return False
     return True
 
@@ -443,7 +449,17 @@ class VoiceLoop:
                                     if trace.model_output.strip()
                                     else say_json
                                 )
-                                yield _LiveToolSpoken(line=line, tool=result.tool_name)
+                                yield _LiveToolSpoken(
+                                    line=line,
+                                    tool=result.tool_name,
+                                    values=tuple(
+                                        str(value)
+                                        for key, value in result.data.items()
+                                        if not str(key).startswith("_")
+                                        and isinstance(value, (str, int, float))
+                                        and not isinstance(value, bool)
+                                    ),
+                                )
                         else:
                             tool_notes.append(f"{result.tool_name}: {result.summary}")
                 elif isinstance(event, LlmTextDelta) and event.text:
@@ -539,6 +555,7 @@ class VoiceLoop:
             extra_user_note: str | None = None,
             allow_repair_defer: bool = False,
         ) -> AsyncIterator[Spoken]:
+            nonlocal ended
             held: Any = None
             yielded_any = False
             segments = self._model_segments(
@@ -551,9 +568,20 @@ class VoiceLoop:
             try:
                 async for segment in segments:
                     if isinstance(segment, _LiveToolSpoken):
+                        verdict = check_tool_speech(segment.line, segment.values, data, context)
                         if trace.first_checked_at is None:
                             trace.first_checked_at = time.perf_counter()
                         yielded_any = True
+                        if not verdict.passed:
+                            # A tool's sentence is held to the same rule as any other: what the
+                            # verifier cannot confirm is not spoken, and the owner gets the question.
+                            ended = True
+                            reason = f"TOOL_SPEECH_BLOCKED:{segment.tool}:{verdict.detail}"
+                            trace.reasons.append(reason)
+                            yield speak_safe_script(
+                                data, self._session, context, reason, escalation_index=esc_idx
+                            )
+                            break
                         yield Spoken((segment.line,), "TEMPLATE", template=f"TOOL:{segment.tool}")
                         continue
                     if held is not None:

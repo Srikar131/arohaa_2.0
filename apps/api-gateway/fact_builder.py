@@ -181,6 +181,36 @@ def _build_prompt_prefix(
     return "\n".join(lines) + "\n"
 
 
+def manual_form_source(canonical_json: Any, compiled_prompt_prefix: Any) -> dict[str, Any]:
+    """What the portal's facts form needs to show a saved fact list back to its owner.
+
+    The form saves a whole new version each time, so anything it cannot show again would be
+    replaced by a blank or a default on the next save. The assistant's name, the language and
+    the address come from the stored document, and the "about" lines from the prompt page, the
+    only place they are kept.
+    """
+    document = canonical_json if isinstance(canonical_json, Mapping) else {}
+    identity = document.get("business_identity")
+    identity = identity if isinstance(identity, Mapping) else {}
+    address = identity.get("address")
+    address = address if isinstance(address, Mapping) else {}
+    about_lines: list[str] = []
+    in_about = False
+    for line in str(compiled_prompt_prefix or "").splitlines():
+        if line.startswith("ABOUT ("):
+            in_about = True
+        elif in_about and line.startswith("- "):
+            about_lines.append(line[2:].strip())
+        elif in_about:
+            break
+    return {
+        "persona_name": str(identity.get("ai_persona_name") or ""),
+        "primary_language": str(identity.get("primary_language") or ""),
+        "address": {key: str(address.get(key) or "") for key in ("line1", "city", "state", "pincode")},
+        "about_lines": about_lines,
+    }
+
+
 def build_manual_fact_graph(payload: Mapping[str, Any]) -> CompiledFactBundle:
     """Compile structured business details from Customer Portal into a FactGraphV2 bundle."""
     legal_name = " ".join(str(payload.get("legal_name") or payload.get("brand_name") or "").split())[:200]

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { VoiceTextarea } from "@/components/mic-input";
+import { EMPTY_FACT_FORM, type FactFormInitial } from "@/lib/fact-form";
 
 export interface CatalogItemRow {
   name: string;
@@ -18,67 +19,38 @@ export interface PolicyRow {
   sentenceEn: string;
 }
 
-const DEFAULT_ITEMS: CatalogItemRow[] = [
-  {
-    name: "General Consultation",
-    priceInr: "500",
-    durationMins: "30",
-    synonyms: "checkup, consultation, doctor visit",
-  },
-  {
-    name: "Dental Scaling",
-    priceInr: "1200",
-    durationMins: "45",
-    synonyms: "cleaning, scaling, polishing",
-  },
-];
-
-const DEFAULT_POLICIES: PolicyRow[] = [
-  {
-    key: "parking_available",
-    decision: "yes",
-    sentenceEn: "Yes, free customer parking is available.",
-  },
-  {
-    key: "home_visit",
-    decision: "no",
-    sentenceEn: "No, home visit is not available right now.",
-  },
-  {
-    key: "upi_accepted",
-    decision: "yes",
-    sentenceEn: "Yes, we accept UPI and card payments.",
-  },
-];
+// A new business starts with one blank row. Nothing here is ever a sample value: whatever the
+// form shows when it opens is saved as a verified fact and spoken on calls.
+const BLANK_ITEM: CatalogItemRow = { name: "", priceInr: "", durationMins: "", synonyms: "" };
 
 export function KnowledgeStudio({
   brandName,
   ownerMobile,
   hasActiveFacts,
   initialItems,
-  initialPolicies,
+  initial = EMPTY_FACT_FORM,
   saveManualFactsAction,
 }: {
   brandName: string;
   ownerMobile: string;
   hasActiveFacts: boolean;
   initialItems?: CatalogItemRow[];
-  initialPolicies?: PolicyRow[];
+  initial?: FactFormInitial;
   saveManualFactsAction: (formData: FormData) => void | Promise<void>;
 }) {
-  const [primaryLang, setPrimaryLang] = useState<"te-IN" | "hi-IN" | "en-IN">("te-IN");
+  const [primaryLang, setPrimaryLang] = useState<"te-IN" | "hi-IN" | "en-IN">(initial.primaryLanguage || "te-IN");
   const [items, setItems] = useState<CatalogItemRow[]>(
-    initialItems && initialItems.length > 0 ? initialItems : DEFAULT_ITEMS,
+    initialItems && initialItems.length > 0 ? initialItems : [BLANK_ITEM],
   );
   const [policies, setPolicies] = useState<PolicyRow[]>(
-    initialPolicies && initialPolicies.length > 0 ? initialPolicies : DEFAULT_POLICIES,
+    initial.policies,
   );
 
   const serializedItemsText = items
     .filter((it) => it.name.trim())
     .map(
       (it) =>
-        `${it.name.trim()} | ${it.priceInr.trim() || "0"} | ${it.durationMins.trim() || "30"} | ${
+        `${it.name.trim()} | ${it.priceInr.trim() || "0"} | ${it.durationMins.trim()} | ${
           it.synonyms.trim() || it.name.trim().toLowerCase()
         }`,
     )
@@ -103,7 +75,7 @@ export function KnowledgeStudio({
           </label>
           <label className="field">
             <span>Default Assistant Name</span>
-            <input name="persona_name" defaultValue="Sri" required />
+            <input name="persona_name" defaultValue={initial.personaName} placeholder="e.g. Kavya" required />
           </label>
           <label className="field">
             <span>Primary Business Language</span>
@@ -119,48 +91,77 @@ export function KnowledgeStudio({
           </label>
           <label className="field">
             <span>Public Contact Phone</span>
-            <input name="business_phone" defaultValue={ownerMobile} placeholder="+919876543210" />
+            <input
+              name="business_phone"
+              defaultValue={initial.businessPhone || ownerMobile}
+              placeholder="+919876543210"
+            />
           </label>
         </div>
 
         <div className="form-grid">
           <label className="field">
             <span>Address Line</span>
-            <input name="address_line1" defaultValue="Road No 12, Banjara Hills" required />
+            <input
+              name="address_line1"
+              defaultValue={initial.addressLine1}
+              placeholder="Door number, street, area"
+              required
+            />
           </label>
           <label className="field">
             <span>City</span>
-            <input name="address_city" defaultValue="Hyderabad" required />
+            <input name="address_city" defaultValue={initial.addressCity} required />
           </label>
           <label className="field">
             <span>State</span>
-            <input name="address_state" defaultValue="Telangana" required />
+            <input name="address_state" defaultValue={initial.addressState} required />
           </label>
           <label className="field">
             <span>Pincode (6 digits)</span>
-            <input name="address_pincode" defaultValue="500034" pattern="[1-9][0-9]{5}" required />
+            <input name="address_pincode" defaultValue={initial.addressPincode} pattern="[1-9][0-9]{5}" required />
           </label>
         </div>
 
         <div className="form-grid">
           <label className="field">
             <span>Opens At (24h HH:MM)</span>
-            <input name="open_time" defaultValue="09:30" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required />
+            <input
+              name="open_time"
+              defaultValue={initial.openTime}
+              placeholder="09:30"
+              pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+              required
+            />
           </label>
           <label className="field">
             <span>Closes At (24h HH:MM)</span>
-            <input name="close_time" defaultValue="20:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required />
+            <input
+              name="close_time"
+              defaultValue={initial.closeTime}
+              placeholder="20:00"
+              pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+              required
+            />
           </label>
           <label className="field">
             <span>Open on Sundays?</span>
-            <select name="sunday_open" defaultValue="no">
+            <select name="sunday_open" defaultValue={initial.sundayOpen ? "yes" : "no"}>
               <option value="no">Closed on Sunday</option>
               <option value="yes">Open on Sunday</option>
             </select>
           </label>
           <label className="field">
             <span>Callback SLA (minutes)</span>
-            <input type="number" name="callback_sla_minutes" defaultValue={30} min={5} max={1440} />
+            <input
+              type="number"
+              name="callback_sla_minutes"
+              defaultValue={initial.callbackSlaMinutes}
+              placeholder="e.g. 60"
+              min={5}
+              max={1440}
+              required
+            />
           </label>
         </div>
 
@@ -179,7 +180,7 @@ export function KnowledgeStudio({
               type="button"
               className="btn"
               onClick={() =>
-                setItems((prev) => [...prev, { name: "", priceInr: "500", durationMins: "30", synonyms: "" }])
+                setItems((prev) => [...prev, { ...BLANK_ITEM }])
               }
             >
               + Add Service
@@ -213,6 +214,7 @@ export function KnowledgeStudio({
                 <input
                   type="number"
                   min={0}
+                  required={Boolean(row.name.trim())}
                   value={row.priceInr}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -316,7 +318,7 @@ export function KnowledgeStudio({
                 <span>Spoken Explanation</span>
                 <input
                   value={p.sentenceEn}
-                  placeholder="Yes, free customer parking is available."
+                  placeholder="The exact sentence callers should hear"
                   onChange={(e) => {
                     const val = e.target.value;
                     setPolicies((prev) => prev.map((row, i) => (i === idx ? { ...row, sentenceEn: val } : row)));
@@ -337,14 +339,14 @@ export function KnowledgeStudio({
         <div className="form-grid">
           <label className="field">
             <span>Discount Policy</span>
-            <select name="bargaining_policy" defaultValue="ZERO_DISCOUNT">
+            <select name="bargaining_policy" defaultValue={initial.bargainingPolicy}>
               <option value="ZERO_DISCOUNT">Fixed Prices (No Discount)</option>
               <option value="ALLOW_UP_TO_X_PCT">Allow Discount up to %</option>
             </select>
           </label>
           <label className="field">
             <span>Max Discount % (if allowed)</span>
-            <input type="number" name="max_discount_pct" defaultValue={0} min={0} max={50} />
+            <input type="number" name="max_discount_pct" defaultValue={initial.maxDiscountPct} min={0} max={50} />
           </label>
         </div>
 
@@ -353,9 +355,7 @@ export function KnowledgeStudio({
           name="about_text"
           rows={3}
           defaultLang={primaryLang}
-          defaultValue={
-            "We provide specialist care with transparent pricing and warm service.\nCallers can book appointments in Telugu, Hindi, or English."
-          }
+          defaultValue={initial.aboutText}
           appendSeparator={"\n"}
           hint={`Click Speak (Mic) to describe your business in ${primaryLang}.`}
         />

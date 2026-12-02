@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import type { CustomerTranscriptEntry } from "@/lib/customer-api";
+import { downloadText, transcriptText } from "@/lib/transcript-text";
 
 const SPEEDS = [1, 1.25, 1.5, 2] as const;
 
@@ -111,6 +112,18 @@ export function CustomerCallProof({
               <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
                 Call ended: {endedReason}
               </div>
+            ) : null}
+          </div>
+          <div className="row" style={{ gap: 6, alignItems: "center" }}>
+            {turns.length > 0 ? (
+              <button
+                type="button"
+                className="btn"
+                style={{ padding: "4px 10px", fontSize: 12 }}
+                onClick={() => downloadText(`call-${callId}.txt`, transcriptText(callId, entries))}
+              >
+                Download transcript
+              </button>
             ) : null}
           </div>
           {hasRecording ? (

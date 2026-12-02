@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -811,6 +812,55 @@ def check_free_text(
     if day_part is not None:
         return _blocked(BlockReason.BLOCKED_HOURS, day_part, "FREE_TEXT_HOURS")
     return verify(_BARE_HEADER, clause, data.maps, session, context)
+
+
+def _digit_runs(text: str) -> list[tuple[str, int, int]]:
+    """Each run of digits in ``text`` as ASCII digits with its span, whatever script wrote them."""
+    runs: list[tuple[str, int, int]] = []
+    digits: list[str] = []
+    start = 0
+    for index, character in enumerate(text):
+        if character.isdecimal():
+            if not digits:
+                start = index
+            digits.append(str(unicodedata.decimal(character)))
+        elif digits:
+            runs.append(("".join(digits), start, index))
+            digits = []
+    if digits:
+        runs.append(("".join(digits), start, len(text)))
+    return runs
+
+
+def check_tool_speech(
+    clause: str, tool_values: Sequence[str], data: TemplateData, context: VerifyContext
+) -> VerifyResult:
+    """Whether a sentence built from a business's live tool may be spoken.
+
+    A tool reports live data from the business's own system (an order's status, a booking slot),
+    so its numbers cannot be looked up in the fact list. They are held to the tool's reply
+    instead: every number in the sentence must appear in ``tool_values``, the values the tool
+    sent back, so neither a response template nor the formatter can add one. A policy word, a
+    policy topic or an opening-hours statement blocks the sentence as it does in the model's own
+    words: those are spoken only from the fact list's templates, whatever a tool says.
+    """
+    sent_back = {run for value in tool_values for run, _, _ in _digit_runs(value)}
+    for run, start, end in _digit_runs(clause):
+        if run not in sent_back:
+            return _blocked(BlockReason.BLOCKED_ORPHAN_NUMBER, (start, end), "TOOL_NUMBER_NOT_IN_REPLY")
+    tokens = tokenize(clause)
+    mentions = find_restricted_mentions(tokens, clause)
+    if mentions:
+        return _blocked(BlockReason.BLOCKED_POLICY, (mentions[0].start, mentions[0].end), "TOOL_POLICY_WORD")
+    token_norms = {token.norm for token in tokens}
+    for group in _policy_topic_groups(data):
+        if all(word in token_norms for word in group):
+            first_tok = next(token for token in tokens if token.norm in group)
+            return _blocked(BlockReason.BLOCKED_POLICY, (first_tok.start, first_tok.end), "TOOL_POLICY_WORD")
+    numbers = find_numbers(clause, tokens=tokens, language=context.language, price_context=True)
+    if find_hours_statements(tokens, clause, segment_ids(tokens), numbers):
+        return _blocked(BlockReason.BLOCKED_HOURS, (0, len(clause)), "TOOL_HOURS_STATEMENT")
+    return VerifyResult(True)
 
 
 def ends_sentence(text: str) -> bool:

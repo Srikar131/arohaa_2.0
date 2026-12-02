@@ -166,9 +166,13 @@ export interface FactGraphVersion {
   version_number: number;
   status: string;
   entity_price_map: Record<string, EntityPriceEntry>;
-  hours_map: Record<string, string>;
-  fact_map: Record<string, string>;
+  hours_map: Record<string, unknown>;
+  fact_map: Record<string, unknown>;
+  policy_claim_map?: Record<string, unknown>;
   strict_bargaining_policy?: string;
+  max_discount_pct?: number | null;
+  // Saved values the facts form shows again: assistant name, language, address and "about" lines.
+  form?: Record<string, unknown>;
   created_at: string;
 }
 
@@ -177,21 +181,21 @@ export function extractEntityPrice(val: EntityPriceEntry | undefined): {
   durationMins: string;
 } {
   if (typeof val === "number" && Number.isFinite(val)) {
-    return { priceInr: String(Math.max(0, Math.round(val))), durationMins: "30" };
+    return { priceInr: String(Math.max(0, Math.round(val))), durationMins: "" };
   }
   if (typeof val === "string") {
     const rangeMatch = val.match(/(\d+)\s*-\s*(\d+)/);
     if (rangeMatch) {
-      return { priceInr: `${rangeMatch[1]}-${rangeMatch[2]}`, durationMins: "30" };
+      return { priceInr: `${rangeMatch[1]}-${rangeMatch[2]}`, durationMins: "" };
     }
     const digits = val.replace(/[^0-9]/g, "");
-    return { priceInr: digits || "0", durationMins: "30" };
+    return { priceInr: digits || "0", durationMins: "" };
   }
   if (val && typeof val === "object") {
     const dur =
       typeof val.duration_mins === "number" && val.duration_mins > 0
         ? String(val.duration_mins)
-        : "30";
+        : "";
     if (typeof val.exact === "number" && Number.isFinite(val.exact)) {
       return { priceInr: String(Math.max(0, Math.round(val.exact))), durationMins: dur };
     }
@@ -207,7 +211,7 @@ export function extractEntityPrice(val: EntityPriceEntry | undefined): {
       };
     }
   }
-  return { priceInr: "", durationMins: "30" };
+  return { priceInr: "", durationMins: "" };
 }
 
 export interface CampaignItem {
