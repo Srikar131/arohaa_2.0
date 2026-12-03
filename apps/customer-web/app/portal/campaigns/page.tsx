@@ -7,6 +7,7 @@ import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/comp
 import {
   bulkUploadCampaignLeads,
   createCampaign,
+  getKnowledgeReadiness,
   getMe,
   listAgents,
   listCampaignLeads,
@@ -155,11 +156,12 @@ export default async function CampaignsPage({
   searchParams: Promise<{ campaign?: string; error?: string; saved?: string; uploaded?: string }>;
 }) {
   const { campaign: selectedCampaignId, error, saved, uploaded } = await searchParams;
-  const [campaignsRes, numbersRes, agentsRes, meRes, selectedLeadsRes] = await Promise.all([
+  const [campaignsRes, numbersRes, agentsRes, meRes, readinessRes, selectedLeadsRes] = await Promise.all([
     tryLoad(() => listCampaigns()),
     tryLoad(() => listNumbers()),
     tryLoad(() => listAgents()),
     tryLoad(() => getMe()),
+    tryLoad(() => getKnowledgeReadiness()),
     selectedCampaignId
       ? tryLoad(() => listCampaignLeads(selectedCampaignId))
       : Promise.resolve({ data: null, error: null }),
@@ -168,6 +170,7 @@ export default async function CampaignsPage({
   const campaigns = campaignsRes.data ?? [];
   const agents = agentsRes.data ?? [];
   const me = meRes.data;
+  const readiness = readinessRes.data;
   const uploadedParts = uploaded ? uploaded.split(":") : null;
 
   return (
@@ -213,9 +216,9 @@ export default async function CampaignsPage({
         </p>
       ) : null}
 
-      {me && (!me.a2p_declaration_ref || me.active_fact_version === null) ? (
+      {me && (!me.a2p_declaration_ref || me.active_fact_version === null || (readiness && !readiness.ready)) ? (
         <section className="card" style={{ borderColor: "var(--warn)" }}>
-          <strong>Before starting a live bulk campaign:</strong>
+          <strong>Golden Data &amp; Compliance Gate — Before Starting a Live Campaign:</strong>
           <ul style={{ margin: "6px 0 0", paddingLeft: 20, fontSize: 14 }}>
             {me.active_fact_version === null ? (
               <li>
@@ -224,6 +227,15 @@ export default async function CampaignsPage({
                   Business Knowledge
                 </Link>
                 .
+              </li>
+            ) : null}
+            {readiness && !readiness.ready ? (
+              <li>
+                Complete Golden Data ({readiness.score_pct}%) — missing:{" "}
+                <strong>{readiness.missing_required.join(", ")}</strong>.{" "}
+                <Link href="/portal/knowledge" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                  Finish in Business Knowledge →
+                </Link>
               </li>
             ) : null}
             {!me.a2p_declaration_ref ? (

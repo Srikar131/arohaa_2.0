@@ -202,9 +202,6 @@ export const getFinOpsAlerts = async (thresholdPct = 20) =>
 export const getRateCards = async () =>
   (await gatewayJson<{ rate_cards: VendorRateCard[] }>("/finops/rate-cards")).rate_cards;
 
-export const createRateCard = (body: Record<string, unknown>) =>
-  gatewayJsonWrite<VendorRateCard>("/finops/rate-cards", body);
-
 export const getBillingPlans = async () =>
   (await gatewayJson<{ plans: BillingPlan[] }>("/finops/plans")).plans;
 

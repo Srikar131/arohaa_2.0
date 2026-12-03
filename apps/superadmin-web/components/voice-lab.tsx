@@ -37,6 +37,9 @@ export function VoiceLab({ options }: { options: LabOptions }) {
   const [engineId, setEngineId] = useState(engines.find((engine) => engine.available)?.id ?? "sarvam");
   const [text, setText] = useState(SAMPLE[code] ?? "");
   const [pace, setPace] = useState(options.pace_range?.default ?? 1.0);
+  const [ambientSound, setAmbientSound] = useState("NONE");
+  const [ambientVolume, setAmbientVolume] = useState(options.ambient_volume_range?.default ?? 0.08);
+  const [customSpeaker, setCustomSpeaker] = useState("");
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Pick[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
@@ -80,7 +83,15 @@ export function VoiceLab({ options }: { options: LabOptions }) {
         const response = await fetch("/api/lab/speak", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text, language: code, speaker: pick.id, engine: pick.engine, pace }),
+          body: JSON.stringify({
+            text,
+            language: code,
+            speaker: pick.id,
+            engine: pick.engine,
+            pace,
+            ambient_sound: ambientSound,
+            ambient_volume: ambientVolume,
+          }),
         });
         if (!response.ok) {
           const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -152,6 +163,45 @@ export function VoiceLab({ options }: { options: LabOptions }) {
           </div>
         </div>
 
+        <div className="grid-2" style={{ gap: 10 }}>
+          <div className="field">
+            <label htmlFor="voice-ambient">Background ambient noise</label>
+            <select
+              id="voice-ambient"
+              className="select"
+              value={ambientSound}
+              onChange={(event) => setAmbientSound(event.target.value)}
+            >
+              {(
+                options.ambient_presets ?? [
+                  { id: "NONE", label: "Silent (No Background)", description: "" },
+                  { id: "OFFICE_AMBIENCE", label: "Soft Office Room Tone", description: "" },
+                  { id: "OFFICE_TYPING", label: "Office + Subtle Typing", description: "" },
+                  { id: "CALL_CENTER_SOFT", label: "Gentle Workspace Hum", description: "" },
+                ]
+              ).map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="voice-ambient-vol">Ambient volume ({Math.round(ambientVolume * 100)}%)</label>
+            <input
+              id="voice-ambient-vol"
+              type="range"
+              min={options.ambient_volume_range?.min ?? 0}
+              max={options.ambient_volume_range?.max ?? 0.25}
+              step={options.ambient_volume_range?.step ?? 0.01}
+              value={ambientVolume}
+              disabled={ambientSound === "NONE"}
+              onChange={(event) => setAmbientVolume(Number(event.target.value))}
+              style={{ width: "100%", accentColor: "var(--accent)", marginTop: 8 }}
+            />
+          </div>
+        </div>
+
         <div className="field">
           <div className="row" style={{ justifyContent: "space-between" }}>
             <div className="segmented" role="group" aria-label="Voice engine">
@@ -185,12 +235,35 @@ export function VoiceLab({ options }: { options: LabOptions }) {
               <span className="mono">{engine.model}</span>,{" "}
               {engine.india
                 ? "processed in India."
-                : "not processed in India. Allowed here and on your own test calls only."}
+                : "processed outside India (enabled for Voice Lab and live calls)."}
               {engine.id === "sarvam_clone"
                 ? " Cloned voice reference audio in Sarvam must be under 15 seconds."
                 : ""}
             </small>
           ) : null}
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <input
+              className="input mono"
+              style={{ flex: 1, height: 30 }}
+              placeholder="Custom speaker or clone voice ID (e.g. priya, svc-..., voice UUID)"
+              aria-label="Custom speaker ID"
+              value={customSpeaker}
+              onChange={(event) => setCustomSpeaker(event.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-small"
+              disabled={!customSpeaker.trim() || picked.length >= MOST_AT_ONCE}
+              onClick={() => {
+                const trimmed = customSpeaker.trim();
+                if (!trimmed) return;
+                toggle({ engine: engineId, id: trimmed, name: trimmed });
+                setCustomSpeaker("");
+              }}
+            >
+              + Add Custom ID
+            </button>
+          </div>
           {engine && !engine.available ? (
             <Notice tone="warn">{engine.reason ?? "This engine cannot be used on this server."}</Notice>
           ) : (

@@ -37,12 +37,57 @@ async function addLeadAction(form: FormData) {
   redirect("/portal/leads?queued=1");
 }
 
+const QUALIFIED_OUTCOMES = new Set([
+  "QUALIFIED_HOT",
+  "APPOINTMENT_BOOKED",
+  "CALLBACK_SCHEDULED",
+  "QUALIFIED_WARM",
+]);
+
+const FILTER_TABS = [
+  { id: "all", label: "All Leads" },
+  { id: "qualified", label: "Qualified Sheet" },
+  { id: "hot", label: "Hot & Booked" },
+  { id: "callback", label: "Callbacks" },
+  { id: "warm", label: "Warm" },
+  { id: "queued", label: "Queued" },
+] as const;
+
+const OUTCOME_LABELS: Record<string, string> = {
+  QUALIFIED_HOT: "Hot Lead",
+  APPOINTMENT_BOOKED: "Booked",
+  CALLBACK_SCHEDULED: "Callback",
+  QUALIFIED_WARM: "Warm",
+  NOT_INTERESTED: "Not Interested",
+  WRONG_NUMBER: "Wrong Number",
+  NO_ANSWER: "No Answer",
+};
+
+function matchesFilter(lead: { outcome?: string | null; status: string }, filter: string): boolean {
+  const outcome = (lead.outcome ?? "").toUpperCase();
+  switch (filter) {
+    case "qualified":
+      return QUALIFIED_OUTCOMES.has(outcome);
+    case "hot":
+      return outcome === "QUALIFIED_HOT" || outcome === "APPOINTMENT_BOOKED";
+    case "callback":
+      return outcome === "CALLBACK_SCHEDULED";
+    case "warm":
+      return outcome === "QUALIFIED_WARM";
+    case "queued":
+      return lead.status === "PENDING" || lead.status === "DIALLED";
+    default:
+      return true;
+  }
+}
+
 export default async function CustomerLeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; queued?: string; view?: string }>;
+  searchParams: Promise<{ error?: string; queued?: string; view?: string; filter?: string }>;
 }) {
-  const { error, queued, view = "pipeline" } = await searchParams;
+  const { error, queued, view = "pipeline", filter = "all" } = await searchParams;
+  const activeFilter = FILTER_TABS.some((t) => t.id === filter) ? filter : "all";
   const [leadsRes, meRes, agentsRes] = await Promise.all([
     tryLoad(() => listLeads()),
     tryLoad(() => getMe()),
@@ -50,7 +95,9 @@ export default async function CustomerLeadsPage({
   ]);
   const me = meRes.data;
   const agents = agentsRes.data ?? [];
-  const leads = leadsRes.data ?? [];
+  const allLeads = leadsRes.data ?? [];
+  const qualifiedLeads = allLeads.filter((l) => QUALIFIED_OUTCOMES.has((l.outcome ?? "").toUpperCase()));
+  const leads = allLeads.filter((l) => matchesFilter(l, activeFilter));
   const canDialExternal = Boolean(me?.a2p_declaration_ref && me?.active_fact_version !== null);
 
   const queuedLeads = leads.filter((l) => l.status === "PENDING");
@@ -61,31 +108,58 @@ export default async function CustomerLeadsPage({
   const columns = [
     { title: "Queued", items: queuedLeads },
     { title: "In Progress", items: dialingLeads },
-    { title: "Answered", items: answeredLeads },
+    { title: "Answered / Qualified", items: answeredLeads },
     { title: "Retry / Closed", items: retryLeads },
   ];
 
   return (
     <>
       <PageHeader
-        title="Leads & Results"
-        subtitle="Everyone your AI employees have queued or spoken with. Switch between Pipeline and List views."
+        title="Leads & Qualified Lead Sheet"
+        subtitle="AI-qualified buyers from bulk outreach, <30s instant triggers, and inbound calls. Export directly for your sales team."
       >
-        <div className="segmented" role="group" aria-label="View mode">
-          <Link href="/portal/leads?view=pipeline" aria-current={view !== "list" ? "true" : undefined}>
-            Pipeline
-          </Link>
-          <Link href="/portal/leads?view=list" aria-current={view === "list" ? "true" : undefined}>
-            List
-          </Link>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <a className="btn" href={`/api/export/leads?filter=${encodeURIComponent(activeFilter)}`}>
+            Export View CSV
+          </a>
+          <a className="btn btn-primary" href="/api/export/leads?filter=qualified">
+            Qualified Lead Sheet CSV ({qualifiedLeads.length})
+          </a>
+          <div className="segmented" role="group" aria-label="View mode">
+            <Link
+              href={`/portal/leads?view=pipeline&filter=${encodeURIComponent(activeFilter)}`}
+              aria-current={view !== "list" ? "true" : undefined}
+            >
+              Pipeline
+            </Link>
+            <Link
+              href={`/portal/leads?view=list&filter=${encodeURIComponent(activeFilter)}`}
+              aria-current={view === "list" ? "true" : undefined}
+            >
+              List
+            </Link>
+          </div>
         </div>
       </PageHeader>
 
       <div className="kpi-grid">
-        <KpiCard label="Total Leads" value={String(leads.length)} />
-        <KpiCard label="Queued" value={String(queuedLeads.length)} />
-        <KpiCard label="Answered" value={String(answeredLeads.length)} />
-        <KpiCard label="Needs Retry / Failed" value={String(retryLeads.length)} />
+        <KpiCard label="Total Leads" value={String(allLeads.length)} />
+        <KpiCard label="Qualified Leads" value={String(qualifiedLeads.length)} />
+        <KpiCard label="Queued" value={String(allLeads.filter((l) => l.status === "PENDING").length)} />
+        <KpiCard label="Answered" value={String(allLeads.filter((l) => l.status === "ANSWERED").length)} />
+      </div>
+
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+        {FILTER_TABS.map((tabItem) => (
+          <Link
+            key={tabItem.id}
+            href={`/portal/leads?view=${encodeURIComponent(view)}&filter=${encodeURIComponent(tabItem.id)}`}
+            className={activeFilter === tabItem.id ? "btn btn-primary" : "btn"}
+            style={{ padding: "6px 12px", fontSize: 13 }}
+          >
+            {tabItem.label}
+          </Link>
+        ))}
       </div>
 
       {error ? (
@@ -182,44 +256,70 @@ export default async function CustomerLeadsPage({
             <thead>
               <tr>
                 <th>Lead</th>
-                <th>Context</th>
-                <th>Status</th>
+                <th>AI Summary &amp; Next Action</th>
+                <th>Status &amp; Outcome</th>
                 <th>Attempts</th>
                 <th>Last Attempt (IST)</th>
                 <th>Call</th>
               </tr>
             </thead>
             <tbody>
-              {leads.map((lead) => (
-                <tr key={lead.lead_id}>
-                  <td>
-                    <strong>{lead.customer_name ?? "—"}</strong>
-                    <div className="mono muted" style={{ fontSize: 12 }}>
-                      {lead.phone_e164}
-                    </div>
-                  </td>
-                  <td>
-                    <div>{lead.note ?? "—"}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {lead.source ?? "portal"}
-                    </div>
-                  </td>
-                  <td>
-                    <StatusPill status={lead.status} />
-                  </td>
-                  <td className="mono">{lead.attempts}</td>
-                  <td className="mono">{formatDateTimeIST(lead.last_attempt_at)}</td>
-                  <td>
-                    {lead.call_id ? (
-                      <Link href={`/portal/calls/${lead.call_id}`} style={{ fontWeight: 600 }}>
-                        Transcript ({formatDuration(lead.duration_seconds ?? 0)})
-                      </Link>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {leads.map((lead) => {
+                const outcomeKey = (lead.outcome ?? "").toUpperCase();
+                const outcomeLabel = OUTCOME_LABELS[outcomeKey] ?? lead.outcome ?? null;
+                return (
+                  <tr key={lead.lead_id}>
+                    <td>
+                      <strong>{lead.customer_name ?? "—"}</strong>
+                      <div className="mono muted" style={{ fontSize: 12 }}>
+                        {lead.phone_e164}
+                      </div>
+                      <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                        <span className="badge" style={{ fontSize: 11 }}>
+                          {lead.direction === "INBOUND" || lead.source === "inbound_call" ? "Inbound" : "Outbound"}
+                        </span>
+                        <span className="muted" style={{ fontSize: 11 }}>
+                          {lead.source ?? "portal"}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      {lead.summary_en ? (
+                        <div style={{ fontSize: 13 }}>{lead.summary_en}</div>
+                      ) : (
+                        <div>{lead.note ?? "—"}</div>
+                      )}
+                      {lead.next_action ? (
+                        <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
+                          <strong>Next:</strong> {lead.next_action}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <div style={{ display: "grid", gap: 4 }}>
+                        <StatusPill status={lead.status} />
+                        {outcomeLabel ? (
+                          <span className="badge" style={{ fontSize: 11 }}>
+                            {outcomeLabel}
+                            {typeof lead.qualification_score === "number" ? ` · ${lead.qualification_score}/100` : ""}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="mono">{lead.attempts}</td>
+                    <td className="mono">{formatDateTimeIST(lead.last_attempt_at)}</td>
+                    <td>
+                      {lead.call_id ? (
+                        <Link href={`/portal/calls/${lead.call_id}`} style={{ fontWeight: 600 }}>
+                          Transcript ({formatDuration(lead.duration_seconds ?? 0)})
+                        </Link>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -236,33 +336,54 @@ export default async function CustomerLeadsPage({
                   No leads in this stage.
                 </div>
               ) : (
-                col.items.map((lead) => (
-                  <div
-                    key={lead.lead_id}
-                    className="card"
-                    style={{ marginBottom: 0, padding: "10px 12px", display: "grid", gap: 4 }}
-                  >
-                    <strong style={{ fontSize: 13 }}>{lead.customer_name ?? lead.phone_e164}</strong>
-                    <div className="mono muted" style={{ fontSize: 12 }}>
-                      {lead.phone_e164}
-                    </div>
-                    {lead.note ? (
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {lead.note}
+                col.items.map((lead) => {
+                  const outcomeKey = (lead.outcome ?? "").toUpperCase();
+                  const outcomeLabel = OUTCOME_LABELS[outcomeKey] ?? lead.outcome ?? null;
+                  return (
+                    <div
+                      key={lead.lead_id}
+                      className="card"
+                      style={{ marginBottom: 0, padding: "10px 12px", display: "grid", gap: 4 }}
+                    >
+                      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                        <strong style={{ fontSize: 13 }}>{lead.customer_name ?? lead.phone_e164}</strong>
+                        {outcomeLabel ? (
+                          <span className="badge" style={{ fontSize: 11 }}>
+                            {outcomeLabel}
+                            {typeof lead.qualification_score === "number" ? ` · ${lead.qualification_score}` : ""}
+                          </span>
+                        ) : null}
                       </div>
-                    ) : null}
-                    <div className="row" style={{ justifyContent: "space-between", marginTop: 4, fontSize: 12 }}>
-                      <span className="muted">{lead.source ?? "portal"}</span>
-                      {lead.call_id ? (
-                        <Link href={`/portal/calls/${lead.call_id}`} style={{ fontWeight: 600 }}>
-                          View call →
-                        </Link>
-                      ) : (
-                        <span className="muted">{formatDateTimeIST(lead.created_at)}</span>
-                      )}
+                      <div className="mono muted" style={{ fontSize: 12 }}>
+                        {lead.phone_e164}
+                      </div>
+                      {lead.summary_en ? (
+                        <div style={{ fontSize: 12 }}>{lead.summary_en}</div>
+                      ) : lead.note ? (
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          {lead.note}
+                        </div>
+                      ) : null}
+                      {lead.next_action ? (
+                        <div className="muted" style={{ fontSize: 11 }}>
+                          <strong>Next:</strong> {lead.next_action}
+                        </div>
+                      ) : null}
+                      <div className="row" style={{ justifyContent: "space-between", marginTop: 4, fontSize: 12 }}>
+                        <span className="muted">
+                          {lead.direction === "INBOUND" || lead.source === "inbound_call" ? "Inbound" : (lead.source ?? "portal")}
+                        </span>
+                        {lead.call_id ? (
+                          <Link href={`/portal/calls/${lead.call_id}`} style={{ fontWeight: 600 }}>
+                            View call →
+                          </Link>
+                        ) : (
+                          <span className="muted">{formatDateTimeIST(lead.created_at)}</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           ))}

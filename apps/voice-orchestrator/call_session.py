@@ -38,15 +38,17 @@ import contextlib
 import datetime as dt
 import json
 import logging
+import os
 import re
 import time
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from agents.memory import CustomerMemoryStore
-from agents.post_call import PostCallProcessor, extract_post_call_intelligence
+from agents.post_call import PostCallProcessor, extract_post_call_intelligence_llm
 from agents.tools import ToolExecutor
 from call_billing import LOW_BALANCE_CLOSE_SECONDS, BillingUnavailableError, CallMeter
 from call_cogs import CallCogsWriter, CallUsageMetrics, calculate_call_cogs
@@ -55,15 +57,41 @@ from call_recorder import CallRecorder
 from consent_record import ConsentRecorder, purpose_for
 from engines import LLM_MODELS, TTS_ENGINES
 from livekit import rtc
+from pipeline.ambient_mixer import (
+    AMBIENT_PRESETS,
+    AMBIENT_VOLUME_DEFAULT,
+    AMBIENT_VOLUME_MAX,
+    AMBIENT_VOLUME_MIN,
+    AmbientAudioMixer,
+    clamp_ambient_volume,
+    mix_pcm16,
+    normalize_ambient_preset,
+)
 from pipeline.answer_templates import LANGUAGES
 from pipeline.asr_normalizer import AsrNormalizer, build_asr_biasing, clarification_prompt
 from pipeline.audio_frontend import AudioFrontend
 from pipeline.caller_emotion import detect_caller_emotion
-from pipeline.prosody_normalizer import ProsodyNormalizer
+from pipeline.prosody_normalizer import ProsodyNormalizer, micro_filler
 from pipeline.turn_detector import IndicTurnDetector, VoicemailDetector
+from providers.gemini_live import (
+    GeminiLiveAudioChunk,
+    GeminiLiveClient,
+    GeminiLiveClosed,
+    GeminiLiveConfig,
+    GeminiLiveInputTranscript,
+    GeminiLiveInterrupted,
+    GeminiLiveOutputTranscript,
+    GeminiLiveToolCall,
+    GeminiLiveTurnComplete,
+    GeminiLiveUsage,
+    tool_declarations_to_gemini,
+)
 from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.providers import (
+    GEMINI_LIVE_DEFAULT_MODEL,
+    GEMINI_LIVE_MODELS,
+    GEMINI_LIVE_VOICES,
     SARVAM_REALTIME_ASR_MODELS,
     AsrConfigUpdate,
     AsrFinalTranscript,
@@ -71,6 +99,7 @@ from arohha_contracts.providers import (
     AsrSessionClosed,
     AsrSessionConfig,
     AsrSpeechStarted,
+    LlmFunctionCall,
     LlmStreamingProvider,
     ProviderError,
     ProviderUnavailableError,
@@ -304,6 +333,12 @@ class EngineOptions:
     pace: float = 1.0
     emotion: str = "WARM_FRIENDLY"
     voices: Mapping[str, str] = field(default_factory=lambda: dict(VOICES))
+    ambient_sound: str = "NONE"
+    ambient_volume: float = AMBIENT_VOLUME_DEFAULT
+    unified_voice: bool = False
+    call_mode: str = "PIPELINE"
+    gemini_live_model: str = GEMINI_LIVE_DEFAULT_MODEL
+    gemini_live_voice: str = "Aoede"
 
     def __post_init__(self) -> None:
         if self.llm_model not in LLM_MODELS:
@@ -324,6 +359,18 @@ class EngineOptions:
             isinstance(voice, str) and voice.strip() for voice in self.voices.values()
         ):
             raise ValueError(f"a voice is needed for each of {', '.join(VOICES)}")
+        if self.ambient_sound not in AMBIENT_PRESETS:
+            raise ValueError(f"ambient_sound must be one of {', '.join(AMBIENT_PRESETS)}")
+        if not AMBIENT_VOLUME_MIN <= float(self.ambient_volume) <= AMBIENT_VOLUME_MAX:
+            raise ValueError(
+                f"ambient_volume must be between {AMBIENT_VOLUME_MIN} and {AMBIENT_VOLUME_MAX}"
+            )
+        if self.call_mode not in {"PIPELINE", "GEMINI_LIVE"}:
+            raise ValueError("call_mode must be PIPELINE or GEMINI_LIVE")
+        if self.gemini_live_model not in GEMINI_LIVE_MODELS:
+            raise ValueError(f"gemini_live_model must be one of {', '.join(sorted(GEMINI_LIVE_MODELS))}")
+        if self.gemini_live_voice not in GEMINI_LIVE_VOICES:
+            raise ValueError(f"gemini_live_voice must be one of {', '.join(GEMINI_LIVE_VOICES)}")
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -339,6 +386,12 @@ class EngineOptions:
             "tts_engine": self.tts_engine,
             "tts_model": TTS_ENGINES[self.tts_engine].model,
             "voices": dict(self.voices),
+            "ambient_sound": self.ambient_sound,
+            "ambient_volume": clamp_ambient_volume(self.ambient_volume),
+            "unified_voice": bool(self.unified_voice),
+            "call_mode": self.call_mode,
+            "gemini_live_model": self.gemini_live_model,
+            "gemini_live_voice": self.gemini_live_voice,
         }
 
     def _round_pace(self) -> float:
@@ -532,12 +585,27 @@ class CallSession:
         post_call: PostCallProcessor | None = None,
         tool_executor: ToolExecutor | None = None,
         on_transfer: Callable[[str, str], Awaitable[bool]] | None = None,
+        gemini_live: GeminiLiveClient | None = None,
     ) -> None:
         self._settings = settings
         self._engine = settings.engine
         self._facts = facts
+        self._llm = llm
         self._asr_provider = asr
         self._tts_provider = tts
+        self._gemini_live = gemini_live
+        self._ambient = AmbientAudioMixer(
+            normalize_ambient_preset(settings.engine.ambient_sound),
+            clamp_ambient_volume(settings.engine.ambient_volume),
+            TTS_SAMPLE_RATE,
+            _FRAME_MS,
+        )
+        self._speech_queue: deque[bytes] = deque()
+        self._speech_done = asyncio.Event()
+        self._speech_done.set()
+        self._queue_space = asyncio.Event()
+        self._queue_space.set()
+        self._ambient_task: asyncio.Task[None] | None = None
         self._call_log = log
         self._meter = meter
         self._consent = consent
@@ -585,6 +653,7 @@ class CallSession:
             settings.engine.llm_model,
             caller_e164=log.caller_e164 if log is not None else None,
             tool_executor=self._tool_executor,
+            on_slow_tool=self._play_tool_filler,
         )
         self._room = rtc.Room()
         self._source = rtc.AudioSource(TTS_SAMPLE_RATE, 1, queue_size_ms=_PLAYOUT_QUEUE_MS)
@@ -629,6 +698,7 @@ class CallSession:
             self._end_reason = reason
             self._failed = failed
             self._ended.set()
+            self._queue_space.set()
 
     async def run(self) -> None:
         room = self._room
@@ -650,9 +720,10 @@ class CallSession:
                     self._engine.as_json(),
                     self._settings.a2p_declaration_ref,
                 )
-            # Open the vendor sockets while the caller is still connecting.
-            self._asr = await self._open_asr()
-            await self._tts_session(self._language)
+            # Open the vendor sockets while the caller is still connecting (when in PIPELINE mode).
+            if self._engine.call_mode != "GEMINI_LIVE":
+                self._asr = await self._open_asr()
+                await self._tts_session(self._language)
             caller = await asyncio.wait_for(self._caller_track, _CALLER_WAIT_S)
             # The call is answered. Reserve its first pulse before a word is said.
             if not await self._admit():
@@ -669,17 +740,24 @@ class CallSession:
                         and self._facts.language_mode != "STRICT"
                     ):
                         self._language = prior.preferred_language
-            tasks = [
-                asyncio.create_task(self._pump_microphone(caller)),
-                asyncio.create_task(self._read_transcripts()),
-                asyncio.create_task(self._take_turns()),
-                asyncio.create_task(self._keep_voices_open()),
-                asyncio.create_task(self._watch_hold()),
-            ]
-            if self._meter is not None:
-                tasks.append(asyncio.create_task(self._meter.run(self._close_for_low_balance)))
-            await self._greet()
-            self._consent_task = asyncio.create_task(self._record_consent(played=True))
+            if self._ambient.enabled:
+                self._ambient_task = asyncio.create_task(self._ambient_playout_loop())
+            if self._engine.call_mode == "GEMINI_LIVE":
+                tasks = [asyncio.create_task(self._run_gemini_live(caller))]
+                if self._meter is not None:
+                    tasks.append(asyncio.create_task(self._meter.run(self._close_for_low_balance)))
+            else:
+                tasks = [
+                    asyncio.create_task(self._pump_microphone(caller)),
+                    asyncio.create_task(self._read_transcripts()),
+                    asyncio.create_task(self._take_turns()),
+                    asyncio.create_task(self._keep_voices_open()),
+                    asyncio.create_task(self._watch_hold()),
+                ]
+                if self._meter is not None:
+                    tasks.append(asyncio.create_task(self._meter.run(self._close_for_low_balance)))
+                await self._greet()
+                self._consent_task = asyncio.create_task(self._record_consent(played=True))
             ended = asyncio.create_task(self._ended.wait())
             done, _ = await asyncio.wait(
                 [ended, *tasks], timeout=self._settings.max_seconds, return_when=asyncio.FIRST_COMPLETED
@@ -706,6 +784,9 @@ class CallSession:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            if self._ambient_task is not None:
+                self._ambient_task.cancel()
+                await asyncio.gather(self._ambient_task, return_exceptions=True)
             billed = None
             if self._asr is not None:
                 await self._asr.aclose()
@@ -730,9 +811,11 @@ class CallSession:
                 call_secs = (
                     round(self._recorder.seconds()) if self._recorder.started else round(worker_seconds)
                 )
-                extraction = extract_post_call_intelligence(
+                extraction = await extract_post_call_intelligence_llm(
                     self._call_log.entries,
                     self._tool_executor.state,
+                    llm=self._llm,
+                    model=self._engine.llm_model,
                     call_status=self._final_status or ("FAILED" if self._failed else "COMPLETED_RESOLVED"),
                     direction=self._settings.direction,
                     detected_languages=self._call_log.languages,
@@ -745,6 +828,7 @@ class CallSession:
                     caller_e164=self._call_log.caller_e164,
                     extraction=extraction,
                     language=self._language,
+                    direction=self._settings.direction,
                 )
             if self._cogs is not None:
                 call_seconds = (
@@ -1266,6 +1350,13 @@ class CallSession:
                 await self._call_log.needs_you(heard.text, heard.language, trace.reasons)
             await self._call_log.save(self._recorder.seconds())
 
+    async def _play_tool_filler(self, language: str) -> None:
+        """Speak a brief natural micro-filler if a live external tool takes >700 ms."""
+        if self._speaking or self._closing_call or self._uninterruptible:
+            return
+        with contextlib.suppress(ProviderError, asyncio.CancelledError):
+            await self._say(micro_filler(language, self._turns), language, kind="FILLER", turn=self._turns)
+
     async def _greet(self) -> None:
         text, language = self._facts.greeting(outbound=self._settings.direction == "OUTBOUND")
         self._uninterruptible = True
@@ -1371,14 +1462,172 @@ class CallSession:
         if leftover:
             await self._play(leftover + bytes(-len(leftover) % 2))
 
+    async def _ambient_playout_loop(self) -> None:
+        """Continuously mix low-volume office ambience into outgoing agent PCM frames."""
+        frame_s = _FRAME_MS / 1000.0
+        loop = asyncio.get_running_loop()
+        next_tick = loop.time()
+        while not self._ended.is_set():
+            ambient = self._ambient.next_frame()
+            if self._may_play.is_set() and self._speech_queue:
+                speech = self._speech_queue.popleft()
+                out = mix_pcm16(speech, ambient)
+                if len(self._speech_queue) <= 25:
+                    self._queue_space.set()
+                if not self._speech_queue:
+                    self._speech_done.set()
+            else:
+                out = ambient
+            self._recorder.agent(out)
+            await self._source.capture_frame(rtc.AudioFrame(out, TTS_SAMPLE_RATE, 1, len(out) // 2))
+            next_tick += frame_s
+            delay = next_tick - loop.time()
+            if delay > 0:
+                await asyncio.sleep(delay)
+            else:
+                next_tick = loop.time()
+
+    async def _run_gemini_live(self, caller: rtc.Track) -> None:
+        """Run the entire call end-to-end via Vertex Gemini Live Native Audio (asia-south1)."""
+        owns_client = self._gemini_live is None
+        client = self._gemini_live or GeminiLiveClient.from_environ(os.environ)
+        live_facts = (
+            replace(self._facts, guardrail_mode="CONVERSATIONAL_GROUNDED")
+            if self._facts.guardrail_mode != "CONVERSATIONAL_GROUNDED"
+            else self._facts
+        )
+        decls = tool_declarations_to_gemini(self._tool_executor.declarations_for(live_facts.tools_enabled))
+        config = GeminiLiveConfig(
+            model=self._engine.gemini_live_model,
+            voice_name=self._engine.gemini_live_voice,
+            system_instruction=live_facts.system_instruction,
+            tool_declarations=decls,
+        )
+        session = await client.open_session(config)
+        stream = rtc.AudioStream(caller, sample_rate=ASR_SAMPLE_RATE, num_channels=1, frame_size_ms=_FRAME_MS)
+        greeting_text, _ = live_facts.greeting(outbound=self._settings.direction == "OUTBOUND")
+        in_buf: list[str] = []
+        out_buf: list[str] = []
+
+        async def _flush_in() -> None:
+            if not in_buf:
+                return
+            text = " ".join("".join(in_buf).split())
+            in_buf.clear()
+            if text:
+                self._turns += 1
+                await self._show("caller", text, language=self._language, turn=self._turns)
+
+        async def _flush_out() -> None:
+            if not out_buf:
+                return
+            text = " ".join("".join(out_buf).split())
+            out_buf.clear()
+            if text:
+                await self._show("agent", text, kind="GEMINI_LIVE", turn=self._turns)
+
+        async def _pump_mic() -> None:
+            async for event in stream:
+                pcm = event.frame.data.tobytes()
+                self._recorder.start()
+                self._recorder.caller(pcm)
+                frame = self._frontend.process(pcm)
+                self._asr_audio_seconds += _FRAME_MS / 1000.0
+                if self._speaking and (self._uninterruptible or not self._engine.barge_in):
+                    continue
+                if frame.is_speech or frame.peak >= _LOUD_PEAK:
+                    self._asr_speech_seconds += _FRAME_MS / 1000.0
+                with contextlib.suppress(ProviderError):
+                    await session.send_audio(frame.pcm)
+
+        async def _pump_events() -> None:
+            leftover = b""
+            async for event in session.events():
+                if isinstance(event, GeminiLiveAudioChunk):
+                    await _flush_in()
+                    if not self._consent_written and self._consent_task is None:
+                        self._consent_task = asyncio.create_task(self._record_consent(played=True))
+                    self._speaking = True
+                    self._audio_started = True
+                    data = leftover + event.audio
+                    usable = len(data) - len(data) % _TTS_FRAME_BYTES
+                    leftover = data[usable:]
+                    for start in range(0, usable, _TTS_FRAME_BYTES):
+                        await self._play(data[start : start + _TTS_FRAME_BYTES])
+                elif isinstance(event, GeminiLiveInputTranscript):
+                    in_buf.append(event.text)
+                elif isinstance(event, GeminiLiveOutputTranscript):
+                    out_buf.append(event.text)
+                elif isinstance(event, GeminiLiveToolCall):
+                    res = await self._tool_executor.execute(
+                        LlmFunctionCall(name=event.name, args=event.args)
+                    )
+                    await session.send_tool_response(event.call_id, event.name, res.output)
+                elif isinstance(event, GeminiLiveInterrupted):
+                    self._stop_speaking()
+                    leftover = b""
+                    await _flush_out()
+                elif isinstance(event, GeminiLiveTurnComplete):
+                    if leftover:
+                        await self._play(leftover + bytes(-len(leftover) % 2))
+                        leftover = b""
+                    await self._finish_speaking()
+                    await _flush_out()
+                elif isinstance(event, GeminiLiveUsage):
+                    self._llm_input_uncached += event.prompt_tokens
+                    self._llm_output_tokens += event.response_tokens
+                elif isinstance(event, GeminiLiveClosed):
+                    self._end(f"Gemini Live closed ({event.code}: {event.reason})")
+                    return
+
+        await session.send_text(
+            "The call just connected. Greet the caller naturally now using this "
+            f"opening line: {greeting_text}",
+            end_of_turn=True,
+        )
+        mic_task = asyncio.create_task(_pump_mic())
+        evt_task = asyncio.create_task(_pump_events())
+        try:
+            done, pending = await asyncio.wait([mic_task, evt_task], return_when=asyncio.FIRST_COMPLETED)
+            for p in pending:
+                p.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for d in done:
+                if not d.cancelled() and d.exception() is not None:
+                    raise d.exception()  # type: ignore[misc]
+        finally:
+            mic_task.cancel()
+            evt_task.cancel()
+            await asyncio.gather(mic_task, evt_task, return_exceptions=True)
+            await stream.aclose()
+            await session.aclose()
+            if owns_client:
+                await client.aclose()
+
     async def _play(self, pcm: bytes) -> None:
         await self._may_play.wait()
+        if self._ambient.enabled:
+            rem = len(pcm) % _TTS_FRAME_BYTES
+            aligned = pcm + (bytes(_TTS_FRAME_BYTES - rem) if rem else b"")
+            self._speech_done.clear()
+            for start in range(0, len(aligned), _TTS_FRAME_BYTES):
+                self._speech_queue.append(aligned[start : start + _TTS_FRAME_BYTES])
+            if len(self._speech_queue) > 25:
+                self._queue_space.clear()
+                while len(self._speech_queue) > 25 and not self._ended.is_set():
+                    await self._queue_space.wait()
+            return
         self._recorder.agent(pcm)
         await self._source.capture_frame(rtc.AudioFrame(pcm, TTS_SAMPLE_RATE, 1, len(pcm) // 2))
 
     def _stop_speaking(self) -> None:
         """Drop whatever the agent has not said yet."""
-        self._source.clear_queue()
+        if self._ambient.enabled:
+            self._speech_queue.clear()
+            self._queue_space.set()
+            self._speech_done.set()
+        else:
+            self._source.clear_queue()
         self._speaking = False
         self._held_at = None
         self._may_play.set()
@@ -1388,7 +1637,12 @@ class CallSession:
         if not self._speaking:
             return
         try:
-            await self._source.wait_for_playout()
+            if self._ambient.enabled:
+                while not self._speech_done.is_set() and not self._ended.is_set():
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(self._speech_done.wait(), timeout=0.2)
+            else:
+                await self._source.wait_for_playout()
             if self._uninterruptible or not self._engine.barge_in:
                 await asyncio.sleep(_LISTEN_AGAIN_DELAY_S)
         finally:

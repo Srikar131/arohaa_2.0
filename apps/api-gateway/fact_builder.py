@@ -8,6 +8,7 @@ validated against ``FactGraphV2`` and carrying ``entity_price_map``, ``policy_cl
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -181,7 +182,63 @@ def _build_prompt_prefix(
     return "\n".join(lines) + "\n"
 
 
-def manual_form_source(canonical_json: Any, compiled_prompt_prefix: Any) -> dict[str, Any]:
+def _normalize_offers(raw_offers: Any) -> list[dict[str, Any]]:
+    if isinstance(raw_offers, str) and raw_offers.strip().startswith("["):
+        try:
+            raw_offers = json.loads(raw_offers)
+        except ValueError:
+            return []
+    if not isinstance(raw_offers, Sequence) or isinstance(raw_offers, (str, bytes)):
+        return []
+    cleaned: list[dict[str, Any]] = []
+    for raw in raw_offers[:25]:
+        if not isinstance(raw, Mapping):
+            continue
+        title = " ".join(str(raw.get("title") or "").split())[:120]
+        details = " ".join(str(raw.get("details") or "").split())[:300]
+        if not title and not details:
+            continue
+        if not title:
+            title = details[:80]
+        discount_pct: int | None = None
+        raw_pct = raw.get("discount_pct")
+        if raw_pct not in (None, "", False):
+            try:
+                discount_pct = max(0, min(90, int(float(raw_pct))))
+            except (TypeError, ValueError):
+                discount_pct = None
+        promo_code = " ".join(str(raw.get("promo_code") or "").split()).upper()[:40]
+        valid_until = " ".join(str(raw.get("valid_until") or "").split())[:40]
+        is_active = raw.get("is_active", True) is not False
+        cleaned.append(
+            {
+                "title": title,
+                "discount_pct": discount_pct,
+                "promo_code": promo_code,
+                "details": details,
+                "valid_until": valid_until,
+                "is_active": is_active,
+            }
+        )
+    return cleaned
+
+
+def _as_dict(value: Any) -> Mapping[str, Any]:
+    if isinstance(value, Mapping):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, Mapping):
+                return parsed
+        except ValueError:
+            return {}
+    return {}
+
+
+def manual_form_source(
+    canonical_json: Any, compiled_prompt_prefix: Any, fact_map: Any = None
+) -> dict[str, Any]:
     """What the portal's facts form needs to show a saved fact list back to its owner.
 
     The form saves a whole new version each time, so anything it cannot show again would be
@@ -189,7 +246,7 @@ def manual_form_source(canonical_json: Any, compiled_prompt_prefix: Any) -> dict
     the address come from the stored document, and the "about" lines from the prompt page, the
     only place they are kept.
     """
-    document = canonical_json if isinstance(canonical_json, Mapping) else {}
+    document = _as_dict(canonical_json)
     identity = document.get("business_identity")
     identity = identity if isinstance(identity, Mapping) else {}
     address = identity.get("address")
@@ -203,11 +260,221 @@ def manual_form_source(canonical_json: Any, compiled_prompt_prefix: Any) -> dict
             about_lines.append(line[2:].strip())
         elif in_about:
             break
+    fmap = _as_dict(fact_map)
+    offers_entry = fmap.get("FACT.active_offers")
+    raw_offers = offers_entry.get("value") if isinstance(offers_entry, Mapping) else offers_entry
+    offers = _normalize_offers(raw_offers)
     return {
         "persona_name": str(identity.get("ai_persona_name") or ""),
         "primary_language": str(identity.get("primary_language") or ""),
         "address": {key: str(address.get(key) or "") for key in ("line1", "city", "state", "pincode")},
         "about_lines": about_lines,
+        "offers": offers,
+    }
+
+
+def compute_golden_data_readiness(
+    fact_graph: Mapping[str, Any] | None, *, agents_count: int = 0
+) -> dict[str, Any]:
+    """Evaluate whether a business has complete Golden Data before placing/starting live calls."""
+    if not fact_graph:
+        checks = [
+            {
+                "id": "active_knowledge",
+                "label": "Active Business Fact-Graph",
+                "passed": False,
+                "required": True,
+                "tab": "intake",
+                "hint": "Speak, paste, or enter your business details to create live knowledge.",
+            },
+            {
+                "id": "services_and_prices",
+                "label": "Services & Verified Prices",
+                "passed": False,
+                "required": True,
+                "tab": "catalog",
+                "hint": "Add at least 1 service or product with verified pricing.",
+            },
+            {
+                "id": "business_address",
+                "label": "Business Address & Pincode",
+                "passed": False,
+                "required": True,
+                "tab": "details",
+                "hint": "Add your street, city, state, and 6-digit pincode.",
+            },
+            {
+                "id": "operating_hours",
+                "label": "Operating Hours (IST)",
+                "passed": False,
+                "required": True,
+                "tab": "details",
+                "hint": "Set at least one open window so callers know when you open.",
+            },
+            {
+                "id": "business_overview",
+                "label": "Business Pitch / Overview",
+                "passed": False,
+                "required": True,
+                "tab": "details",
+                "hint": "Add 1-3 short lines describing what makes your business special.",
+            },
+            {
+                "id": "active_offers",
+                "label": "Offers & Promotions",
+                "passed": False,
+                "required": False,
+                "tab": "offers",
+                "hint": "Add active offers/discounts (or leave empty for fixed pricing).",
+            },
+            {
+                "id": "policies",
+                "label": "Policies & FAQs",
+                "passed": False,
+                "required": False,
+                "tab": "policies",
+                "hint": "Add yes/no rules (parking, UPI, home visit, warranty).",
+            },
+        ]
+        return {
+            "ready": False,
+            "score_pct": 0,
+            "missing_required": [c["label"] for c in checks if c["required"]],
+            "missing_recommended": [c["label"] for c in checks if not c["required"]],
+            "checks": checks,
+            "counts": {
+                "services": 0,
+                "active_offers": 0,
+                "policies": 0,
+                "about_lines": 0,
+                "agents": agents_count,
+            },
+        }
+
+    price_map = _as_dict(fact_graph.get("entity_price_map"))
+    hours_map = _as_dict(fact_graph.get("hours_map"))
+    fact_map = _as_dict(fact_graph.get("fact_map"))
+    policy_map = _as_dict(fact_graph.get("policy_claim_map"))
+    form = manual_form_source(
+        fact_graph.get("canonical_json"),
+        fact_graph.get("compiled_prompt_prefix"),
+        fact_map,
+    )
+
+    addr_entry = fact_map.get("FACT.address")
+    addr_val = str(addr_entry.get("value") if isinstance(addr_entry, Mapping) else addr_entry or "")
+    has_address = bool(_PINCODE_RE.search(addr_val[-6:]) and len(addr_val.replace(",", "").strip()) >= 12)
+
+    weekly = _as_dict(hours_map.get("weekly"))
+    has_hours = any(
+        isinstance(v, Sequence) and not isinstance(v, str) and len(v) > 0
+        for v in weekly.values()
+    )
+
+    about_lines = [
+        line
+        for line in (form.get("about_lines") or [])
+        if isinstance(line, str)
+        and "answers customer enquiries in Telugu, Hindi, and English." not in line
+        and "Confirmed prices, timings, and policies are shared directly" not in line
+    ]
+    active_offers = [
+        o for o in (form.get("offers") or []) if isinstance(o, Mapping) and o.get("is_active", True)
+    ]
+    policy_keys = [
+        k for k in policy_map if k != "max_discount_pct" and not str(k).endswith("_details")
+    ]
+
+    checks = [
+        {
+            "id": "active_knowledge",
+            "label": "Active Business Fact-Graph",
+            "passed": True,
+            "required": True,
+            "tab": "intake",
+            "hint": "Active knowledge version is live.",
+        },
+        {
+            "id": "services_and_prices",
+            "label": "Services & Verified Prices",
+            "passed": len(price_map) >= 1,
+            "required": True,
+            "tab": "catalog",
+            "hint": f"{len(price_map)} verified item(s) saved."
+            if price_map
+            else "Add at least 1 service or product with verified pricing.",
+        },
+        {
+            "id": "business_address",
+            "label": "Business Address & Pincode",
+            "passed": has_address,
+            "required": True,
+            "tab": "details",
+            "hint": "Address & 6-digit pincode saved."
+            if has_address
+            else "Add complete street address and 6-digit Indian pincode.",
+        },
+        {
+            "id": "operating_hours",
+            "label": "Operating Hours (IST)",
+            "passed": has_hours,
+            "required": True,
+            "tab": "details",
+            "hint": "Opening & closing hours configured."
+            if has_hours
+            else "Set at least one open window in Business Details & Hours.",
+        },
+        {
+            "id": "business_overview",
+            "label": "Business Pitch / Overview",
+            "passed": len(about_lines) >= 1,
+            "required": True,
+            "tab": "details",
+            "hint": f"{len(about_lines)} custom overview line(s) saved."
+            if about_lines
+            else "Add 1-3 lines in About Your Business so the AI pitches persuasively.",
+        },
+        {
+            "id": "active_offers",
+            "label": "Offers & Promotions",
+            "passed": len(active_offers) >= 1,
+            "required": False,
+            "tab": "offers",
+            "hint": f"{len(active_offers)} active offer(s) ready to pitch."
+            if active_offers
+            else "Recommended: add active seasonal/first-visit offers to boost conversions.",
+        },
+        {
+            "id": "policies",
+            "label": "Policies & FAQs",
+            "passed": len(policy_keys) >= 1,
+            "required": False,
+            "tab": "policies",
+            "hint": f"{len(policy_keys)} policy rule(s) saved."
+            if policy_keys
+            else "Recommended: add FAQs (parking, UPI, home visit, warranty).",
+        },
+    ]
+
+    req_checks = [c for c in checks if c["required"]]
+    rec_checks = [c for c in checks if not c["required"]]
+    req_passed = sum(1 for c in req_checks if c["passed"])
+    rec_passed = sum(1 for c in rec_checks if c["passed"])
+    score_pct = round((req_passed / len(req_checks)) * 80 + (rec_passed / len(rec_checks)) * 20)
+
+    return {
+        "ready": req_passed == len(req_checks),
+        "score_pct": score_pct,
+        "missing_required": [c["label"] for c in req_checks if not c["passed"]],
+        "missing_recommended": [c["label"] for c in rec_checks if not c["passed"]],
+        "checks": checks,
+        "counts": {
+            "services": len(price_map),
+            "active_offers": len(active_offers),
+            "policies": len(policy_keys),
+            "about_lines": len(about_lines),
+            "agents": agents_count,
+        },
     }
 
 
@@ -343,6 +610,13 @@ def build_manual_fact_graph(payload: Mapping[str, Any]) -> CompiledFactBundle:
 
     for lang, line in _DEFAULT_REFUSAL.items():
         fact_map[f"FACT.say_discount_refusal_{_LANG_SUFFIX[lang]}"] = {"fact_type": "TEXT", "value": line}
+
+    offers = _normalize_offers(payload.get("offers"))
+    if offers:
+        fact_map["FACT.active_offers"] = {
+            "fact_type": "TEXT",
+            "value": json.dumps(offers, ensure_ascii=False),
+        }
 
     for idx, raw_pol in enumerate(payload.get("policies") or (), start=1):
         if not isinstance(raw_pol, Mapping):

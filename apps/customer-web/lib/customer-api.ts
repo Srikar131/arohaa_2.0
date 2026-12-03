@@ -98,6 +98,13 @@ export interface AgentVoiceConfig {
   pace?: number;
   barge_in?: boolean;
   silence_ms?: number;
+  guardrail_mode?: "CONVERSATIONAL_GROUNDED" | "STRICT_TEMPLATE";
+  disclose_ai_identity?: boolean;
+  custom_greeting?: string | null;
+  tts_engine?: string;
+  unified_voice?: boolean;
+  ambient_sound?: string;
+  ambient_volume?: number;
 }
 
 export interface LiveToolParameter {
@@ -142,11 +149,31 @@ export interface VoiceCatalogEntry {
   name: string;
   gender: "male" | "female";
   style: string;
+  engine?: string;
+  multilingual?: boolean;
+}
+
+export interface AmbientPresetItem {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface WorkerTtsEngineItem {
+  id: string;
+  label: string;
+  model: string;
+  india: boolean;
+  available: boolean;
+  reason?: string | null;
+  voices: Record<string, Array<{ id: string; name: string; note?: string }>>;
 }
 
 export interface VoiceCatalogResponse {
   voices: Record<string, VoiceCatalogEntry[]>;
   presets: Record<"male" | "female", { gender: "male" | "female"; voices: Record<string, string> }>;
+  engines?: WorkerTtsEngineItem[];
+  ambient_presets?: AmbientPresetItem[];
 }
 
 export type EntityPriceEntry =
@@ -160,6 +187,73 @@ export type EntityPriceEntry =
       duration_mins?: number;
       negotiable?: boolean;
     };
+
+export interface ActiveOfferInput {
+  title: string;
+  discount_pct?: number | null;
+  promo_code?: string;
+  details: string;
+  valid_until?: string;
+  is_active: boolean;
+}
+
+export interface KnowledgeReadinessCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+  required: boolean;
+  tab: "intake" | "catalog" | "offers" | "details" | "policies";
+  hint: string;
+}
+
+export interface KnowledgeReadiness {
+  ready: boolean;
+  score_pct: number;
+  missing_required: string[];
+  missing_recommended: string[];
+  checks: KnowledgeReadinessCheck[];
+  counts: {
+    services: number;
+    active_offers: number;
+    policies: number;
+    about_lines: number;
+    agents: number;
+  };
+}
+
+export interface ExtractedBusinessDraft {
+  brand_name: string;
+  persona_name: string;
+  primary_language: "te-IN" | "hi-IN" | "en-IN";
+  business_phone: string;
+  address: {
+    line1: string;
+    city: string;
+    state: string;
+    pincode: string;
+  };
+  open_time: string;
+  close_time: string;
+  sunday_open: boolean;
+  items: Array<{
+    name: string;
+    price_inr: number;
+    min_price_inr?: number | null;
+    max_price_inr?: number | null;
+    duration_mins?: number | null;
+    synonyms?: string[];
+  }>;
+  offers: ActiveOfferInput[];
+  policies: Array<{
+    key: string;
+    decision: "yes" | "no" | "escalate";
+    sentence_en: string;
+  }>;
+  bargaining_policy: "ZERO_DISCOUNT" | "ALLOW_UP_TO_X_PCT";
+  max_discount_pct: number;
+  about_lines: string[];
+  missing_questions: string[];
+}
 
 export interface FactGraphVersion {
   fact_graph_id: string;
@@ -352,6 +446,15 @@ export interface LeadItem {
   call_status: string | null;
   duration_seconds: number | null;
   created_at: string;
+  agent_id?: string | null;
+  direction?: string | null;
+  outcome?: string | null;
+  qualification_score?: number | null;
+  summary_en?: string | null;
+  next_action?: string | null;
+  sentiment?: string | null;
+  captured_slots?: Record<string, unknown>;
+  dynamic_session_facts?: Record<string, unknown>;
 }
 
 export async function registerBusiness(
@@ -659,6 +762,9 @@ export const deleteAgent = (agentId: string) =>
 export const listFactGraphs = async () =>
   (await customerFetch<{ fact_graphs: FactGraphVersion[] }>("/fact-graphs")).fact_graphs;
 
+export const getKnowledgeReadiness = () =>
+  customerFetch<KnowledgeReadiness>("/knowledge/readiness");
+
 export const createManualFactGraph = (body: Record<string, unknown>) =>
   customerFetch<FactGraphVersion>("/fact-graphs/manual", {
     method: "POST",
@@ -786,10 +892,27 @@ export interface TelephonyOverview {
   byoc_trunks: ByocTrunkItem[];
 }
 
+export interface ForwardingDiagnostics {
+  owner_mobile_e164: string | null;
+  carrier_operator: string | null;
+  forwarding_setup_method: string | null;
+  forwarding_verified: boolean;
+  forwarding_agent_id: string | null;
+  forwarding_agent_name: string | null;
+  shared_ingress_did: string | null;
+  diverted_calls_total: number;
+  diverted_calls_resolved: number;
+  last_diverted_call_at: string | null;
+  ready_to_receive: boolean;
+}
+
 export const listNumbers = async () =>
   (await customerFetch<{ numbers: NumberInventoryItem[] }>("/numbers")).numbers;
 
 export const getTelephonyOverview = () => customerFetch<TelephonyOverview>("/numbers");
+
+export const getForwardingDiagnostics = () =>
+  customerFetch<ForwardingDiagnostics>("/numbers/forwarding-status");
 
 export const claimPoolNumber = (body: { number_id: string; agent_id?: string | null }) =>
   customerFetch<NumberInventoryItem>("/numbers/claim", {

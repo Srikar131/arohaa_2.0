@@ -7,6 +7,7 @@ import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/comp
 import {
   claimPoolNumber,
   configureForwarding,
+  getForwardingDiagnostics,
   getMe,
   getTelephonyOverview,
   listAgents,
@@ -15,7 +16,7 @@ import {
   submitKyc,
   updateNumberAgent,
 } from "@/lib/customer-api";
-import { formatRupeesFromPaise } from "@/lib/format";
+import { formatDateTimeIST, formatRupeesFromPaise } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -147,15 +148,19 @@ export default async function NumbersPage({
   const { tab: rawTab, error, saved } = await searchParams;
   const tab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "active";
 
-  const [overviewRes, agentsRes, meRes] = await Promise.all([
+  const [overviewRes, agentsRes, meRes, fwdDiagRes] = await Promise.all([
     tryLoad(() => getTelephonyOverview()),
     tryLoad(() => listAgents()),
     tryLoad(() => getMe()),
+    tab === "forward"
+      ? tryLoad(() => getForwardingDiagnostics())
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const overview = overviewRes.data;
   const agents = agentsRes.data ?? [];
   const me = meRes.data;
+  const fwdDiag = fwdDiagRes.data;
   const assigned = overview?.assigned_numbers ?? [];
   const pool = overview?.available_pool ?? [];
   const forwarding = overview?.forwarding;
@@ -433,61 +438,124 @@ export default async function NumbersPage({
       ) : null}
 
       {tab === "forward" ? (
-        <section className="card" style={{ display: "grid", gap: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>Forward Your Existing Business Mobile</h2>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            Keep your customer-facing mobile number. Under Indian DoT rules, activate Conditional Call Forwarding
-            (When Busy / Unanswered) inside your Phone app settings or carrier app (MyJio / Airtel Thanks / Vi) to:
-          </p>
+        <div style={{ display: "grid", gap: 16 }}>
+          <section className="card" style={{ display: "grid", gap: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 16 }}>Forward Your Existing Business Mobile</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Keep your customer-facing mobile number. Under Indian DoT rules, activate Conditional Call Forwarding
+              (When Busy / Unanswered) inside your Phone app settings or carrier app (MyJio / Airtel Thanks / Vi) to:
+            </p>
 
-          <CopyDidBox didNumber={forwarding?.shared_ingress_did ?? "+914047362900"} />
+            <CopyDidBox didNumber={forwarding?.shared_ingress_did ?? "+914047362900"} />
 
-          <div className="muted" style={{ fontSize: 13 }}>
-            <strong>3-Tap Guide:</strong> Phone App → Settings → Calling Accounts / Call Forwarding → Forward when
-            busy / unanswered → paste{" "}
-            <span className="mono">{forwarding?.shared_ingress_did ?? "+914047362900"}</span>.
-          </div>
-
-          <form action={saveForwardingAction} style={{ display: "grid", gap: 12 }}>
-            <div className="form-grid">
-              <label className="field">
-                <span>Mobile Carrier</span>
-                <select name="carrier_operator" defaultValue={forwarding?.carrier_operator ?? "JIO"}>
-                  <option value="JIO">Jio</option>
-                  <option value="AIRTEL">Airtel</option>
-                  <option value="VI">Vi (Vodafone Idea)</option>
-                  <option value="BSNL">BSNL</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Setup Method</span>
-                <select
-                  name="forwarding_setup_method"
-                  defaultValue={forwarding?.forwarding_setup_method ?? "NATIVE_OS_SETTINGS"}
-                >
-                  <option value="NATIVE_OS_SETTINGS">Phone Call Settings (Android / iOS)</option>
-                  <option value="CARRIER_APP">MyJio / Airtel Thanks / Vi App</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>AI Receptionist Answering Forwarded Calls</span>
-                <select name="agent_id" defaultValue={forwarding?.forwarding_agent_id ?? ""}>
-                  <option value="">Default Active Employee</option>
-                  {agents.map((a) => (
-                    <option key={a.agent_id} value={a.agent_id}>
-                      {a.persona_name} — {a.name} ({a.primary_language})
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className="muted" style={{ fontSize: 13 }}>
+              <strong>3-Tap Guide:</strong> Phone App → Settings → Calling Accounts / Call Forwarding → Forward when
+              busy / unanswered → paste{" "}
+              <span className="mono">{forwarding?.shared_ingress_did ?? "+914047362900"}</span>.
             </div>
-            <div>
-              <button className="btn btn-primary" type="submit">
-                Save Forwarding Settings
-              </button>
+
+            <form action={saveForwardingAction} style={{ display: "grid", gap: 12 }}>
+              <div className="form-grid">
+                <label className="field">
+                  <span>Mobile Carrier</span>
+                  <select name="carrier_operator" defaultValue={forwarding?.carrier_operator ?? "JIO"}>
+                    <option value="JIO">Jio</option>
+                    <option value="AIRTEL">Airtel</option>
+                    <option value="VI">Vi (Vodafone Idea)</option>
+                    <option value="BSNL">BSNL</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Setup Method</span>
+                  <select
+                    name="forwarding_setup_method"
+                    defaultValue={forwarding?.forwarding_setup_method ?? "NATIVE_OS_SETTINGS"}
+                  >
+                    <option value="NATIVE_OS_SETTINGS">Phone Call Settings (Android / iOS)</option>
+                    <option value="CARRIER_APP">MyJio / Airtel Thanks / Vi App</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>AI Receptionist Answering Forwarded Calls</span>
+                  <select name="agent_id" defaultValue={forwarding?.forwarding_agent_id ?? ""}>
+                    <option value="">Default Active Employee</option>
+                    {agents.map((a) => (
+                      <option key={a.agent_id} value={a.agent_id}>
+                        {a.persona_name} — {a.name} ({a.primary_language})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div>
+                <button className="btn btn-primary" type="submit">
+                  Save Forwarding Settings
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="card" style={{ display: "grid", gap: 12 }}>
+            <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 15 }}>Call Forwarding Live Diagnostics</h3>
+              <StatusPill
+                status={
+                  (fwdDiag?.forwarding_verified ?? forwarding?.forwarding_verified)
+                    ? "VERIFIED"
+                    : "PENDING_FIRST_CALL"
+                }
+              />
             </div>
-          </form>
-        </section>
+
+            <div className="kpi-grid">
+              <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--border)" }}>
+                <div className="muted" style={{ fontSize: 12 }}>Owner Mobile (Diversion Key)</div>
+                <strong className="mono">{fwdDiag?.owner_mobile_e164 ?? forwarding?.owner_mobile_e164 ?? "Not set"}</strong>
+              </div>
+              <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--border)" }}>
+                <div className="muted" style={{ fontSize: 12 }}>Assigned Inbound Receptionist</div>
+                <strong>{fwdDiag?.forwarding_agent_name ?? "Default Active Employee"}</strong>
+              </div>
+              <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--border)" }}>
+                <div className="muted" style={{ fontSize: 12 }}>Diverted Calls Handled</div>
+                <strong>
+                  {fwdDiag?.diverted_calls_total ?? 0} total ({fwdDiag?.diverted_calls_resolved ?? 0} resolved)
+                </strong>
+              </div>
+              <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--border)" }}>
+                <div className="muted" style={{ fontSize: 12 }}>Last Forwarded Call (IST)</div>
+                <strong className="mono">
+                  {fwdDiag?.last_diverted_call_at ? formatDateTimeIST(fwdDiag.last_diverted_call_at) : "None yet"}
+                </strong>
+              </div>
+            </div>
+
+            {(() => {
+              const did = (forwarding?.shared_ingress_did ?? "+914047362900").replace(/\s+/g, "");
+              const did10 = did.startsWith("+91") ? did.slice(3) : did;
+              const carrier = (fwdDiag?.carrier_operator ?? forwarding?.carrier_operator ?? "JIO").toUpperCase();
+              const isJio = carrier === "JIO";
+              return (
+                <div style={{ padding: 12, borderRadius: 8, border: "1px solid var(--border)", fontSize: 13, display: "grid", gap: 6 }}>
+                  <strong>Quick Carrier Dial Codes ({carrier})</strong>
+                  <div className="mono" style={{ fontSize: 12 }}>
+                    Always forward: <strong>{isJio ? `*401*${did10}` : `**21*${did}#`}</strong>
+                    {" · "}When busy: <strong>{isJio ? `*405*${did10}` : `**67*${did}#`}</strong>
+                    {" · "}When unanswered: <strong>{isJio ? `*403*${did10}` : `**61*${did}#`}</strong>
+                    {" · "}Turn off: <strong>{isJio ? "*413" : "##002#"}</strong>
+                  </div>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    <strong>3-Step Live Check:</strong> (1) Dial the forwarding code from your registered business mobile{" "}
+                    <span className="mono">{fwdDiag?.owner_mobile_e164 ?? forwarding?.owner_mobile_e164 ?? ""}</span>.{" "}
+                    (2) Ring that mobile from a friend&apos;s phone so the carrier diverts the call via SIP{" "}
+                    <code>Diversion</code>/<code>History-Info</code>. (3) Once your AI receptionist answers, status flips to{" "}
+                    <strong>VERIFIED</strong> automatically.
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
+        </div>
       ) : null}
 
       {tab === "byoc" ? (

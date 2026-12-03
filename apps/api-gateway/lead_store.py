@@ -230,7 +230,23 @@ class LeadStore:
                 agent_uuid = uuid.UUID(raw_agent_id.strip())
             except ValueError as err:
                 raise LeadRejectedError("agent_id must be a valid UUID") from err
-        facts = json.dumps({"note": note} if note else {}, ensure_ascii=False)
+        merged_facts: dict[str, Any] = {}
+        raw_facts = body.get("dynamic_session_facts")
+        if isinstance(raw_facts, dict):
+            for k, v in list(raw_facts.items())[:20]:
+                key = str(k).strip()[:64]
+                if not key:
+                    continue
+                if isinstance(v, str):
+                    merged_facts[key] = v.strip()[:300]
+                elif isinstance(v, (int, float, bool)) or v is None:
+                    merged_facts[key] = v
+        raw_lang = body.get("language_preference")
+        if isinstance(raw_lang, str) and raw_lang.strip() in {"te-IN", "hi-IN", "en-IN"}:
+            merged_facts["language_preference"] = raw_lang.strip()
+        if note:
+            merged_facts["note"] = note
+        facts = json.dumps(merged_facts, ensure_ascii=False)
         pool = await self._get_pool()
         async with pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))

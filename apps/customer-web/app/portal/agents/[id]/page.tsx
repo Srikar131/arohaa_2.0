@@ -67,14 +67,27 @@ async function saveScriptAction(form: FormData) {
   const personaName = String(form.get("persona_name") ?? "").trim();
   const role = String(form.get("role") ?? "SPEED_TO_LEAD").trim();
   const instructions = String(form.get("system_instructions") ?? "").trim();
+  const discloseAi = form.get("disclose_ai_identity") === "on";
+  const customGreeting = String(form.get("custom_greeting") ?? "").trim();
+  const guardrailRaw = String(form.get("guardrail_mode") ?? "CONVERSATIONAL_GROUNDED").trim().toUpperCase();
+  const guardrailMode =
+    guardrailRaw === "STRICT_TEMPLATE" ? "STRICT_TEMPLATE" : "CONVERSATIONAL_GROUNDED";
   if (!id || !name || !personaName) {
     redirect(`/portal/agents/${encodeURIComponent(id)}?tab=script&error=Title%20and%20name%20are%20required.`);
   }
+  const existing = await getAgent(id);
+  const nextVoiceConfig: Record<string, unknown> = {
+    ...(existing.voice_config ?? {}),
+    disclose_ai_identity: discloseAi,
+    custom_greeting: customGreeting || null,
+    guardrail_mode: guardrailMode,
+  };
   await updateAgent(id, {
     name,
     persona_name: personaName,
     role,
     system_instructions: instructions,
+    voice_config: nextVoiceConfig,
   });
   revalidatePath(`/portal/agents/${id}`);
   redirect(`/portal/agents/${encodeURIComponent(id)}?tab=script&saved=script`);
@@ -426,11 +439,6 @@ export default async function AgentWorkspacePage({
       {tab === "script" ? (
         <form action={saveScriptAction} className="card" style={{ display: "grid", gap: 14 }}>
           <input type="hidden" name="agent_id" value={agent.agent_id} />
-          <div className="notice" style={{ marginBottom: 0 }}>
-            <strong>Automatic AI Disclosure:</strong> Every call opens by introducing {agent.persona_name} as{" "}
-            {me?.spoken_brand_name ?? "your business"}&apos;s AI assistant in{" "}
-            <strong>{agent.primary_language}</strong>.
-          </div>
           <div className="form-grid">
             <label className="field">
               <span>Job Title</span>
@@ -451,7 +459,37 @@ export default async function AgentWorkspacePage({
                 <option value="FEEDBACK_RECOVERY">Feedback &amp; Recovery</option>
               </select>
             </label>
+            <label className="field">
+              <span>Conversation Mode</span>
+              <select
+                name="guardrail_mode"
+                defaultValue={agent.voice_config?.guardrail_mode ?? "CONVERSATIONAL_GROUNDED"}
+              >
+                <option value="CONVERSATIONAL_GROUNDED">
+                  Natural Persuasive Sales &amp; Support (Fact-Guarded)
+                </option>
+                <option value="STRICT_TEMPLATE">Strict Fixed Templates Only (Regulated)</option>
+              </select>
+            </label>
           </div>
+          <label className="field">
+            <span>Custom Opening Greeting (Optional — supports {"{brand}"} and {"{persona}"})</span>
+            <input
+              name="custom_greeting"
+              defaultValue={agent.voice_config?.custom_greeting ?? ""}
+              placeholder={`Leave blank for natural role-aware greeting as ${agent.persona_name} from ${me?.spoken_brand_name ?? "your business"}`}
+            />
+          </label>
+          <label className="row" style={{ gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              name="disclose_ai_identity"
+              defaultChecked={agent.voice_config?.disclose_ai_identity !== false}
+            />
+            <span>
+              Disclose AI identity in the opening greeting (uncheck for a natural human-style business intro)
+            </span>
+          </label>
           <VoiceTextarea
             label={`Conversation Guide & Call Script (${agent.primary_language})`}
             name="system_instructions"

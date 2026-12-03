@@ -9,6 +9,7 @@ import {
   activateFactGraph,
   createManualFactGraph,
   extractEntityPrice,
+  getKnowledgeReadiness,
   getMe,
   ingestWebsiteUrl,
   listFactGraphs,
@@ -96,6 +97,16 @@ async function saveManualFactsAction(form: FormData) {
 
   const items = parseItemsText(String(form.get("items_text") ?? ""));
   const policies = parsePoliciesText(String(form.get("policies_text") ?? ""));
+  let offers: Array<Record<string, unknown>> = [];
+  const rawOffersJson = String(form.get("offers_json") ?? "").trim();
+  if (rawOffersJson) {
+    try {
+      const parsed = JSON.parse(rawOffersJson);
+      if (Array.isArray(parsed)) offers = parsed;
+    } catch {
+      offers = [];
+    }
+  }
   const aboutLines = String(form.get("about_text") ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -118,6 +129,7 @@ async function saveManualFactsAction(form: FormData) {
       schedule,
       items,
       policies,
+      offers,
       bargaining_policy: String(form.get("bargaining_policy") ?? "ZERO_DISCOUNT"),
       max_discount_pct: Number(form.get("max_discount_pct") ?? 0) || 0,
       callback_sla_minutes: Number(form.get("callback_sla_minutes") ?? 60) || 60,
@@ -171,11 +183,16 @@ async function activateAction(form: FormData) {
 export default async function KnowledgePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; welcome?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; welcome?: string; tab?: string }>;
 }) {
-  const { error, saved, welcome } = await searchParams;
-  const [loaded, meRes] = await Promise.all([tryLoad(() => listFactGraphs()), tryLoad(() => getMe())]);
+  const { error, saved, welcome, tab } = await searchParams;
+  const [loaded, meRes, readinessRes] = await Promise.all([
+    tryLoad(() => listFactGraphs()),
+    tryLoad(() => getMe()),
+    tryLoad(() => getKnowledgeReadiness()),
+  ]);
   const me = meRes.data;
+  const readiness = readinessRes.data;
   const activeGraph = (loaded.data ?? []).find((g) => g.status === "ACTIVE") ?? (loaded.data ?? [])[0];
   const initialItems: CatalogItemRow[] = activeGraph
     ? Object.entries(activeGraph.entity_price_map ?? {}).map(([key, val]) => {
@@ -228,6 +245,8 @@ export default async function KnowledgePage({
         hasActiveFacts={me?.active_fact_version !== null}
         initialItems={initialItems}
         initial={factFormInitial(activeGraph)}
+        readiness={readiness}
+        initialTab={tab}
         saveManualFactsAction={saveManualFactsAction}
       />
 

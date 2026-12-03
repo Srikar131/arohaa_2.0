@@ -416,12 +416,30 @@ class StreamingAsrProvider(ProviderAdapter, Protocol):
 # ---------------------------------------------------------------------------------------------------
 
 SARVAM_TTS_MODEL: Final = "bulbul:v4-flash"
+SARVAM_TTS_V3_MODEL: Final = "bulbul:v3"
+SARVAM_TTS_MODELS: Final = frozenset({SARVAM_TTS_MODEL, SARVAM_TTS_V3_MODEL})
 SARVAM_TTS_MAX_TEXT_CHARS: Final = 2500
 SARVAM_TTS_SAMPLE_RATES: Final = frozenset({8000, 16000, 22050, 24000})
 
 # FR-08 scope notes: pinned snapshot, opt-in Call Lab and Voice R&D only, never a failover path.
 CARTESIA_TTS_MODEL: Final = "sonic-3.6-2026-08-27"
 CARTESIA_TTS_SAMPLE_RATES: Final = frozenset({8000, 16000, 22050, 24000, 44100, 48000})
+
+ELEVENLABS_TTS_MODEL: Final = "eleven_flash_v2_5"
+ELEVENLABS_TTS_MODELS: Final = frozenset({ELEVENLABS_TTS_MODEL, "eleven_multilingual_v2"})
+
+GEMINI_LIVE_DEFAULT_MODEL: Final = "gemini-live-2.5-flash-native-audio"
+GEMINI_LIVE_MODELS: Final = frozenset({GEMINI_LIVE_DEFAULT_MODEL, "gemini-2.0-flash-live-preview-04-09"})
+GEMINI_LIVE_VOICES: Final[tuple[str, ...]] = (
+    "Aoede",
+    "Kore",
+    "Puck",
+    "Charon",
+    "Fenrir",
+    "Leda",
+    "Orus",
+    "Zephyr",
+)
 
 TtsCodec = Literal["wav", "linear16", "mulaw", "alaw", "pcm_s16le", "pcm_mulaw", "pcm_alaw"]
 

@@ -490,19 +490,6 @@ async def add_lead(request: Request, store: Store, body: Annotated[dict[str, Any
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
 
 
-@router.post("/api-keys", status_code=status.HTTP_201_CREATED)
-async def create_api_key(
-    request: Request, store: Store, body: Annotated[dict[str, Any], Body()]
-) -> dict[str, Any]:
-    """A key a business's systems send leads with. The key is in this answer and nowhere else."""
-    tenant_id = await _tenant(store, body.get("tenant"))
-    lead_store: LeadStore = request.app.state.lead_store
-    try:
-        return await lead_store.create_key(tenant_id, str(body.get("name", "")))
-    except LeadRejectedError as error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
-
-
 @router.get("/calls/{call_id}/recording")
 async def recording(request: Request, store: Store, call_id: uuid.UUID) -> FileResponse:
     path = recording_file(await store.recording_uri(call_id), request.app.state.settings.recordings_dir)

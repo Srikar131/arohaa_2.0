@@ -26,6 +26,11 @@ CRM_PROVIDERS: frozenset[str] = frozenset(
         "FRESHDESK",
         "PRACTO",
         "HEALTHPLIX",
+        "GENERIC_WEBHOOK",
+        "GOOGLE_SHEETS",
+        "WEBSITE_WIDGET",
+        "META_LEAD_ADS",
+        "INDIAMART",
     }
 )
 
@@ -307,6 +312,248 @@ def normalize_crm_payload(
             },
         )
 
+    if upper == "GENERIC_WEBHOOK":
+        phone = normalize_indian_phone(
+            _first_non_empty(
+                payload.get("phone"),
+                payload.get("mobile"),
+                payload.get("phone_number"),
+                payload.get("customer_phone"),
+                payload.get("contact"),
+            )
+        )
+        name = _first_non_empty(
+            payload.get("name"),
+            payload.get("customer_name"),
+            payload.get("full_name"),
+            payload.get("lead_name"),
+        ) or "Customer"
+        interest = _first_non_empty(
+            payload.get("service"),
+            payload.get("service_interested"),
+            payload.get("interest"),
+            payload.get("course"),
+            payload.get("product"),
+            payload.get("topic"),
+        )
+        objective = _first_non_empty(
+            payload.get("call_objective"),
+            payload.get("objective"),
+            payload.get("note"),
+            payload.get("notes"),
+            payload.get("message"),
+        ) or (
+            f"Follow up immediately on enquiry for {interest}."
+            if interest
+            else "Follow up on inbound lead webhook."
+        )
+        lang = _first_non_empty(
+            payload.get("language_preference"), payload.get("language"), payload.get("lang")
+        )
+        return NormalizedCrmLead(
+            provider=upper,
+            phone_e164=phone,
+            customer_name=name,
+            call_objective=objective,
+            language_preference=lang or default_language,
+            source_lead_id=_first_non_empty(str(payload.get("lead_id") or payload.get("id") or "")),
+            dynamic_session_facts={
+                "crm_provider": upper,
+                "customer_name": name,
+                "interest": interest or "",
+                "source_tag": _first_non_empty(payload.get("source"), payload.get("utm_source")) or "webhook",
+            },
+        )
+
+    if upper == "GOOGLE_SHEETS":
+        row = _as_map(payload.get("row")) or _as_map(payload.get("values")) or payload
+        phone = normalize_indian_phone(
+            _first_non_empty(
+                row.get("phone"),
+                row.get("Phone"),
+                row.get("mobile"),
+                row.get("Mobile"),
+                row.get("phone_number"),
+                payload.get("phone"),
+            )
+        )
+        name = _first_non_empty(
+            row.get("name"),
+            row.get("Name"),
+            row.get("customer_name"),
+            row.get("full_name"),
+            payload.get("name"),
+        ) or "Customer"
+        interest = _first_non_empty(
+            row.get("service"),
+            row.get("Service"),
+            row.get("interest"),
+            row.get("note"),
+            row.get("Note"),
+            row.get("notes"),
+            payload.get("note"),
+        )
+        sheet_name = (
+            _first_non_empty(payload.get("sheet_name"), payload.get("spreadsheet_name")) or "Lead Sheet"
+        )
+        lang = _first_non_empty(
+            row.get("language"), payload.get("language_preference"), payload.get("language")
+        )
+        return NormalizedCrmLead(
+            provider=upper,
+            phone_e164=phone,
+            customer_name=name,
+            call_objective=(
+                f"Call new row from Google Sheet ({sheet_name}): {interest}."
+                if interest
+                else f"Reach out immediately to new lead added in {sheet_name}."
+            ),
+            language_preference=lang or default_language,
+            source_lead_id=_first_non_empty(str(payload.get("row_id") or payload.get("row_number") or "")),
+            dynamic_session_facts={
+                "crm_provider": upper,
+                "sheet_name": sheet_name,
+                "customer_name": name,
+                "interest": interest or "",
+            },
+        )
+
+    if upper == "WEBSITE_WIDGET":
+        phone = normalize_indian_phone(
+            _first_non_empty(payload.get("phone"), payload.get("mobile"), payload.get("phone_number"))
+        )
+        name = (
+            _first_non_empty(
+                payload.get("name"),
+                payload.get("visitor_name"),
+                payload.get("full_name"),
+                payload.get("customer_name"),
+            )
+            or "Website Visitor"
+        )
+        topic = _first_non_empty(
+            payload.get("service"), payload.get("product"), payload.get("interest"), payload.get("page_title")
+        )
+        message = _first_non_empty(payload.get("message"), payload.get("note"), payload.get("query"))
+        page_url = _first_non_empty(payload.get("page_url"), payload.get("url")) or ""
+        lang = _first_non_empty(payload.get("language"), payload.get("language_preference"))
+        return NormalizedCrmLead(
+            provider=upper,
+            phone_e164=phone,
+            customer_name=name,
+            call_objective=(
+                f"Instant website callback for {topic or 'visitor inquiry'}"
+                + (f": {message}" if message else ".")
+            ),
+            language_preference=lang or default_language,
+            source_lead_id=_first_non_empty(str(payload.get("session_id") or payload.get("id") or "")),
+            dynamic_session_facts={
+                "crm_provider": upper,
+                "customer_name": name,
+                "interest": topic or "",
+                "page_url": page_url,
+                "utm_source": _first_non_empty(payload.get("utm_source")) or "website",
+            },
+        )
+
+    if upper == "META_LEAD_ADS":
+        mapped_fields: dict[str, str] = {}
+        raw_field_data = payload.get("field_data")
+        if isinstance(raw_field_data, list):
+            for entry in raw_field_data:
+                if not isinstance(entry, Mapping):
+                    continue
+                fname = str(entry.get("name") or "").strip().lower()
+                vals = entry.get("values")
+                fval = ""
+                if isinstance(vals, list) and vals:
+                    fval = str(vals[0] or "").strip()
+                elif isinstance(entry.get("value"), str):
+                    fval = entry["value"].strip()
+                if fname and fval:
+                    mapped_fields[fname] = fval
+        phone = normalize_indian_phone(
+            _first_non_empty(
+                mapped_fields.get("phone_number"),
+                mapped_fields.get("phone"),
+                mapped_fields.get("mobile"),
+                payload.get("phone_number"),
+                payload.get("phone"),
+                payload.get("mobile"),
+            )
+        )
+        name = _first_non_empty(
+            mapped_fields.get("full_name"),
+            mapped_fields.get("name"),
+            payload.get("full_name"),
+            payload.get("name"),
+        ) or _full_name(mapped_fields.get("first_name"), mapped_fields.get("last_name"))
+        campaign = _first_non_empty(
+            payload.get("campaign_name"), payload.get("ad_name"), payload.get("form_name")
+        )
+        interest = _first_non_empty(
+            mapped_fields.get("service"),
+            mapped_fields.get("course"),
+            mapped_fields.get("interest"),
+            payload.get("note"),
+        )
+        lang = _first_non_empty(mapped_fields.get("language"), payload.get("language_preference"))
+        return NormalizedCrmLead(
+            provider=upper,
+            phone_e164=phone,
+            customer_name=name,
+            call_objective=(
+                "Call Meta Lead Ad respondent"
+                + (f" ({campaign})" if campaign else "")
+                + (f" interested in {interest}." if interest else " and qualify interest.")
+            ),
+            language_preference=lang or default_language,
+            source_lead_id=_first_non_empty(str(payload.get("leadgen_id") or payload.get("id") or "")),
+            dynamic_session_facts={
+                "crm_provider": upper,
+                "customer_name": name,
+                "campaign_name": campaign or "",
+                "interest": interest or "",
+            },
+        )
+
+    if upper == "INDIAMART":
+        resp = _as_map(payload.get("RESPONSE")) or payload
+        phone = normalize_indian_phone(
+            _first_non_empty(
+                resp.get("SENDER_MOBILE"),
+                resp.get("SENDER_MOBILE_ALT"),
+                resp.get("phone"),
+                payload.get("mobile"),
+            )
+        )
+        name = _first_non_empty(
+            resp.get("SENDER_NAME"), resp.get("SENDER_COMPANY"), payload.get("name")
+        ) or "Buyer"
+        product = _first_non_empty(
+            resp.get("QUERY_PRODUCT_NAME"), resp.get("SUBJECT"), payload.get("product")
+        ) or "product enquiry"
+        msg = _first_non_empty(resp.get("QUERY_MESSAGE"), payload.get("message"))
+        city = _first_non_empty(resp.get("SENDER_CITY"), resp.get("SENDER_STATE"))
+        return NormalizedCrmLead(
+            provider=upper,
+            phone_e164=phone,
+            customer_name=name,
+            call_objective=(
+                f"Respond immediately to IndiaMART buyer enquiry for {product}"
+                + (f" from {city}" if city else "")
+                + (f": {msg}" if msg else ".")
+            ),
+            language_preference=str(payload.get("language") or default_language),
+            source_lead_id=_first_non_empty(str(resp.get("UNIQUE_QUERY_ID") or payload.get("id") or "")),
+            dynamic_session_facts={
+                "crm_provider": upper,
+                "customer_name": name,
+                "product": product,
+                "city": city or "",
+            },
+        )
+
     # HEALTHPLIX
     patient = _as_map(payload.get("patient")) or payload
     phone = normalize_indian_phone(
@@ -457,6 +704,8 @@ class CrmWebhookService:
             "language_preference": normalized.language_preference,
             "dynamic_session_facts": normalized.dynamic_session_facts,
         }
+        if isinstance(raw_agent_id, str) and raw_agent_id.strip():
+            lead_payload["agent_id"] = raw_agent_id.strip()
         lead_info = await dispatch(tenant_id, lead_payload)
         latency_ms = int((time.perf_counter() - started) * 1000)
         return {

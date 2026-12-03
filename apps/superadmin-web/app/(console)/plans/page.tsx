@@ -81,6 +81,13 @@ async function savePlanAction(form: FormData) {
         silence_ms: Math.max(200, Math.min(2000, Math.round(Number(form.get("voice_silence_ms")) || 500))),
         barge_in: form.get("voice_barge_in") !== "false",
         adaptive_turns: form.get("voice_adaptive_turns") === "true",
+        unified_voice: form.get("voice_unified_voice") === "true",
+        ambient_sound: String(form.get("voice_ambient_sound") ?? "NONE"),
+        ambient_volume: Math.max(0, Math.min(0.25, Number(form.get("voice_ambient_volume") ?? 0.08))),
+        call_mode: (String(form.get("voice_call_mode") ?? "PIPELINE") === "GEMINI_LIVE"
+          ? "GEMINI_LIVE"
+          : "PIPELINE") as "PIPELINE" | "GEMINI_LIVE",
+        gemini_live_voice: String(form.get("voice_gemini_live_voice") ?? "Aoede"),
       },
       is_active: true,
     });
@@ -119,8 +126,8 @@ async function assignPlanAction(form: FormData) {
 }
 
 function voiceOptionsFor(options: LabOptions | null, lang: string): string[] {
-  const indiaEngines = (options?.tts_engines ?? []).filter((e) => e.india && e.available);
-  const collected = indiaEngines.flatMap((e) => (e.voices[lang] ?? []).map((v) => v.id));
+  const engines = (options?.tts_engines ?? []).filter((e) => e.available);
+  const collected = engines.flatMap((e) => (e.voices[lang] ?? []).map((v) => v.id));
   const unique = Array.from(new Set(collected));
   return unique.length > 0 ? unique : FALLBACK_VOICES[lang] ?? ["kavitha_te_conversation"];
 }
@@ -288,15 +295,27 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_tts_engine">Voice Engine (India-hosted)</label>
+              <label htmlFor="voice_tts_engine">Voice Engine</label>
               <select
                 id="voice_tts_engine"
                 name="voice_tts_engine"
                 className="select"
                 defaultValue={vp?.tts_engine ?? "sarvam"}
               >
-                <option value="sarvam">Sarvam Bulbul (India)</option>
-                <option value="sarvam_clone">Sarvam Cloned Voices (India)</option>
+                {(lab?.tts_engines?.length
+                  ? lab.tts_engines
+                  : [
+                      { id: "sarvam", label: "Sarvam Bulbul v4 Flash", available: true },
+                      { id: "sarvam_v3", label: "Sarvam Bulbul v3 (Multilingual)", available: true },
+                      { id: "sarvam_clone", label: "Sarvam Cloned Voices", available: true },
+                      { id: "cartesia", label: "Cartesia Sonic", available: true },
+                      { id: "elevenlabs", label: "ElevenLabs (Clones & Multilingual)", available: true },
+                    ]
+                ).map((eng) => (
+                  <option key={eng.id} value={eng.id}>
+                    {eng.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="field">
@@ -417,6 +436,72 @@ export default async function PlansAndRateCardsPage({
               >
                 <option value="false">Off: fixed silence window</option>
                 <option value="true">On: shorter after a finished question, longer mid-thought</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="voice_unified_voice">Single-Voice Multilingual Lock</label>
+              <select
+                id="voice_unified_voice"
+                name="voice_unified_voice"
+                className="select"
+                defaultValue={vp?.unified_voice ? "true" : "false"}
+              >
+                <option value="false">Off: separate voice per language</option>
+                <option value="true">On: keep primary voice across te/hi/en</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="voice_ambient_sound">Background Ambient Sound</label>
+              <select
+                id="voice_ambient_sound"
+                name="voice_ambient_sound"
+                className="select"
+                defaultValue={vp?.ambient_sound ?? "NONE"}
+              >
+                <option value="NONE">Silent (No Background)</option>
+                <option value="OFFICE_AMBIENCE">Soft Office Room Tone</option>
+                <option value="OFFICE_TYPING">Office + Subtle Typing</option>
+                <option value="CALL_CENTER_SOFT">Gentle Workspace Hum</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="voice_ambient_volume">Ambient Volume (0 – 0.25)</label>
+              <input
+                id="voice_ambient_volume"
+                name="voice_ambient_volume"
+                type="number"
+                step={0.02}
+                min={0}
+                max={0.25}
+                defaultValue={vp?.ambient_volume ?? 0.08}
+                className="input mono"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="voice_call_mode">Call Architecture</label>
+              <select
+                id="voice_call_mode"
+                name="voice_call_mode"
+                className="select"
+                defaultValue={vp?.call_mode ?? "PIPELINE"}
+              >
+                <option value="PIPELINE">Pipeline (Sarvam ASR + LLM + TTS)</option>
+                <option value="GEMINI_LIVE">Vertex Gemini Live Native Audio (asia-south1)</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="voice_gemini_live_voice">Gemini Live HD Voice</label>
+              <select
+                id="voice_gemini_live_voice"
+                name="voice_gemini_live_voice"
+                className="select"
+                defaultValue={vp?.gemini_live_voice ?? "Aoede"}
+              >
+                {["Aoede", "Kore", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Zephyr"].map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="field" style={{ justifyContent: "flex-end" }}>

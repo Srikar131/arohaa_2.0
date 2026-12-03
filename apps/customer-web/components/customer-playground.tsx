@@ -211,6 +211,13 @@ export function CustomerPlayground({
     const trimmed = chatInput.trim();
     if (!trimmed || chatSending) return;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const history = turns.flatMap((t) => {
+      const items: Array<{ role: "user" | "model"; text: string }> = [{ role: "user", text: t.userText }];
+      if (t.reply) {
+        items.push({ role: "model", text: t.reply });
+      }
+      return items;
+    });
     setChatSending(true);
     setChatInput("");
     setTurns((prev) => [...prev, { id, userText: trimmed, lang: chatLang }]);
@@ -222,6 +229,7 @@ export function CustomerPlayground({
           text: trimmed,
           language: chatLang,
           agent_id: selectedAgentId || null,
+          history,
         }),
       });
       const body = (await response.json().catch(() => null)) as
@@ -262,7 +270,7 @@ export function CustomerPlayground({
     } finally {
       setChatSending(false);
     }
-  }, [chatInput, chatSending, chatLang, selectedAgentId, autoSpeak, playVoiceForTurn]);
+  }, [chatInput, chatSending, chatLang, selectedAgentId, autoSpeak, playVoiceForTurn, turns]);
 
   const busy = phase === "starting" || phase === "live";
 
@@ -447,10 +455,17 @@ export function CustomerPlayground({
                 </button>
               ))}
             </div>
-            <label className="row" style={{ gap: 6, fontSize: 13 }}>
-              <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
-              <span>Auto-play voice</span>
-            </label>
+            <div className="row" style={{ gap: 10, alignItems: "center" }}>
+              {turns.length > 0 ? (
+                <button type="button" className="btn" onClick={() => setTurns([])}>
+                  New Chat
+                </button>
+              ) : null}
+              <label className="row" style={{ gap: 6, fontSize: 13 }}>
+                <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
+                <span>Auto-play voice</span>
+              </label>
+            </div>
           </div>
 
           <div

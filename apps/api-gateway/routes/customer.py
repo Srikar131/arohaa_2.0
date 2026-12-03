@@ -24,8 +24,11 @@ from auth import (
     issue_customer_token,
     verify_customer_token,
 )
+from crm_connectors import CrmPayloadError, normalize_crm_payload
 from customer_store import (
+    AMBIENT_SOUND_PRESETS,
     CUSTOMER_VOICE_CATALOG,
+    SARVAM_V3_SPEAKER_IDS,
     VOICE_GENDER_PRESETS,
     DuplicateAccountError,
     InvalidCredentialsError,
@@ -33,6 +36,7 @@ from customer_store import (
 from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
+from knowledge_extractor import extract_business_brain_heuristic, sanitize_extracted_draft
 from lead_store import PORTAL_SESSION_SCOPE, LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,6 +44,7 @@ from website_ingestor import (
     UnsafeIngestUrlError,
     _PinnedHTTPSConnection,
     _resolve_public_target_sync,
+    ingest_website_url,
 )
 
 router = APIRouter(prefix="/customer/v1", tags=["customer"])
@@ -118,7 +123,14 @@ class ManualFactGraphRequest(BaseModel):
     max_discount_pct: int = Field(default=0, ge=0, le=50)
     callback_sla_minutes: int = Field(default=60, ge=1, le=1440)
     about_lines: list[str] = Field(default_factory=list)
+    offers: list[dict[str, Any]] = Field(default_factory=list)
     activate: bool = True
+
+
+class KnowledgeExtractRequest(BaseModel):
+    raw_text: str = Field(default="", max_length=12000)
+    website_url: str | None = Field(default=None, max_length=1000)
+    primary_language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
 
 
 class CustomerLeadCreateBody(BaseModel):
@@ -162,6 +174,8 @@ class PlaygroundAskBody(BaseModel):
     text: str = Field(min_length=1, max_length=400)
     language: str | None = Field(default=None, pattern="^(te-IN|hi-IN|en-IN)$")
     agent_id: uuid.UUID | None = None
+    history: list[dict[str, str]] = Field(default_factory=list)
+    guardrail_mode: str | None = Field(default=None, pattern="^(CONVERSATIONAL_GROUNDED|STRICT_TEMPLATE)$")
 
 
 class AgentUpsertRequest(BaseModel):
@@ -220,6 +234,10 @@ class VoicePreviewRequest(BaseModel):
     language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
     agent_id: str | None = None
     speaker: str | None = Field(default=None, max_length=120)
+    engine: str | None = Field(default=None, max_length=40)
+    pace: float | None = Field(default=None, ge=0.75, le=1.35)
+    ambient_sound: str = Field(default="NONE", max_length=40)
+    ambient_volume: float = Field(default=0.08, ge=0.0, le=0.25)
 
 
 class EscalationReplyBody(BaseModel):
@@ -231,6 +249,13 @@ class IntegrationConnectBody(BaseModel):
     provider: str
     webhook_secret: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
+
+
+class TestTriggerBody(BaseModel):
+    provider: str = Field(default="GENERIC_WEBHOOK", min_length=2, max_length=30)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    agent_id: str | None = None
+    dry_run: bool = True
 
 
 class WebhookCreateBody(BaseModel):
@@ -699,10 +724,39 @@ async def get_call_recording(
     return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "private, max-age=3600"})
 
 
+def _fetch_worker_lab_options(worker_url: str) -> dict[str, Any] | None:
+    if not worker_url.startswith(("http://", "https://")):
+        return None
+    req = urllib.request.Request(  # noqa: S310 - scheme validated above (http/https only)
+        f"{worker_url.rstrip('/')}/lab/options",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2.0) as resp:  # noqa: S310 - internal worker URL
+            parsed = json.loads(resp.read().decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
 @router.get("/voices")
-async def list_voice_catalog(session: SessionDep) -> dict[str, Any]:
+async def list_voice_catalog(request: Request, session: SessionDep) -> dict[str, Any]:
     del session
-    return {"voices": CUSTOMER_VOICE_CATALOG, "presets": VOICE_GENDER_PRESETS}
+    worker_url = getattr(getattr(request.app.state, "settings", None), "voice_worker_url", "")
+    lab = await asyncio.to_thread(_fetch_worker_lab_options, worker_url) if worker_url else None
+    engines = lab.get("tts_engines") if isinstance(lab, dict) else None
+    ambient_presets = (
+        lab.get("ambient_presets")
+        if isinstance(lab, dict) and isinstance(lab.get("ambient_presets"), list)
+        else AMBIENT_SOUND_PRESETS
+    )
+    return {
+        "voices": CUSTOMER_VOICE_CATALOG,
+        "presets": VOICE_GENDER_PRESETS,
+        "engines": engines if isinstance(engines, list) else [],
+        "ambient_presets": ambient_presets,
+    }
 
 
 @router.get("/agents")
@@ -763,6 +817,69 @@ async def delete_agent(
     if deleted is None:
         raise HTTPException(status_code=404, detail="agent not found")
     return cast(dict[str, Any], deleted)
+
+
+@router.get("/knowledge/readiness")
+async def get_knowledge_readiness(request: Request, session: SessionDep) -> dict[str, Any]:
+    return cast(dict[str, Any], await _store(request).get_knowledge_readiness(session.tenant_id))
+
+
+@router.post("/knowledge/extract")
+async def extract_knowledge_brain(
+    body: KnowledgeExtractRequest, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    store = _store(request)
+    profile = await store.get_session_profile(session.tenant_id, session.user_id)
+    brand = str((profile or {}).get("spoken_brand_name") or "").strip()
+    pieces: list[str] = []
+    source_url: str | None = None
+    if body.website_url and body.website_url.strip():
+        try:
+            draft = await ingest_website_url(body.website_url.strip(), business_name=brand or "Business")
+            source_url = draft.source_url
+            if draft.summary_text:
+                pieces.append(draft.summary_text)
+        except UnsafeIngestUrlError as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
+    if body.raw_text.strip():
+        pieces.append(body.raw_text.strip())
+    combined = "\n\n".join(pieces).strip()[:12000]
+    if not combined:
+        raise HTTPException(
+            status_code=422,
+            detail="Speak/paste details about your business or enter a valid website URL.",
+        )
+
+    worker_url = getattr(request.app.state.settings, "voice_worker_url", "")
+    extracted: dict[str, Any] | None = None
+    method = "heuristic"
+    if worker_url:
+        try:
+            status_code, worker_res = await asyncio.to_thread(
+                _post_worker_json,
+                worker_url,
+                "/lab/extract-business",
+                {
+                    "raw_text": combined,
+                    "brand_name": brand,
+                    "primary_language": body.primary_language,
+                },
+            )
+            if 200 <= status_code < 300 and isinstance(worker_res.get("extracted"), dict):
+                extracted = sanitize_extracted_draft(
+                    worker_res["extracted"],
+                    fallback_brand=brand,
+                    fallback_language=body.primary_language,
+                )
+                method = "gemini"
+        except Exception:
+            extracted = None
+
+    if extracted is None:
+        extracted = extract_business_brain_heuristic(
+            combined, brand_name=brand, primary_language=body.primary_language
+        )
+    return {"extracted": extracted, "method": method, "source_url": source_url}
 
 
 @router.get("/fact-graphs")
@@ -959,22 +1076,41 @@ async def preview_plan_voice(body: VoicePreviewRequest, request: Request, sessio
     plan_voices: dict[str, Any] = raw_voices if isinstance(raw_voices, dict) else {}
 
     speaker: str | None = body.speaker.strip() if body.speaker and body.speaker.strip() else None
-    if not speaker and body.agent_id:
+    agent_engine: str | None = None
+    if body.agent_id:
         with contextlib.suppress(ValueError):
             agent = await store.get_agent(session.tenant_id, uuid.UUID(body.agent_id))
             if agent and isinstance(agent.get("voice_config"), dict):
-                av = agent["voice_config"].get("voices")
-                lang_voice = av.get(body.language) if isinstance(av, dict) else None
-                if isinstance(lang_voice, str) and lang_voice.strip():
-                    speaker = lang_voice.strip()
+                raw_ae = agent["voice_config"].get("tts_engine")
+                if isinstance(raw_ae, str) and raw_ae.strip():
+                    agent_engine = raw_ae.strip()
+                if not speaker:
+                    av = agent["voice_config"].get("voices")
+                    lang_voice = av.get(body.language) if isinstance(av, dict) else None
+                    if isinstance(lang_voice, str) and lang_voice.strip():
+                        speaker = lang_voice.strip()
     if not speaker:
         speaker = str(plan_voices.get(body.language) or default_voices[body.language])
 
-    engine = "sarvam_clone" if speaker.startswith("svc-") else str(vp.get("tts_engine") or "sarvam")
-    if engine not in {"sarvam", "sarvam_clone"}:
+    allowed_engines = {"sarvam", "sarvam_v3", "sarvam_clone", "cartesia", "elevenlabs"}
+    if body.engine and body.engine.strip() in allowed_engines:
+        engine = body.engine.strip()
+    elif speaker.startswith("svc-"):
+        engine = "sarvam_clone"
+    elif speaker in SARVAM_V3_SPEAKER_IDS:
+        engine = "sarvam_v3"
+    else:
+        engine = agent_engine or str(vp.get("tts_engine") or "sarvam")
+    if engine not in allowed_engines:
         engine = "sarvam"
     try:
-        pace = max(0.75, min(1.35, round(float(vp.get("pace", 1.0)), 2)))
+        pace = max(
+            0.75,
+            min(
+                1.35,
+                round(float(body.pace if body.pace is not None else vp.get("pace", 1.0)), 2),
+            ),
+        )
     except (TypeError, ValueError):
         pace = 1.0
     worker_url = request.app.state.settings.voice_worker_url
@@ -988,6 +1124,8 @@ async def preview_plan_voice(body: VoicePreviewRequest, request: Request, sessio
                 "speaker": speaker,
                 "engine": engine,
                 "pace": pace,
+                "ambient_sound": body.ambient_sound,
+                "ambient_volume": body.ambient_volume,
             },
         )
     except urllib.error.HTTPError as err:
@@ -1059,6 +1197,66 @@ async def connect_integration(
         return cast(dict[str, Any], res)
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+@router.post("/integrations/test-trigger")
+async def test_integration_trigger(
+    body: TestTriggerBody, request: Request, session: SessionDep
+) -> dict[str, Any]:
+    started = time.perf_counter()
+    upper = body.provider.strip().upper()
+    try:
+        normalized = normalize_crm_payload(upper, body.payload)
+    except CrmPayloadError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+    if body.dry_run:
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        return {
+            "accepted": True,
+            "dry_run": True,
+            "provider": normalized.provider,
+            "phone_e164": normalized.phone_e164,
+            "customer_name": normalized.customer_name,
+            "call_objective": normalized.call_objective,
+            "language_preference": normalized.language_preference,
+            "dynamic_session_facts": normalized.dynamic_session_facts,
+            "sla_target_seconds": 30,
+            "speed_to_lead_latency_ms": latency_ms,
+        }
+
+    lead_store = getattr(request.app.state, "lead_store", None)
+    if lead_store is None:
+        raise HTTPException(status_code=503, detail="lead store unavailable")
+    try:
+        lead_info = await lead_store.add_lead(
+            session.tenant_id,
+            {
+                "phone": normalized.phone_e164,
+                "name": normalized.customer_name,
+                "source": normalized.provider.lower(),
+                "note": normalized.call_objective[:500],
+                "language_preference": normalized.language_preference,
+                "dynamic_session_facts": normalized.dynamic_session_facts,
+                "agent_id": body.agent_id,
+            },
+        )
+    except LeadRejectedError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except LeadsNotEnabledError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    return {
+        "accepted": True,
+        "dry_run": False,
+        "provider": normalized.provider,
+        "lead_id": str(lead_info.get("lead_id") or ""),
+        "phone_e164": normalized.phone_e164,
+        "customer_name": normalized.customer_name,
+        "call_objective": normalized.call_objective,
+        "sla_target_seconds": 30,
+        "speed_to_lead_latency_ms": latency_ms,
+    }
 
 
 @router.get("/webhooks")
@@ -1179,6 +1377,10 @@ async def playground_ask(body: PlaygroundAskBody, request: Request, session: Ses
         payload["language"] = body.language
     if body.agent_id is not None:
         payload["agent_id"] = str(body.agent_id)
+    if body.history:
+        payload["history"] = body.history[-24:]
+    if body.guardrail_mode:
+        payload["guardrail_mode"] = body.guardrail_mode
     try:
         _, result = await asyncio.to_thread(_post_worker_json, worker_url, "/lab/ask", payload)
         return result
@@ -1240,6 +1442,11 @@ async def release_number(number_id: uuid.UUID, request: Request, session: Sessio
     if not released:
         raise HTTPException(status_code=404, detail="number not found")
     return {"released": True}
+
+
+@router.get("/numbers/forwarding-status")
+async def get_forwarding_status(request: Request, session: SessionDep) -> dict[str, Any]:
+    return cast(dict[str, Any], await _store(request).get_forwarding_diagnostics(session.tenant_id))
 
 
 @router.post("/numbers/forwarding")
@@ -1357,6 +1564,18 @@ async def call_owner_playground(
             status_code=409,
             detail="Complete your AI employee setup before placing a test phone call.",
         )
+    readiness_fn = getattr(store, "get_knowledge_readiness", None)
+    if callable(readiness_fn):
+        readiness = await readiness_fn(session.tenant_id)
+        if isinstance(readiness, dict) and not readiness.get("ready"):
+            missing = ", ".join(readiness.get("missing_required") or [])
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Complete your Business Knowledge before placing your first phone call: "
+                    f"missing {missing}."
+                ),
+            )
     has_verified_number = (
         profile.get("kyc_status") == "VERIFIED"
         or bool(profile.get("forwarding_verified"))

@@ -279,7 +279,8 @@ def test_plan_voice_profile_pace_emotion_and_no_human_transfer() -> None:
     )
     assert loaded.tools_enabled == ("capture_lead_details",)
 
-    # Plan voice profile enforces India-only TTS engines, valid pace/emotion, and per-agent voice overrides
+    # Plan voice profile honors configured TTS engines (falling back for unknown ones),
+    # valid pace/emotion, and per-agent voice overrides
     opts = engine_options_from_profile(
         {
             "tts_engine": "cartesia",
@@ -299,7 +300,11 @@ def test_plan_voice_profile_pace_emotion_and_no_human_transfer() -> None:
             "en-IN": "dev_en_conversational",
         },
     )
-    assert opts.tts_engine == "sarvam"
+    assert opts.tts_engine == "cartesia"
+    assert (
+        engine_options_from_profile({"tts_engine": "unknown_tts"}, default_llm_model="gemini-3.5-flash").tts_engine
+        == "sarvam"
+    )
     assert opts.pace == 1.15
     assert opts.emotion == "ENERGETIC_SALES"
     assert opts.voices["en-IN"] == "dev_en_conversational"

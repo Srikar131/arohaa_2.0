@@ -53,12 +53,29 @@ export function AgentVoiceEditor({
     typeof agent.voice_config?.pace === "number" ? agent.voice_config.pace : 1.0,
   );
   const [bargeIn, setBargeIn] = useState<boolean>(agent.voice_config?.barge_in !== false);
+  const availableWorkerEngines = (catalog.engines ?? []).filter((e) => e.available);
+  const [ttsEngine, setTtsEngine] = useState<string>(
+    String(agent.voice_config?.tts_engine || "sarvam_v3"),
+  );
+  const [unifiedVoice, setUnifiedVoice] = useState<boolean>(
+    agent.voice_config?.unified_voice !== undefined
+      ? Boolean(agent.voice_config.unified_voice)
+      : true,
+  );
+  const [ambientSound, setAmbientSound] = useState<string>(
+    String(agent.voice_config?.ambient_sound || "NONE"),
+  );
+  const [ambientVolume, setAmbientVolume] = useState<number>(
+    typeof agent.voice_config?.ambient_volume === "number"
+      ? agent.voice_config.ambient_volume
+      : 0.08,
+  );
   const [voices, setVoices] = useState<Record<string, string>>(() => {
     const preset = initialGender === "male" ? maleDefaults : femaleDefaults;
     return {
-      "te-IN": agent.voice_config?.voices?.["te-IN"] || preset["te-IN"] || "kavitha_te_conversation",
-      "hi-IN": agent.voice_config?.voices?.["hi-IN"] || preset["hi-IN"] || "simran_hi_conversation",
-      "en-IN": agent.voice_config?.voices?.["en-IN"] || preset["en-IN"] || "simran_en_conversation",
+      "te-IN": agent.voice_config?.voices?.["te-IN"] || preset["te-IN"] || "priya",
+      "hi-IN": agent.voice_config?.voices?.["hi-IN"] || preset["hi-IN"] || "priya",
+      "en-IN": agent.voice_config?.voices?.["en-IN"] || preset["en-IN"] || "priya",
     };
   });
   const [sampleText, setSampleText] = useState(
@@ -97,6 +114,10 @@ export function AgentVoiceEditor({
           text: sampleText.trim(),
           language: primaryLang,
           speaker: voices[primaryLang],
+          engine: ttsEngine,
+          pace,
+          ambient_sound: ambientSound,
+          ambient_volume: ambientVolume,
         }),
       });
       if (!response.ok) {
@@ -130,14 +151,44 @@ export function AgentVoiceEditor({
       ? [primaryLang]
       : Array.from(new Set([primaryLang, ...supportedLangs]));
 
+  const workerEngine = availableWorkerEngines.find((e) => e.id === ttsEngine);
+  const optionsForLang = (code: "te-IN" | "hi-IN" | "en-IN") => {
+    if (workerEngine?.voices?.[code]?.length) {
+      return workerEngine.voices[code].map((v) => ({
+        id: v.id,
+        label: v.note ? `${v.name} (${v.note})` : v.name,
+      }));
+    }
+    const list = catalog.voices[code] ?? [];
+    const filtered =
+      ttsEngine === "sarvam_v3"
+        ? list.filter((v) => !v.engine || v.engine === "sarvam_v3")
+        : ttsEngine === "sarvam"
+          ? list.filter((v) => v.engine === "sarvam")
+          : list;
+    const active = filtered.length > 0 ? filtered : list;
+    return active.map((v) => ({ id: v.id, label: `${v.name} (${v.gender} · ${v.style})` }));
+  };
+
   const voicePayload = JSON.stringify({
+    ...(agent.voice_config ?? {}),
     gender,
-    voices,
+    voices: unifiedVoice
+      ? {
+          "te-IN": voices[primaryLang],
+          "hi-IN": voices[primaryLang],
+          "en-IN": voices[primaryLang],
+        }
+      : voices,
     language_mode: languageMode,
     asr_language: languageMode === "STRICT" ? primaryLang : "auto",
     emotion,
     pace,
     barge_in: bargeIn,
+    tts_engine: ttsEngine,
+    unified_voice: unifiedVoice,
+    ambient_sound: ambientSound,
+    ambient_volume: ambientVolume,
   });
 
   return (
@@ -228,9 +279,9 @@ export function AgentVoiceEditor({
           <span>Speaking Tone &amp; Emotion</span>
           <select value={emotion} onChange={(e) => setEmotion(e.target.value)}>
             <option value="WARM_FRIENDLY">Warm &amp; Friendly (Default)</option>
-            <option value="CALM_EMPATHETIC">Calm &amp; Empathetic</option>
-            <option value="CONFIDENT_CONSULTATIVE">Confident Consultative</option>
             <option value="ENERGETIC_SALES">Energetic Sales</option>
+            <option value="CALM_PROFESSIONAL">Calm &amp; Professional</option>
+            <option value="EMPATHETIC_SUPPORT">Empathetic Support</option>
           </select>
         </label>
         <label className="field">
@@ -257,24 +308,123 @@ export function AgentVoiceEditor({
       </div>
 
       <div className="form-grid">
-        {ordered.map((entry) => (
-          <label className="field" key={entry.code}>
-            <span>
-              {entry.label} {entry.code === primaryLang ? "· Primary" : ""}
-            </span>
-            <select
-              value={voices[entry.code] ?? ""}
-              onChange={(e) => setVoices((prev) => ({ ...prev, [entry.code]: e.target.value }))}
-            >
-              {(catalog.voices[entry.code] ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} ({v.gender} · {v.style})
+        <label className="field">
+          <span>Voice Engine &amp; Clones</span>
+          <select
+            value={ttsEngine}
+            onChange={(e) => {
+              const nextEng = e.target.value;
+              setTtsEngine(nextEng);
+              const w = availableWorkerEngines.find((x) => x.id === nextEng);
+              const firstId =
+                w?.voices?.[primaryLang]?.[0]?.id ??
+                (nextEng === "sarvam" ? (maleDefaults[primaryLang] ?? "tarun_te_narration") : "priya");
+              if (nextEng !== "sarvam") {
+                setUnifiedVoice(true);
+                setVoices({ "te-IN": firstId, "hi-IN": firstId, "en-IN": firstId });
+              }
+            }}
+          >
+            {availableWorkerEngines.length > 0 ? (
+              availableWorkerEngines.map((eng) => (
+                <option key={eng.id} value={eng.id}>
+                  {eng.label}
                 </option>
-              ))}
-            </select>
-          </label>
-        ))}
+              ))
+            ) : (
+              <>
+                <option value="sarvam_v3">Sarvam Bulbul v3 (Multilingual Human Voices)</option>
+                <option value="sarvam">Sarvam Bulbul v4 Flash</option>
+              </>
+            )}
+          </select>
+        </label>
+        <label className="field">
+          <span>Background Office Ambience</span>
+          <select value={ambientSound} onChange={(e) => setAmbientSound(e.target.value)}>
+            {(
+              catalog.ambient_presets ?? [
+                { id: "NONE", label: "Silent (No Background)", description: "" },
+                { id: "OFFICE_AMBIENCE", label: "Soft Office Room Tone", description: "" },
+                { id: "OFFICE_TYPING", label: "Office + Subtle Typing", description: "" },
+                { id: "CALL_CENTER_SOFT", label: "Gentle Workspace Hum", description: "" },
+              ]
+            ).map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Ambience Volume ({Math.round(ambientVolume * 100)}%)</span>
+          <input
+            type="range"
+            min={0}
+            max={0.25}
+            step={0.01}
+            disabled={ambientSound === "NONE"}
+            value={ambientVolume}
+            onChange={(e) => setAmbientVolume(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "var(--accent)", marginTop: 10 }}
+          />
+        </label>
       </div>
+
+      <label className="row" style={{ gap: 8, fontSize: 13 }}>
+        <input
+          type="checkbox"
+          checked={unifiedVoice}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setUnifiedVoice(next);
+            if (next) {
+              const chosen = voices[primaryLang] ?? "priya";
+              setVoices({ "te-IN": chosen, "hi-IN": chosen, "en-IN": chosen });
+            }
+          }}
+        />
+        <span>Keep the exact same voice across Telugu, Hindi &amp; English mid-call switches</span>
+      </label>
+
+      {unifiedVoice ? (
+        <label className="field">
+          <span>Consistent Voice ({primaryLang} &amp; all switched languages)</span>
+          <select
+            value={voices[primaryLang] ?? ""}
+            onChange={(e) => {
+              const chosen = e.target.value;
+              setVoices({ "te-IN": chosen, "hi-IN": chosen, "en-IN": chosen });
+            }}
+          >
+            {optionsForLang(primaryLang).map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <div className="form-grid">
+          {ordered.map((entry) => (
+            <label className="field" key={entry.code}>
+              <span>
+                {entry.label} {entry.code === primaryLang ? "· Primary" : ""}
+              </span>
+              <select
+                value={voices[entry.code] ?? ""}
+                onChange={(e) => setVoices((prev) => ({ ...prev, [entry.code]: e.target.value }))}
+              >
+                {optionsForLang(entry.code).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
 
       <VoiceTextarea
         label={`Test Voice Greeting (${primaryLang})`}

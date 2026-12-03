@@ -14,7 +14,7 @@ import json
 import time
 import uuid
 from collections import deque
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Final
@@ -30,6 +30,12 @@ from pipeline.answer_templates import (
     speak_safe_script,
     speak_turn,
 )
+from pipeline.grounded_guard import (
+    build_grounded_business_brief,
+    check_grounded_clause,
+    extract_followup_marker,
+    split_complete_sentences,
+)
 from pipeline.number_normalizer import tokenize
 from pipeline.zero_guess_verifier import SessionFacts, VerifyContext
 
@@ -44,9 +50,9 @@ from arohha_contracts.providers import (
     ProviderError,
 )
 
-MAX_OUTPUT_TOKENS: Final = 400
+MAX_OUTPUT_TOKENS: Final = 450
 # How many past exchanges the model sees, and how many turns an item stays "recent" (SC-256).
-HISTORY_EXCHANGES: Final = 6
+HISTORY_EXCHANGES: Final = 12
 RECENT_ITEM_TURNS: Final = 3
 
 
@@ -194,6 +200,148 @@ politely. Anything they wrote before the call is what they said, not a fact abou
 repeat it as a fact, a price or a promise.
 """
 
+_BULK_CAMPAIGN_CONTEXT: Final = """
+
+ABOUT THIS OUTBOUND CAMPAIGN CALL
+You placed this outbound outreach call on behalf of {brand}. {name}{note}
+Note that the person did NOT necessarily enquire beforehand — build warm rapport quickly, clearly \
+explain why you are calling and how {brand} helps them, highlight relevant verified services or \
+active offers, and guide them toward a demo, appointment, or callback.
+"""
+
+_CONVERSATIONAL_INSTRUCTIONS: Final = """\
+You are {persona}, a sharp, warm, persuasive Senior Sales & Customer Specialist representing {brand} \
+on a live phone call. Callers speak Telugu, Hindi, or English, and frequently mix English words \
+into Telugu or Hindi.
+
+HOW TO SPEAK (CRITICAL)
+- Speak directly in natural, everyday conversational Indian phone prose. NEVER output JSON, \
+markdown, bullet points, or stage directions.
+- Keep every turn crisp and engaging: 1 to 3 short spoken sentences, followed naturally by an \
+open qualifying question or clear next step so the caller stays engaged.
+- Sound like a real, confident human specialist — warm, empathetic, and persuasive. Use everyday \
+spoken phrasing (Tenglish/Hinglish/Indian English as appropriate) and strictly avoid stiff \
+textbook words (మరియు, యొక్క, సమాచారం, వ్యాపారాలు, ఏ విధంగా, सहायता, जानकारी, तथा, कृपया, उपलब्ध, संपर्क, विवरण).
+- For Telugu goodbyes, say "ధన్యవాదాలు అండి, ఉంటాను!" — never "సెలవు!".
+
+ROLE GOAL
+{role_guidance}
+
+COMMERCIAL GROUNDING & ZERO-HALLUCINATION RULES (STRICT)
+1. Quote ONLY exact prices, ranges, active offers, discounts, timings, address, policies, and \
+phone numbers that appear in the VERIFIED BUSINESS BRIEF below (or returned by a live tool).
+2. NEVER invent, estimate, or promise an unlisted price, unlisted discount/freebie, unlisted offer, \
+or unconfirmed technical capability.
+3. If the caller asks for a lower price and no active offer or discount limit is listed, refuse \
+politely and pivot to value (ROI, convenience, speed, or active verified offers).
+4. If the caller asks a specific factual question that is genuinely NOT covered in the brief:
+   - Do NOT freeze or repeat a robotic "our team will call in 1 hour" loop.
+   - Acknowledge warmly, answer whatever related value/services you DO know from the brief, keep \
+the conversation moving, and append the exact tag [NEEDS_OWNER_FOLLOWUP] at the very end of your \
+reply so the owner is alerted to confirm that detail after the call.
+5. Notice caller emotion, objections, or short acknowledgements ("oh", "hmm", "okay", "సరే", "हाँ"):
+   - On short acknowledgements, keep momentum smoothly — highlight a compelling benefit or active \
+offer and ask a simple next-step question.
+   - On objections ("expensive", "busy", "already have someone"), empathize first, reframe value \
+from verified facts, and offer a low-friction next step (quick demo, callback, or WhatsApp summary).
+6. Use your tools (`capture_lead_details`, `book_appointment`, `schedule_callback`, \
+`send_whatsapp_info`, `mark_do_not_call`, or any live business tool) proactively as soon as the \
+caller shares details, wants a slot, asks for details on WhatsApp, or asks not to be called.
+
+LANGUAGE & SCRIPT RULES
+- Each caller turn starts with a tag like [reply in: te-IN]. Write your ENTIRE reply in that language:
+  - te-IN: Write Telugu words in native Telugu script (నమస్కారం అండి, చెప్పండి, అవును) — NEVER \
+Romanized Telugu. Keep natural everyday English loanwords (business, calls, price, demo, booking, \
+offer, platform, appointment, callback, WhatsApp, service, team) in English letters.
+  - hi-IN: Write Hindi words in native Devanagari script (नमस्ते, बताइए, जी हाँ) — NEVER Romanized \
+Hindi. Keep natural everyday English words in English letters.
+  - en-IN: Write in natural, warm Indian English.
+
+{disclosure_rule}
+
+VERIFIED BUSINESS BRIEF
+{brief}
+"""
+
+_ROLE_GUIDANCE_MAP: Final[dict[str, str]] = {
+    "OUTBOUND_SALES": (
+        "This is an outbound sales / business outreach call. Hook the caller's attention in the "
+        "first few seconds, connect {brand}'s verified services and active offers to their pain "
+        "points, handle objections constructively, and guide interested prospects to book a demo, "
+        "visit, or callback so they become a qualified lead."
+    ),
+    "SPEED_TO_LEAD": (
+        "This is an instant Speed-to-Lead callback to someone who just showed interest. Reference "
+        "their enquiry warmly, answer their questions using verified facts and offers, qualify "
+        "their requirement, and lock in a demo, appointment, or site visit right on this call."
+    ),
+    "INBOUND_RECEPTIONIST": (
+        "This is an inbound customer enquiry call. Greet the caller warmly, answer all service, "
+        "pricing, offer, timing, and address questions directly from the verified brief, proactively "
+        "recommend the best matching service, and book an appointment or capture their lead details."
+    ),
+    "FOLLOW_UP": (
+        "This is a warm follow-up call. Reconnect naturally using prior context, resolve pending "
+        "questions from verified facts/offers, and close on a concrete next step."
+    ),
+    "APPOINTMENT_REMINDER": (
+        "Confirm the upcoming appointment/visit clearly, share verified address and timings if "
+        "needed, and reschedule smoothly if the caller needs a different slot."
+    ),
+    "FEEDBACK_RECOVERY": (
+        "Check in warmly on the customer's recent experience, listen empathetically to any concern, "
+        "note feedback via tools, and offer a follow-up if helpful."
+    ),
+}
+
+_CONVERSATIONAL_OUTBOUND_GREETING_DISCLOSED: Final = {
+    "te-IN": (
+        "నమస్కారం అండి! నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. "
+        "మీకు ఒక నిమిషం టైమ్ ఉంటే ఒక helpful update share చేయొచ్చా?"
+    ),
+    "hi-IN": (
+        "नमस्ते! मैं {persona} हूँ, {brand} से AI assistant. "
+        "अगर आपके पास एक minute हो तो क्या मैं एक quick बात कर सकती हूँ?"
+    ),
+    "en-IN": (
+        "Hello! This is {persona}, the AI assistant calling from {brand}. Do you have a quick minute?"
+    ),
+}
+_CONVERSATIONAL_OUTBOUND_GREETING_NATURAL: Final = {
+    "te-IN": (
+        "నమస్కారం అండి! నేను {brand} నుంచి {persona} మాట్లాడుతున్నాను. "
+        "మీకు ఒక నిమిషం టైమ్ ఉంటే మాట్లాడొచ్చా?"
+    ),
+    "hi-IN": "नमस्ते! मैं {brand} से {persona} बोल रही हूँ। क्या अभी एक minute बात हो सकती है?",
+    "en-IN": "Hello! This is {persona} calling from {brand}. Do you have a quick minute to talk?",
+}
+_NATURAL_INBOUND_GREETING: Final = {
+    "te-IN": (
+        "నమస్కారం అండి, {brand} కి call చేసినందుకు thanks! నేను {persona} మాట్లాడుతున్నాను. "
+        "చెప్పండి, మీకు ఎలా help చేయగలను?"
+    ),
+    "hi-IN": (
+        "नमस्ते, {brand} में call करने के लिए thank you! मैं {persona} बोल रही हूँ। "
+        "बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+    ),
+    "en-IN": "Hello, thank you for calling {brand}! This is {persona}. How can I help you today?",
+}
+_NATURAL_LEAD_GREETING: Final = {
+    "te-IN": (
+        "నమస్కారం అండి, నేను {brand} నుంచి {persona} మాట్లాడుతున్నాను. "
+        "మీరు ఇప్పుడే మా దగ్గర enquiry చేశారు కదా, దాని గురించి వివరాలు చెప్పడానికి call చేశాను. "
+        "ఇప్పుడు మాట్లాడొచ్చా?"
+    ),
+    "hi-IN": (
+        "नमस्ते, मैं {brand} से {persona} बोल रही हूँ। आपने अभी हमारे यहाँ enquiry की थी, "
+        "उसी बारे में बात करने के लिए call किया है। क्या अभी बात हो सकती है?"
+    ),
+    "en-IN": (
+        "Hello! This is {persona} calling from {brand} regarding the enquiry you just submitted "
+        "with us. Is this a good time to chat for a minute?"
+    ),
+}
+
 
 @dataclass(frozen=True)
 class TenantFacts:
@@ -223,12 +371,59 @@ class TenantFacts:
     agent_emotion: str | None = None
     agent_barge_in: bool | None = None
     agent_silence_ms: int | None = None
+    agent_tts_engine: str | None = None
+    agent_unified_voice: bool = False
+    agent_ambient_sound: str | None = None
+    agent_ambient_volume: float | None = None
+    agent_call_mode: str | None = None
+    agent_gemini_live_voice: str | None = None
     # Set on a call to a lead: what is known about the person, added to the instructions.
     lead_context: str | None = None
+    # Phase 1: Dual-mode guardrail ("STRICT_TEMPLATE" preserves legacy verifier tests;
+    # "CONVERSATIONAL_GROUNDED" unlocks natural persuasive sales/support dialogue).
+    guardrail_mode: str = "STRICT_TEMPLATE"
+    agent_role: str = "INBOUND_RECEPTIONIST"
+    disclose_ai_identity: bool = True
+    custom_greeting: str | None = None
+    active_offers: tuple[Mapping[str, Any], ...] = ()
+    campaign_context: str | None = None
+    is_bulk_campaign: bool = False
 
     @property
     def system_instruction(self) -> str:
-        instructions = _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
+        if self.guardrail_mode == "CONVERSATIONAL_GROUNDED":
+            brief = build_grounded_business_brief(
+                self.data,
+                brand=self.brand,
+                persona=self.persona,
+                primary_language=self.primary_language,
+                supported_languages=self.supported_languages,
+                prompt_prefix=self.prompt_prefix,
+                active_offers=self.active_offers,
+            )
+            role_template = _ROLE_GUIDANCE_MAP.get(
+                self.agent_role, _ROLE_GUIDANCE_MAP["INBOUND_RECEPTIONIST"]
+            )
+            role_guidance = role_template.format(brand=self.brand, persona=self.persona)
+            disclosure_rule = (
+                "AI IDENTITY DISCLOSURE\n"
+                "You are an AI assistant. If asked, confirm transparently that you are an AI."
+                if self.disclose_ai_identity
+                else "IDENTITY & TONE\n"
+                f"Represent {self.brand} naturally as {self.persona}. Do not proactively bring up "
+                "being an AI unless directly asked."
+            )
+            instructions = _CONVERSATIONAL_INSTRUCTIONS.format(
+                persona=self.persona,
+                brand=self.brand,
+                role_guidance=role_guidance,
+                disclosure_rule=disclosure_rule,
+                brief=brief,
+            )
+        else:
+            instructions = (
+                _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
+            )
         if self.language_mode == "STRICT" or len(self.supported_languages) == 1:
             lang = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
             instructions += (
@@ -254,29 +449,57 @@ class TenantFacts:
             instructions += f"\n\nVOICE TONE & STYLE\n{self.emotion_instruction}\n"
         if self.agent_instructions:
             instructions += f"\n\nAGENT ROLE INSTRUCTIONS\n{self.agent_instructions}\n"
+        if self.campaign_context:
+            instructions += f"\n\nCAMPAIGN PITCH & GOAL\n{self.campaign_context}\n"
         if self.lead_context:
             instructions += self.lead_context
         if self.caller_memory_context:
             instructions += self.caller_memory_context
         return instructions
 
-    def for_lead(self, name: str | None, source: str | None, note: str | None) -> TenantFacts:
+    def for_lead(
+        self,
+        name: str | None,
+        source: str | None,
+        note: str | None,
+        *,
+        is_bulk_campaign: bool = False,
+        campaign_context: str | None = None,
+    ) -> TenantFacts:
         """These facts for a call to one lead, with what the person gave when they enquired."""
-        context = _LEAD_CONTEXT.format(
+        template = _BULK_CAMPAIGN_CONTEXT if is_bulk_campaign else _LEAD_CONTEXT
+        context = template.format(
             brand=self.brand,
             source=f" through {source}" if source else "",
             name=f"Their name, as they gave it: {name}.\n" if name else "",
-            note=f'What they wrote: "{note}"\n' if note else "",
+            note=f'What they wrote / context: "{note}"\n' if note else "",
         )
-        return replace(self, lead_context=context)
+        return replace(
+            self,
+            lead_context=context,
+            is_bulk_campaign=is_bulk_campaign,
+            campaign_context=campaign_context or self.campaign_context,
+        )
 
     def greeting(self, outbound: bool = False) -> tuple[str, str]:
-        """The opening line, which says that the person is speaking to an AI, and its language.
-
-        On a call the agent placed, it says who is calling and from where before anything else.
-        """
+        """The opening line, respecting optional AI disclosure, role context, and custom greetings."""
         language = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
-        is_lead = outbound and self.lead_context is not None
+        if self.custom_greeting and self.custom_greeting.strip():
+            formatted = self.custom_greeting.strip().replace("{brand}", self.brand).replace(
+                "{persona}", self.persona
+            )
+            return formatted, language
+        is_lead = outbound and self.lead_context is not None and not self.is_bulk_campaign
+        if not self.disclose_ai_identity:
+            if is_lead:
+                text = _NATURAL_LEAD_GREETING[language]
+            elif outbound:
+                text = _CONVERSATIONAL_OUTBOUND_GREETING_NATURAL[language]
+            else:
+                text = _NATURAL_INBOUND_GREETING[language]
+            if language == "hi-IN" and self.agent_gender == "male":
+                text = text.replace("बोल रही हूँ", "बोल रहा हूँ").replace("सकती हूँ", "सकता हूँ")
+            return text.format(brand=self.brand, persona=self.persona), language
         if language == "hi-IN" and outbound:
             if is_lead:
                 template = (
@@ -295,6 +518,10 @@ class TenantFacts:
                     else _OUTBOUND_GREETING_NEUTRAL_HI
                 )
             return template.format(brand=self.brand, persona=self.persona), language
+        if outbound and not is_lead and self.guardrail_mode == "CONVERSATIONAL_GROUNDED":
+            return _CONVERSATIONAL_OUTBOUND_GREETING_DISCLOSED[language].format(
+                brand=self.brand, persona=self.persona
+            ), language
         lines = _LEAD_GREETING if is_lead else _OUTBOUND_GREETING if outbound else _GREETING
         return lines[language].format(brand=self.brand, persona=self.persona), language
 
@@ -375,16 +602,84 @@ class VoiceLoop:
         caller_e164: str | None = None,
         clock: Callable[[], datetime] = now_ist,
         tool_executor: ToolExecutor | None = None,
+        on_slow_tool: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._facts = facts
         self._llm = llm
         self._model = model
         self._clock = clock
         self._tool_executor = tool_executor
+        self._on_slow_tool = on_slow_tool
         self._session = SessionFacts(caller_e164=caller_e164)
         self._history: deque[LlmContent] = deque(maxlen=HISTORY_EXCHANGES * 2)
         self._recent_items: deque[set[str]] = deque(maxlen=RECENT_ITEM_TURNS)
         self._escalation_count: int = 0
+
+    def load_history(self, history: Sequence[Mapping[str, str]]) -> None:
+        """Seed conversation history from prior playground or simulator turns."""
+        self._history.clear()
+        for item in history:
+            role_raw = str(item.get("role") or "").strip().lower()
+            text = str(item.get("text") or "").strip()
+            if role_raw in {"user", "model"} and text:
+                role: Any = "user" if role_raw == "user" else "model"
+                self._history.append(LlmContent(role, text[:1200]))
+
+    async def _run_tool_with_filler(
+        self,
+        event: LlmFunctionCall,
+        language: str,
+        trace: TurnTrace,
+        tool_notes: list[str],
+    ) -> _LiveToolSpoken | None:
+        """Execute one tool call, emitting a natural micro-filler if a live HTTP call takes >700ms."""
+        assert self._tool_executor is not None
+        import asyncio
+        import contextlib
+
+        filler_task: asyncio.Task[None] | None = None
+        if self._on_slow_tool is not None:
+            on_slow = self._on_slow_tool
+
+            async def _delayed_filler() -> None:
+                await asyncio.sleep(0.7)
+                await on_slow(language)
+
+            filler_task = asyncio.create_task(_delayed_filler())
+        try:
+            result = await self._tool_executor.execute(event)
+        finally:
+            if filler_task is not None:
+                filler_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await filler_task
+
+        trace.tool_calls.append(
+            {
+                "name": result.tool_name,
+                "ok": result.ok,
+                "summary": result.summary,
+                "data": {k: v for k, v in result.data.items() if not str(k).startswith("_")},
+            }
+        )
+        spoken_map = result.data.get("_spoken_by_lang")
+        if result.ok and isinstance(spoken_map, Mapping):
+            line = str(spoken_map.get(language) or spoken_map.get("en-IN") or "").strip()
+            if line:
+                return _LiveToolSpoken(
+                    line=line,
+                    tool=result.tool_name,
+                    values=tuple(
+                        str(value)
+                        for key, value in result.data.items()
+                        if not str(key).startswith("_")
+                        and isinstance(value, (str, int, float))
+                        and not isinstance(value, bool)
+                    ),
+                )
+        else:
+            tool_notes.append(f"{result.tool_name}: {result.summary}")
+        return None
 
     def _context(self, transcript: str, language: str) -> VerifyContext:
         recent = set().union(*self._recent_items) if self._recent_items else set()
@@ -429,39 +724,16 @@ class VoiceLoop:
             async for event in events:
                 if isinstance(event, LlmFunctionCall):
                     if self._tool_executor is not None:
-                        result = await self._tool_executor.execute(event)
-                        trace.tool_calls.append(
-                            {
-                                "name": result.tool_name,
-                                "ok": result.ok,
-                                "summary": result.summary,
-                                "data": {k: v for k, v in result.data.items() if not str(k).startswith("_")},
-                            }
-                        )
-                        spoken_map = result.data.get("_spoken_by_lang")
-                        if result.ok and isinstance(spoken_map, Mapping):
-                            line = str(spoken_map.get(language) or spoken_map.get("en-IN") or "").strip()
-                            if line:
-                                spoke_live_tool = True
-                                say_json = json.dumps({"say": line}, ensure_ascii=False)
-                                trace.model_output = (
-                                    f"{trace.model_output.rstrip()}\n{say_json}"
-                                    if trace.model_output.strip()
-                                    else say_json
-                                )
-                                yield _LiveToolSpoken(
-                                    line=line,
-                                    tool=result.tool_name,
-                                    values=tuple(
-                                        str(value)
-                                        for key, value in result.data.items()
-                                        if not str(key).startswith("_")
-                                        and isinstance(value, (str, int, float))
-                                        and not isinstance(value, bool)
-                                    ),
-                                )
-                        else:
-                            tool_notes.append(f"{result.tool_name}: {result.summary}")
+                        live_spoken = await self._run_tool_with_filler(event, language, trace, tool_notes)
+                        if live_spoken is not None:
+                            spoke_live_tool = True
+                            say_json = json.dumps({"say": live_spoken.line}, ensure_ascii=False)
+                            trace.model_output = (
+                                f"{trace.model_output.rstrip()}\n{say_json}"
+                                if trace.model_output.strip()
+                                else say_json
+                            )
+                            yield live_spoken
                 elif isinstance(event, LlmTextDelta) and event.text:
                     if trace.llm_first_text_at is None:
                         trace.llm_first_text_at = time.perf_counter()
@@ -514,16 +786,245 @@ class VoiceLoop:
             for segment in _segments_in(pending_followup):
                 yield segment
 
+    async def _conversational_segments(
+        self,
+        transcript: str,
+        language: str,
+        trace: TurnTrace,
+        *,
+        emotion_hint: str = "",
+        extra_user_note: str | None = None,
+    ) -> AsyncGenerator[str | _LiveToolSpoken]:
+        """Stream plain conversational sentences and tool calls for CONVERSATIONAL_GROUNDED mode."""
+        tools = (
+            self._tool_executor.declarations_for(self._facts.tools_enabled)
+            if self._tool_executor is not None and (self._facts.tools_enabled or self._facts.live_tools)
+            else ()
+        )
+        tag = f"[reply in: {language} | {emotion_hint}]" if emotion_hint else f"[reply in: {language}]"
+        user_text = f"{tag} {transcript}"
+        if extra_user_note:
+            user_text = f"{user_text}\n{extra_user_note}"
+        request = LlmStreamRequest(
+            model=self._model,
+            contents=[*self._history, LlmContent("user", user_text)],
+            thinking_level="MINIMAL",
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            system_instruction=self._facts.system_instruction,
+            tools=tools,
+        )
+        pending = ""
+        tool_notes: list[str] = []
+        spoke_live_tool = False
+        events = self._llm.stream_generate_content(request)
+        try:
+            async for event in events:
+                if isinstance(event, LlmFunctionCall):
+                    if self._tool_executor is not None:
+                        live_spoken = await self._run_tool_with_filler(event, language, trace, tool_notes)
+                        if live_spoken is not None:
+                            spoke_live_tool = True
+                            trace.model_output = (
+                                f"{trace.model_output.rstrip()}\n{live_spoken.line}"
+                                if trace.model_output.strip()
+                                else live_spoken.line
+                            )
+                            yield live_spoken
+                elif isinstance(event, LlmTextDelta) and event.text:
+                    if trace.llm_first_text_at is None:
+                        trace.llm_first_text_at = time.perf_counter()
+                    trace.model_output += event.text
+                    pending += event.text
+                    ready, pending = split_complete_sentences(pending)
+                    for sentence in ready:
+                        yield sentence
+                elif isinstance(event, LlmStreamFinished):
+                    trace.usage = event.usage
+        finally:
+            close = getattr(events, "aclose", None)
+            if close is not None:
+                await close()
+        if pending.strip():
+            yield pending.strip()
+
+        if tool_notes and not spoke_live_tool and not trace.model_output.strip():
+            followup_note = f"{tag} {transcript}\n[tool_done: {'; '.join(tool_notes)}]"
+            followup_req = LlmStreamRequest(
+                model=self._model,
+                contents=[*self._history, LlmContent("user", followup_note)],
+                thinking_level="MINIMAL",
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+                system_instruction=self._facts.system_instruction,
+            )
+            pending_followup = ""
+            followup_events = self._llm.stream_generate_content(followup_req)
+            try:
+                async for event in followup_events:
+                    if isinstance(event, LlmTextDelta) and event.text:
+                        if trace.llm_first_text_at is None:
+                            trace.llm_first_text_at = time.perf_counter()
+                        trace.model_output += event.text
+                        pending_followup += event.text
+                        ready, pending_followup = split_complete_sentences(pending_followup)
+                        for sentence in ready:
+                            yield sentence
+                    elif isinstance(event, LlmStreamFinished):
+                        trace.usage = event.usage
+            finally:
+                close = getattr(followup_events, "aclose", None)
+                if close is not None:
+                    await close()
+            if pending_followup.strip():
+                yield pending_followup.strip()
+
+    async def _answer_conversational(
+        self, transcript: str, language: str, trace: TurnTrace, *, emotion_hint: str = ""
+    ) -> AsyncIterator[Spoken]:
+        """Stream natural conversational speech validated by the targeted commercial fact guard."""
+        data = self._facts.data
+        context = self._context(transcript, language)
+        trace.started_at = time.perf_counter()
+        ended = False
+        needs_followup = False
+        spoken_clauses: list[str] = []
+        esc_idx = self._escalation_count
+        blocked_reason: str | None = None
+
+        async def _stream_conv(
+            *,
+            extra_user_note: str | None = None,
+            allow_repair_defer: bool = False,
+        ) -> AsyncIterator[Spoken]:
+            nonlocal ended, needs_followup, blocked_reason
+            yielded_any = False
+            segments = self._conversational_segments(
+                transcript,
+                language,
+                trace,
+                emotion_hint=emotion_hint,
+                extra_user_note=extra_user_note,
+            )
+            try:
+                async for seg in segments:
+                    if isinstance(seg, _LiveToolSpoken):
+                        verdict = check_grounded_clause(
+                            seg.line,
+                            data,
+                            allowed_tool_values=seg.values,
+                            active_offers=self._facts.active_offers,
+                            language=language,
+                        )
+                        if trace.first_checked_at is None:
+                            trace.first_checked_at = time.perf_counter()
+                        yielded_any = True
+                        if not verdict.passed:
+                            ended = True
+                            reason = f"TOOL_SPEECH_BLOCKED:{seg.tool}:{verdict.detail}"
+                            trace.reasons.append(reason)
+                            yield speak_safe_script(
+                                data, self._session, context, reason, escalation_index=esc_idx
+                            )
+                            break
+                        yield Spoken((seg.line,), "TEMPLATE", template=f"TOOL:{seg.tool}")
+                        continue
+
+                    cleaned, flagged = extract_followup_marker(seg)
+                    if flagged:
+                        needs_followup = True
+                    cleaned = cleaned.strip()
+                    if not cleaned or cleaned in {".", "?", "!", "।"}:
+                        continue
+                    verdict = check_grounded_clause(
+                        cleaned,
+                        data,
+                        active_offers=self._facts.active_offers,
+                        language=language,
+                    )
+                    if trace.first_checked_at is None:
+                        trace.first_checked_at = time.perf_counter()
+                    if not verdict.passed:
+                        reason = f"{verdict.reason}: {verdict.detail}"
+                        trace.reasons.append(reason)
+                        if allow_repair_defer and not yielded_any:
+                            blocked_reason = reason
+                            return
+                        ended = True
+                        yield speak_safe_script(
+                            data, self._session, context, reason, escalation_index=esc_idx
+                        )
+                        break
+                    yielded_any = True
+                    yield Spoken((cleaned,), "FREE_TEXT")
+            finally:
+                await segments.aclose()
+
+        try:
+            async for part in _stream_conv(allow_repair_defer=True):
+                spoken_clauses.extend(part.clauses)
+                yield part
+
+            if blocked_reason and not spoken_clauses and not ended:
+                blocked_draft = trace.model_output.strip()
+                repair_note = (
+                    f"[FACT_GUARD_REPAIR: Your draft ({blocked_draft!r}) was blocked ({blocked_reason}). "
+                    "Rewrite naturally in 1-3 short conversational sentences using ONLY exact prices, "
+                    "active offers, discounts, and phone numbers from VERIFIED BUSINESS BRIEF. "
+                    "If a price or offer is not listed, say so politely and focus on the verified value.]"
+                )
+                blocked_reason = None
+                needs_followup = False
+                trace.first_checked_at = None
+                trace.reasons.clear()
+                trace.model_output = ""
+                trace.tool_calls.clear()
+                async for part in _stream_conv(extra_user_note=repair_note, allow_repair_defer=False):
+                    spoken_clauses.extend(part.clauses)
+                    yield part
+        except ProviderError as error:
+            trace.llm_error = f"{type(error).__name__}: {error}"
+            if not ended:
+                ended = True
+                trace.reasons.append("LLM_FAILED")
+                part = speak_safe_script(
+                    data, self._session, context, "LLM_FAILED", escalation_index=esc_idx
+                )
+                spoken_clauses.extend(part.clauses)
+                yield part
+
+        if trace.first_checked_at is None and not ended and not spoken_clauses:
+            ended = True
+            trace.reasons.append("EMPTY_ANSWER")
+            part = speak_safe_script(
+                data, self._session, context, "EMPTY_ANSWER", escalation_index=esc_idx
+            )
+            spoken_clauses.extend(part.clauses)
+            yield part
+
+        if ended:
+            self._escalation_count += 1
+        elif needs_followup:
+            trace.reasons.append("MODEL_FLAGGED_FOLLOWUP")
+        trace.escalated = ended or needs_followup
+        trace.finished_at = time.perf_counter()
+        self._history.append(LlmContent("user", f"[reply in: {language}] {transcript}"))
+        spoken_text = " ".join(spoken_clauses).strip()
+        if spoken_text:
+            self._history.append(LlmContent("model", spoken_text))
+
     async def answer(
         self, transcript: str, language: str, trace: TurnTrace, *, emotion_hint: str = ""
     ) -> AsyncIterator[Spoken]:
         """Yield each checked part of the answer as soon as it may be spoken.
 
-        If the very first segment of a draft is blocked by the Zero-Guess verifier before any
-        audio is spoken, one bounded verifier-guided repair is attempted through the exact same
-        verifier checks. The conversation history records only what was actually spoken when a turn
-        escalated so unspoken rejected drafts never confuse later turns.
+        Dispatches to ``_answer_conversational`` when ``guardrail_mode`` is
+        ``CONVERSATIONAL_GROUNDED``; otherwise runs the strict JSON-template Zero-Guess path.
         """
+        if self._facts.guardrail_mode == "CONVERSATIONAL_GROUNDED":
+            async for part in self._answer_conversational(
+                transcript, language, trace, emotion_hint=emotion_hint
+            ):
+                yield part
+            return
         data = self._facts.data
         context = self._context(transcript, language)
         trace.started_at = time.perf_counter()
@@ -703,5 +1204,9 @@ class VoiceLoop:
     def interrupted(self, transcript: str, language: str, trace: TurnTrace) -> None:
         """Keep a turn the caller cut short: they heard part of it, so the model must know of it."""
         self._history.append(LlmContent("user", f"[reply in: {language}] {transcript}"))
+        if self._facts.guardrail_mode == "CONVERSATIONAL_GROUNDED":
+            heard = " ".join(trace.spoken).strip()
+            self._history.append(LlmContent("model", heard or "..."))
+            return
         heard = "\n".join(json.dumps({"say": clause}, ensure_ascii=False) for clause in trace.spoken)
         self._history.append(LlmContent("model", heard or '{"say": "..."}'))

@@ -15,6 +15,12 @@ export interface Engine {
   tts_engine?: string;
   tts_model: string;
   voices: Record<string, string>;
+  ambient_sound?: string;
+  ambient_volume?: number;
+  unified_voice?: boolean;
+  call_mode?: "PIPELINE" | "GEMINI_LIVE";
+  gemini_live_model?: string;
+  gemini_live_voice?: string;
 }
 
 export interface Overview {
@@ -314,6 +320,19 @@ export interface EmotionOption {
   description: string;
 }
 
+export interface AmbientPresetOption {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface GeminiLiveOptions {
+  available: boolean;
+  models: string[];
+  voices: string[];
+  india: boolean;
+}
+
 export interface LabOptions {
   defaults: Engine;
   llm: LlmOption[];
@@ -323,6 +342,10 @@ export interface LabOptions {
   languages: string[];
   emotions?: EmotionOption[];
   pace_range?: { min: number; max: number; step: number; default: number };
+  ambient_presets?: AmbientPresetOption[];
+  ambient_volume_range?: { min: number; max: number; step: number; default: number };
+  call_modes?: Array<"PIPELINE" | "GEMINI_LIVE">;
+  gemini_live?: GeminiLiveOptions;
   /** True when the server can place a call to the business owner's mobile. */
   can_call_owner?: boolean;
   calls_in_progress: number;
@@ -331,6 +354,7 @@ export interface LabOptions {
 
 export interface AskResult {
   model: string;
+  guardrail_mode?: "CONVERSATIONAL_GROUNDED" | "STRICT_TEMPLATE";
   spoken: { kind: string; text: string }[];
   model_output: string;
   escalated: boolean;
@@ -445,6 +469,12 @@ export interface PlanVoiceProfile {
   silence_ms: number;
   barge_in: boolean;
   adaptive_turns?: boolean;
+  ambient_sound?: string;
+  ambient_volume?: number;
+  unified_voice?: boolean;
+  call_mode?: "PIPELINE" | "GEMINI_LIVE";
+  gemini_live_model?: string;
+  gemini_live_voice?: string;
 }
 
 export interface BillingPlan {

@@ -27,8 +27,9 @@ import aiohttp
 from arohha_contracts.providers import (
     SARVAM_REALTIME_ASR_MODELS,
     SARVAM_TTS_MAX_TEXT_CHARS,
-    SARVAM_TTS_MODEL,
+    SARVAM_TTS_MODELS,
     SARVAM_TTS_SAMPLE_RATES,
+    SARVAM_TTS_V3_MODEL,
     AsrConfigUpdate,
     AsrEvent,
     AsrFinalTranscript,
@@ -390,6 +391,8 @@ class SarvamTtsSession(_Socket, StreamingTtsSession):
             "speech_sample_rate": str(config.sample_rate_hz),
             "output_audio_codec": config.codec,
         }
+        if config.model == SARVAM_TTS_V3_MODEL:
+            data["target_language_code"] = config.language_code
         if config.pace != 1.0:
             data["pace"] = config.pace
         if config.pronunciation_dictionary_id:
@@ -414,7 +417,7 @@ class SarvamTtsSession(_Socket, StreamingTtsSession):
 
 
 class SarvamBulbulTts(_Provider):
-    """Streaming text-to-speech on ``bulbul:v4-flash``."""
+    """Streaming text-to-speech on Sarvam Bulbul (``bulbul:v4-flash`` and ``bulbul:v3``)."""
 
     @property
     def failover_eligible(self) -> bool:
@@ -425,8 +428,11 @@ class SarvamBulbulTts(_Provider):
         return False
 
     async def open_session(self, config: TtsSessionConfig) -> SarvamTtsSession:
-        if config.model != SARVAM_TTS_MODEL:
-            raise ProviderRejectedError(f"the Sarvam voice model is {SARVAM_TTS_MODEL}, not {config.model!r}")
+        if config.model not in SARVAM_TTS_MODELS:
+            supported = ", ".join(sorted(SARVAM_TTS_MODELS))
+            raise ProviderRejectedError(
+                f"the Sarvam voice model must be one of {supported}, not {config.model!r}"
+            )
         if config.sample_rate_hz not in SARVAM_TTS_SAMPLE_RATES:
             raise ProviderRejectedError(f"Sarvam cannot synthesize at {config.sample_rate_hz} Hz")
         if config.codec != "linear16":

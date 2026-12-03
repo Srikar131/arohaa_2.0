@@ -1,11 +1,13 @@
 import { revalidatePath } from "next/cache";
 
+import { InstantTriggerKit } from "@/components/instant-trigger-kit";
 import { ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
 import {
   connectIntegration,
   createApiKey,
   createWebhook,
   deleteWebhook,
+  getMe,
   listAgents,
   listApiKeys,
   listIntegrations,
@@ -13,10 +15,16 @@ import {
   revokeApiKey,
 } from "@/lib/customer-api";
 import { formatDateTimeIST } from "@/lib/format";
+import { gatewayBaseUrl } from "@/lib/gateway";
 
 export const dynamic = "force-dynamic";
 
 const CRM_CATALOG = [
+  { key: "GENERIC_WEBHOOK", label: "Universal Webhook / Zapier / Pabbly / Make" },
+  { key: "GOOGLE_SHEETS", label: "Google Sheets (Apps Script)" },
+  { key: "WEBSITE_WIDGET", label: "Website Instant Callback Widget" },
+  { key: "META_LEAD_ADS", label: "Meta / Facebook Lead Ads" },
+  { key: "INDIAMART", label: "IndiaMART Lead Push" },
   { key: "ZOHO_CRM", label: "Zoho CRM" },
   { key: "LEADSQUARED", label: "LeadSquared" },
   { key: "SHOPIFY", label: "Shopify COD / Orders" },
@@ -84,18 +92,26 @@ async function revokeKeyAction(form: FormData) {
 }
 
 export default async function IntegrationsPage() {
-  const [intRes, whRes, keyRes, agentsRes] = await Promise.all([
+  const [intRes, whRes, keyRes, agentsRes, meRes] = await Promise.all([
     tryLoad(() => listIntegrations()),
     tryLoad(() => listWebhooks()),
     tryLoad(() => listApiKeys()),
     tryLoad(() => listAgents()),
+    tryLoad(() => getMe()),
   ]);
+  const publicGatewayUrl = process.env.NEXT_PUBLIC_API_GATEWAY_URL?.trim() || gatewayBaseUrl();
 
   return (
     <>
       <PageHeader
         title="CRMs, <30s Speed-to-Lead & Webhooks"
-        subtitle="Connect your existing CRM so every incoming lead is dialled automatically in under 30 seconds."
+        subtitle="Connect your existing CRM, Google Sheet, or website widget so every incoming lead is dialled automatically in under 30 seconds."
+      />
+
+      <InstantTriggerKit
+        tenantId={meRes.data?.tenant_id ?? ""}
+        gatewayUrl={publicGatewayUrl}
+        agents={agentsRes.data ?? []}
       />
 
       <section className="card">

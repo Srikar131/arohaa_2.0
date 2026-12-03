@@ -21,6 +21,7 @@ import time
 import uuid
 import wave
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Final
@@ -43,7 +44,17 @@ from call_session import (
 from engines import TTS_ENGINES, Engines, EngineUnavailableError
 from livekit import api as livekit_api
 from phone_calls import DialRefusedError, PhoneCalls
+from pipeline.ambient_mixer import (
+    AMBIENT_PRESETS,
+    AMBIENT_VOLUME_DEFAULT,
+    AMBIENT_VOLUME_MAX,
+    AMBIENT_VOLUME_MIN,
+    AmbientAudioMixer,
+    clamp_ambient_volume,
+    normalize_ambient_preset,
+)
 from pipeline.answer_templates import LANGUAGES
+from pipeline.business_extractor import extract_business_brain_llm
 from settings import Settings
 from tenant_facts import (
     TenantFactsError,
@@ -55,6 +66,7 @@ from voice_loop import TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.provider_gate import ResolvedProviders
 from arohha_contracts.providers import (
+    GEMINI_LIVE_DEFAULT_MODEL,
     SARVAM_REALTIME_ASR_MODELS,
     ProviderError,
     TtsAudioChunk,
@@ -134,16 +146,32 @@ class ControlApi:
 
     def _engine(self, body: Mapping[str, Any], facts: TenantFacts | None = None) -> EngineOptions:
         """The engines a request asks for. Anything it leaves out takes the phone call's default."""
-        tts_engine = str(body.get("tts_engine", "sarvam"))
-        # Only the default engine has default voices. Another one needs a voice for each language.
-        voices = dict(VOICES) if tts_engine == "sarvam" else {}
+        tts_engine = str(body.get("tts_engine") or (facts.agent_tts_engine if facts else None) or "sarvam")
+        if tts_engine == "sarvam":
+            voices = dict(VOICES)
+        elif tts_engine == "sarvam_v3":
+            voices = dict.fromkeys(VOICES, "priya")
+        else:
+            voices = {}
         asked = body.get("voices")
         if asked is not None and not isinstance(asked, Mapping):
             raise _BadRequest("voices must be an object of language to voice name")
-        if asked is None and tts_engine == "sarvam" and facts is not None and facts.agent_voices:
-            voices.update(facts.agent_voices)
+        if asked is None and tts_engine in {"sarvam", "sarvam_v3"} and facts is not None:
+            if facts.agent_voices:
+                voices.update(facts.agent_voices)
         elif isinstance(asked, Mapping):
-            voices.update({str(language): voice for language, voice in asked.items()})
+            voices.update({str(language): str(voice) for language, voice in asked.items()})
+        default_unified = facts.agent_unified_voice if facts is not None else False
+        unified_voice = bool(body.get("unified_voice", default_unified))
+        if unified_voice and voices:
+            anchor = (
+                facts.primary_language
+                if facts is not None and facts.primary_language in VOICES
+                else "te-IN"
+            )
+            chosen = voices.get(anchor) or next(iter(voices.values()))
+            if chosen:
+                voices = dict.fromkeys(VOICES, chosen)
         asr_language = str(body.get("asr_language", "auto"))
         redetect_language = body.get("redetect_language", True) is not False
         if (
@@ -154,6 +182,23 @@ class ControlApi:
         ):
             asr_language = facts.primary_language
             redetect_language = False
+        ambient_raw = body.get(
+            "ambient_sound", facts.agent_ambient_sound if facts is not None else "NONE"
+        )
+        ambient_sound = normalize_ambient_preset(str(ambient_raw or "NONE"))
+        default_amb_vol = (
+            facts.agent_ambient_volume
+            if facts is not None and facts.agent_ambient_volume is not None
+            else AMBIENT_VOLUME_DEFAULT
+        )
+        ambient_volume = clamp_ambient_volume(body.get("ambient_volume", default_amb_vol))
+        call_mode = str(
+            body.get("call_mode") or (facts.agent_call_mode if facts else None) or "PIPELINE"
+        ).strip().upper()
+        gemini_live_model = str(body.get("gemini_live_model") or GEMINI_LIVE_DEFAULT_MODEL).strip()
+        gemini_live_voice = str(
+            body.get("gemini_live_voice") or (facts.agent_gemini_live_voice if facts else None) or "Aoede"
+        ).strip()
         try:
             return EngineOptions(
                 tts_engine=tts_engine,
@@ -166,6 +211,12 @@ class ControlApi:
                 pace=float(body.get("pace", 1.0)),
                 emotion=str(body.get("emotion", "WARM_FRIENDLY")),
                 voices=voices,
+                ambient_sound=ambient_sound,
+                ambient_volume=ambient_volume,
+                unified_voice=unified_voice,
+                call_mode=call_mode,
+                gemini_live_model=gemini_live_model,
+                gemini_live_voice=gemini_live_voice,
             )
         except (TypeError, ValueError) as error:
             raise _BadRequest(str(error)) from None
@@ -264,6 +315,12 @@ class ControlApi:
                     agent_emotion=facts.agent_emotion,
                     agent_barge_in=facts.agent_barge_in,
                     agent_silence_ms=facts.agent_silence_ms,
+                    agent_tts_engine=facts.agent_tts_engine,
+                    agent_unified_voice=facts.agent_unified_voice,
+                    agent_ambient_sound=facts.agent_ambient_sound,
+                    agent_ambient_volume=facts.agent_ambient_volume,
+                    agent_call_mode=facts.agent_call_mode,
+                    agent_gemini_live_voice=facts.agent_gemini_live_voice,
                 )
             else:
                 engine = self._engine(body, facts)
@@ -380,6 +437,18 @@ class ControlApi:
                     for key, (label, desc) in EMOTION_STYLES.items()
                 ],
                 "pace_range": {"min": PACE_MIN, "max": PACE_MAX, "step": 0.05, "default": 1.0},
+                "ambient_presets": [
+                    {"id": key, "label": label, "description": desc}
+                    for key, (label, desc) in AMBIENT_PRESETS.items()
+                ],
+                "ambient_volume_range": {
+                    "min": AMBIENT_VOLUME_MIN,
+                    "max": AMBIENT_VOLUME_MAX,
+                    "step": 0.01,
+                    "default": AMBIENT_VOLUME_DEFAULT,
+                },
+                "call_modes": ["PIPELINE", "GEMINI_LIVE"],
+                "gemini_live": catalogue.get("gemini_live"),
                 "can_call_owner": self._phone is not None and self._phone.can_dial,
                 "calls_in_progress": len(self._calls),
                 "max_concurrent_calls": self._settings.max_concurrent_calls,
@@ -400,6 +469,8 @@ class ControlApi:
                 raise _BadRequest("pace must be a number") from None
             if not PACE_MIN <= pace <= PACE_MAX:
                 raise _BadRequest(f"pace must be between {PACE_MIN} and {PACE_MAX}")
+            ambient_sound = normalize_ambient_preset(str(body.get("ambient_sound") or "NONE"))
+            ambient_volume = clamp_ambient_volume(body.get("ambient_volume", AMBIENT_VOLUME_DEFAULT))
             provider = self._engines.tts(engine)
         except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
@@ -440,12 +511,16 @@ class ControlApi:
             return _error(f"{type(error).__name__}: {error}", 502)
         if not audio:
             return _error(f"{vendor} returned no audio for this voice.", 502)
+        pcm_out = bytes(audio[: len(audio) - len(audio) % 2])
+        mixer = AmbientAudioMixer(ambient_sound, ambient_volume, TTS_SAMPLE_RATE)
+        if mixer.enabled:
+            pcm_out = mixer.mix_buffer(pcm_out)
         file = io.BytesIO()
         with wave.open(file, "wb") as wav:
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(TTS_SAMPLE_RATE)
-            wav.writeframes(bytes(audio[: len(audio) - len(audio) % 2]))
+            wav.writeframes(pcm_out)
         return web.Response(
             body=file.getvalue(),
             content_type="audio/wav",
@@ -470,6 +545,22 @@ class ControlApi:
             else:
                 language = _language(body)
             model = str(body.get("llm_model", self._settings.gemini_primary_model))
+            raw_guardrail = body.get("guardrail_mode")
+            if isinstance(raw_guardrail, str) and raw_guardrail.strip().upper() in {
+                "CONVERSATIONAL_GROUNDED",
+                "STRICT_TEMPLATE",
+            }:
+                facts = replace(facts, guardrail_mode=raw_guardrail.strip().upper())
+            raw_history = body.get("history")
+            history: list[dict[str, str]] = []
+            if isinstance(raw_history, list):
+                for entry in raw_history[-24:]:
+                    if not isinstance(entry, Mapping):
+                        continue
+                    role = str(entry.get("role") or "").strip().lower()
+                    htext = str(entry.get("text") or "").strip()
+                    if role in {"user", "model"} and htext:
+                        history.append({"role": role, "text": htext[:800]})
             llm = self._engines.llm(model)
         except (_BadRequest, EngineUnavailableError) as error:
             return _error(str(error), 400)
@@ -481,6 +572,8 @@ class ControlApi:
         try:
             async with self._lab, asyncio.timeout(_LAB_TIMEOUT_S):
                 loop = VoiceLoop(facts, llm, model)
+                if history:
+                    loop.load_history(history)
                 async for part in loop.answer(text, language, trace):
                     parts.extend(
                         {"kind": part.template or part.kind, "text": clause} for clause in part.clauses
@@ -491,6 +584,7 @@ class ControlApi:
         return web.json_response(
             {
                 "model": model,
+                "guardrail_mode": facts.guardrail_mode,
                 "spoken": parts,
                 "model_output": trace.model_output.strip(),
                 "escalated": trace.escalated,
@@ -511,6 +605,37 @@ class ControlApi:
             }
         )
 
+    async def extract_business(self, request: web.Request) -> web.Response:
+        try:
+            body = await _body(request)
+            raw_text = str(body.get("raw_text") or "").strip()
+            if not raw_text:
+                raise _BadRequest("raw_text is required")
+            if len(raw_text) > 12000:
+                raw_text = raw_text[:12000]
+            brand_name = str(body.get("brand_name") or "").strip()[:120]
+            primary_language = str(body.get("primary_language") or "te-IN").strip()
+            if primary_language not in LANGUAGES:
+                primary_language = "te-IN"
+            model = str(body.get("llm_model") or self._settings.gemini_primary_model)
+            llm = self._engines.llm(model)
+        except (_BadRequest, EngineUnavailableError) as error:
+            return _error(str(error), 400)
+        try:
+            async with self._lab:
+                draft = await extract_business_brain_llm(
+                    raw_text,
+                    llm=llm,
+                    model=model,
+                    brand_name=brand_name,
+                    primary_language=primary_language,
+                )
+        except TimeoutError:
+            return _error("Business extraction timed out.", 504)
+        except (ValueError, ProviderError) as error:
+            return _error(f"Could not extract business knowledge: {error}", 502)
+        return web.json_response({"extracted": draft, "method": "gemini", "model": model})
+
     async def aclose(self) -> None:
         for task in list(self._calls):
             task.cancel()
@@ -524,3 +649,4 @@ def add_control_routes(app: web.Application, api: ControlApi) -> None:
     app.router.add_get("/lab/options", api.options)
     app.router.add_post("/lab/speak", api.speak)
     app.router.add_post("/lab/ask", api.ask)
+    app.router.add_post("/lab/extract-business", api.extract_business)

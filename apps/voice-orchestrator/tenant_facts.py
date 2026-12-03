@@ -21,15 +21,20 @@ from call_session import (
     VOICES,
     EngineOptions,
 )
-from engines import LLM_MODELS
+from engines import LLM_MODELS, TTS_ENGINES
+from pipeline.ambient_mixer import AMBIENT_PRESETS, clamp_ambient_volume, normalize_ambient_preset
 from pipeline.answer_templates import LANGUAGES, TemplateData
 from voice_loop import TenantFacts
 
-from arohha_contracts.providers import SARVAM_REALTIME_ASR_MODELS
+from arohha_contracts.providers import (
+    GEMINI_LIVE_DEFAULT_MODEL,
+    GEMINI_LIVE_MODELS,
+    GEMINI_LIVE_VOICES,
+    SARVAM_REALTIME_ASR_MODELS,
+)
 
 logger = logging.getLogger("tenant-facts")
 _DISALLOWED_TOOLS = frozenset({"request_human_transfer", "transfer_to_human"})
-_INDIA_TTS_ENGINES = frozenset({"sarvam", "sarvam_clone"})
 
 
 class TenantFactsError(RuntimeError):
@@ -87,7 +92,63 @@ def _parse_agent_voice_extras(raw_vc: Any) -> dict[str, Any]:
     if raw_vc.get("silence_ms") is not None:
         with contextlib.suppress(TypeError, ValueError):
             extras["silence_ms"] = max(200, min(2000, int(raw_vc["silence_ms"])))
+    if raw_vc.get("guardrail_mode"):
+        gm = str(raw_vc["guardrail_mode"]).strip().upper()
+        if gm in {"CONVERSATIONAL_GROUNDED", "STRICT_TEMPLATE"}:
+            extras["guardrail_mode"] = gm
+    if "disclose_ai_identity" in raw_vc and raw_vc["disclose_ai_identity"] is not None:
+        extras["disclose_ai_identity"] = raw_vc["disclose_ai_identity"] is not False
+    if isinstance(raw_vc.get("custom_greeting"), str) and raw_vc["custom_greeting"].strip():
+        extras["custom_greeting"] = raw_vc["custom_greeting"].strip()[:400]
+    if raw_vc.get("tts_engine"):
+        te = str(raw_vc["tts_engine"]).strip()
+        if te in TTS_ENGINES:
+            extras["tts_engine"] = te
+    if "unified_voice" in raw_vc and raw_vc["unified_voice"] is not None:
+        extras["unified_voice"] = raw_vc["unified_voice"] is True
+    if raw_vc.get("ambient_sound"):
+        amb = normalize_ambient_preset(str(raw_vc["ambient_sound"]))
+        if amb in AMBIENT_PRESETS:
+            extras["ambient_sound"] = amb
+    if raw_vc.get("ambient_volume") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            extras["ambient_volume"] = clamp_ambient_volume(float(raw_vc["ambient_volume"]))
+    if raw_vc.get("call_mode"):
+        cm = str(raw_vc["call_mode"]).strip().upper()
+        if cm in {"PIPELINE", "GEMINI_LIVE"}:
+            extras["call_mode"] = cm
+    if raw_vc.get("gemini_live_voice"):
+        glv = str(raw_vc["gemini_live_voice"]).strip()
+        if glv in GEMINI_LIVE_VOICES:
+            extras["gemini_live_voice"] = glv
     return extras
+
+
+def _parse_active_offers(fact_map: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
+    entry = fact_map.get("FACT.active_offers")
+    if not isinstance(entry, Mapping):
+        return ()
+    val = entry.get("value")
+    if isinstance(val, str) and val.strip().startswith("["):
+        with contextlib.suppress(ValueError):
+            parsed = json.loads(val)
+            if isinstance(parsed, list):
+                return tuple(
+                    item
+                    for item in parsed
+                    if isinstance(item, Mapping) and item.get("is_active", True) is not False
+                )
+    if isinstance(val, list):
+        out: list[Mapping[str, Any]] = []
+        for item in val:
+            if isinstance(item, Mapping) and item.get("is_active", True) is not False:
+                out.append(item)
+            elif isinstance(item, str) and item.strip():
+                out.append({"title": "Active Offer", "details": item.strip()})
+        return tuple(out)
+    if isinstance(val, str) and val.strip():
+        return ({"title": "Active Offer", "details": val.strip()},)
+    return ()
 
 
 def tenant_facts(
@@ -111,6 +172,17 @@ def tenant_facts(
     agent_emotion: str | None = None,
     agent_barge_in: bool | None = None,
     agent_silence_ms: int | None = None,
+    agent_tts_engine: str | None = None,
+    agent_unified_voice: bool = False,
+    agent_ambient_sound: str | None = None,
+    agent_ambient_volume: float | None = None,
+    agent_call_mode: str | None = None,
+    agent_gemini_live_voice: str | None = None,
+    guardrail_mode: str = "STRICT_TEMPLATE",
+    agent_role: str = "INBOUND_RECEPTIONIST",
+    disclose_ai_identity: bool = True,
+    custom_greeting: str | None = None,
+    active_offers: tuple[Mapping[str, Any], ...] = (),
 ) -> TenantFacts:
     """Build the call's view of a fact list from its stored columns."""
     identity = canonical_json["business_identity"]
@@ -149,6 +221,17 @@ def tenant_facts(
         agent_emotion=agent_emotion,
         agent_barge_in=agent_barge_in,
         agent_silence_ms=agent_silence_ms,
+        agent_tts_engine=agent_tts_engine,
+        agent_unified_voice=agent_unified_voice,
+        agent_ambient_sound=agent_ambient_sound,
+        agent_ambient_volume=agent_ambient_volume,
+        agent_call_mode=agent_call_mode,
+        agent_gemini_live_voice=agent_gemini_live_voice,
+        guardrail_mode=guardrail_mode,
+        agent_role=agent_role,
+        disclose_ai_identity=disclose_ai_identity,
+        custom_greeting=custom_greeting,
+        active_offers=active_offers,
     )
 
 
@@ -202,7 +285,7 @@ async def load_tenant_facts(
                 if agent_id is not None:
                     agent_row = await connection.fetchrow(
                         """
-                        SELECT agent_id, persona_name, primary_language, supported_languages,
+                        SELECT agent_id, role, persona_name, primary_language, supported_languages,
                                voice_config, system_instructions, tools_enabled, trigger_config
                         FROM tenant_agents
                         WHERE agent_id = $1 AND is_active AND deleted_at IS NULL
@@ -213,7 +296,7 @@ async def load_tenant_facts(
                 if agent_row is None:
                     agent_row = await connection.fetchrow(
                         """
-                        SELECT agent_id, persona_name, primary_language, supported_languages,
+                        SELECT agent_id, role, persona_name, primary_language, supported_languages,
                                voice_config, system_instructions, tools_enabled, trigger_config
                         FROM tenant_agents
                         WHERE is_active AND deleted_at IS NULL
@@ -295,6 +378,21 @@ async def load_tenant_facts(
         agent_emotion=voice_extras.get("emotion"),
         agent_barge_in=voice_extras.get("barge_in"),
         agent_silence_ms=voice_extras.get("silence_ms"),
+        agent_tts_engine=voice_extras.get("tts_engine"),
+        agent_unified_voice=bool(voice_extras.get("unified_voice", False)),
+        agent_ambient_sound=voice_extras.get("ambient_sound"),
+        agent_ambient_volume=voice_extras.get("ambient_volume"),
+        agent_call_mode=voice_extras.get("call_mode"),
+        agent_gemini_live_voice=voice_extras.get("gemini_live_voice"),
+        guardrail_mode=str(voice_extras.get("guardrail_mode") or "CONVERSATIONAL_GROUNDED"),
+        agent_role=(
+            str(agent_row["role"])
+            if agent_row is not None and agent_row.get("role")
+            else (prefer_role or "INBOUND_RECEPTIONIST")
+        ),
+        disclose_ai_identity=bool(voice_extras.get("disclose_ai_identity", True)),
+        custom_greeting=voice_extras.get("custom_greeting"),
+        active_offers=_parse_active_offers(document["fact_map"]),
     )
 
 
@@ -307,13 +405,28 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
         primary_language = "en-IN"
     raw_mode = str(payload.get("language_mode") or "STRICT").strip().upper()
     language_mode = "STRICT" if raw_mode == "STRICT" else "AUTO"
+    raw_guardrail = str(payload.get("guardrail_mode") or "CONVERSATIONAL_GROUNDED").strip().upper()
+    guardrail_mode = (
+        raw_guardrail
+        if raw_guardrail in {"CONVERSATIONAL_GROUNDED", "STRICT_TEMPLATE"}
+        else "CONVERSATIONAL_GROUNDED"
+    )
+    disclose_ai = payload.get("disclose_ai_identity", True) is not False
+    custom_greeting = str(payload.get("custom_greeting") or "").strip() or None
+    agent_role = (
+        str(payload.get("agent_role") or "INBOUND_RECEPTIONIST").strip().upper()
+        or "INBOUND_RECEPTIONIST"
+    )
     instructions = str(payload.get("system_instructions") or "").strip() or None
     about_raw = str(payload.get("about") or "").strip()
-    about_lines = [
-        re.sub(r"\d+", "", line).strip()
-        for line in (about_raw.splitlines() if about_raw else [])
-        if re.sub(r"\d+", "", line).strip()
-    ]
+    if guardrail_mode == "CONVERSATIONAL_GROUNDED":
+        about_lines = [line.strip() for line in (about_raw.splitlines() if about_raw else []) if line.strip()]
+    else:
+        about_lines = [
+            re.sub(r"\d+", "", line).strip()
+            for line in (about_raw.splitlines() if about_raw else [])
+            if re.sub(r"\d+", "", line).strip()
+        ]
     if not about_lines:
         about_lines = [f"{brand} helps callers with enquiries, pricing, timings, and appointments."]
 
@@ -442,6 +555,10 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
         agent_instructions=instructions,
         supported_languages=(primary_language,) if language_mode == "STRICT" else LANGUAGES,
         language_mode=language_mode,
+        guardrail_mode=guardrail_mode,
+        agent_role=agent_role,
+        disclose_ai_identity=disclose_ai,
+        custom_greeting=custom_greeting,
     )
 
 
@@ -458,15 +575,23 @@ def engine_options_from_profile(
     agent_emotion: str | None = None,
     agent_barge_in: bool | None = None,
     agent_silence_ms: int | None = None,
+    agent_tts_engine: str | None = None,
+    agent_unified_voice: bool | None = None,
+    agent_ambient_sound: str | None = None,
+    agent_ambient_volume: float | None = None,
+    agent_call_mode: str | None = None,
+    agent_gemini_live_voice: str | None = None,
 ) -> EngineOptions:
-    """Build India-compliant ``EngineOptions`` from a commercial plan's ``voice_profile`` JSON."""
+    """Build ``EngineOptions`` from a commercial plan's ``voice_profile`` JSON and agent overrides."""
     raw = dict(profile or {})
     llm_model = str(raw.get("llm_model") or default_llm_model)
     if llm_model not in LLM_MODELS:
         llm_model = default_llm_model
     tts_engine = str(raw.get("tts_engine") or "sarvam")
-    if tts_engine not in _INDIA_TTS_ENGINES:
+    if tts_engine not in TTS_ENGINES:
         tts_engine = "sarvam"
+    if agent_tts_engine and agent_tts_engine in TTS_ENGINES:
+        tts_engine = agent_tts_engine
     asr_model = str(raw.get("asr_model") or default_asr_model)
     if asr_model not in SARVAM_REALTIME_ASR_MODELS:
         asr_model = default_asr_model
@@ -486,7 +611,7 @@ def engine_options_from_profile(
         silence_ms = 500
     if agent_silence_ms is not None:
         silence_ms = max(200, min(2000, int(agent_silence_ms)))
-    adaptive_turns = raw.get("adaptive_turns") is True
+    adaptive_turns = raw.get("adaptive_turns", True) is not False
     barge_in = raw.get("barge_in", True) is not False
     if agent_barge_in is not None:
         barge_in = bool(agent_barge_in)
@@ -513,6 +638,34 @@ def engine_options_from_profile(
             override = voice_overrides.get(lang)
             if isinstance(override, str) and override.strip():
                 voices[lang] = override.strip()
+    unified_voice = raw.get("unified_voice", False) is True
+    if agent_unified_voice is not None:
+        unified_voice = bool(agent_unified_voice)
+    if unified_voice:
+        anchor_lang = primary_language if primary_language in VOICES else "te-IN"
+        chosen_voice = voices.get(anchor_lang) or next(iter(voices.values()))
+        if chosen_voice:
+            for lang in VOICES:
+                voices[lang] = chosen_voice
+    ambient_sound = normalize_ambient_preset(raw.get("ambient_sound"))
+    if agent_ambient_sound is not None:
+        ambient_sound = normalize_ambient_preset(agent_ambient_sound)
+    ambient_volume = clamp_ambient_volume(raw.get("ambient_volume"))
+    if agent_ambient_volume is not None:
+        ambient_volume = clamp_ambient_volume(agent_ambient_volume)
+    call_mode = str(raw.get("call_mode") or "PIPELINE").strip().upper()
+    if call_mode not in {"PIPELINE", "GEMINI_LIVE"}:
+        call_mode = "PIPELINE"
+    if agent_call_mode and agent_call_mode.strip().upper() in {"PIPELINE", "GEMINI_LIVE"}:
+        call_mode = agent_call_mode.strip().upper()
+    gemini_live_model = str(raw.get("gemini_live_model") or GEMINI_LIVE_DEFAULT_MODEL).strip()
+    if gemini_live_model not in GEMINI_LIVE_MODELS:
+        gemini_live_model = GEMINI_LIVE_DEFAULT_MODEL
+    gemini_live_voice = str(raw.get("gemini_live_voice") or "Aoede").strip()
+    if gemini_live_voice not in GEMINI_LIVE_VOICES:
+        gemini_live_voice = "Aoede"
+    if agent_gemini_live_voice and agent_gemini_live_voice in GEMINI_LIVE_VOICES:
+        gemini_live_voice = agent_gemini_live_voice
     return EngineOptions(
         llm_model=llm_model,
         tts_engine=tts_engine,
@@ -525,6 +678,12 @@ def engine_options_from_profile(
         pace=pace,
         emotion=emotion,
         voices=voices,
+        ambient_sound=ambient_sound,
+        ambient_volume=ambient_volume,
+        unified_voice=unified_voice,
+        call_mode=call_mode,
+        gemini_live_model=gemini_live_model,
+        gemini_live_voice=gemini_live_voice,
     )
 
 
@@ -542,6 +701,12 @@ async def load_plan_voice_profile(
     agent_emotion: str | None = None,
     agent_barge_in: bool | None = None,
     agent_silence_ms: int | None = None,
+    agent_tts_engine: str | None = None,
+    agent_unified_voice: bool | None = None,
+    agent_ambient_sound: str | None = None,
+    agent_ambient_volume: float | None = None,
+    agent_call_mode: str | None = None,
+    agent_gemini_live_voice: str | None = None,
 ) -> EngineOptions:
     """Resolve the tenant's global plan-level voice & model settings (v1 single-setting-per-plan)."""
     try:
@@ -586,4 +751,10 @@ async def load_plan_voice_profile(
         agent_emotion=agent_emotion,
         agent_barge_in=agent_barge_in,
         agent_silence_ms=agent_silence_ms,
+        agent_tts_engine=agent_tts_engine,
+        agent_unified_voice=agent_unified_voice,
+        agent_ambient_sound=agent_ambient_sound,
+        agent_ambient_volume=agent_ambient_volume,
+        agent_call_mode=agent_call_mode,
+        agent_gemini_live_voice=agent_gemini_live_voice,
     )

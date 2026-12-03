@@ -14,18 +14,23 @@ console can say so. A phone call never reaches this module: it uses the server's
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
 from providers.sarvam import SARVAM_CLONE_TTS_MODEL
 from providers.sarvam_chat import SARVAM_CHAT_MODELS
-from providers.sarvam_voices import SARVAM_VOICES
+from providers.sarvam_voices import SARVAM_V3_VOICES, SARVAM_VOICES
 
 from arohha_contracts.provider_gate import ProviderGateError, ResolvedProviders, resolve_named_adapter
 from arohha_contracts.providers import (
     CARTESIA_TTS_MODEL,
+    ELEVENLABS_TTS_MODEL,
+    GEMINI_LIVE_MODELS,
+    GEMINI_LIVE_VOICES,
     SARVAM_TTS_MODEL,
+    SARVAM_TTS_V3_MODEL,
     VERTEX_INDIA_MODELS,
     LlmStreamingProvider,
     ProviderError,
@@ -47,9 +52,11 @@ class TtsEngine:
 
 
 TTS_ENGINES: Final[Mapping[str, TtsEngine]] = {
-    "sarvam": TtsEngine("Sarvam Bulbul", SARVAM_TTS_MODEL, True, None),
+    "sarvam": TtsEngine("Sarvam Bulbul v4 Flash", SARVAM_TTS_MODEL, True, None),
+    "sarvam_v3": TtsEngine("Sarvam Bulbul v3 (Multilingual)", SARVAM_TTS_V3_MODEL, True, None),
     "sarvam_clone": TtsEngine("Sarvam, your cloned voices", SARVAM_CLONE_TTS_MODEL, True, "sarvam_clone"),
     "cartesia": TtsEngine("Cartesia Sonic", CARTESIA_TTS_MODEL, False, "cartesia"),
+    "elevenlabs": TtsEngine("ElevenLabs (Clones & Multilingual)", ELEVENLABS_TTS_MODEL, False, "elevenlabs"),
 }
 LLM_MODELS: Final = frozenset(VERTEX_INDIA_MODELS | SARVAM_CHAT_MODELS)
 
@@ -97,6 +104,12 @@ class Engines:
                 language: [{"id": name, "name": name, "note": ""} for name in names]
                 for language, names in SARVAM_VOICES.items()
             }
+        if engine == "sarvam_v3":
+            v3_entries = [
+                {"id": voice["id"], "name": voice["name"], "note": voice["note"]}
+                for voice in SARVAM_V3_VOICES
+            ]
+            return {language: list(v3_entries) for language in SARVAM_VOICES}
         provider: Any = self.tts(engine)
         if engine == "sarvam_clone":
             # A cloned voice speaks every language, so each one is offered for all three.
@@ -144,7 +157,20 @@ class Engines:
                     "reason": reason,
                 }
             )
-        return {"tts_engines": tts, "llm": models}
+        gemini_live_ready = bool(
+            os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+            and os.environ.get("GOOGLE_VERTEX_PROJECT_ID", "").strip()
+        )
+        return {
+            "tts_engines": tts,
+            "llm": models,
+            "gemini_live": {
+                "available": gemini_live_ready,
+                "models": sorted(GEMINI_LIVE_MODELS),
+                "voices": list(GEMINI_LIVE_VOICES),
+                "india": True,
+            },
+        }
 
     async def aclose(self) -> None:
         for adapter in self._built.values():
