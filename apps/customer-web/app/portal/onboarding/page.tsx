@@ -1,3 +1,4 @@
+import { Confetti, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -80,19 +81,23 @@ export default async function OnboardingPage({
   return (
     <>
       <PageHeader
-        title="Hire an AI Employee"
-        subtitle="Set up your AI voice employee in one screen, then hear it speak or ring your own phone right away."
+        title="Hire an AI employee"
+        subtitle="Set it up on one screen, then hear it speak in your browser or let it ring your own phone."
       />
 
       {welcome && me ? (
         <p className="notice" data-tone="ok">
-          Account ready! You have <strong>{formatRupeesFromPaise(me.wallet_balance_paise)}</strong> in starter
-          credits to build and test your AI employee.
+          <Confetti size={18} weight="fill" aria-hidden />
+          <span>
+            Your account is ready. You have <strong>{formatRupeesFromPaise(me.wallet_balance_paise)}</strong> in
+            starter credits to build and test your first employee.
+          </span>
         </p>
       ) : null}
       {error ? (
         <p className="notice" role="alert">
-          {error}
+          <WarningCircle size={18} weight="fill" aria-hidden />
+          <span>{error}</span>
         </p>
       ) : null}
 

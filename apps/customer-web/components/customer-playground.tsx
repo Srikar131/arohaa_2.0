@@ -1,11 +1,22 @@
 "use client";
 
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
+import {
+  ArrowRight,
+  ChatText,
+  Microphone,
+  PaperPlaneRight,
+  Phone,
+  PhoneCall,
+  PhoneDisconnect,
+  SpeakerHigh,
+  Warning,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CustomerAgent } from "@/lib/customer-api";
-import { humanizeStatus } from "@/lib/format";
+import { languageName } from "@/lib/format";
 
 type Phase = "idle" | "starting" | "live" | "ended";
 
@@ -16,9 +27,13 @@ interface StartedPlaygroundCall {
   call_id: string | null;
 }
 
+// One line from the voice worker's "transcript" data channel (apps/voice-orchestrator/call_session.py):
+// caller and agent lines carry `speaker`, and system lines carry `kind` (ERROR, TURN, ENGINE).
 interface TranscriptLine {
-  kind: string;
+  speaker?: string;
+  kind?: string;
   text?: string;
+  language?: string;
 }
 
 interface ChatTurn {
@@ -175,8 +190,10 @@ export function CustomerPlayground({
       const msg = err instanceof Error ? err.message : "Could not connect to Playground call.";
       setProblem(
         /permission|notallowed/i.test(msg)
-          ? "Browser microphone permission was denied. Allow microphone access and try again."
-          : msg,
+          ? "The browser blocked the microphone. Allow microphone access for this site and try again."
+          : /failed to fetch|networkerror|websocket|could not establish|signal connection/i.test(msg)
+            ? "Could not reach the call server. Check your internet connection and try again."
+            : msg,
       );
       setPhase("idle");
     }
@@ -305,261 +322,298 @@ export function CustomerPlayground({
     }
   }, [selectedAgentId]);
 
+  const speakerOf = (line: TranscriptLine): "agent" | "caller" | "system" => {
+    const who = (line.speaker ?? "").toLowerCase();
+    if (who === "agent" || who === "caller") return who;
+    return "system";
+  };
+  const voiceId = activeAgent?.voice_config?.voices?.[activeAgent.primary_language];
+  const voiceStem = voiceId?.split(/[_-]/)[0];
+  const voiceName = voiceStem ? voiceStem.replace(/^./, (c) => c.toUpperCase()) : "Plan default";
+  const persona = activeAgent?.persona_name ?? "your employee";
+
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <section className="card" style={{ display: "grid", gap: 12 }}>
-        <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-          <div style={{ minWidth: 260, flex: 1 }}>
-            <label className="field">
-              <span>Select AI Employee to Test ({brandName})</span>
+    <section className="panel">
+      <div className="panel-head" style={{ flexWrap: "wrap" }}>
+        <div>
+          <h2 className="panel-title">Test {persona}</h2>
+          <p className="panel-sub">
+            {activeAgent
+              ? `${languageName(agentLang)}${agentMode === "AUTO" ? ", switches language" : " only"} · ${voiceName} voice · ${brandName}`
+              : brandName}
+          </p>
+        </div>
+        <div className="segmented" role="group" aria-label="How to test">
+          <button type="button" aria-pressed={channel === "voice"} onClick={() => setChannel("voice")}>
+            <Microphone size={14} aria-hidden /> Talk in browser
+          </button>
+          <button type="button" aria-pressed={channel === "chat"} onClick={() => setChannel("chat")}>
+            <ChatText size={14} aria-hidden /> Type and listen
+          </button>
+        </div>
+      </div>
+
+      <div className="panel-body stack">
+        <div className="spread" style={{ alignItems: "flex-end" }}>
+          {agents.length > 1 ? (
+            <label className="field" style={{ minWidth: 240, flex: "1 1 260px", maxWidth: 420 }}>
+              <span>Employee</span>
               <select
                 value={selectedAgentId}
-                disabled={busy || agents.length === 0}
+                disabled={busy}
                 onChange={(e) => setSelectedAgentId(e.target.value)}
               >
-                {agents.length === 0 ? <option value="">Default Business Employee</option> : null}
                 {agents.map((a) => (
                   <option key={a.agent_id} value={a.agent_id}>
-                    {a.persona_name} — {a.name} ({a.primary_language}, {humanizeStatus(a.role)})
+                    {a.persona_name}, {a.name} ({languageName(a.primary_language)})
                   </option>
                 ))}
               </select>
             </label>
-          </div>
-          <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
-            <button
-              type="button"
-              className="btn"
-              disabled={!hasFacts || phoneCalling || busy}
-              onClick={() => void callMyPhone()}
-            >
-              {phoneCalling
-                ? "Dialing your phone…"
-                : ownerMobile
-                  ? `Call My Phone (${ownerMobile.slice(-4)})`
-                  : "Call My Phone"}
-            </button>
-            <div className="segmented" role="group" aria-label="Playground Channel">
-              <button type="button" aria-pressed={channel === "voice"} onClick={() => setChannel("voice")}>
-                Live Browser Voice
-              </button>
-              <button type="button" aria-pressed={channel === "chat"} onClick={() => setChannel("chat")}>
-                Text + Audio Rehearsal
-              </button>
-            </div>
-          </div>
+          ) : (
+            <p className="muted" style={{ fontSize: 13, maxWidth: "60ch" }}>
+              Browser tests are free. Ringing your own phone uses starter credits, so you can hear exactly what a
+              caller hears.
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn"
+            disabled={!hasFacts || phoneCalling || busy}
+            onClick={() => void callMyPhone()}
+          >
+            <PhoneCall size={16} aria-hidden />
+            {phoneCalling
+              ? "Ringing your phone..."
+              : ownerMobile
+                ? `Ring my phone (ending ${ownerMobile.slice(-4)})`
+                : "Ring my phone"}
+          </button>
         </div>
+
+        {!hasFacts ? (
+          <p className="notice" data-tone="warn">
+            <Warning size={18} weight="fill" aria-hidden />
+            <span>
+              Add your services and prices in Business knowledge first. {persona} only speaks from verified facts.
+            </span>
+          </p>
+        ) : null}
 
         <div role="status" aria-live="polite" aria-atomic="true">
           {phoneNotice ? (
             <p className="notice" data-tone={phoneNotice.ok ? "ok" : "bad"} style={{ margin: 0 }}>
-              {phoneNotice.text}
+              {phoneNotice.ok ? <PhoneCall size={18} weight="fill" aria-hidden /> : <Warning size={18} weight="fill" aria-hidden />}
+              <span>{phoneNotice.text}</span>
             </p>
           ) : null}
         </div>
 
-        {activeAgent ? (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap", fontSize: 13 }}>
-            <span className="badge" data-tone="ok">
-              Language: {activeAgent.primary_language} ({agentMode === "STRICT" ? "Strict Script Lock" : "Auto"})
-            </span>
-            <span className="badge">Persona: {activeAgent.persona_name}</span>
-            <span className="badge">
-              Voice: {activeAgent.voice_config?.voices?.[activeAgent.primary_language] ?? "Plan Default"}
-            </span>
-            <span className="muted">
-              Browser rehearsal runs free at ₹0.00; Call My Phone works 24×7 once KYC or call forwarding is verified (external customer calls default to 09:00–21:00 IST).
-            </span>
-          </div>
-        ) : null}
-      </section>
-
-      {channel === "voice" ? (
-        <section className="card" style={{ display: "grid", gap: 12 }}>
-          <div className="row" style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            {phase === "live" ? (
-              <button type="button" className="btn" style={{ borderColor: "#dc2626", color: "#dc2626" }} onClick={hangUp}>
-                Hang Up Call
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!hasFacts || phase === "starting"}
-                onClick={startCall}
-              >
-                {phase === "starting" ? "Connecting Browser Call…" : phase === "ended" ? "Test Call Again" : "Start Live Test Call"}
-              </button>
-            )}
-            <span className="mono" style={{ fontSize: 15, fontWeight: 600 }}>
-              {formatClock(seconds)}
-            </span>
-            <span className="badge" data-tone={phase === "live" ? "ok" : undefined}>
-              {phase === "live" ? "Live" : phase === "starting" ? "Connecting" : phase === "ended" ? "Ended" : "Ready"}
-            </span>
-          </div>
-          <audio ref={audioRef} autoPlay />
-
-          {problem ? (
-            <p className="notice" role="alert">
-              {problem}
-            </p>
-          ) : null}
-
-          <div
-            style={{
-              minHeight: 220,
-              maxHeight: 360,
-              overflowY: "auto",
-              padding: 12,
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              background: "var(--page)",
-              display: "grid",
-              gap: 8,
-            }}
-          >
-            {lines.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>
-                {phase === "live" || phase === "starting"
-                  ? "Connected. Wait for your AI agent to greet you, then speak into your microphone…"
-                  : "Press Start Live Test Call and allow microphone access. Use headphones for the clearest barge-in testing."}
-              </p>
-            ) : (
-              lines.map((line, i) => (
-                <div key={i} style={{ fontSize: 14 }}>
-                  <span className="mono muted" style={{ fontSize: 12, marginRight: 8 }}>
-                    [{line.kind}]
-                  </span>
-                  <span lang={agentLang}>{line.text}</span>
-                </div>
-              ))
-            )}
-          </div>
-
-          {phase === "ended" && callId ? (
-            <div>
-              <Link className="btn" href={`/portal/calls/${callId}`}>
-                View Saved Recording &amp; Transcript →
-              </Link>
-            </div>
-          ) : null}
-        </section>
-      ) : (
-        <section className="card" style={{ display: "grid", gap: 12 }}>
-          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-              {sampleQuestionsFor(chatLang).map((q) => (
-                <button key={q} type="button" className="btn" onClick={() => setChatInput(q)}>
-                  {q}
-                </button>
-              ))}
-            </div>
-            <div className="row" style={{ gap: 10, alignItems: "center" }}>
-              {turns.length > 0 ? (
-                <button type="button" className="btn" onClick={() => setTurns([])}>
-                  New Chat
-                </button>
-              ) : null}
-              <label className="row" style={{ gap: 6, fontSize: 13 }}>
-                <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
-                <span>Auto-play voice</span>
-              </label>
-            </div>
-          </div>
-
-          <div
-            style={{
-              minHeight: 220,
-              maxHeight: 360,
-              overflowY: "auto",
-              padding: 12,
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              background: "var(--page)",
-              display: "grid",
-              gap: 10,
-            }}
-          >
-            {turns.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>
-                Ask a customer question below to test your agent&apos;s facts, Zero-Guess policy, and native {chatLang}{" "}
-                script &amp; Sarvam voice.
-              </p>
-            ) : (
-              turns.map((turn) => (
-                <div key={turn.id} className="card" style={{ marginBottom: 0, display: "grid", gap: 6 }}>
-                  <div>
-                    <span className="muted" style={{ fontSize: 12 }}>
-                      Caller ({turn.lang}):{" "}
-                    </span>
-                    <span lang={turn.lang}>{turn.userText}</span>
-                  </div>
-                  {turn.error ? (
-                    <p className="notice" role="alert" style={{ margin: 0 }}>
-                      {turn.error}
-                    </p>
-                  ) : turn.reply ? (
-                    (() => {
-                      const replyText = turn.reply;
-                      return (
-                        <>
-                          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-                            <span className="muted" style={{ fontSize: 12 }}>
-                              Agent reply{turn.msFirst !== null && turn.msFirst !== undefined ? ` · ${turn.msFirst} ms` : ""}
-                              {turn.escalated ? " · Escalated to Needs You" : ""}
-                            </span>
-                            <button
-                              type="button"
-                              className="btn"
-                              disabled={turn.audioLoading}
-                              onClick={() => void playVoiceForTurn(turn.id, replyText, turn.lang)}
-                            >
-                              {turn.audioLoading ? "Generating Audio…" : "▶ Play Audio"}
-                            </button>
-                          </div>
-                          <div lang={turn.lang} style={{ fontWeight: 500 }}>
-                            {replyText}
-                          </div>
-                          {turn.audioUrl ? <audio controls src={turn.audioUrl} style={{ width: "100%", height: 34 }} /> : null}
-                        </>
-                      );
-                    })()
-                  ) : (
-                    <span className="muted">Generating verified answer…</span>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
-            <textarea
-              rows={2}
-              lang={chatLang}
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder={`Ask a question in ${chatLang}…`}
-              style={{
-                flex: 1,
-                padding: "8px 12px",
-                borderRadius: 8,
-                border: "1px solid var(--border)",
-                background: "var(--page)",
-                color: "var(--text)",
-              }}
-            />
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!hasFacts || chatSending || !chatInput.trim()}
-              onClick={() => void sendChat()}
+        {channel === "voice" ? (
+          <div className="stack">
+            <div
+              className="inset spread"
+              style={{ padding: "14px 16px", background: phase === "live" ? "var(--ok-soft)" : undefined }}
             >
-              {chatSending ? "Testing…" : "Send & Test"}
-            </button>
+              <div className="cluster" style={{ gap: 14 }}>
+                <span className="mono tabular" style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em" }}>
+                  {formatClock(seconds)}
+                </span>
+                <span>
+                  {phase === "live" ? (
+                    <span className="live">On the call</span>
+                  ) : (
+                    <span className="live" data-off="true">
+                      {phase === "starting" ? "Connecting" : phase === "ended" ? "Call ended" : "Ready"}
+                    </span>
+                  )}
+                  <span className="muted" style={{ display: "block", fontSize: 12.5 }}>
+                    {phase === "live"
+                      ? `Speak naturally. You can interrupt ${persona} at any time.`
+                      : "Allow the microphone when asked. Headphones give the cleanest test."}
+                  </span>
+                </span>
+              </div>
+              {phase === "live" ? (
+                <button type="button" className="btn btn-danger" onClick={hangUp}>
+                  <PhoneDisconnect size={16} weight="fill" aria-hidden /> Hang up
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!hasFacts || phase === "starting"}
+                  onClick={startCall}
+                >
+                  <Phone size={16} weight="fill" aria-hidden />
+                  {phase === "starting" ? "Connecting..." : phase === "ended" ? "Call again" : "Start test call"}
+                </button>
+              )}
+            </div>
+            <audio ref={audioRef} autoPlay />
+
+            {problem ? (
+              <p className="notice" role="alert">
+                <Warning size={18} weight="fill" aria-hidden />
+                <span>{problem}</span>
+              </p>
+            ) : null}
+
+            <div className="transcript" style={{ minHeight: 200, maxHeight: 380, overflowY: "auto", padding: 4 }} aria-live="polite">
+              {lines.length === 0 ? (
+                <p className="muted" style={{ fontSize: 13.5, padding: "48px 0", textAlign: "center" }}>
+                  {phase === "starting"
+                    ? `Connecting to ${persona}...`
+                    : phase === "live"
+                    ? `Connected. ${persona} will greet you first.`
+                    : `The live transcript of your test appears here.`}
+                </p>
+              ) : (
+                lines.map((line, i) => {
+                  const who = speakerOf(line);
+                  return who === "system" ? (
+                    <div key={i} className="turn-system">
+                      {line.text}
+                    </div>
+                  ) : (
+                    <div key={i} className="turn" data-speaker={who}>
+                      <div className="turn-bubble" lang={line.language || agentLang}>
+                        {line.text}
+                      </div>
+                      <div className="turn-meta">{who === "agent" ? persona : "You"}</div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {phase === "ended" && callId ? (
+              <div>
+                <Link className="btn" href={`/portal/calls/${callId}`}>
+                  Open the saved recording and transcript <ArrowRight size={14} aria-hidden />
+                </Link>
+              </div>
+            ) : null}
           </div>
-        </section>
-      )}
-    </div>
+        ) : (
+          <div className="stack">
+            <div className="spread">
+              <div className="cluster">
+                {sampleQuestionsFor(chatLang).map((q) => (
+                  <button key={q} type="button" className="btn btn-sm" lang={chatLang} onClick={() => setChatInput(q)}>
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <div className="cluster" style={{ gap: 12 }}>
+                <label className="check" style={{ fontSize: 13 }}>
+                  <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
+                  <span>Play replies aloud</span>
+                </label>
+                {turns.length > 0 ? (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTurns([])}>
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="transcript" style={{ minHeight: 200, maxHeight: 420, overflowY: "auto", padding: 4 }}>
+              {turns.length === 0 ? (
+                <p className="muted" style={{ fontSize: 13.5, padding: "48px 0", textAlign: "center" }}>
+                  Ask what a customer would ask. You will see the answer, hear it in {persona}&apos;s voice, and see
+                  when a question is sent to you instead of being guessed.
+                </p>
+              ) : (
+                turns.map((turn) => (
+                  <div key={turn.id} className="stack-sm">
+                    <div className="turn" data-speaker="caller">
+                      <div className="turn-bubble" lang={turn.lang}>
+                        {turn.userText}
+                      </div>
+                    </div>
+                    {turn.error ? (
+                      <p className="notice" role="alert" style={{ margin: 0 }}>
+                        <Warning size={18} weight="fill" aria-hidden />
+                        <span>{turn.error}</span>
+                      </p>
+                    ) : turn.reply ? (
+                      (() => {
+                        const replyText = turn.reply;
+                        return (
+                          <div className="turn" data-speaker="agent" data-flag={turn.escalated ? "escalated" : undefined}>
+                            <div className="turn-bubble" lang={turn.lang}>
+                              {replyText}
+                            </div>
+                            <div className="turn-meta">
+                              <span>{persona}</span>
+                              {turn.msFirst !== null && turn.msFirst !== undefined ? <span>{turn.msFirst} ms</span> : null}
+                              {turn.escalated ? <span className="text-warn">Sent to Needs you</span> : null}
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ height: 24, padding: "0 6px" }}
+                                disabled={turn.audioLoading}
+                                onClick={() => void playVoiceForTurn(turn.id, replyText, turn.lang)}
+                              >
+                                <SpeakerHigh size={13} aria-hidden />
+                                {turn.audioLoading ? "Preparing audio..." : "Play"}
+                              </button>
+                            </div>
+                            {turn.audioUrl ? (
+                              <audio controls src={turn.audioUrl} style={{ width: "100%", height: 34 }} />
+                            ) : null}
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <div className="turn" data-speaker="agent">
+                        <div className="turn-bubble muted">Checking verified facts...</div>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              className="cluster"
+              style={{ alignItems: "flex-end", flexWrap: "nowrap" }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendChat();
+              }}
+            >
+              <label className="field" style={{ flex: 1 }}>
+                <span className="visually-hidden">Your question</span>
+                <textarea
+                  rows={2}
+                  lang={chatLang}
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void sendChat();
+                    }
+                  }}
+                  placeholder={`Ask in ${languageName(chatLang)}`}
+                  style={{ minHeight: 44 }}
+                />
+              </label>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ height: 44 }}
+                disabled={!hasFacts || chatSending || !chatInput.trim()}
+              >
+                <PaperPlaneRight size={16} weight="fill" aria-hidden />
+                {chatSending ? "Asking..." : "Ask"}
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

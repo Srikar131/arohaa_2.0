@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { DownloadSimple, Waveform } from "@phosphor-icons/react";
+import { Fragment, useMemo, useRef, useState } from "react";
 
 import type { CustomerTranscriptEntry } from "@/lib/customer-api";
 import { downloadText, transcriptText } from "@/lib/transcript-text";
@@ -64,21 +65,69 @@ function groupTranscriptTurns(entries: CustomerTranscriptEntry[]): {
   return { turns, endedReason };
 }
 
+// The kinds of agent line the voice worker labels (apps/voice-orchestrator/call_session.py).
 function humanKind(kind: string | undefined): string | null {
-  if (!kind || kind === "SAY" || kind === "FREE_TEXT") return null;
-  if (kind === "GREETING") return "Greeting";
-  if (kind === "ESCALATION") return "Callback Escalation";
-  return kind.replaceAll("_", " ");
+  switch (kind) {
+    case undefined:
+    case "SAY":
+    case "FREE_TEXT":
+    case "GEMINI_LIVE":
+      return null;
+    case "GREETING":
+      return "Greeting";
+    case "FILLER":
+      return "Holding line";
+    case "CLARIFY":
+      return "Asked to repeat";
+    case "CLOSING":
+      return "Goodbye";
+    case "ESCALATION":
+      return "Offered a callback";
+    default: {
+      const words = kind.toLowerCase().replaceAll("_", " ");
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+  }
+}
+
+// The reasons the worker gives when it ends a call, in plain words.
+function endedText(raw: string): string {
+  const reason = raw.trim().replace(/\.$/, "");
+  switch (reason.toLowerCase()) {
+    case "no caller audio arrived":
+      return "No sound arrived from the caller's side.";
+    case "caller left":
+      return "The caller hung up.";
+    case "room closed":
+      return "The call was closed.";
+    case "voicemail or carrier message":
+      return "The call reached voicemail or a carrier message.";
+    case "the call reached its time limit":
+      return "The call reached its time limit.";
+    case "the account balance ran out":
+      return "Your credits ran out during the call.";
+    case "the account balance cannot cover a call":
+      return "There were not enough credits to start the call.";
+    default:
+      return `Ended: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}.`;
+  }
+}
+
+function reasonText(reason: string): string {
+  const words = reason.toLowerCase().replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function CustomerCallProof({
   callId,
   entries,
   hasRecording,
+  employeeName = "AI employee",
 }: {
   callId: string;
   entries: CustomerTranscriptEntry[];
   hasRecording: boolean;
+  employeeName?: string;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [speed, setSpeed] = useState<number>(1);
@@ -98,181 +147,144 @@ export function CustomerCallProof({
     audioRef.current.currentTime = Math.max(0, ms / 1000);
     setActiveMs(ms);
     void audioRef.current.play().catch(() => {
-      setAudioError("Press the play button in the audio bar to start playback.");
+      setAudioError("Press play on the audio bar to start listening.");
     });
   };
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <section className="card">
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+    <div className="stack">
+      <section className="panel">
+        <div className="panel-head">
           <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>Call Recording</h2>
-            {endedReason ? (
-              <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                Call ended: {endedReason}
-              </div>
-            ) : null}
-          </div>
-          <div className="row" style={{ gap: 6, alignItems: "center" }}>
-            {turns.length > 0 ? (
-              <button
-                type="button"
-                className="btn"
-                style={{ padding: "4px 10px", fontSize: 12 }}
-                onClick={() => downloadText(`call-${callId}.txt`, transcriptText(callId, entries))}
-              >
-                Download transcript
-              </button>
-            ) : null}
+            <h2 className="panel-title">
+              <Waveform size={16} aria-hidden />
+              Recording
+            </h2>
+            <p className="panel-sub">
+              {endedReason ? `${endedText(endedReason)} ` : ""}
+              {hasRecording ? "Select a time in the transcript to jump to that moment." : "No recording was saved for this call."}
+            </p>
           </div>
           {hasRecording ? (
-            <div className="row" style={{ gap: 6, alignItems: "center" }}>
+            <div className="segmented" role="group" aria-label="Playback speed">
               {SPEEDS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={speed === s ? "btn btn-primary" : "btn"}
-                  style={{ padding: "4px 10px", fontSize: 12 }}
-                  onClick={() => handleSpeed(s)}
-                >
+                <button key={s} type="button" aria-pressed={speed === s} onClick={() => handleSpeed(s)}>
                   {s}x
                 </button>
               ))}
-              <a
-                className="btn"
-                style={{ padding: "4px 10px", fontSize: 12 }}
-                href={recordingSrc}
-                download={`call-${callId}.wav`}
-              >
-                Download WAV
-              </a>
             </div>
           ) : null}
         </div>
         {hasRecording ? (
-          <>
+          <div className="panel-body stack-sm">
             <audio
               ref={audioRef}
               controls
               preload="metadata"
               src={recordingSrc}
               style={{ width: "100%" }}
-              onError={() => setAudioError("Recording file is not accessible for playback.")}
+              onError={() => setAudioError("The recording could not be loaded. Try downloading it instead.")}
               onLoadedMetadata={() => {
                 if (audioRef.current) audioRef.current.playbackRate = speed;
               }}
             />
             {audioError ? (
-              <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--danger, #b91c1c)" }}>{audioError}</p>
-            ) : (
-              <p className="muted" style={{ margin: "6px 0 0", fontSize: 12 }}>
-                Click any timestamp in the transcript below to jump directly to that moment.
+              <p className="notice" data-tone="bad" role="alert" style={{ margin: 0 }}>
+                <span>{audioError}</span>
               </p>
-            )}
-          </>
-        ) : (
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            No audio recording was saved for this session.
-          </p>
-        )}
+            ) : null}
+          </div>
+        ) : null}
+        {hasRecording || turns.length > 0 ? (
+          <div className="panel-foot cluster">
+            {turns.length > 0 ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => downloadText(`call-${callId}.txt`, transcriptText(callId, entries))}
+              >
+                <DownloadSimple size={14} aria-hidden /> Transcript (.txt)
+              </button>
+            ) : null}
+            {hasRecording ? (
+              <a className="btn btn-sm" href={recordingSrc} download={`call-${callId}.wav`}>
+                <DownloadSimple size={14} aria-hidden /> Recording (.wav)
+              </a>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
-      <section className="card">
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>Conversation Transcript</h2>
-          <span className="muted" style={{ fontSize: 12 }}>
-            {turns.length} {turns.length === 1 ? "turn" : "turns"}
-          </span>
-        </div>
-
-        {turns.length === 0 ? (
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            No spoken transcript turns recorded for this call.
-          </p>
-        ) : (
-          <div style={{ display: "grid", gap: 12 }}>
-            {turns.map((turn) => (
-              <div
-                key={turn.turnNumber}
-                style={{
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  background: "var(--surface-alt)",
-                  border: "1px solid var(--border)",
-                  display: "grid",
-                  gap: 8,
-                }}
-              >
-                <div className="row" style={{ justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
-                  <div className="row" style={{ gap: 8, alignItems: "center" }}>
-                    <strong>{turn.turnNumber === 0 ? "Opening Greeting" : `Turn ${turn.turnNumber}`}</strong>
-                    {turn.language ? <span className="mono muted">{turn.language}</span> : null}
-                  </div>
-                  <div className="row" style={{ gap: 8, alignItems: "center" }}>
-                    {typeof turn.waitMs === "number" ? (
-                      <span className="mono muted">Wait {(turn.waitMs / 1000).toFixed(2)}s</span>
-                    ) : null}
-                    {turn.escalated ? (
-                      <span
-                        className="mono"
-                        style={{
-                          padding: "2px 7px",
-                          borderRadius: 999,
-                          fontSize: 11,
-                          background: "rgba(217, 119, 6, 0.14)",
-                          color: "#b45309",
-                        }}
-                      >
-                        Escalated
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-
-                {turn.lines.map((line, idx) => {
-                  const isAgent = line.speaker === "agent";
-                  const badge = isAgent ? humanKind(line.kind) : null;
-                  const isSelected = activeMs !== null && line.at_ms === activeMs;
-                  return (
-                    <div
-                      key={`${turn.turnNumber}-${idx}-${line.at_ms ?? idx}`}
-                      style={{
-                        padding: "8px 10px",
-                        borderRadius: 8,
-                        background: isSelected ? "rgba(37, 99, 235, 0.08)" : "var(--page)",
-                        border: "1px solid var(--border)",
-                      }}
-                    >
-                      <div className="row" style={{ justifyContent: "space-between", fontSize: 12, marginBottom: 4 }}>
-                        <div className="row" style={{ gap: 8, alignItems: "center" }}>
-                          <strong>{isAgent ? "AI Employee" : "Caller"}</strong>
-                          {badge ? (
-                            <span className="muted mono" style={{ fontSize: 11 }}>
-                              [{badge}]
-                            </span>
-                          ) : null}
-                        </div>
-                        {typeof line.at_ms === "number" ? (
-                          <button
-                            type="button"
-                            className="btn"
-                            style={{ padding: "2px 8px", fontSize: 11 }}
-                            disabled={!hasRecording}
-                            onClick={() => seekTo(line.at_ms)}
-                          >
-                            {formatClockMs(line.at_ms)}
-                          </button>
-                        ) : null}
-                      </div>
-                      <div style={{ fontSize: 14, lineHeight: 1.5 }}>{line.text ?? ""}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">Transcript</h2>
+            <p className="panel-sub">
+              {turns.length} {turns.length === 1 ? "exchange" : "exchanges"}. Long numbers the caller said are masked.
+            </p>
           </div>
-        )}
+        </div>
+        <div className="panel-body">
+          {turns.length === 0 ? (
+            <div className="empty" style={{ padding: "28px 12px" }}>
+              <strong>Nothing was said on this call</strong>
+              <p>Missed calls and calls that never connected have no transcript.</p>
+            </div>
+          ) : (
+            <div className="transcript">
+              {turns.map((turn) => {
+                const lastAgentIdx = turn.lines.map((l) => l.speaker).lastIndexOf("agent");
+                return (
+                  <Fragment key={turn.turnNumber}>
+                    {turn.lines.map((line, idx) => {
+                      const who = line.speaker === "agent" ? "agent" : "caller";
+                      const badge = who === "agent" ? humanKind(line.kind) : null;
+                      const isReply = who === "agent" && idx === lastAgentIdx;
+                      const active = activeMs !== null && line.at_ms === activeMs;
+                      return (
+                        <div
+                          key={`${turn.turnNumber}-${idx}-${line.at_ms ?? idx}`}
+                          className="turn"
+                          data-speaker={who}
+                          data-flag={isReply && turn.escalated ? "escalated" : undefined}
+                          data-active={active ? "true" : undefined}
+                        >
+                          <div className="turn-bubble" lang={line.language ?? turn.language ?? undefined}>
+                            {line.text ?? ""}
+                          </div>
+                          <div className="turn-meta">
+                            <span>{who === "agent" ? employeeName : "Caller"}</span>
+                            {badge ? <span>{badge}</span> : null}
+                            {isReply && typeof turn.waitMs === "number" ? (
+                              <span className="tabular">Replied in {(turn.waitMs / 1000).toFixed(1)} s</span>
+                            ) : null}
+                            {isReply && turn.escalated ? (
+                              <span className="text-warn">
+                                Sent to Needs you
+                                {turn.reasons.length > 0 ? `: ${turn.reasons.map(reasonText).join(", ")}` : ""}
+                              </span>
+                            ) : null}
+                            {typeof line.at_ms === "number" ? (
+                              <button
+                                type="button"
+                                className="turn-time"
+                                disabled={!hasRecording}
+                                onClick={() => seekTo(line.at_ms)}
+                                aria-label={`Play from ${formatClockMs(line.at_ms)}`}
+                              >
+                                {formatClockMs(line.at_ms)}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </Fragment>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

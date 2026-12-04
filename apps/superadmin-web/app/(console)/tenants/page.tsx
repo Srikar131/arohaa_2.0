@@ -7,7 +7,7 @@ import { attempt, Badge, Empty, PageHead, Problem } from "@/components/ui";
 import { creditTenantWallet, getTenants, updateTenantCompliance } from "@/lib/backend";
 import { dateTime, rupees } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Tenants 360°" };
+export const metadata: Metadata = { title: "Businesses" };
 export const dynamic = "force-dynamic";
 
 async function creditAction(form: FormData) {
@@ -70,8 +70,8 @@ export default async function TenantsPage({
   return (
     <>
       <PageHead
-        title="Tenants 360° Directory"
-        lead="Every registered business. Click any business for complete God-View control, or open their Customer Workspace directly."
+        title="Businesses"
+        lead="Every registered business. Open one to see and change everything about it, or open its portal exactly as the owner sees it."
       />
 
       {error ? (
@@ -101,8 +101,8 @@ export default async function TenantsPage({
                 <th>KYC &amp; Outbound</th>
                 <th className="num">Team / Facts</th>
                 <th className="num">Calls</th>
-                <th>Quick Credit</th>
-                <th>Quick Compliance</th>
+                <th>Quick credit</th>
+                <th>Quick compliance</th>
                 <th className="num">Command</th>
               </tr>
             </thead>
@@ -112,7 +112,7 @@ export default async function TenantsPage({
                   <td>
                     <Link
                       href={`/tenants/${tenant.tenant_id}`}
-                      style={{ fontWeight: 600, color: "var(--accent)" }}
+                      className="link"
                     >
                       {tenant.spoken_brand_name}
                     </Link>
@@ -150,7 +150,7 @@ export default async function TenantsPage({
                     {tenant.active_fact_version === null ? "no facts" : `v${tenant.active_fact_version}`}
                   </td>
                   <td className="num">
-                    <Link href={`/calls?tenant=${encodeURIComponent(tenant.slug)}`} style={{ color: "var(--accent)" }}>
+                    <Link href={`/calls?tenant=${encodeURIComponent(tenant.slug)}`} className="link">
                       {tenant.calls}
                     </Link>
                     <div className="faint" style={{ fontSize: 11 }}>
@@ -207,11 +207,11 @@ export default async function TenantsPage({
                   <td>
                     <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
                       <Link className="btn btn-small btn-primary" href={`/tenants/${tenant.tenant_id}`}>
-                        360° View
+                        Open
                       </Link>
                       <form action={`/api/tenants/${tenant.tenant_id}/impersonate`} method="POST" target="_blank">
                         <button className="btn btn-small" type="submit">
-                          Open Portal ↗
+                          Open their portal
                         </button>
                       </form>
                     </div>

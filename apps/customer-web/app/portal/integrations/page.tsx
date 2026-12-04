@@ -1,7 +1,28 @@
+import {
+  CheckCircle,
+  IdentificationBadge,
+  Key,
+  PlugsConnected,
+  UsersThree,
+  WarningCircle,
+  WebhooksLogo,
+} from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
-import { InstantTriggerKit } from "@/components/instant-trigger-kit";
-import { ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
+import { ApiKeyCreator, type ApiKeyState } from "@/components/api-key-creator";
+import { CopyButton } from "@/components/copy-button";
+import { LeadSourceKit, TestLead } from "@/components/instant-trigger-kit";
+import {
+  EmptyState,
+  ErrorNotice,
+  PageHeader,
+  Panel,
+  StatusPill,
+  tryLoad,
+} from "@/components/portal-ui";
+import { SecretField } from "@/components/secret-field";
 import {
   connectIntegration,
   createApiKey,
@@ -14,25 +35,81 @@ import {
   listWebhooks,
   revokeApiKey,
 } from "@/lib/customer-api";
-import { formatDateTimeIST } from "@/lib/format";
+import { humanizeStatus, languageName, relativeLower } from "@/lib/format";
 import { gatewayBaseUrl } from "@/lib/gateway";
 
 export const dynamic = "force-dynamic";
 
 const CRM_CATALOG = [
-  { key: "GENERIC_WEBHOOK", label: "Universal Webhook / Zapier / Pabbly / Make" },
-  { key: "GOOGLE_SHEETS", label: "Google Sheets (Apps Script)" },
-  { key: "WEBSITE_WIDGET", label: "Website Instant Callback Widget" },
-  { key: "META_LEAD_ADS", label: "Meta / Facebook Lead Ads" },
-  { key: "INDIAMART", label: "IndiaMART Lead Push" },
+  { key: "GENERIC_WEBHOOK", label: "Any app (Zapier, Pabbly, Make)" },
+  { key: "GOOGLE_SHEETS", label: "Google Sheets" },
+  { key: "WEBSITE_WIDGET", label: "Website form" },
+  { key: "META_LEAD_ADS", label: "Meta lead ads" },
+  { key: "INDIAMART", label: "IndiaMART" },
   { key: "ZOHO_CRM", label: "Zoho CRM" },
   { key: "LEADSQUARED", label: "LeadSquared" },
-  { key: "SHOPIFY", label: "Shopify COD / Orders" },
-  { key: "WOOCOMMERCE", label: "WooCommerce" },
-  { key: "FRESHDESK", label: "Freshdesk Tickets" },
-  { key: "PRACTO", label: "Practo Appointments" },
-  { key: "HEALTHPLIX", label: "HealthPlix Clinics" },
+  { key: "SHOPIFY", label: "Shopify orders" },
+  { key: "WOOCOMMERCE", label: "WooCommerce orders" },
+  { key: "FRESHDESK", label: "Freshdesk tickets" },
+  { key: "PRACTO", label: "Practo appointments" },
+  { key: "HEALTHPLIX", label: "HealthPlix" },
 ] as const;
+
+const PROVIDER_LABEL: Record<string, string> = Object.fromEntries(
+  CRM_CATALOG.map((c) => [c.key, c.label]),
+);
+
+const WEBHOOK_EVENTS = [
+  "CALL_COMPLETED",
+  "LEAD_QUALIFIED",
+  "OWNER_REPLIED_ESCALATION",
+];
+
+const EVENT_LABEL: Record<string, string> = {
+  CALL_COMPLETED: "Call finished",
+  LEAD_QUALIFIED: "Lead qualified",
+  OWNER_REPLIED_ESCALATION: "You answered a Needs you question",
+};
+
+function failure(err: unknown, fallback: string) {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+async function createKeyAction(
+  _prev: ApiKeyState,
+  form: FormData,
+): Promise<ApiKeyState> {
+  "use server";
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { error: "Give the key a name, such as Website form." };
+  try {
+    const created = await createApiKey({
+      name,
+      scopes: ["leads:write", "calls:write"],
+    });
+    revalidatePath("/portal/integrations");
+    return { key: created.key, name: created.name };
+  } catch (err) {
+    return { error: failure(err, "We could not create a key. Try again.") };
+  }
+}
+
+async function revokeKeyAction(form: FormData) {
+  "use server";
+  const keyId = String(form.get("key_id") ?? "");
+  let errMsg: string | null = keyId ? null : "Choose a key to revoke.";
+  if (keyId) {
+    try {
+      await revokeApiKey(keyId);
+    } catch (err) {
+      errMsg = failure(err, "We could not revoke that key. Try again.");
+    }
+  }
+  if (errMsg)
+    redirect(`/portal/integrations?error=${encodeURIComponent(errMsg)}`);
+  revalidatePath("/portal/integrations");
+  redirect("/portal/integrations?saved=revoked");
+}
 
 async function connectCrmAction(form: FormData) {
   "use server";
@@ -40,58 +117,77 @@ async function connectCrmAction(form: FormData) {
   const secret = String(form.get("webhook_secret") ?? "").trim();
   const agentId = String(form.get("agent_id") ?? "").trim();
   const lang = String(form.get("default_language") ?? "en-IN");
+  let errMsg: string | null = provider ? null : "Choose the app to connect.";
   if (provider) {
-    await connectIntegration({
-      provider,
-      webhook_secret: secret || undefined,
-      config: { agent_id: agentId || undefined, default_language: lang },
-    }).catch(() => undefined);
+    try {
+      await connectIntegration({
+        provider,
+        webhook_secret: secret || undefined,
+        config: { agent_id: agentId || undefined, default_language: lang },
+      });
+    } catch (err) {
+      errMsg = failure(err, "We could not connect that app. Try again.");
+    }
   }
+  if (errMsg)
+    redirect(`/portal/integrations?error=${encodeURIComponent(errMsg)}#apps`);
   revalidatePath("/portal/integrations");
+  redirect("/portal/integrations?saved=connected#apps");
 }
 
 async function addWebhookAction(form: FormData) {
   "use server";
   const url = String(form.get("url") ?? "").trim();
   const secret = String(form.get("secret") ?? "").trim();
-  if (url && secret) {
-    await createWebhook({
-      url,
-      events: ["CALL_COMPLETED", "LEAD_QUALIFIED", "OWNER_REPLIED_ESCALATION"],
-      secret,
-    }).catch(() => undefined);
+  let errMsg: string | null = null;
+  if (!/^https:\/\//i.test(url))
+    errMsg = "Use an address that starts with https://";
+  else if (secret.length < 16)
+    errMsg =
+      "The signing secret needs at least 16 characters. Use Generate for a strong one.";
+  if (!errMsg) {
+    try {
+      await createWebhook({ url, events: WEBHOOK_EVENTS, secret });
+    } catch (err) {
+      errMsg = failure(
+        err,
+        "We could not add that address. Check it and try again.",
+      );
+    }
   }
+  if (errMsg)
+    redirect(
+      `/portal/integrations?error=${encodeURIComponent(errMsg)}#webhooks`,
+    );
   revalidatePath("/portal/integrations");
+  redirect("/portal/integrations?saved=webhook#webhooks");
 }
 
 async function disableWebhookAction(form: FormData) {
   "use server";
   const id = String(form.get("endpoint_id") ?? "");
+  let errMsg: string | null = id ? null : "Choose an address to stop.";
   if (id) {
-    await deleteWebhook(id).catch(() => undefined);
+    try {
+      await deleteWebhook(id);
+    } catch (err) {
+      errMsg = failure(err, "We could not stop that address. Try again.");
+    }
   }
+  if (errMsg)
+    redirect(
+      `/portal/integrations?error=${encodeURIComponent(errMsg)}#webhooks`,
+    );
   revalidatePath("/portal/integrations");
+  redirect("/portal/integrations?saved=stopped#webhooks");
 }
 
-async function createKeyAction(form: FormData) {
-  "use server";
-  const name = String(form.get("name") ?? "").trim();
-  if (name) {
-    await createApiKey({ name, scopes: ["leads:write", "calls:write"] }).catch(() => undefined);
-  }
-  revalidatePath("/portal/integrations");
-}
-
-async function revokeKeyAction(form: FormData) {
-  "use server";
-  const keyId = String(form.get("key_id") ?? "");
-  if (keyId) {
-    await revokeApiKey(keyId).catch(() => undefined);
-  }
-  revalidatePath("/portal/integrations");
-}
-
-export default async function IntegrationsPage() {
+export default async function IntegrationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; saved?: string }>;
+}) {
+  const { error, saved } = await searchParams;
   const [intRes, whRes, keyRes, agentsRes, meRes] = await Promise.all([
     tryLoad(() => listIntegrations()),
     tryLoad(() => listWebhooks()),
@@ -99,224 +195,505 @@ export default async function IntegrationsPage() {
     tryLoad(() => listAgents()),
     tryLoad(() => getMe()),
   ]);
-  const publicGatewayUrl = process.env.NEXT_PUBLIC_API_GATEWAY_URL?.trim() || gatewayBaseUrl();
+  const publicGatewayUrl = (
+    process.env.NEXT_PUBLIC_API_GATEWAY_URL?.trim() || gatewayBaseUrl()
+  ).replace(/\/+$/, "");
+  const agents = agentsRes.data ?? [];
+  const nameOf = new Map(agents.map((a) => [a.agent_id, a.persona_name]));
+  const integrations = intRes.data ?? [];
+  const webhooks = whRes.data ?? [];
+  const keys = keyRes.data ?? [];
+  const activeKeys = keys.filter((k) => !k.revoked_at);
+  const tenantId = meRes.data?.tenant_id ?? "";
+  const leadUrl = (provider: string) =>
+    `${publicGatewayUrl}/v1/crm/${provider}/webhook?tenant_id=${tenantId || "YOUR_ACCOUNT_ID"}`;
+
+  const journey: Array<{
+    title: string;
+    text: string;
+    done: boolean | null;
+    href: string;
+  }> = [
+    {
+      title: "Create an API key",
+      text: "Your lead sources use it to prove they are yours.",
+      done: activeKeys.length > 0,
+      href: "#keys",
+    },
+    {
+      title: "Connect a lead source",
+      text: "A sheet, a website form, an ad or your CRM.",
+      done:
+        activeKeys.some((k) => k.last_used_at) ||
+        integrations.some((i) => i.status === "CONNECTED"),
+      href: "#sources",
+    },
+    {
+      title: "Send a test lead",
+      text: "See how Arohha reads it, or get a call yourself.",
+      done: null,
+      href: "#test",
+    },
+    {
+      title: "Send results back",
+      text: "Optional. Post call outcomes to your own system.",
+      done: webhooks.some((w) => w.is_active),
+      href: "#webhooks",
+    },
+  ];
+  const currentStep = journey.findIndex((s) => s.done === false);
+
+  const savedText: Record<string, string> = {
+    revoked: "Key revoked. Anything still using it is refused from now on.",
+    connected: "App connected. Leads it sends now reach your employee.",
+    webhook:
+      "Address added. Arohha posts call results to it from the next call.",
+    stopped: "Address stopped. Arohha no longer sends results to it.",
+  };
+
+  const employeeOptions = (
+    <>
+      <option value="">Your default employee</option>
+      {agents.map((a) => (
+        <option key={a.agent_id} value={a.agent_id}>
+          {a.persona_name}, {a.name} ({languageName(a.primary_language)})
+        </option>
+      ))}
+    </>
+  );
 
   return (
     <>
       <PageHeader
-        title="CRMs, <30s Speed-to-Lead & Webhooks"
-        subtitle="Connect your existing CRM, Google Sheet, or website widget so every incoming lead is dialled automatically in under 30 seconds."
-      />
+        title="Instant leads and API"
+        subtitle="New enquiries from your forms, sheets and ads go straight to an employee, who calls them back within about 30 seconds during calling hours."
+      >
+        <Link className="btn" href="/portal/leads">
+          <UsersThree size={16} aria-hidden /> Leads
+        </Link>
+      </PageHeader>
 
-      <InstantTriggerKit
-        tenantId={meRes.data?.tenant_id ?? ""}
-        gatewayUrl={publicGatewayUrl}
-        agents={agentsRes.data ?? []}
-      />
+      {error ? (
+        <p className="notice" data-tone="bad" role="alert">
+          <WarningCircle size={18} weight="fill" aria-hidden />
+          <span>{error}</span>
+        </p>
+      ) : null}
+      {saved && savedText[saved] ? (
+        <p className="notice" data-tone="ok">
+          <CheckCircle size={18} weight="fill" aria-hidden />
+          <span>{savedText[saved]}</span>
+        </p>
+      ) : null}
 
-      <section className="card">
-        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Connect a Native CRM</h2>
-        <form action={connectCrmAction} style={{ display: "grid", gap: 12 }}>
-          <div className="form-grid">
-            <label className="field">
-              <span>CRM / Platform</span>
-              <select name="provider" defaultValue="ZOHO_CRM">
-                {CRM_CATALOG.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Webhook HMAC Secret</span>
-              <input
-                name="webhook_secret"
-                type="password"
-                placeholder="Shared signing secret (recommended)"
+      <div className="stack">
+        <section className="panel" aria-label="Setup steps">
+          <ol
+            className="steps"
+            style={{ margin: 0, padding: 0, listStyle: "none" }}
+          >
+            {journey.map((step, i) => (
+              <li
+                key={step.title}
+                className="step"
+                data-state={
+                  step.done ? "done" : i === currentStep ? "current" : undefined
+                }
+              >
+                <span className="step-index">
+                  {step.done ? (
+                    <CheckCircle size={13} weight="bold" aria-hidden />
+                  ) : (
+                    i + 1
+                  )}
+                </span>
+                <a className="step-title" href={step.href}>
+                  {step.title}
+                  {step.done ? (
+                    <span className="visually-hidden"> (done)</span>
+                  ) : null}
+                </a>
+                <span className="step-text">{step.text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <div className="grid-main-aside">
+          <div className="stack">
+            <div id="sources">
+              <LeadSourceKit
+                tenantId={tenantId}
+                gatewayUrl={publicGatewayUrl}
               />
-            </label>
-            <label className="field">
-              <span>Speed-to-Lead AI Agent</span>
-              <select name="agent_id" defaultValue="">
-                <option value="">Default Team Agent</option>
-                {(agentsRes.data ?? []).map((a) => (
-                  <option key={a.agent_id} value={a.agent_id}>
-                    {a.name} ({a.persona_name})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Default Language</span>
-              <select name="default_language" defaultValue="en-IN">
-                <option value="en-IN">Indian English (en-IN)</option>
-                <option value="te-IN">Telugu (te-IN)</option>
-                <option value="hi-IN">Hindi (hi-IN)</option>
-              </select>
-            </label>
-          </div>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="mono muted" style={{ fontSize: 12 }}>
-              Webhook URL: POST /v1/crm/&#123;PROVIDER&#125;/webhook?tenant_id=&lt;your-tenant-id&gt;
-            </span>
-            <button className="btn btn-primary" type="submit">
-              Save CRM Connector
-            </button>
-          </div>
-        </form>
-        {intRes.error ? <ErrorNotice error={intRes.error} /> : null}
-        {intRes.data && intRes.data.length > 0 ? (
-          <div className="table-wrap" style={{ marginTop: 14 }}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Provider</th>
-                  <th>Status</th>
-                  <th>Language</th>
-                  <th>Updated (IST)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {intRes.data.map((i) => (
-                  <tr key={i.integration_id}>
-                    <td>
-                      <strong>{i.provider}</strong>
-                    </td>
-                    <td>
-                      <StatusPill status={i.status} />
-                    </td>
-                    <td className="mono">{String(i.config?.default_language ?? "en-IN")}</td>
-                    <td className="mono">{formatDateTimeIST(i.updated_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </section>
+            </div>
 
-      <section className="card">
-        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>Outbound Outcome Webhooks</h2>
-        <form action={addWebhookAction} style={{ display: "grid", gap: 12, marginBottom: 14 }}>
-          <div className="form-grid">
-            <label className="field">
-              <span>HTTPS Destination URL</span>
-              <input name="url" type="url" placeholder="https://crm.example.in/arohha-events" required />
-            </label>
-            <label className="field">
-              <span>Signing Secret (min 16 chars)</span>
-              <input name="secret" type="password" minLength={16} required />
-            </label>
-          </div>
-          <div>
-            <button className="btn btn-primary" type="submit">
-              Add Webhook Endpoint
-            </button>
-          </div>
-        </form>
-        {whRes.error ? <ErrorNotice error={whRes.error} /> : null}
-        {whRes.data && whRes.data.length > 0 ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Endpoint URL</th>
-                  <th>Events</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {whRes.data.map((w) => (
-                  <tr key={w.webhook_endpoint_id}>
-                    <td className="mono">{w.url}</td>
-                    <td className="mono">{w.events.join(", ")}</td>
-                    <td>
-                      <StatusPill status={w.is_active ? "ACTIVE" : "PAUSED"} />
-                    </td>
-                    <td>
+            <TestLead
+              agents={agents}
+              ownerMobile={meRes.data?.owner_mobile_e164 ?? ""}
+            />
+
+            <Panel
+              id="apps"
+              title="Connected apps"
+              icon={<PlugsConnected size={16} aria-hidden />}
+              sub="Connect a CRM, store or booking tool so its leads, orders and tickets reach an employee."
+              flush
+            >
+              {intRes.error ? (
+                <div className="panel-body">
+                  <ErrorNotice error={intRes.error} />
+                </div>
+              ) : integrations.length > 0 ? (
+                <div className="list">
+                  {integrations.map((i) => {
+                    const agentId =
+                      typeof i.config?.agent_id === "string"
+                        ? i.config.agent_id
+                        : null;
+                    const lang =
+                      typeof i.config?.default_language === "string"
+                        ? i.config.default_language
+                        : "en-IN";
+                    return (
+                      <div key={i.integration_id} className="list-row">
+                        <span
+                          className="glyph"
+                          data-tone={
+                            i.status === "CONNECTED" ? "ok" : undefined
+                          }
+                          aria-hidden
+                        >
+                          <PlugsConnected size={16} />
+                        </span>
+                        <span className="list-row-main">
+                          <span className="list-row-title">
+                            {PROVIDER_LABEL[i.provider] ??
+                              humanizeStatus(i.provider)}
+                          </span>
+                          <span className="list-row-sub">
+                            {agentId
+                              ? (nameOf.get(agentId) ?? "An employee")
+                              : "Your default employee"}{" "}
+                            · {languageName(lang)} · updated{" "}
+                            {relativeLower(i.updated_at)}
+                          </span>
+                        </span>
+                        <StatusPill status={i.status} />
+                        <CopyButton
+                          text={leadUrl(i.provider)}
+                          label="Copy address"
+                          ariaLabel={`Copy the lead address for ${i.provider}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div
+                className="panel-body"
+                style={
+                  integrations.length > 0
+                    ? { borderTop: "1px solid var(--border)" }
+                    : undefined
+                }
+              >
+                <form action={connectCrmAction} className="stack">
+                  <div className="form-grid">
+                    <label className="field">
+                      <span>App</span>
+                      <select
+                        className="select"
+                        name="provider"
+                        defaultValue="ZOHO_CRM"
+                      >
+                        {CRM_CATALOG.map((c) => (
+                          <option key={c.key} value={c.key}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>Employee who calls</span>
+                      <select
+                        className="select"
+                        name="agent_id"
+                        defaultValue=""
+                      >
+                        {employeeOptions}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>Language to start in</span>
+                      <select
+                        className="select"
+                        name="default_language"
+                        defaultValue="en-IN"
+                      >
+                        <option value="en-IN">English</option>
+                        <option value="te-IN">Telugu</option>
+                        <option value="hi-IN">Hindi</option>
+                      </select>
+                    </label>
+                  </div>
+                  <SecretField
+                    name="webhook_secret"
+                    label="Signing secret (optional)"
+                    hint="Shopify, WooCommerce, Zoho, LeadSquared and Freshdesk can sign each request with it. For other apps, leave it empty and use an API key."
+                  />
+                  <div>
+                    <button className="btn btn-primary" type="submit">
+                      Connect app
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </Panel>
+
+            <Panel
+              id="webhooks"
+              title="Send results to your system"
+              icon={<WebhooksLogo size={16} aria-hidden />}
+              sub="After each call Arohha posts what happened to your address: finished calls, qualified leads and your Needs you answers."
+              flush
+            >
+              {whRes.error ? (
+                <div className="panel-body">
+                  <ErrorNotice error={whRes.error} />
+                </div>
+              ) : webhooks.length > 0 ? (
+                <div className="list">
+                  {webhooks.map((w) => (
+                    <div
+                      key={w.webhook_endpoint_id}
+                      className="list-row"
+                      style={{ flexWrap: "wrap", rowGap: 8 }}
+                    >
+                      <span className="list-row-main" style={{ minWidth: 240 }}>
+                        <span
+                          className="list-row-title mono"
+                          style={{ fontSize: 12.5 }}
+                        >
+                          {w.url}
+                        </span>
+                        <span className="list-row-sub">
+                          {w.events
+                            .map((e) => EVENT_LABEL[e] ?? humanizeStatus(e))
+                            .join(", ")}{" "}
+                          · added {relativeLower(w.created_at)}
+                        </span>
+                      </span>
+                      <span
+                        className="badge"
+                        data-tone={w.is_active ? "ok" : undefined}
+                      >
+                        {w.is_active ? "Sending" : "Stopped"}
+                      </span>
                       {w.is_active ? (
-                        <form action={disableWebhookAction}>
-                          <input type="hidden" name="endpoint_id" value={w.webhook_endpoint_id} />
-                          <button className="btn" type="submit">
-                            Disable
-                          </button>
-                        </form>
-                      ) : (
-                        <span className="muted">Disabled</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <details
+                          className="disclosure"
+                          style={{ flexBasis: "100%" }}
+                        >
+                          <summary>Stop sending to this address</summary>
+                          <div
+                            className="disclosure-body spread"
+                            style={{ flexWrap: "wrap", gap: 10 }}
+                          >
+                            <span className="muted" style={{ fontSize: 13 }}>
+                              Results stop at once. To start again, add the
+                              address as new.
+                            </span>
+                            <form action={disableWebhookAction}>
+                              <input
+                                type="hidden"
+                                name="endpoint_id"
+                                value={w.webhook_endpoint_id}
+                              />
+                              <button
+                                className="btn btn-danger btn-sm"
+                                type="submit"
+                              >
+                                Stop sending
+                              </button>
+                            </form>
+                          </div>
+                        </details>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <div
+                className="panel-body stack"
+                style={
+                  webhooks.length > 0
+                    ? { borderTop: "1px solid var(--border)" }
+                    : undefined
+                }
+              >
+                <form action={addWebhookAction} className="stack">
+                  <label className="field">
+                    <span>Your address</span>
+                    <input
+                      className="input"
+                      name="url"
+                      type="url"
+                      pattern="https://.*"
+                      placeholder="https://crm.yourbusiness.in/arohha"
+                      required
+                    />
+                  </label>
+                  <SecretField
+                    name="secret"
+                    label="Signing secret"
+                    required
+                    minLength={16}
+                    hint="At least 16 characters. Keep a copy: your system uses it to check each request really came from Arohha."
+                  />
+                  <div>
+                    <button className="btn btn-primary" type="submit">
+                      Add address
+                    </button>
+                  </div>
+                </form>
+                <details className="disclosure">
+                  <summary>How to check a request is from Arohha</summary>
+                  <div
+                    className="disclosure-body stack-sm"
+                    style={{ fontSize: 13 }}
+                  >
+                    <span>
+                      Each request carries <code>X-Arohha-Event</code>,{" "}
+                      <code>X-Arohha-Event-Id</code>,{" "}
+                      <code>X-Arohha-Timestamp</code> and{" "}
+                      <code>X-Arohha-Signature</code>.
+                    </span>
+                    <span>
+                      The signature is <code>v1=</code> followed by the HMAC
+                      SHA-256 hex digest of the timestamp, a dot, and the raw
+                      body, made with your signing secret. Reject requests whose
+                      signature does not match.
+                    </span>
+                  </div>
+                </details>
+              </div>
+            </Panel>
           </div>
-        ) : null}
-      </section>
 
-      <section className="card">
-        <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>API Keys</h2>
-        <form action={createKeyAction} className="row" style={{ marginBottom: 14 }}>
-          <input
-            name="name"
-            placeholder="Lead Pipeline Production Key"
-            required
-            style={{
-              flex: 1,
-              minWidth: 220,
-              padding: "8px 12px",
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              background: "var(--page)",
-              color: "var(--text)",
-            }}
-          />
-          <button className="btn btn-primary" type="submit">
-            Issue New Key
-          </button>
-        </form>
-        {keyRes.error ? <ErrorNotice error={keyRes.error} /> : null}
-        {keyRes.data && keyRes.data.length > 0 ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Prefix</th>
-                  <th>Last Used</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {keyRes.data.map((k) => (
-                  <tr key={k.key_id}>
-                    <td>{k.name}</td>
-                    <td className="mono">{k.key_prefix}...</td>
-                    <td className="mono">{formatDateTimeIST(k.last_used_at)}</td>
-                    <td>
-                      <StatusPill status={k.revoked_at ? "SUSPENDED" : "ACTIVE"} />
-                    </td>
-                    <td>
-                      {!k.revoked_at ? (
-                        <form action={revokeKeyAction}>
-                          <input type="hidden" name="key_id" value={k.key_id} />
-                          <button className="btn" type="submit">
-                            Revoke
-                          </button>
-                        </form>
-                      ) : (
-                        <span className="muted">Revoked</span>
+          <div className="stack">
+            <Panel
+              id="keys"
+              title="API keys"
+              icon={<Key size={16} aria-hidden />}
+              sub="Send a key as Authorization: Bearer followed by the key. A key can add leads and start calls."
+              flush
+            >
+              <div className="panel-body">
+                <ApiKeyCreator action={createKeyAction} />
+              </div>
+              {keyRes.error ? (
+                <div className="panel-body">
+                  <ErrorNotice error={keyRes.error} />
+                </div>
+              ) : keys.length === 0 ? null : (
+                <div
+                  className="list"
+                  style={{ borderTop: "1px solid var(--border)" }}
+                >
+                  {keys.map((k) => (
+                    <div
+                      key={k.key_id}
+                      className="list-row"
+                      style={{ flexWrap: "wrap", rowGap: 8 }}
+                    >
+                      <span className="list-row-main">
+                        <span className="list-row-title">{k.name}</span>
+                        <span className="list-row-sub">
+                          <span className="mono">{k.key_prefix}...</span> ·{" "}
+                          {k.revoked_at
+                            ? `revoked ${relativeLower(k.revoked_at)}`
+                            : k.last_used_at
+                              ? `last used ${relativeLower(k.last_used_at)}`
+                              : "never used"}
+                        </span>
+                      </span>
+                      <span
+                        className="badge"
+                        data-tone={k.revoked_at ? undefined : "ok"}
+                      >
+                        {k.revoked_at ? "Revoked" : "Active"}
+                      </span>
+                      {k.revoked_at ? null : (
+                        <details
+                          className="disclosure"
+                          style={{ flexBasis: "100%" }}
+                        >
+                          <summary>Revoke</summary>
+                          <div className="disclosure-body stack-sm">
+                            <span className="muted" style={{ fontSize: 12.5 }}>
+                              Sheets, forms and apps using this key stop sending
+                              leads at once. This cannot be undone.
+                            </span>
+                            <form action={revokeKeyAction}>
+                              <input
+                                type="hidden"
+                                name="key_id"
+                                value={k.key_id}
+                              />
+                              <button
+                                className="btn btn-danger btn-sm"
+                                type="submit"
+                              >
+                                Revoke {k.name}
+                              </button>
+                            </form>
+                          </div>
+                        </details>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Panel>
+
+            <Panel
+              title="Your account ID"
+              icon={<IdentificationBadge size={16} aria-hidden />}
+            >
+              {tenantId ? (
+                <div className="stack-sm">
+                  <span className="muted" style={{ fontSize: 12.5 }}>
+                    Some tools ask for it. It is already part of every address
+                    on this page.
+                  </span>
+                  <div
+                    className="inset spread"
+                    style={{ gap: 8, padding: "8px 10px" }}
+                  >
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 12,
+                        overflowWrap: "anywhere",
+                        minWidth: 0,
+                      }}
+                    >
+                      {tenantId}
+                    </span>
+                    <CopyButton text={tenantId} ariaLabel="Copy account ID" />
+                  </div>
+                </div>
+              ) : (
+                <EmptyState
+                  title="Not available"
+                  detail="Refresh the page to load your account ID."
+                />
+              )}
+            </Panel>
           </div>
-        ) : null}
-      </section>
+        </div>
+      </div>
     </>
   );
 }

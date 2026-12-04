@@ -78,7 +78,7 @@ export function EngineForm({
               <option value="">Auto (most recently updated agent)</option>
               {agents.map((agent) => (
                 <option key={agent.agent_id} value={agent.agent_id}>
-                  {agent.name} — {agent.role} ({language(agent.primary_language)})
+                  {agent.name}, {agent.role} ({language(agent.primary_language)})
                 </option>
               ))}
             </select>
@@ -87,7 +87,7 @@ export function EngineForm({
       ) : null}
 
       <div className="field">
-        <label htmlFor="call-engine-mode">Voice Architecture Mode</label>
+        <label htmlFor="call-engine-mode">Voice architecture mode</label>
         <select
           id="call-engine-mode"
           className="select"
@@ -98,7 +98,7 @@ export function EngineForm({
         >
           <option value="PIPELINE">Pipeline (Sarvam ASR + Grounded Gemini LLM + Streaming TTS)</option>
           <option value="GEMINI_LIVE" disabled={options.gemini_live?.available === false}>
-            Vertex Gemini Live Native Audio (asia-south1){options.gemini_live?.available === false ? " — Vertex creds missing" : ""}
+            Vertex Gemini Live Native Audio (asia-south1){options.gemini_live?.available === false ? " (Vertex credentials missing)" : ""}
           </option>
         </select>
       </div>
@@ -106,7 +106,7 @@ export function EngineForm({
       {callMode === "GEMINI_LIVE" ? (
         <div className="grid-2" style={{ gap: 10 }}>
           <div className="field">
-            <label htmlFor="call-live-model">Gemini Live Model (Mumbai asia-south1)</label>
+            <label htmlFor="call-live-model">Gemini Live model (Mumbai asia-south1)</label>
             <select
               id="call-live-model"
               className="select mono"
@@ -121,7 +121,7 @@ export function EngineForm({
             </select>
           </div>
           <div className="field">
-            <label htmlFor="call-live-voice">Gemini Live HD Voice</label>
+            <label htmlFor="call-live-voice">Gemini Live HD voice</label>
             <select
               id="call-live-voice"
               className="select"
@@ -307,7 +307,7 @@ export function EngineForm({
 
           {unifiedVoice ? (
             <div className="field">
-              <label htmlFor="call-voice-unified">Single Multilingual Voice (te / hi / en)</label>
+              <label htmlFor="call-voice-unified">Single multilingual voice (te / hi / en)</label>
               <select
                 id="call-voice-unified"
                 className="select"
@@ -360,9 +360,9 @@ export function EngineForm({
             {(
               options.ambient_presets ?? [
                 { id: "NONE", label: "Silent (No Background)", description: "" },
-                { id: "OFFICE_AMBIENCE", label: "Soft Office Room Tone", description: "" },
+                { id: "OFFICE_AMBIENCE", label: "Soft office room tone", description: "" },
                 { id: "OFFICE_TYPING", label: "Office + Subtle Typing", description: "" },
-                { id: "CALL_CENTER_SOFT", label: "Gentle Workspace Hum", description: "" },
+                { id: "CALL_CENTER_SOFT", label: "Gentle workspace hum", description: "" },
               ]
             ).map((p) => (
               <option key={p.id} value={p.id}>

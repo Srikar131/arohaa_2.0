@@ -17,35 +17,35 @@ import { usePathname } from "next/navigation";
 
 const GROUPS = [
   {
-    title: "Command",
+    title: "Platform",
     items: [
-      { href: "/", label: "Command Deck", icon: ChartLineUp, matchPrefix: false },
-      { href: "/tenants", label: "Tenants 360°", icon: Buildings, matchPrefix: true },
+      { href: "/", label: "Overview", icon: ChartLineUp, matchPrefix: false },
+      { href: "/tenants", label: "Businesses", icon: Buildings, matchPrefix: true },
     ],
   },
   {
-    title: "Live Ops",
+    title: "Calls",
     items: [
       { href: "/calls", label: "Calls", icon: Waveform, matchPrefix: true },
       { href: "/needs-you", label: "Needs you", icon: BellRinging, matchPrefix: true },
       { href: "/leads", label: "Leads", icon: PhoneOutgoing, matchPrefix: true },
-      { href: "/logs", label: "Live Logs", icon: TerminalWindow, matchPrefix: true },
+      { href: "/logs", label: "Live logs", icon: TerminalWindow, matchPrefix: true },
     ],
   },
   {
-    title: "Commercial",
+    title: "Money",
     items: [
-      { href: "/finops", label: "Wallets & FinOps", icon: CurrencyInr, matchPrefix: true },
-      { href: "/plans", label: "Plans & Voice", icon: SlidersHorizontal, matchPrefix: true },
+      { href: "/finops", label: "Wallets and costs", icon: CurrencyInr, matchPrefix: true },
+      { href: "/plans", label: "Plans and voice", icon: SlidersHorizontal, matchPrefix: true },
     ],
   },
   {
-    title: "Infra & R&D",
+    title: "Build",
     items: [
-      { href: "/fleet", label: "Carrier fleet", icon: PlugsConnected, matchPrefix: true },
+      { href: "/fleet", label: "Phone lines", icon: PlugsConnected, matchPrefix: true },
       {
         href: "/playground",
-        label: "Voice & Agent Lab",
+        label: "Voice lab",
         icon: Flask,
         matchPrefix: true,
         aliases: ["/live", "/voices"],

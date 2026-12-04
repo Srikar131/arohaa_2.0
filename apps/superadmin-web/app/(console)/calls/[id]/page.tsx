@@ -141,7 +141,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
 
           <div className="panel">
             <div className="panel-head">
-              <h2>Real Vendor Cost &amp; ₹/Min</h2>
+              <h2>What this call cost us</h2>
             </div>
             <div className="panel-body">
               {call.cogs ? (() => {
@@ -153,7 +153,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
                 const costInrPerActualMin = costPerActualMinSub / 1_000_000;
                 return (
                   <dl className="kv">
-                    <dt>Total real COGS</dt>
+                    <dt>Total cost</dt>
                     <dd className="mono">
                       <strong>{rupeesFromSubpaise(cogs.total_cogs_subpaise)}</strong>
                     </dd>
@@ -185,7 +185,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
                 );
               })() : (
                 <p className="muted" style={{ margin: 0 }}>
-                  COGS row not recorded for this call (pre-audit or incomplete session).
+                  No cost was recorded for this call. It ran before cost tracking started, or it did not finish.
                 </p>
               )}
             </div>

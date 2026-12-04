@@ -175,9 +175,9 @@ export function VoiceLab({ options }: { options: LabOptions }) {
               {(
                 options.ambient_presets ?? [
                   { id: "NONE", label: "Silent (No Background)", description: "" },
-                  { id: "OFFICE_AMBIENCE", label: "Soft Office Room Tone", description: "" },
+                  { id: "OFFICE_AMBIENCE", label: "Soft office room tone", description: "" },
                   { id: "OFFICE_TYPING", label: "Office + Subtle Typing", description: "" },
-                  { id: "CALL_CENTER_SOFT", label: "Gentle Workspace Hum", description: "" },
+                  { id: "CALL_CENTER_SOFT", label: "Gentle workspace hum", description: "" },
                 ]
               ).map((preset) => (
                 <option key={preset.id} value={preset.id}>

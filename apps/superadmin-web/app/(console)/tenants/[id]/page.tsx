@@ -24,7 +24,7 @@ import {
 } from "@/lib/backend";
 import { dateTime, language, percent, rupees, rupeesFromSubpaise } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Tenant 360° Throne" };
+export const metadata: Metadata = { title: "Business" };
 export const dynamic = "force-dynamic";
 
 function errText(err: unknown, fallback: string): string {
@@ -417,8 +417,8 @@ export default async function TenantThronePage({
   return (
     <>
       <PageHead
-        title={`${t.spoken_brand_name} — 360° Command`}
-        lead={`${t.legal_business_name} · ${t.slug} · Owner: ${t.owner_name ?? "—"} (${t.owner_email ?? "no email"} · ${t.owner_mobile_e164 ?? "—"})`}
+        title={t.spoken_brand_name}
+        lead={`${t.legal_business_name} · ${t.slug} · Owner: ${t.owner_name ?? "no name"} (${t.owner_email ?? "no email"} · ${t.owner_mobile_e164 ?? "no mobile"})`}
       >
         <div className="row" style={{ gap: 8 }}>
           <Badge tone={t.account_status === "ACTIVE" ? "ok" : "bad"}>{t.account_status}</Badge>
@@ -426,7 +426,7 @@ export default async function TenantThronePage({
             KYC {t.kyc_status}
           </Badge>
           <Link className="btn" href="/live">
-            Simulate Call
+            Simulate call
           </Link>
           <form action={sovereignUnlockAction}>
             <input type="hidden" name="tenant_id" value={t.tenant_id} />
@@ -457,9 +457,9 @@ export default async function TenantThronePage({
       ) : null}
 
       <dl className="metrics">
-        <Metric label="Wallet Balance" value={rupees(t.wallet_balance_paise ?? 0)} note={t.billing_mode ?? "PREPAID"} />
+        <Metric label="Wallet balance" value={rupees(t.wallet_balance_paise ?? 0)} note={t.billing_mode ?? "PREPAID"} />
         <Metric
-          label="Active Plan"
+          label="Active plan"
           value={t.plan_name ?? t.plan_slug ?? "Pilot"}
           note={t.rate_per_minute_paise ? `${rupees(t.rate_per_minute_paise)}/min` : ""}
         />
@@ -469,13 +469,13 @@ export default async function TenantThronePage({
           note={`${detail.cogs_30d.calls} settled calls`}
         />
         <Metric
-          label="30d COGS & Margin"
+          label="Margin, 30 days"
           value={percent(detail.cogs_30d.gross_margin_pct)}
           tone={detail.cogs_30d.gross_margin_pct >= 30 ? "ok" : "warn"}
-          note={`COGS ${rupeesFromSubpaise(detail.cogs_30d.cogs_subpaise)}`}
+          note={`Cost ${rupeesFromSubpaise(detail.cogs_30d.cogs_subpaise)}`}
         />
         <Metric
-          label="Fact-Graph"
+          label="Business facts"
           value={fg ? `v${fg.version_number}` : "None"}
           tone={fg ? "ok" : "bad"}
           note={fg ? `${Object.keys(fg.entity_price_map ?? {}).length} items` : "Needs facts"}
@@ -490,14 +490,14 @@ export default async function TenantThronePage({
       <div className="grid-2" style={{ marginTop: 22 }}>
         <section className="panel">
           <div className="panel-head">
-            <h2>Wallet &amp; Commercial Plan</h2>
+            <h2>Wallet and plan</h2>
           </div>
           <div className="panel-body stack">
             <form action={creditAction} className="filters" style={{ marginBottom: 0 }}>
               <input type="hidden" name="tenant_id" value={t.tenant_id} />
               <input type="hidden" name="operation_id" value={crypto.randomUUID()} />
               <div className="field" style={{ width: 150 }}>
-                <label htmlFor="credit_inr">Credit Wallet (INR)</label>
+                <label htmlFor="credit_inr">Credit wallet (INR)</label>
                 <input id="credit_inr" name="amount_inr" type="number" min={10} step={10} defaultValue={500} className="input mono" />
               </div>
               <button className="btn btn-primary" type="submit">
@@ -507,7 +507,7 @@ export default async function TenantThronePage({
             <form action={switchPlanAction} className="filters" style={{ marginBottom: 0 }}>
               <input type="hidden" name="tenant_id" value={t.tenant_id} />
               <div className="field" style={{ flex: 1 }}>
-                <label htmlFor="plan_slug">Assign Commercial Plan</label>
+                <label htmlFor="plan_slug">Assign commercial plan</label>
                 <select id="plan_slug" name="plan_slug" defaultValue={t.plan_slug ?? "pilot-payg"} className="select">
                   {plans.map((p) => (
                     <option key={p.slug} value={p.slug}>
@@ -517,7 +517,7 @@ export default async function TenantThronePage({
                 </select>
               </div>
               <button className="btn" type="submit">
-                Switch Plan
+                Switch plan
               </button>
             </form>
           </div>
@@ -525,14 +525,14 @@ export default async function TenantThronePage({
 
         <section className="panel">
           <div className="panel-head">
-            <h2>Compliance, KYC &amp; Status</h2>
+            <h2>Compliance and KYC</h2>
           </div>
           <div className="panel-body stack">
             {kycMeta ? (
               <div className="notice" data-tone="info">
                 <span>
                   Customer submitted KYC ({String(kycMeta.entity_type ?? "BUSINESS")}): Tax ID{" "}
-                  <strong className="mono">{String(kycMeta.tax_id ?? "—")}</strong>
+                  <strong className="mono">{String(kycMeta.tax_id ?? "not given")}</strong>
                   {kycMeta.dlt_entity_id ? ` · DLT ${String(kycMeta.dlt_entity_id)}` : ""}
                 </span>
               </div>
@@ -581,12 +581,12 @@ export default async function TenantThronePage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Telephony &amp; Assigned DIDs</h2>
+          <h2>Phone numbers</h2>
           {detail.available_dids.length === 0 ? (
             <form action={seedPoolAction}>
               <input type="hidden" name="tenant_id" value={t.tenant_id} />
               <button className="btn btn-small" type="submit">
-                Seed Regional DID Pool
+                Seed regional DID pool
               </button>
             </form>
           ) : null}
@@ -658,7 +658,7 @@ export default async function TenantThronePage({
 
       <section className="section">
         <div className="section-head">
-          <h2>AI Employees &amp; Verified Fact-Graph</h2>
+          <h2>Employees and business facts</h2>
         </div>
         <div className="stack">
           {detail.agents.length === 0 ? (
@@ -683,7 +683,7 @@ export default async function TenantThronePage({
                   <input type="hidden" name="agent_id" value={a.agent_id} />
                   <div className="panel-head">
                     <h2>
-                      {a.persona_name} — {a.name} ({a.role})
+                      {a.persona_name}, {a.name} ({a.role})
                     </h2>
                     <Badge tone={a.is_active ? "ok" : "neutral"}>{a.is_active ? "Active" : "Paused"}</Badge>
                   </div>
@@ -709,7 +709,7 @@ export default async function TenantThronePage({
                         </select>
                       </div>
                       <div className="field">
-                        <label htmlFor={`lang-${a.agent_id}`}>Primary Language</label>
+                        <label htmlFor={`lang-${a.agent_id}`}>Primary language</label>
                         <select id={`lang-${a.agent_id}`} name="primary_language" defaultValue={a.primary_language} className="select">
                           <option value="te-IN">Telugu (te-IN)</option>
                           <option value="hi-IN">Hindi (hi-IN)</option>
@@ -717,7 +717,7 @@ export default async function TenantThronePage({
                         </select>
                       </div>
                       <div className="field">
-                        <label htmlFor={`mode-${a.agent_id}`}>Language Mode</label>
+                        <label htmlFor={`mode-${a.agent_id}`}>Language mode</label>
                         <select id={`mode-${a.agent_id}`} name="language_mode" defaultValue={langMode} className="select">
                           <option value="AUTO">AUTO (Multilingual Switch)</option>
                           <option value="STRICT">STRICT (Locked)</option>
@@ -728,8 +728,8 @@ export default async function TenantThronePage({
                         <select id={`emotion-${a.agent_id}`} name="emotion" defaultValue={emotion} className="select">
                           <option value="WARM_FRIENDLY">Warm &amp; Friendly</option>
                           <option value="CALM_EMPATHETIC">Calm &amp; Empathetic</option>
-                          <option value="CONFIDENT_CONSULTATIVE">Confident Consultative</option>
-                          <option value="ENERGETIC_SALES">Energetic Sales</option>
+                          <option value="CONFIDENT_CONSULTATIVE">Confident consultative</option>
+                          <option value="ENERGETIC_SALES">Energetic sales</option>
                         </select>
                       </div>
                       <div className="field">
@@ -756,16 +756,16 @@ export default async function TenantThronePage({
                       </div>
                     </div>
                     <div className="field">
-                      <label htmlFor={`instr-${a.agent_id}`}>System Instructions</label>
+                      <label htmlFor={`instr-${a.agent_id}`}>System instructions</label>
                       <textarea id={`instr-${a.agent_id}`} name="system_instructions" defaultValue={a.system_instructions} className="textarea" rows={2} />
                     </div>
                     <div className="field">
-                      <label htmlFor={`tools-${a.agent_id}`}>Live HTTP Tool Connectors JSON</label>
+                      <label htmlFor={`tools-${a.agent_id}`}>Live HTTP tool connectors (JSON)</label>
                       <textarea id={`tools-${a.agent_id}`} name="live_tools_json" defaultValue={liveToolsJson} className="textarea mono" rows={3} />
                     </div>
                     <div>
                       <button className="btn btn-primary btn-small" type="submit">
-                        Save Employee Override
+                        Save employee override
                       </button>
                     </div>
                   </div>
@@ -777,7 +777,7 @@ export default async function TenantThronePage({
           <form action={createAgentAction} className="panel">
             <input type="hidden" name="tenant_id" value={t.tenant_id} />
             <div className="panel-head">
-              <h2>+ Create New AI Employee</h2>
+              <h2>Add an employee</h2>
             </div>
             <div className="panel-body stack">
               <div className="filters" style={{ marginBottom: 0 }}>
@@ -821,7 +821,7 @@ export default async function TenantThronePage({
                 </div>
               </div>
               <div className="field">
-                <label htmlFor="new_agent_instr">System Instructions</label>
+                <label htmlFor="new_agent_instr">System instructions</label>
                 <textarea
                   id="new_agent_instr"
                   name="system_instructions"
@@ -832,7 +832,7 @@ export default async function TenantThronePage({
               </div>
               <div>
                 <button className="btn btn-primary btn-small" type="submit">
-                  Create AI Employee
+                  Create AI employee
                 </button>
               </div>
             </div>
@@ -841,12 +841,12 @@ export default async function TenantThronePage({
           {fg ? (
             <div className="panel">
               <div className="panel-head">
-                <h2>Active Verified Fact-Graph (v{fg.version_number})</h2>
+                <h2>Business facts in use, version {fg.version_number}</h2>
                 <span className="mono muted">{fg.strict_bargaining_policy}</span>
               </div>
               <div className="panel-body">
                 <dl className="kv">
-                  <dt>Verified Items</dt>
+                  <dt>Verified items</dt>
                   <dd className="mono">{Object.keys(fg.entity_price_map ?? {}).join(", ") || "None"}</dd>
                   <dt>Policies</dt>
                   <dd className="mono">
@@ -863,24 +863,24 @@ export default async function TenantThronePage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Outbound Bulk Campaigns (Launch &amp; 24×7 Control)</h2>
+          <h2>Campaigns</h2>
         </div>
         <div className="stack">
           <form action={launchCampaignAction} className="panel">
             <input type="hidden" name="tenant_id" value={t.tenant_id} />
             <div className="panel-head">
-              <h2>Launch Bulk Campaign Immediately</h2>
+              <h2>Start a campaign now</h2>
             </div>
             <div className="panel-body stack">
               <div className="filters" style={{ marginBottom: 0 }}>
                 <div className="field" style={{ flex: 1 }}>
-                  <label htmlFor="camp_name">Campaign Name</label>
+                  <label htmlFor="camp_name">Campaign name</label>
                   <input id="camp_name" name="name" defaultValue="Founder Live Plivo Test" className="input" required />
                 </div>
                 <div className="field" style={{ flex: 1 }}>
-                  <label htmlFor="camp_agent_id">Assign AI Employee</label>
+                  <label htmlFor="camp_agent_id">Assign AI employee</label>
                   <select id="camp_agent_id" name="agent_id" defaultValue={detail.agents[0]?.agent_id ?? ""} className="select">
-                    <option value="">Default Active Employee</option>
+                    <option value="">Default active employee</option>
                     {detail.agents.map((a) => (
                       <option key={a.agent_id} value={a.agent_id}>
                         {a.persona_name} ({a.primary_language})
@@ -889,15 +889,15 @@ export default async function TenantThronePage({
                   </select>
                 </div>
                 <div className="field" style={{ width: 210 }}>
-                  <label htmlFor="camp_window">Calling Window</label>
+                  <label htmlFor="camp_window">Calling window</label>
                   <select id="camp_window" name="calling_window" defaultValue="ANYTIME_24X7" className="select">
-                    <option value="ANYTIME_24X7">24/7 Anytime (Unrestricted)</option>
-                    <option value="TRAI_09_21_IST">09:00–21:00 IST</option>
+                    <option value="ANYTIME_24X7">Any time, 24/7</option>
+                    <option value="TRAI_09_21_IST">09:00 to 21:00 IST</option>
                   </select>
                 </div>
               </div>
               <div className="field">
-                <label htmlFor="camp_leads_text">Numbers List (one per line: phone, name, optional note)</label>
+                <label htmlFor="camp_leads_text">Numbers list (one per line: phone, name, optional note)</label>
                 <textarea
                   id="camp_leads_text"
                   name="leads_text"
@@ -934,7 +934,7 @@ export default async function TenantThronePage({
                     return (
                       <tr key={c.campaign_id}>
                         <td>{c.name}</td>
-                        <td className="mono">{is24x7 ? "ANYTIME_24X7" : "09:00–21:00 IST"}</td>
+                        <td className="mono">{is24x7 ? "Any time, 24/7" : "09:00 to 21:00 IST"}</td>
                         <td>
                           <Badge tone={isRunning ? "ok" : "warn"}>{c.status}</Badge>
                         </td>
@@ -961,7 +961,7 @@ export default async function TenantThronePage({
                                 value={is24x7 ? "TRAI_09_21_IST" : "ANYTIME_24X7"}
                               />
                               <button className="btn btn-small" type="submit">
-                                {is24x7 ? "Use 09–21" : "Force 24×7"}
+                                {is24x7 ? "Limit to 09:00 to 21:00" : "Allow 24/7"}
                               </button>
                             </form>
                           </div>
@@ -979,7 +979,7 @@ export default async function TenantThronePage({
       {detail.open_escalations.length > 0 ? (
         <section className="section">
           <div className="section-head">
-            <h2>Open Needs-You Questions ({detail.open_escalations.length})</h2>
+            <h2>Open questions in Needs you ({detail.open_escalations.length})</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -996,7 +996,7 @@ export default async function TenantThronePage({
                   <tr key={esc.escalation_id}>
                     <td className="mono">{dateTime(esc.created_at)}</td>
                     <td>{language(esc.caller_language)}</td>
-                    <td style={{ whiteSpace: "normal" }}>{esc.question ?? "—"}</td>
+                    <td style={{ whiteSpace: "normal" }}>{esc.question ?? "erased"}</td>
                     <td>
                       <form action={replyEscAction} className="row" style={{ gap: 6 }}>
                         <input type="hidden" name="tenant_id" value={t.tenant_id} />
@@ -1017,7 +1017,7 @@ export default async function TenantThronePage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Recent Calls</h2>
+          <h2>Recent calls</h2>
           <Link href={`/calls?tenant=${encodeURIComponent(t.slug)}`}>All calls for {t.spoken_brand_name}</Link>
         </div>
         {detail.recent_calls.length === 0 ? (
@@ -1030,7 +1030,7 @@ export default async function TenantThronePage({
       {detail.recent_ledger.length > 0 ? (
         <section className="section">
           <div className="section-head">
-            <h2>Wallet Ledger (Latest 15 Entries)</h2>
+            <h2>Wallet ledger, latest 15 entries</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -1040,7 +1040,7 @@ export default async function TenantThronePage({
                   <th>Type</th>
                   <th>Debit → Credit</th>
                   <th className="num">Amount</th>
-                  <th className="num">Balance After</th>
+                  <th className="num">Balance after</th>
                 </tr>
               </thead>
               <tbody>

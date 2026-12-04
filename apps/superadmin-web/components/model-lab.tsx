@@ -128,8 +128,8 @@ export function ModelLab({ options, tenants }: { options: LabOptions; tenants: T
     <div className="panel">
       <div className="panel-head">
         <div className="row" style={{ gap: 10, alignItems: "center" }}>
-          <h2>Models &amp; Sales Simulator</h2>
-          <div className="segmented" role="group" aria-label="Lab Mode">
+          <h2>Models and sales practice</h2>
+          <div className="segmented" role="group" aria-label="Lab mode">
             <button type="button" aria-pressed={mode === "chat"} onClick={() => setMode("chat")}>
               Multi-turn Chat
             </button>
@@ -178,7 +178,7 @@ export function ModelLab({ options, tenants }: { options: LabOptions; tenants: T
             </select>
           </div>
           <div className="field" style={{ width: 250 }}>
-            <label htmlFor="model-guardrail">Guardrail Mode</label>
+            <label htmlFor="model-guardrail">Guardrail mode</label>
             <select
               id="model-guardrail"
               className="select"
@@ -189,8 +189,8 @@ export function ModelLab({ options, tenants }: { options: LabOptions; tenants: T
                 )
               }
             >
-              <option value="CONVERSATIONAL_GROUNDED">Conversational Grounded (Sales)</option>
-              <option value="STRICT_TEMPLATE">Strict Template Only</option>
+              <option value="CONVERSATIONAL_GROUNDED">Conversational grounded (sales)</option>
+              <option value="STRICT_TEMPLATE">Strict template only</option>
             </select>
           </div>
           {mode === "chat" ? (
@@ -212,7 +212,7 @@ export function ModelLab({ options, tenants }: { options: LabOptions; tenants: T
               </div>
               {chatTurns.length > 0 ? (
                 <button type="button" className="btn" onClick={() => setChatTurns([])}>
-                  Reset Chat
+                  Reset chat
                 </button>
               ) : null}
             </>

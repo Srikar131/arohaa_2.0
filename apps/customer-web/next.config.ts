@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   eslint: { ignoreDuringBuilds: true },
   productionBrowserSourceMaps: false,
   experimental: {
+    // Icons are imported by name from one barrel; this keeps builds to the icons actually used.
+    optimizePackageImports: ["@phosphor-icons/react"],
     webpackMemoryOptimizations: true,
     serverSourceMaps: false,
     cpus: 1,

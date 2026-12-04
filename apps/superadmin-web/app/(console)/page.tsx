@@ -105,8 +105,8 @@ export default async function CommandDeckPage({
   return (
     <>
       <PageHead
-        title="Command Deck"
-        lead="Live platform health, pending compliance approvals, and real-time voice telemetry on the Mumbai cluster."
+        title="Overview"
+        lead="Platform health, businesses waiting for KYC approval, and how quickly callers hear a reply on the Mumbai servers."
       >
         <div className="row" style={{ gap: 8 }}>
           <div className="segmented" role="group" aria-label="Time range">
@@ -121,7 +121,7 @@ export default async function CommandDeckPage({
             ))}
           </div>
           <Link className="btn btn-primary" href="/tenants">
-            Tenants 360° ({allTenants.length})
+            Businesses ({allTenants.length})
           </Link>
         </div>
       </PageHead>
@@ -136,7 +136,7 @@ export default async function CommandDeckPage({
         <p className="notice" data-tone="info" style={{ marginBottom: 14 }}>
           <span>
             {saved === "verified"
-              ? "Business KYC verified. Confirm A2P declaration in Tenant 360° to enable outbound lead dialing."
+              ? "KYC verified. To turn on outgoing lead calls, confirm the A2P declaration on the business's page."
               : "Credited ₹500.00 to business wallet."}
           </span>
         </p>
@@ -147,13 +147,13 @@ export default async function CommandDeckPage({
       {pendingKyc.length > 0 || lowBalance.length > 0 || (stats?.open_questions ?? 0) > 0 ? (
         <section className="panel" style={{ marginBottom: 20 }}>
           <div className="panel-head">
-            <h2>Action Required Queue</h2>
+            <h2>Waiting on you</h2>
             <div className="row" style={{ gap: 6 }}>
               {pendingKyc.length > 0 ? <Badge tone="warn">{pendingKyc.length} KYC pending</Badge> : null}
               {lowBalance.length > 0 ? <Badge tone="warn">{lowBalance.length} low balance</Badge> : null}
               {(stats?.open_questions ?? 0) > 0 ? (
                 <Link href="/needs-you">
-                  <Badge tone="bad">{stats?.open_questions} Needs You waiting</Badge>
+                  <Badge tone="bad">{stats?.open_questions} in Needs you</Badge>
                 </Link>
               ) : null}
             </div>
@@ -173,7 +173,7 @@ export default async function CommandDeckPage({
                 {pendingKyc.slice(0, 6).map((t) => (
                   <tr key={t.tenant_id}>
                     <td>
-                      <Link href={`/tenants/${t.tenant_id}`} style={{ fontWeight: 600, color: "var(--accent)" }}>
+                      <Link href={`/tenants/${t.tenant_id}`} className="link">
                         {t.spoken_brand_name}
                       </Link>
                       <div className="mono faint" style={{ fontSize: 12 }}>
@@ -203,7 +203,7 @@ export default async function CommandDeckPage({
                           </button>
                         </form>
                         <Link className="btn btn-small" href={`/tenants/${t.tenant_id}`}>
-                          360° →
+                          Open
                         </Link>
                       </div>
                     </td>
@@ -215,12 +215,12 @@ export default async function CommandDeckPage({
                   .map((t) => (
                     <tr key={`low-${t.tenant_id}`}>
                       <td>
-                        <Link href={`/tenants/${t.tenant_id}`} style={{ fontWeight: 600, color: "var(--accent)" }}>
+                        <Link href={`/tenants/${t.tenant_id}`} className="link">
                           {t.spoken_brand_name}
                         </Link>
                       </td>
                       <td>
-                        <Badge tone="bad">Low Balance</Badge>
+                        <Badge tone="bad">Low balance</Badge>
                       </td>
                       <td className="mono">{rupees(t.wallet_balance_paise ?? 0)}</td>
                       <td className="mono">{t.calls} calls</td>
@@ -234,7 +234,7 @@ export default async function CommandDeckPage({
                             </button>
                           </form>
                           <Link className="btn btn-small" href={`/tenants/${t.tenant_id}`}>
-                            360° →
+                            Open
                           </Link>
                         </div>
                       </td>
@@ -266,18 +266,18 @@ export default async function CommandDeckPage({
             note={`${stats.model_failed_turns} model errors`}
           />
           <Metric
-            label="Open Needs-You"
+            label="Open questions"
             value={String(stats.open_questions)}
             tone={stats.open_questions > 0 ? "warn" : undefined}
-            note="Waiting for reply"
+            note="Waiting for a reply in Needs you"
           />
-          <Metric label="DID Pool Free" value={String(stats.unassigned_dids ?? 0)} note="Ready in Carrier Fleet" />
+          <Metric label="Free numbers" value={String(stats.unassigned_dids ?? 0)} note="Ready in Phone lines" />
         </dl>
       ) : null}
 
       <section className="section">
         <div className="section-head">
-          <h2>Cluster Services</h2>
+          <h2>Services</h2>
         </div>
         <div className="table-wrap">
           <table className="table">
@@ -302,12 +302,12 @@ export default async function CommandDeckPage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Latest Calls</h2>
+          <h2>Latest calls</h2>
           <Link href="/calls">All calls</Link>
         </div>
         {recent.error ? <Problem error={recent.error} /> : null}
         {recent.data && recent.data.calls.length === 0 ? (
-          <Empty title="No calls yet" action={{ href: "/playground", label: "Open Voice & Agent Lab" }}>
+          <Empty title="No calls yet" action={{ href: "/playground", label: "Open the voice lab" }}>
             Calls appear here as soon as one starts from a business workspace or test phone.
           </Empty>
         ) : null}

@@ -14,7 +14,7 @@ import {
 } from "@/lib/backend";
 import { dateTime, percent, rupees, rupeesFromSubpaise } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Wallets & FinOps" };
+export const metadata: Metadata = { title: "Wallets and costs" };
 export const dynamic = "force-dynamic";
 
 const WINDOWS = [7, 30, 90] as const;
@@ -71,8 +71,8 @@ export default async function FinOpsPage({
   return (
     <>
       <PageHead
-        title="Wallets, FinOps & Paisa-to-Paisa COGS"
-        lead="Credit tenant wallets for calls and monitor internal vendor unit economics (1 paisa = 10,000 subpaise)."
+        title="Wallets and costs"
+        lead="Add call credit to a business wallet, and see what every call costs us from each vendor. Costs smaller than a paisa are kept in subpaise: 10,000 subpaise make 1 paisa."
       >
         <div className="segmented" role="group" aria-label="Window">
           {WINDOWS.map((w) => (
@@ -96,7 +96,7 @@ export default async function FinOpsPage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Tenant Wallets — Add Balance / Credit</h2>
+          <h2>Add credit to a wallet</h2>
           <Link className="btn btn-small" href="/tenants">
             Manage KYC &amp; Tenants →
           </Link>
@@ -114,7 +114,7 @@ export default async function FinOpsPage({
                 <tr>
                   <th>Business</th>
                   <th>Plan &amp; Mode</th>
-                  <th>Wallet Balance</th>
+                  <th>Wallet balance</th>
                   <th>KYC</th>
                   <th>Add Funds to Wallet</th>
                 </tr>
@@ -172,28 +172,28 @@ export default async function FinOpsPage({
         <>
           <dl className="metrics">
             <Metric
-              label="Gross Margin"
+              label="Gross margin"
               value={percent(s.gross_margin_pct)}
               tone={s.gross_margin_pct >= 35 ? "ok" : s.gross_margin_pct >= 20 ? "warn" : "bad"}
               note={`${s.total_calls} calls • ${s.total_pulses} pulses`}
             />
             <Metric
-              label="Retail Revenue"
+              label="Retail revenue"
               value={rupees(s.total_revenue_paise)}
               note={`${Math.round(s.total_seconds / 60)} total min`}
             />
             <Metric
-              label="Exact Vendor COGS"
+              label="Vendor cost"
               value={rupeesFromSubpaise(s.total_cogs_subpaise)}
               note="All 6 layers summed"
             />
             <Metric
-              label="Gross Profit"
+              label="Gross profit"
               value={rupeesFromSubpaise(s.total_revenue_paise * 10_000 - s.total_cogs_subpaise)}
               note="Exact subpaise delta"
             />
             <Metric
-              label="Avg Real Cost / Min"
+              label="Average cost a minute"
               value={hasMeasuredCalls ? `₹${avgCogsPerMinInr.toFixed(2)}/m` : "₹4.20/m est."}
               note={hasMeasuredCalls ? `Across ${Math.max(1, Math.round(s.total_seconds / 60))} real min` : "Baseline until first measured call"}
             />
@@ -201,9 +201,9 @@ export default async function FinOpsPage({
 
           <section className="section">
             <div className="section-head">
-              <h2>Retail Pricing &amp; Margin Simulator (excl. 18% GST)</h2>
+              <h2>Price and margin calculator, before 18% GST</h2>
               <span className="muted" style={{ fontSize: 12 }}>
-                Based on {hasMeasuredCalls ? `measured ₹${avgCogsPerMinInr.toFixed(2)}/min COGS` : "₹4.20/min Gemini Flash baseline"}
+                Based on {hasMeasuredCalls ? `a measured cost of ₹${avgCogsPerMinInr.toFixed(2)} a minute` : "the ₹4.20 a minute Gemini Flash baseline"}
               </span>
             </div>
             <div className="table-wrap">
@@ -212,10 +212,10 @@ export default async function FinOpsPage({
                   <tr>
                     <th>Retail Price / Min</th>
                     <th>Per 30s Pulse</th>
-                    <th>Your Real COGS / Min</th>
+                    <th>Your cost a minute</th>
                     <th>Net Profit / Min</th>
-                    <th>Gross Margin</th>
-                    <th>Customer Pays (incl. 18% GST)</th>
+                    <th>Gross margin</th>
+                    <th>Customer pays (incl. 18% GST)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -244,16 +244,16 @@ export default async function FinOpsPage({
 
           <section className="section">
             <div className="section-head">
-              <h2>6-Layer Vendor Cost Breakdown</h2>
+              <h2>Cost by vendor layer</h2>
             </div>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
                     <th>Layer</th>
-                    <th>Exact Subpaise</th>
+                    <th>Exact subpaise</th>
                     <th>INR Equivalent</th>
-                    <th>Share of COGS</th>
+                    <th>Share of cost</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -287,7 +287,7 @@ export default async function FinOpsPage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Margin Anomaly Alerts (&lt;20% margin)</h2>
+          <h2>Calls under 20% margin</h2>
         </div>
         {alertsRes.error ? <Problem error={alertsRes.error} /> : null}
         {alertsRes.data && alertsRes.data.length === 0 ? (
@@ -303,7 +303,7 @@ export default async function FinOpsPage({
                   <th>Time (IST)</th>
                   <th>Tenant</th>
                   <th>Revenue</th>
-                  <th>Vendor COGS</th>
+                  <th>Vendor cost</th>
                   <th>Margin</th>
                   <th>Models</th>
                 </tr>
@@ -334,7 +334,7 @@ export default async function FinOpsPage({
       {pnlRes.data && pnlRes.data.by_tenant.length > 0 ? (
         <section className="section">
           <div className="section-head">
-            <h2>Per-Tenant P&amp;L</h2>
+            <h2>Profit and loss by business</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -344,7 +344,7 @@ export default async function FinOpsPage({
                   <th>Plan / Rate</th>
                   <th>Calls</th>
                   <th>Revenue</th>
-                  <th>Vendor COGS</th>
+                  <th>Vendor cost</th>
                   <th>Margin</th>
                 </tr>
               </thead>
@@ -359,7 +359,7 @@ export default async function FinOpsPage({
                     </td>
                     <td className="mono">
                       {t.plan_slug ?? "custom"} •{" "}
-                      {t.rate_per_minute_paise !== null ? `${rupees(t.rate_per_minute_paise)}/m` : "—"}
+                      {t.rate_per_minute_paise !== null ? `${rupees(t.rate_per_minute_paise)}/m` : "not set"}
                     </td>
                     <td className="mono">{t.calls}</td>
                     <td className="mono">{rupees(t.revenue_paise)}</td>
@@ -380,7 +380,7 @@ export default async function FinOpsPage({
       {callsRes.data && callsRes.data.length > 0 ? (
         <section className="section">
           <div className="section-head">
-            <h2>Recent Per-Call COGS Audit</h2>
+            <h2>Cost of recent calls</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -392,7 +392,7 @@ export default async function FinOpsPage({
                   <th>Telco</th>
                   <th>ASR+LLM+TTS</th>
                   <th>Infra+WA</th>
-                  <th>Total COGS</th>
+                  <th>Total cost</th>
                   <th>Real ₹/Min</th>
                   <th>Margin</th>
                 </tr>
@@ -432,8 +432,8 @@ export default async function FinOpsPage({
           <div className="section-head">
             <h2>
               {activeCard
-                ? `Active Vendor Rate Card (${displayedCard.rate_card_version})`
-                : `Archived Vendor Rate Card (${displayedCard.rate_card_version}) — Worker Default In Use`}
+                ? `Vendor rate card in use (${displayedCard.rate_card_version})`
+                : `Archived vendor rate card (${displayedCard.rate_card_version}), worker defaults in use`}
             </h2>
           </div>
           <div className="panel">

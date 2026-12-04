@@ -550,10 +550,10 @@ export function LiveCall({
         <div className="panel-head" style={{ flexWrap: "wrap", gap: 8 }}>
           <h2>
             {fixedMode === "sandbox"
-              ? "Internal Product Config"
+              ? "Product settings"
               : fixedMode === "tenant"
-                ? "Tenant & Agent Config"
-                : "Playground Config"}
+                ? "Business and employee"
+                : "Call settings"}
           </h2>
           {!fixedMode ? (
             <div className="segmented" role="group" aria-label="Playground mode">
@@ -563,7 +563,7 @@ export function LiveCall({
                 disabled={busy}
                 onClick={() => setMode("sandbox")}
               >
-                Sandbox Playground
+                Sandbox
               </button>
               <button
                 type="button"
@@ -571,7 +571,7 @@ export function LiveCall({
                 disabled={busy}
                 onClick={() => setMode("tenant")}
               >
-                Tenant Simulator
+                Business simulator
               </button>
             </div>
           ) : null}
@@ -582,7 +582,7 @@ export function LiveCall({
             <div className="stack" style={{ paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="field">
-                  <label htmlFor="sb-brand">Business Name</label>
+                  <label htmlFor="sb-brand">Business name</label>
                   <input
                     id="sb-brand"
                     className="input"
@@ -595,7 +595,7 @@ export function LiveCall({
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="sb-persona">Agent Persona</label>
+                  <label htmlFor="sb-persona">Agent persona</label>
                   <input
                     id="sb-persona"
                     className="input"
@@ -611,7 +611,7 @@ export function LiveCall({
 
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="field">
-                  <label htmlFor="sb-lang">Primary Language</label>
+                  <label htmlFor="sb-lang">Primary language</label>
                   <select
                     id="sb-lang"
                     className="select"
@@ -629,13 +629,13 @@ export function LiveCall({
                       }
                     }}
                   >
-                    <option value="te-IN">Telugu (తెలుగు — te-IN)</option>
-                    <option value="hi-IN">Hindi (हिन्दी — hi-IN)</option>
+                    <option value="te-IN">Telugu (తెలుగు, te-IN)</option>
+                    <option value="hi-IN">Hindi (हिन्दी, hi-IN)</option>
                     <option value="en-IN">Indian English (en-IN)</option>
                   </select>
                 </div>
                 <div className="field">
-                  <label htmlFor="sb-lang-mode">Language Mode</label>
+                  <label htmlFor="sb-lang-mode">Language mode</label>
                   <select
                     id="sb-lang-mode"
                     className="select"
@@ -650,7 +650,7 @@ export function LiveCall({
               </div>
 
               <div className="field">
-                <label htmlFor="sb-about">About Business</label>
+                <label htmlFor="sb-about">About the business</label>
                 <input
                   id="sb-about"
                   className="input"
@@ -665,7 +665,7 @@ export function LiveCall({
               </div>
 
               <div className="field">
-                <label htmlFor="sb-prompt">System Instructions</label>
+                <label htmlFor="sb-prompt">System instructions</label>
                 <textarea
                   id="sb-prompt"
                   className="textarea"
@@ -1007,7 +1007,7 @@ export function LiveCall({
                           <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                             <span className="faint" style={{ fontSize: 12 }}>
                               Agent ({ex.result.model} · first checked{" "}
-                              {firstChecked !== null ? duration(firstChecked) : "—"}
+                              {firstChecked !== null ? duration(firstChecked) : "n/a"}
                               {ex.result.escalated ? " · ESCALATED" : ""})
                             </span>
                             {replyText ? (

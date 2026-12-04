@@ -1,101 +1,112 @@
+import { GoogleLogo, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { AuthShell } from "@/components/auth-shell";
+import { RegisterForm, type RegisterState } from "@/components/register-form";
 import { googleRegisterBusiness, registerBusiness } from "@/lib/customer-api";
 import { decodeGooglePendingCookie, GOOGLE_PENDING_COOKIE } from "@/lib/google-oauth";
 import { setCustomerSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+/** Keys are the gateway's industry verticals; only these are sent. */
 const VERTICALS = [
-  { key: "REAL_ESTATE", label: "Real Estate" },
-  { key: "CLINICS_HOSPITALS", label: "Clinics & Hospitals" },
-  { key: "EDTECH_COACHING", label: "EdTech & Coaching" },
-  { key: "AUTOMOTIVE_DEALERSHIPS", label: "Automotive Dealerships" },
-  { key: "SALONS_LOCAL_SERVICES", label: "Salons & Local Services" },
-  { key: "B2B_SAAS_AGENCIES", label: "B2B SaaS & Agencies" },
-  { key: "GENERAL", label: "General Business" },
+  { key: "CLINICS_HOSPITALS", label: "Clinic or hospital" },
+  { key: "REAL_ESTATE", label: "Real estate" },
+  { key: "EDTECH_COACHING", label: "Coaching or education" },
+  { key: "AUTOMOTIVE_DEALERSHIPS", label: "Car or bike dealership" },
+  { key: "SALONS_LOCAL_SERVICES", label: "Salon or local service" },
+  { key: "B2B_SAAS_AGENCIES", label: "Software or agency" },
+  { key: "GENERAL", label: "Something else" },
 ] as const;
 
-async function registerAction(form: FormData) {
+const VERTICAL_KEYS = new Set<string>(VERTICALS.map((v) => v.key));
+
+function read(form: FormData, key: string) {
+  return String(form.get(key) ?? "").trim();
+}
+
+function typedValues(form: FormData): NonNullable<RegisterState["values"]> {
+  const vertical = read(form, "industry_vertical");
+  return {
+    business_name: read(form, "business_name"),
+    legal_name: read(form, "legal_name"),
+    owner_name: read(form, "owner_name"),
+    owner_mobile_e164: read(form, "owner_mobile_e164"),
+    email: read(form, "email"),
+    industry_vertical: VERTICAL_KEYS.has(vertical) ? vertical : "GENERAL",
+  };
+}
+
+/** Gateway messages are written for developers; say the same thing for an owner. */
+function friendly(message: string): Pick<RegisterState, "error" | "duplicate"> {
+  if (/indian mobile/i.test(message)) return { error: "Enter an Indian mobile number, like 98765 43210." };
+  if (/already exists/i.test(message)) return { error: message, duplicate: true };
+  return { error: message || "Your account could not be created. Try again in a minute." };
+}
+
+async function registerAction(_prev: RegisterState, form: FormData): Promise<RegisterState> {
   "use server";
-  const businessName = String(form.get("business_name") ?? "").trim();
-  const legalName = String(form.get("legal_name") ?? "").trim();
-  const ownerName = String(form.get("owner_name") ?? "").trim();
-  const email = String(form.get("email") ?? "").trim();
-  const ownerMobile = String(form.get("owner_mobile_e164") ?? "").trim();
-  const vertical = String(form.get("industry_vertical") ?? "GENERAL").trim();
+  const values = typedValues(form);
   const password = String(form.get("password") ?? "");
-
-  if (!businessName || !ownerName || !email || !ownerMobile || password.length < 8) {
-    redirect("/register?error=Fill%20all%20fields%20and%20use%20at%20least%208%20characters%20for%20password.");
+  if (!values.business_name || !values.owner_name || !values.email || !values.owner_mobile_e164) {
+    return { error: "Fill in your business name, your name, your mobile number and your email.", values };
   }
-
-  let ok = false;
-  let errMsg = "Could not create business account.";
+  if (password.length < 8) {
+    return { error: "Use at least 8 characters for your password.", values };
+  }
   try {
     const created = await registerBusiness({
-      business_name: businessName,
-      legal_name: legalName || businessName,
-      owner_name: ownerName,
-      email,
+      business_name: values.business_name,
+      legal_name: values.legal_name || values.business_name,
+      owner_name: values.owner_name,
+      email: values.email,
       password,
-      owner_mobile_e164: ownerMobile,
-      industry_vertical: vertical,
+      owner_mobile_e164: values.owner_mobile_e164,
+      industry_vertical: values.industry_vertical ?? "GENERAL",
     });
     await setCustomerSession(created.access_token, created.tenant_id);
-    ok = true;
   } catch (err) {
-    errMsg = err instanceof Error ? err.message : errMsg;
-  }
-  if (!ok) {
-    redirect(`/register?error=${encodeURIComponent(errMsg)}`);
+    return { ...friendly(err instanceof Error ? err.message : ""), values };
   }
   redirect("/portal/onboarding?welcome=1");
 }
 
-async function googleRegisterAction(form: FormData) {
+async function googleRegisterAction(_prev: RegisterState, form: FormData): Promise<RegisterState> {
   "use server";
   const jar = await cookies();
   const profile = decodeGooglePendingCookie(jar.get(GOOGLE_PENDING_COOKIE)?.value);
   if (!profile) {
-    redirect("/register?error=Google%20session%20expired.%20Please%20continue%20with%20Google%20again.");
+    redirect("/register?error=google_expired");
   }
-
-  const businessName = String(form.get("business_name") ?? "").trim();
-  const legalName = String(form.get("legal_name") ?? "").trim();
-  const ownerName = String(form.get("owner_name") ?? profile.fullName).trim();
-  const ownerMobile = String(form.get("owner_mobile_e164") ?? "").trim();
-  const vertical = String(form.get("industry_vertical") ?? "GENERAL").trim();
-
-  if (!businessName || !ownerName || !ownerMobile) {
-    redirect("/register?google=1&error=Please%20fill%20your%20business%20name,%20name,%20and%20mobile%20number.");
+  const values = typedValues(form);
+  const ownerName = values.owner_name || profile.fullName;
+  if (!values.business_name || !ownerName || !values.owner_mobile_e164) {
+    return { error: "Fill in your business name, your name and your mobile number.", values };
   }
-
-  let ok = false;
-  let errMsg = "Could not complete Google registration.";
   try {
     const created = await googleRegisterBusiness({
       email: profile.email,
       sub: profile.sub,
       owner_name: ownerName,
-      business_name: businessName,
-      legal_name: legalName || businessName,
-      owner_mobile_e164: ownerMobile,
-      industry_vertical: vertical,
+      business_name: values.business_name,
+      legal_name: values.legal_name || values.business_name,
+      owner_mobile_e164: values.owner_mobile_e164,
+      industry_vertical: values.industry_vertical ?? "GENERAL",
     });
     jar.delete(GOOGLE_PENDING_COOKIE);
     await setCustomerSession(created.access_token, created.tenant_id);
-    ok = true;
   } catch (err) {
-    errMsg = err instanceof Error ? err.message : errMsg;
-  }
-  if (!ok) {
-    redirect(`/register?google=1&error=${encodeURIComponent(errMsg)}`);
+    return { ...friendly(err instanceof Error ? err.message : ""), values };
   }
   redirect("/portal/onboarding?welcome=1");
 }
+
+const PAGE_ERRORS: Record<string, string> = {
+  google_expired: "Your Google sign-in timed out. Continue with Google again.",
+};
 
 export default async function CustomerRegisterPage({
   searchParams,
@@ -104,130 +115,83 @@ export default async function CustomerRegisterPage({
 }) {
   const { error, google } = await searchParams;
   const jar = await cookies();
-  const googleProfile =
-    google === "1" ? decodeGooglePendingCookie(jar.get(GOOGLE_PENDING_COOKIE)?.value) : null;
+  const googleProfile = google === "1" ? decodeGooglePendingCookie(jar.get(GOOGLE_PENDING_COOKIE)?.value) : null;
+  // Only known codes are shown, so a crafted link cannot put its own words on this page.
+  const pageError =
+    google === "1" && !googleProfile ? PAGE_ERRORS.google_expired : error ? (PAGE_ERRORS[error] ?? null) : null;
 
   return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
-      <section className="card" style={{ maxWidth: 520, width: "100%" }}>
-        <h1 style={{ margin: "0 0 6px", fontSize: 22 }}>
-          {googleProfile ? "Finish Your Google Sign-Up" : "Create Your Business Account"}
-        </h1>
-        <p className="muted" style={{ margin: "0 0 18px", fontSize: 14 }}>
-          Includes free starter credits to build and test your first AI voice employee in under 2 minutes.
+    <AuthShell
+      aside={
+        <>
+          <h2>Set up your first employee and hear it today.</h2>
+          <ol className="auth-aside-steps">
+            <li>
+              <span>
+                <strong>Create your account</strong>
+                One short form. No card needed.
+              </span>
+            </li>
+            <li>
+              <span>
+                <strong>Hire your employee</strong>
+                Pick its job, language and voice in about two minutes.
+              </span>
+            </li>
+            <li>
+              <span>
+                <strong>Teach it your business</strong>
+                Services, prices, hours and address. It quotes only these.
+              </span>
+            </li>
+            <li>
+              <span>
+                <strong>Hear it on a practice call</strong>
+                Free in your browser, or let it ring your mobile.
+              </span>
+            </li>
+          </ol>
+        </>
+      }
+    >
+      <div className="auth-intro">
+        <h1>{googleProfile ? "Finish creating your account" : "Create your business account"}</h1>
+        <p>
+          {googleProfile
+            ? "A few details about your business and you are in."
+            : "Takes a minute. Practice calls in your browser are free."}
         </p>
+      </div>
 
-        {error ? (
-          <p className="notice" role="alert">
-            {error}
-          </p>
-        ) : null}
+      {pageError ? (
+        <p className="notice" data-tone="bad" role="alert">
+          <WarningCircle size={18} weight="fill" aria-hidden />
+          <span>{pageError}</span>
+        </p>
+      ) : null}
 
-        {googleProfile ? (
-          <form action={googleRegisterAction} style={{ display: "grid", gap: 12 }}>
-            <p className="notice" data-tone="ok" style={{ marginBottom: 4 }}>
-              Verified Google email: <strong>{googleProfile.email}</strong>
-            </p>
-            <label className="field">
-              <span>Business Brand Name (spoken on calls)</span>
-              <input name="business_name" placeholder="Smile Dental Clinic" required />
-            </label>
-            <label className="field">
-              <span>Legal Business Name (optional)</span>
-              <input name="legal_name" placeholder="Smile Dental Care Pvt Ltd" />
-            </label>
-            <div className="form-grid">
-              <label className="field">
-                <span>Your Full Name</span>
-                <input name="owner_name" defaultValue={googleProfile.fullName} required />
-              </label>
-              <label className="field">
-                <span>Owner Mobile (+91...)</span>
-                <input name="owner_mobile_e164" placeholder="+919876543210" required />
-              </label>
-            </div>
-            <label className="field">
-              <span>Industry</span>
-              <select name="industry_vertical" defaultValue="GENERAL">
-                {VERTICALS.map((v) => (
-                  <option key={v.key} value={v.key}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="btn btn-primary" type="submit">
-              Create Business with Google →
-            </button>
-          </form>
-        ) : (
-          <>
-            <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-              <a
-                href="/api/auth/google"
-                className="btn"
-                style={{ justifyContent: "center", fontWeight: 600 }}
-              >
-                Continue with Google
-              </a>
-              <div className="muted" style={{ textAlign: "center", fontSize: 12 }}>
-                or create an account with email &amp; password
-              </div>
-            </div>
+      {googleProfile ? (
+        <RegisterForm
+          mode="google"
+          action={googleRegisterAction}
+          verticals={VERTICALS}
+          googleEmail={googleProfile.email}
+          defaultOwnerName={googleProfile.fullName}
+        />
+      ) : (
+        <>
+          <a href="/api/auth/google" className="btn btn-lg btn-block">
+            <GoogleLogo size={18} weight="bold" aria-hidden />
+            Continue with Google
+          </a>
+          <div className="divider-text">or use your email</div>
+          <RegisterForm mode="email" action={registerAction} verticals={VERTICALS} />
+        </>
+      )}
 
-            <form action={registerAction} style={{ display: "grid", gap: 12 }}>
-              <label className="field">
-                <span>Business Brand Name (spoken on calls)</span>
-                <input name="business_name" placeholder="Smile Dental Clinic" required />
-              </label>
-              <label className="field">
-                <span>Legal Business Name (optional)</span>
-                <input name="legal_name" placeholder="Smile Dental Care Pvt Ltd" />
-              </label>
-              <div className="form-grid">
-                <label className="field">
-                  <span>Your Full Name</span>
-                  <input name="owner_name" placeholder="Srikar Reddy" required />
-                </label>
-                <label className="field">
-                  <span>Owner Mobile (+91...)</span>
-                  <input name="owner_mobile_e164" placeholder="+919876543210" required />
-                </label>
-              </div>
-              <div className="form-grid">
-                <label className="field">
-                  <span>Business Email</span>
-                  <input type="email" name="email" placeholder="owner@smiledental.in" required />
-                </label>
-                <label className="field">
-                  <span>Industry</span>
-                  <select name="industry_vertical" defaultValue="GENERAL">
-                    {VERTICALS.map((v) => (
-                      <option key={v.key} value={v.key}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label className="field">
-                <span>Password (min 8 characters)</span>
-                <input type="password" name="password" minLength={8} required autoComplete="new-password" />
-              </label>
-              <button className="btn btn-primary" type="submit">
-                Create Business &amp; Continue →
-              </button>
-            </form>
-          </>
-        )}
-
-        <div style={{ marginTop: 16, fontSize: 14 }}>
-          Already have an account?{" "}
-          <Link href="/login" style={{ fontWeight: 600 }}>
-            Sign in →
-          </Link>
-        </div>
-      </section>
-    </main>
+      <p className="auth-switch">
+        Already have an account? <Link href="/login">Sign in</Link>
+      </p>
+    </AuthShell>
   );
 }

@@ -15,7 +15,7 @@ import {
 import { dateTime, language, rupees } from "@/lib/format";
 import type { BillingPlan, LabOptions } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Plans & Voice Settings" };
+export const metadata: Metadata = { title: "Plans and voice" };
 export const dynamic = "force-dynamic";
 
 const FALLBACK_VOICES: Record<string, string[]> = {
@@ -26,7 +26,7 @@ const FALLBACK_VOICES: Record<string, string[]> = {
 
 const FALLBACK_EMOTIONS = [
   { id: "WARM_FRIENDLY", label: "Warm & Friendly" },
-  { id: "ENERGETIC_SALES", label: "Energetic Sales" },
+  { id: "ENERGETIC_SALES", label: "Energetic sales" },
   { id: "CALM_PROFESSIONAL", label: "Calm & Professional" },
   { id: "EMPATHETIC_SUPPORT", label: "Empathetic Support" },
 ];
@@ -158,8 +158,8 @@ export default async function PlansAndRateCardsPage({
   return (
     <>
       <PageHead
-        title="Plans & Global Voice Settings"
-        lead="Configure each commercial plan's pricing and its single global voice, model, speed, and emotion profile. Every business on a plan inherits these settings automatically."
+        title="Plans and voice"
+        lead="Each plan's price, and the one voice, model, speed and emotion it uses. Every business on a plan gets these settings."
       />
 
       {error ? (
@@ -175,7 +175,7 @@ export default async function PlansAndRateCardsPage({
 
       <section className="section">
         <div className="section-head">
-          <h2>{selectedPlan && edit ? `Edit Plan: ${selectedPlan.display_name}` : "Configure Plan & Global Voice Profile"}</h2>
+          <h2>{selectedPlan && edit ? `Edit plan: ${selectedPlan.display_name}` : "Add a plan and its voice"}</h2>
           {plans.length > 0 ? (
             <div className="row" style={{ gap: 6 }}>
               {plans.map((p) => (
@@ -193,7 +193,7 @@ export default async function PlansAndRateCardsPage({
         <form className="stack" style={{ gap: 14 }} action={savePlanAction}>
           <div className="filters">
             <div className="field">
-              <label htmlFor="slug">Plan Slug</label>
+              <label htmlFor="slug">Plan slug</label>
               <input
                 id="slug"
                 name="slug"
@@ -204,7 +204,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="display_name">Display Name</label>
+              <label htmlFor="display_name">Display name</label>
               <input
                 id="display_name"
                 name="display_name"
@@ -214,7 +214,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="billing_mode">Billing Mode</label>
+              <label htmlFor="billing_mode">Billing mode</label>
               <select
                 id="billing_mode"
                 name="billing_mode"
@@ -239,7 +239,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="monthly_base_fee_paise">Monthly Fee (Paise)</label>
+              <label htmlFor="monthly_base_fee_paise">Monthly fee (paise)</label>
               <input
                 id="monthly_base_fee_paise"
                 name="monthly_base_fee_paise"
@@ -250,7 +250,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="max_concurrent_calls">Max Concurrency</label>
+              <label htmlFor="max_concurrent_calls">Max concurrency</label>
               <input
                 id="max_concurrent_calls"
                 name="max_concurrent_calls"
@@ -261,7 +261,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="signup_bonus_inr">Signup Free Credits (INR)</label>
+              <label htmlFor="signup_bonus_inr">Sign-up free credits (INR)</label>
               <input
                 id="signup_bonus_inr"
                 name="signup_bonus_inr"
@@ -295,7 +295,7 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_tts_engine">Voice Engine</label>
+              <label htmlFor="voice_tts_engine">Voice engine</label>
               <select
                 id="voice_tts_engine"
                 name="voice_tts_engine"
@@ -334,7 +334,7 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_pace">Speaking Speed (0.75 – 1.35)</label>
+              <label htmlFor="voice_pace">Speaking speed (0.75 to 1.35)</label>
               <input
                 id="voice_pace"
                 name="voice_pace"
@@ -362,7 +362,7 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_asr_language">Listening Language</label>
+              <label htmlFor="voice_asr_language">Listening language</label>
               <select
                 id="voice_asr_language"
                 name="voice_asr_language"
@@ -402,7 +402,7 @@ export default async function PlansAndRateCardsPage({
               );
             })}
             <div className="field">
-              <label htmlFor="voice_silence_ms">Silence Window (ms)</label>
+              <label htmlFor="voice_silence_ms">Silence window (ms)</label>
               <input
                 id="voice_silence_ms"
                 name="voice_silence_ms"
@@ -415,7 +415,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="voice_barge_in">Caller Interruption</label>
+              <label htmlFor="voice_barge_in">Caller interruption</label>
               <select
                 id="voice_barge_in"
                 name="voice_barge_in"
@@ -427,7 +427,7 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_adaptive_turns">Adaptive Turn Ending (Telugu / Hindi)</label>
+              <label htmlFor="voice_adaptive_turns">Adaptive turn ending (Telugu / Hindi)</label>
               <select
                 id="voice_adaptive_turns"
                 name="voice_adaptive_turns"
@@ -451,7 +451,7 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_ambient_sound">Background Ambient Sound</label>
+              <label htmlFor="voice_ambient_sound">Background sound</label>
               <select
                 id="voice_ambient_sound"
                 name="voice_ambient_sound"
@@ -459,13 +459,13 @@ export default async function PlansAndRateCardsPage({
                 defaultValue={vp?.ambient_sound ?? "NONE"}
               >
                 <option value="NONE">Silent (No Background)</option>
-                <option value="OFFICE_AMBIENCE">Soft Office Room Tone</option>
+                <option value="OFFICE_AMBIENCE">Soft office room tone</option>
                 <option value="OFFICE_TYPING">Office + Subtle Typing</option>
-                <option value="CALL_CENTER_SOFT">Gentle Workspace Hum</option>
+                <option value="CALL_CENTER_SOFT">Gentle workspace hum</option>
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_ambient_volume">Ambient Volume (0 – 0.25)</label>
+              <label htmlFor="voice_ambient_volume">Background volume (0 to 0.25)</label>
               <input
                 id="voice_ambient_volume"
                 name="voice_ambient_volume"
@@ -478,7 +478,7 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
             <div className="field">
-              <label htmlFor="voice_call_mode">Call Architecture</label>
+              <label htmlFor="voice_call_mode">Call architecture</label>
               <select
                 id="voice_call_mode"
                 name="voice_call_mode"
@@ -490,7 +490,7 @@ export default async function PlansAndRateCardsPage({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="voice_gemini_live_voice">Gemini Live HD Voice</label>
+              <label htmlFor="voice_gemini_live_voice">Gemini Live HD voice</label>
               <select
                 id="voice_gemini_live_voice"
                 name="voice_gemini_live_voice"
@@ -515,7 +515,7 @@ export default async function PlansAndRateCardsPage({
 
       <section className="section">
         <div className="section-head">
-          <h2>Assign Plan to Tenant</h2>
+          <h2>Move a business to a plan</h2>
         </div>
         <form className="filters" action={assignPlanAction}>
           <div className="field">
@@ -529,7 +529,7 @@ export default async function PlansAndRateCardsPage({
             </select>
           </div>
           <div className="field">
-            <label htmlFor="assign_plan">Commercial Plan</label>
+            <label htmlFor="assign_plan">Commercial plan</label>
             <select id="assign_plan" name="plan_slug" className="select" required>
               {plans.map((p) => (
                 <option key={p.slug} value={p.slug}>
@@ -540,7 +540,7 @@ export default async function PlansAndRateCardsPage({
           </div>
           <div className="field" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn-primary" type="submit">
-              Assign Plan
+              Assign plan
             </button>
           </div>
         </form>
@@ -550,7 +550,7 @@ export default async function PlansAndRateCardsPage({
       {plansRes.data ? (
         <section className="section">
           <div className="section-head">
-            <h2>Configured Plans & Inherited Voice Profiles</h2>
+            <h2>Plans and their voices</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -561,7 +561,7 @@ export default async function PlansAndRateCardsPage({
                   <th>Model & ASR</th>
                   <th>Voices (te / hi / en)</th>
                   <th>Speed &amp; Emotion</th>
-                  <th>Free Credits</th>
+                  <th>Free credits</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -585,9 +585,9 @@ export default async function PlansAndRateCardsPage({
                       </div>
                     </td>
                     <td className="mono" style={{ fontSize: 12 }}>
-                      <div>te: {p.voice_profile?.voices?.["te-IN"] ?? "—"}</div>
-                      <div>hi: {p.voice_profile?.voices?.["hi-IN"] ?? "—"}</div>
-                      <div>en: {p.voice_profile?.voices?.["en-IN"] ?? "—"}</div>
+                      <div>te: {p.voice_profile?.voices?.["te-IN"] ?? "not set"}</div>
+                      <div>hi: {p.voice_profile?.voices?.["hi-IN"] ?? "not set"}</div>
+                      <div>en: {p.voice_profile?.voices?.["en-IN"] ?? "not set"}</div>
                     </td>
                     <td className="mono" style={{ fontSize: 12 }}>
                       <div>{(p.voice_profile?.pace ?? 1.0).toFixed(2)}x</div>
@@ -615,7 +615,7 @@ export default async function PlansAndRateCardsPage({
       {cardsRes.data ? (
         <section className="section">
           <div className="section-head">
-            <h2>Internal Vendor Rate Cards</h2>
+            <h2>Vendor rate cards</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -624,7 +624,7 @@ export default async function PlansAndRateCardsPage({
                   <th>Version</th>
                   <th>Effective</th>
                   <th>Active</th>
-                  <th>Worker Subpaise/s</th>
+                  <th>Worker subpaise/s</th>
                   <th>LiveKit Subpaise/min</th>
                   <th>Notes</th>
                 </tr>
@@ -641,7 +641,7 @@ export default async function PlansAndRateCardsPage({
                     </td>
                     <td className="mono">{c.infra_worker_subpaise_per_sec}</td>
                     <td className="mono">{c.livekit_subpaise_per_min}</td>
-                    <td>{c.notes ?? "—"}</td>
+                    <td>{c.notes ?? ""}</td>
                   </tr>
                 ))}
               </tbody>

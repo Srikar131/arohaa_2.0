@@ -1,7 +1,23 @@
 "use client";
 
+import {
+  ArrowRight,
+  Check,
+  CheckCircle,
+  Circle,
+  ListChecks,
+  MagicWand,
+  Microphone,
+  Percent,
+  Plus,
+  Storefront,
+  Tag,
+  Trash,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { useFormStatus } from "react-dom";
 
 import { VoiceTextarea } from "@/components/mic-input";
 import type { ExtractedBusinessDraft, KnowledgeReadiness } from "@/lib/customer-api";
@@ -10,6 +26,7 @@ import {
   type FactFormInitial,
   type OfferFormRow,
 } from "@/lib/fact-form";
+import { READINESS_LABELS } from "@/lib/format";
 
 export interface CatalogItemRow {
   name: string;
@@ -26,13 +43,29 @@ export interface PolicyRow {
 
 type StudioTab = "intake" | "catalog" | "offers" | "details" | "policies";
 
-const TAB_LABELS: Array<{ id: StudioTab; label: string }> = [
-  { id: "intake", label: "1. Speak / Paste (AI Intake)" },
-  { id: "catalog", label: "2. Services & Prices" },
-  { id: "offers", label: "3. Offers & Promotions" },
-  { id: "details", label: "4. Details & Hours" },
-  { id: "policies", label: "5. Policies & FAQs" },
+const TAB_LABELS: Array<{ id: StudioTab; label: string; icon: ReactNode }> = [
+  { id: "intake", label: "Describe it", icon: <Microphone size={15} aria-hidden /> },
+  { id: "catalog", label: "Services", icon: <Tag size={15} aria-hidden /> },
+  { id: "offers", label: "Offers", icon: <Percent size={15} aria-hidden /> },
+  { id: "details", label: "Hours and address", icon: <Storefront size={15} aria-hidden /> },
+  { id: "policies", label: "Policies", icon: <ListChecks size={15} aria-hidden /> },
 ];
+
+// Plain names for the readiness checks the gateway sends (apps/api-gateway/fact_builder.py).
+function SaveButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button className="btn btn-primary" type="submit" disabled={pending}>
+      <Check size={16} weight="bold" aria-hidden />
+      {pending ? "Saving and going live..." : "Save and make live"}
+    </button>
+  );
+}
+
+/** Field label shown on the first repeated row (and on small screens), and read aloud on every row. */
+function RowLabel({ first, children }: { first: boolean; children: ReactNode }) {
+  return <span className={first ? undefined : "visually-hidden"}>{children}</span>;
+}
 
 const BLANK_ITEM: CatalogItemRow = { name: "", priceInr: "", durationMins: "", synonyms: "" };
 const BLANK_OFFER: OfferFormRow = {
@@ -53,6 +86,7 @@ export function KnowledgeStudio({
   readiness,
   initialTab,
   saveManualFactsAction,
+  aside,
 }: {
   brandName: string;
   ownerMobile: string;
@@ -62,6 +96,7 @@ export function KnowledgeStudio({
   readiness?: KnowledgeReadiness | null;
   initialTab?: string;
   saveManualFactsAction: (formData: FormData) => void | Promise<void>;
+  aside?: ReactNode;
 }) {
   const validTab = (raw?: string): StudioTab =>
     raw === "catalog" || raw === "offers" || raw === "details" || raw === "policies"
@@ -138,7 +173,7 @@ export function KnowledgeStudio({
 
   const runAiExtraction = async () => {
     if (!intakeText.trim() && !intakeUrl.trim()) {
-      setExtractError("Speak or type about your business, or paste your website URL first.");
+      setExtractError("Say or type something about your business, or add a web page, first.");
       return;
     }
     setExtracting(true);
@@ -239,10 +274,11 @@ export function KnowledgeStudio({
       }
 
       setMissingQuestions(draft.missing_questions ?? []);
+      const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
       setExtractNotice(
-        `Auto-filled via ${data.method === "gemini" ? "Gemini Business Brain" : "Smart Rule Extractor"}: ` +
-          `${draft.items?.length ?? 0} service(s), ${draft.offers?.length ?? 0} offer(s), ` +
-          `${draft.policies?.length ?? 0} policy rule(s). Review each tab and click Save & Activate.`,
+        `Filled in ${n(draft.items?.length ?? 0, "service", "services")}, ${n(draft.offers?.length ?? 0, "offer", "offers")} ` +
+          `and ${n(draft.policies?.length ?? 0, "policy", "policies")}${data.method === "gemini" ? " using AI" : ""}. ` +
+          "Check each tab, then save to make it live.",
       );
     } catch (err) {
       setExtractError(err instanceof Error ? err.message : "Could not extract knowledge.");
@@ -254,96 +290,34 @@ export function KnowledgeStudio({
   const activeOffersCount = offers.filter((o) => (o.title.trim() || o.details.trim()) && o.isActive).length;
   const namedItemsCount = items.filter((i) => i.name.trim()).length;
 
-  return (
-    <div style={{ display: "grid", gap: 16 }}>
-      {readiness ? (
-        <section
-          className="card"
-          style={{
-            marginBottom: 0,
-            borderColor: readiness.ready ? "var(--ok, #16a34a)" : "var(--warn, #d97706)",
-            display: "grid",
-            gap: 10,
-          }}
-        >
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
-            <div>
-              <strong style={{ fontSize: 15 }}>
-                Golden Data Readiness: {readiness.score_pct}%
-              </strong>
-              <div className="muted" style={{ fontSize: 12 }}>
-                {readiness.ready
-                  ? "All required business knowledge is active. Your AI agents can place and receive live calls with zero hallucination."
-                  : "Complete all required Golden Data items before placing your first test call or launching an outbound campaign."}
-              </div>
-            </div>
-            <span className="badge" data-tone={readiness.ready ? "ok" : "warn"}>
-              {readiness.ready ? "Ready for Live Calls" : "Setup Incomplete"}
-            </span>
-          </div>
-          <div style={{ width: "100%", height: 8, background: "var(--border)", borderRadius: 999, overflow: "hidden" }}>
-            <div
-              style={{
-                width: `${Math.max(4, Math.min(100, readiness.score_pct))}%`,
-                height: "100%",
-                background: readiness.ready ? "var(--ok, #16a34a)" : "var(--warn, #d97706)",
-                transition: "width 200ms ease",
-              }}
-            />
-          </div>
-          <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-            {readiness.checks.map((chk) => (
-              <button
-                key={chk.id}
-                type="button"
-                className="btn"
-                onClick={() => setActiveTab(chk.tab)}
-                title={chk.hint}
-                style={{
-                  fontSize: 12,
-                  padding: "4px 10px",
-                  borderColor: chk.passed
-                    ? "var(--ok, #16a34a)"
-                    : chk.required
-                      ? "var(--bad, #dc2626)"
-                      : "var(--border)",
-                }}
-              >
-                {chk.passed ? "✓" : chk.required ? "!" : "○"} {chk.label}
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+  const counts: Partial<Record<StudioTab, number>> = {
+    catalog: namedItemsCount,
+    offers: activeOffersCount,
+    policies: policies.length,
+  };
 
-      <section className="card" style={{ marginBottom: 0 }}>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
-          {TAB_LABELS.map((tab) => {
-            const selected = activeTab === tab.id;
-            const suffix =
-              tab.id === "catalog"
-                ? ` (${namedItemsCount})`
-                : tab.id === "offers"
-                  ? ` (${activeOffersCount})`
-                  : tab.id === "policies"
-                    ? ` (${policies.length})`
-                    : "";
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className={selected ? "btn btn-primary" : "btn"}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-                {suffix}
-              </button>
-            );
-          })}
+  return (
+    <div className="grid-main-aside">
+      <section className="panel">
+        <div className="tabs" role="tablist" aria-label="Business knowledge sections">
+          {TAB_LABELS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              className="tab-link"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.icon}
+              {tab.label}
+              {typeof counts[tab.id] === "number" ? <span className="nav-count">{counts[tab.id]}</span> : null}
+            </button>
+          ))}
         </div>
 
-        <form action={saveManualFactsAction} style={{ display: "grid", gap: 16 }}>
-          {/* Controlled state mirrors so submitting from any tab saves all 5 tabs atomically */}
+        <form action={saveManualFactsAction}>
+          {/* Every tab writes to these, so saving from any tab saves all five together. */}
           <input type="hidden" name="brand_name" value={brand} />
           <input type="hidden" name="persona_name" value={personaName} />
           <input type="hidden" name="primary_language" value={primaryLang} />
@@ -363,549 +337,554 @@ export function KnowledgeStudio({
           <input type="hidden" name="policies_text" value={serializedPoliciesText} />
           <input type="hidden" name="offers_json" value={serializedOffersJson} />
 
-          {activeTab === "intake" ? (
-            <div style={{ display: "grid", gap: 14 }}>
-              <div className="notice" data-tone="info">
-                <strong>No website needed — just talk or paste freely!</strong> Click{" "}
-                <em>Speak (Mic)</em> below and explain your business in Telugu, Hindi, or English
-                (services, prices, offers, timings, address, and rules). AI will structure everything into the tabs automatically.
-              </div>
-
-              <VoiceTextarea
-                label="Speak or Paste Anything About Your Business"
-                name="intake_raw_preview"
-                rows={5}
-                value={intakeText}
-                onValueChange={setIntakeText}
-                defaultLang={primaryLang}
-                placeholder={
-                  "Example: Namaste! This is Sri Sai Dental Care in Madhapur Hyderabad 500081. " +
-                  "Consultation is 500 rupees, cleaning is 1500 rupees, root canal 3500 to 5000. " +
-                  "We have a 20% off new patient offer with code WELCOME20. Open 9:30 am to 8 pm, Sunday closed. Parking and UPI available."
-                }
-              />
-
-              <label className="field">
-                <span>Optional Website / Brochure Page URL</span>
-                <input
-                  type="url"
-                  value={intakeUrl}
-                  onChange={(e) => setIntakeUrl(e.target.value)}
-                  placeholder="https://yourbusiness.in/services (leave blank if you have no website)"
-                />
-              </label>
-
-              <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={extracting}
-                  onClick={() => void runAiExtraction()}
-                >
-                  {extracting ? "Extracting Golden Data…" : "Auto-Fill Knowledge with AI"}
-                </button>
-                <span className="muted" style={{ fontSize: 12 }}>
-                  Review Services, Offers, and Address tabs after auto-fill before saving live.
-                </span>
-              </div>
-
-              {extractError ? (
-                <p className="notice" role="alert">
-                  {extractError}
+          <div className="panel-body stack">
+            {activeTab === "intake" ? (
+              <>
+                <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                  No website needed. Press the microphone and talk about your business in Telugu, Hindi or English, or
+                  paste a brochure. Arohha sorts it into services, offers, hours and policies for you to check.
                 </p>
-              ) : null}
-              {extractNotice ? <p className="notice">{extractNotice}</p> : null}
-              {missingQuestions.length > 0 ? (
-                <div className="card" style={{ marginBottom: 0, background: "var(--surface-alt, #f8fafc)" }}>
-                  <strong style={{ fontSize: 13 }}>Quick Questions to Complete Your Golden Data:</strong>
-                  <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13 }}>
-                    {missingQuestions.map((q, i) => (
-                      <li key={i}>{q}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {activeTab === "catalog" ? (
-            <div style={{ display: "grid", gap: 14 }}>
-              <div
-                className="card"
-                style={{ marginBottom: 0, background: "var(--surface-alt, #f8fafc)", display: "grid", gap: 10 }}
-              >
-                <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                  <div>
-                    <strong style={{ fontSize: 14 }}>Verified Services &amp; Prices (Zero-Guess Catalog)</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      Use whole numbers (`500`) or ranges (`1500-2500`). Callers only receive verified quotes saved here.
-                    </div>
-                  </div>
+                <VoiceTextarea
+                  label="About your business"
+                  name="intake_raw_preview"
+                  rows={6}
+                  value={intakeText}
+                  onValueChange={setIntakeText}
+                  defaultLang={primaryLang}
+                  placeholder={
+                    "Namaste, this is Sri Sai Dental Care in Madhapur, Hyderabad 500081. Consultation is ₹500, " +
+                    "cleaning ₹1,500, root canal ₹3,500 to ₹5,000. New patients get 20% off with code WELCOME20. " +
+                    "Open 9:30 am to 8 pm, closed Sunday. Parking and UPI available."
+                  }
+                />
+                <label className="field">
+                  <span>A web page to read too (optional)</span>
+                  <input
+                    className="input"
+                    type="url"
+                    value={intakeUrl}
+                    onChange={(e) => setIntakeUrl(e.target.value)}
+                    placeholder="https://yourbusiness.in/services"
+                  />
+                </label>
+                <div className="cluster">
                   <button
                     type="button"
-                    className="btn"
-                    onClick={() => setItems((prev) => [...prev, { ...BLANK_ITEM }])}
+                    className="btn btn-accent"
+                    disabled={extracting}
+                    onClick={() => void runAiExtraction()}
                   >
-                    + Add Service
+                    <MagicWand size={16} aria-hidden />
+                    {extracting ? "Reading your business..." : "Fill in the sections for me"}
+                  </button>
+                  <span className="faint" style={{ fontSize: 12.5 }}>
+                    Nothing goes live until you save.
+                  </span>
+                </div>
+                {extractError ? (
+                  <p className="notice" data-tone="bad" role="alert" style={{ margin: 0 }}>
+                    <WarningCircle size={18} weight="fill" aria-hidden />
+                    <span>{extractError}</span>
+                  </p>
+                ) : null}
+                {extractNotice ? (
+                  <p className="notice" data-tone="ok" style={{ margin: 0 }}>
+                    <CheckCircle size={18} weight="fill" aria-hidden />
+                    <span>{extractNotice}</span>
+                  </p>
+                ) : null}
+                {missingQuestions.length > 0 ? (
+                  <div className="inset">
+                    <strong style={{ fontSize: 13.5 }}>A few things callers will ask that we could not find</strong>
+                    <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 13.5, display: "grid", gap: 4 }}>
+                      {missingQuestions.map((q, i) => (
+                        <li key={i}>{q}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+
+            {activeTab === "catalog" ? (
+              <>
+                <div className="spread">
+                  <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                    Your employees quote only these prices. Use a single amount like 500 or a range like 1500-2500.
+                  </p>
+                  <button type="button" className="btn btn-sm" onClick={() => setItems((prev) => [...prev, { ...BLANK_ITEM }])}>
+                    <Plus size={14} aria-hidden /> Add a service
                   </button>
                 </div>
-
-                {items.map((row, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns:
-                        "minmax(160px, 1.5fr) minmax(100px, 0.8fr) minmax(80px, 0.6fr) minmax(150px, 1.4fr) auto",
-                      gap: 8,
-                      alignItems: "end",
-                    }}
-                  >
-                    <label className="field">
-                      <span>Service / Item Name</span>
-                      <input
-                        value={row.name}
-                        placeholder="Consultation"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, name: val } : it)));
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Price (INR)</span>
-                      <input
-                        value={row.priceInr}
-                        placeholder="500 or 500-1000"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, priceInr: val } : it)));
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Mins</span>
-                      <input
-                        type="number"
-                        min={5}
-                        value={row.durationMins}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setItems((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, durationMins: val } : it)),
-                          );
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Caller Keywords</span>
-                      <input
-                        value={row.synonyms}
-                        placeholder="checkup, fee, visit"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, synonyms: val } : it)));
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={items.length <= 1}
-                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="form-grid">
-                <label className="field">
-                  <span>General Bargaining Policy</span>
-                  <select
-                    value={bargainingPolicy}
-                    onChange={(e) =>
-                      setBargainingPolicy(e.target.value as "ZERO_DISCOUNT" | "ALLOW_UP_TO_X_PCT")
-                    }
-                  >
-                    <option value="ZERO_DISCOUNT">Fixed Prices (No Unlisted Discount)</option>
-                    <option value="ALLOW_UP_TO_X_PCT">Allow Negotiation Discount up to %</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Max Negotiation Discount % (0–50)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={50}
-                    value={maxDiscountPct}
-                    onChange={(e) => setMaxDiscountPct(e.target.value)}
-                  />
-                </label>
-              </div>
-            </div>
-          ) : null}
-
-          {activeTab === "offers" ? (
-            <div style={{ display: "grid", gap: 14 }}>
-              <div className="notice" data-tone="info">
-                <strong>Zero Unmentioned Offers Guard:</strong> Active offers saved here are proactively
-                pitched by your AI sales &amp; receptionist agents to convert callers. Anything NOT listed
-                here can never be promised by the AI.
-              </div>
-
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ fontSize: 14 }}>Active Offers &amp; Promotions ({activeOffersCount} active)</strong>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setOffers((prev) => [...prev, { ...BLANK_OFFER }])}
-                >
-                  + Add Offer
-                </button>
-              </div>
-
-              {offers.map((offer, idx) => (
-                <div
-                  key={idx}
-                  className="card"
-                  style={{
-                    marginBottom: 0,
-                    background: "var(--surface-alt, #f8fafc)",
-                    display: "grid",
-                    gap: 10,
-                  }}
-                >
-                  <div className="form-grid">
-                    <label className="field">
-                      <span>Offer Headline</span>
-                      <input
-                        value={offer.title}
-                        placeholder="e.g. Festival 20% Off New Patient Package"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, title: val } : o)));
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Discount % (optional)</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={90}
-                        placeholder="20"
-                        value={offer.discountPct}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setOffers((prev) =>
-                            prev.map((o, i) => (i === idx ? { ...o, discountPct: val } : o)),
-                          );
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Promo / Referral Code</span>
-                      <input
-                        value={offer.promoCode}
-                        placeholder="WELCOME20"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setOffers((prev) =>
-                            prev.map((o, i) => (i === idx ? { ...o, promoCode: val } : o)),
-                          );
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Valid Until</span>
-                      <input
-                        value={offer.validUntil}
-                        placeholder="31 Dec 2026"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setOffers((prev) =>
-                            prev.map((o, i) => (i === idx ? { ...o, validUntil: val } : o)),
-                          );
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="row" style={{ gap: 12, alignItems: "end", flexWrap: "wrap" }}>
-                    <label className="field" style={{ flex: 1, minWidth: 260 }}>
-                      <span>Exact Terms Caller Should Hear</span>
-                      <input
-                        value={offer.details}
-                        placeholder="Valid on first consultation + cleaning booking this week"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setOffers((prev) =>
-                            prev.map((o, i) => (i === idx ? { ...o, details: val } : o)),
-                          );
-                        }}
-                      />
-                    </label>
-                    <label className="row" style={{ gap: 6, fontSize: 13, paddingBottom: 8 }}>
-                      <input
-                        type="checkbox"
-                        checked={offer.isActive}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setOffers((prev) =>
-                            prev.map((o, i) => (i === idx ? { ...o, isActive: checked } : o)),
-                          );
-                        }}
-                      />
-                      <span>Active (Pitch on calls)</span>
-                    </label>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() =>
-                        setOffers((prev) =>
-                          prev.length <= 1 ? [{ ...BLANK_OFFER }] : prev.filter((_, i) => i !== idx),
-                        )
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
+                <div className="repeat-rows">
+                  {items.map((row, idx) => (
+                    <div key={idx} className="repeat-row">
+                      <label className="field">
+                        <RowLabel first={idx === 0}>Service</RowLabel>
+                        <input
+                          className="input"
+                          value={row.name}
+                          placeholder="Consultation"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, name: val } : it)));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        <RowLabel first={idx === 0}>Price in ₹</RowLabel>
+                        <input
+                          className="input tabular"
+                          value={row.priceInr}
+                          placeholder="500"
+                          inputMode="numeric"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, priceInr: val } : it)));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        <RowLabel first={idx === 0}>Minutes</RowLabel>
+                        <input
+                          className="input tabular"
+                          type="number"
+                          min={5}
+                          value={row.durationMins}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, durationMins: val } : it)));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        <RowLabel first={idx === 0}>Words callers use</RowLabel>
+                        <input
+                          className="input"
+                          value={row.synonyms}
+                          placeholder="checkup, fee, visit"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, synonyms: val } : it)));
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        aria-label={`Remove ${row.name || "this service"}`}
+                        disabled={items.length <= 1}
+                        onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash size={16} aria-hidden />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          ) : null}
-
-          {activeTab === "details" ? (
-            <div style={{ display: "grid", gap: 14 }}>
-              <div className="form-grid">
-                <label className="field">
-                  <span>Business Brand Name</span>
-                  <input value={brand} onChange={(e) => setBrand(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>Default Assistant Name</span>
-                  <input
-                    value={personaName}
-                    placeholder="e.g. Kavya"
-                    onChange={(e) => setPersonaName(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span>Primary Business Language</span>
-                  <select
-                    value={primaryLang}
-                    onChange={(e) => setPrimaryLang(e.target.value as "te-IN" | "hi-IN" | "en-IN")}
-                  >
-                    <option value="te-IN">Telugu (తెలుగు — te-IN)</option>
-                    <option value="hi-IN">Hindi (हिन्दी — hi-IN)</option>
-                    <option value="en-IN">Indian English (en-IN)</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Public Contact Phone</span>
-                  <input
-                    value={businessPhone}
-                    onChange={(e) => setBusinessPhone(e.target.value)}
-                    placeholder="+919876543210"
-                  />
-                </label>
-              </div>
-
-              <div className="form-grid">
-                <label className="field">
-                  <span>Address Line</span>
-                  <input
-                    value={addressLine1}
-                    placeholder="Door number, street, area"
-                    onChange={(e) => setAddressLine1(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span>City</span>
-                  <input value={addressCity} onChange={(e) => setAddressCity(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>State</span>
-                  <input value={addressState} onChange={(e) => setAddressState(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>Pincode (6 digits)</span>
-                  <input
-                    value={addressPincode}
-                    pattern="[1-9][0-9]{5}"
-                    onChange={(e) => setAddressPincode(e.target.value)}
-                    required
-                  />
-                </label>
-              </div>
-
-              <div className="form-grid">
-                <label className="field">
-                  <span>Opens At (24h HH:MM)</span>
-                  <input
-                    value={openTime}
-                    placeholder="09:30"
-                    pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
-                    onChange={(e) => setOpenTime(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span>Closes At (24h HH:MM)</span>
-                  <input
-                    value={closeTime}
-                    placeholder="20:00"
-                    pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
-                    onChange={(e) => setCloseTime(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span>Open on Sundays?</span>
-                  <select
-                    value={sundayOpen}
-                    onChange={(e) => setSundayOpen(e.target.value as "yes" | "no")}
-                  >
-                    <option value="no">Closed on Sunday</option>
-                    <option value="yes">Open on Sunday</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Callback SLA (minutes)</span>
-                  <input
-                    type="number"
-                    value={callbackSla}
-                    onChange={(e) => setCallbackSla(e.target.value)}
-                    placeholder="e.g. 60"
-                    min={5}
-                    max={1440}
-                    required
-                  />
-                </label>
-              </div>
-
-              <VoiceTextarea
-                label={`About Your Business & Key Sales Pitch (spoken overview in ${primaryLang})`}
-                name="about_text_editor"
-                rows={4}
-                defaultLang={primaryLang}
-                value={aboutText}
-                onValueChange={setAboutText}
-                appendSeparator={"\n"}
-                hint="Describe what makes your business stand out, trust signals, specializations, and why callers should book."
-              />
-            </div>
-          ) : null}
-
-          {activeTab === "policies" ? (
-            <div
-              className="card"
-              style={{ marginBottom: 0, background: "var(--surface-alt, #f8fafc)", display: "grid", gap: 10 }}
-            >
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <strong style={{ fontSize: 14 }}>Business Policies &amp; FAQs (Yes / No / Escalate)</strong>
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    Define crisp answers for parking, home visit, payment modes, warranty, or owner escalation.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() =>
-                    setPolicies((prev) => [...prev, { key: "", decision: "yes", sentenceEn: "" }])
-                  }
-                >
-                  + Add Policy
-                </button>
-              </div>
-
-              {policies.length === 0 ? (
-                <p className="muted" style={{ fontSize: 13 }}>
-                  No custom policy rules yet. Click <strong>+ Add Policy</strong> or use{" "}
-                  <strong>Speak / Paste (AI Intake)</strong>.
-                </p>
-              ) : null}
-
-              {policies.map((p, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "minmax(140px, 1fr) minmax(130px, 0.8fr) minmax(200px, 2fr) auto",
-                    gap: 8,
-                    alignItems: "end",
-                  }}
-                >
+                <div className="form-grid">
                   <label className="field">
-                    <span>Policy Key</span>
-                    <input
-                      value={p.key}
-                      placeholder="parking_available"
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPolicies((prev) => prev.map((row, i) => (i === idx ? { ...row, key: val } : row)));
-                      }}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Policy Rule</span>
+                    <span>Discounts on the phone</span>
                     <select
-                      value={p.decision}
-                      onChange={(e) => {
-                        const val = e.target.value as "yes" | "no" | "escalate";
-                        setPolicies((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, decision: val } : row)),
-                        );
-                      }}
+                      className="select"
+                      value={bargainingPolicy}
+                      onChange={(e) => setBargainingPolicy(e.target.value as "ZERO_DISCOUNT" | "ALLOW_UP_TO_X_PCT")}
                     >
-                      <option value="yes">Yes / Allowed</option>
-                      <option value="no">No / Not Allowed</option>
-                      <option value="escalate">Ask Owner (Escalate)</option>
+                      <option value="ZERO_DISCOUNT">Prices are fixed, no discounts</option>
+                      <option value="ALLOW_UP_TO_X_PCT">Can offer a discount up to a limit</option>
                     </select>
                   </label>
                   <label className="field">
-                    <span>Spoken Explanation</span>
+                    <span>Largest discount allowed, in %</span>
                     <input
-                      value={p.sentenceEn}
-                      placeholder="The exact sentence callers should hear"
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPolicies((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, sentenceEn: val } : row)),
-                        );
-                      }}
+                      className="input tabular"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={maxDiscountPct}
+                      disabled={bargainingPolicy === "ZERO_DISCOUNT"}
+                      onChange={(e) => setMaxDiscountPct(e.target.value)}
                     />
                   </label>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setPolicies((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    Remove
+                </div>
+              </>
+            ) : null}
+
+            {activeTab === "offers" ? (
+              <>
+                <div className="spread">
+                  <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                    Active offers are mentioned to callers when they fit. Your employees never promise an offer that is not here.
+                  </p>
+                  <button type="button" className="btn btn-sm" onClick={() => setOffers((prev) => [...prev, { ...BLANK_OFFER }])}>
+                    <Plus size={14} aria-hidden /> Add an offer
                   </button>
                 </div>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="row" style={{ gap: 10, paddingTop: 4, flexWrap: "wrap" }}>
-            <button className="btn btn-primary" type="submit">
-              Save &amp; Activate Business Knowledge
-            </button>
-            {hasActiveFacts ? (
-              <Link className="btn" href="/portal/agents">
-                Next: Configure AI Agent Team →
-              </Link>
+                {offers.map((offer, idx) => (
+                  <div key={idx} className="inset stack-sm" style={{ opacity: offer.isActive ? 1 : 0.7 }}>
+                    <div className="form-grid">
+                      <label className="field">
+                        <span>Offer</span>
+                        <input
+                          className="input"
+                          value={offer.title}
+                          placeholder="20% off for new patients"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, title: val } : o)));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Discount in % (optional)</span>
+                        <input
+                          className="input tabular"
+                          type="number"
+                          min={0}
+                          max={90}
+                          placeholder="20"
+                          value={offer.discountPct}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, discountPct: val } : o)));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Code</span>
+                        <input
+                          className="input"
+                          value={offer.promoCode}
+                          placeholder="WELCOME20"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, promoCode: val } : o)));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Valid until</span>
+                        <input
+                          className="input"
+                          value={offer.validUntil}
+                          placeholder="31 Dec 2026"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, validUntil: val } : o)));
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <label className="field">
+                      <span>Exact terms callers should hear</span>
+                      <input
+                        className="input"
+                        value={offer.details}
+                        placeholder="On the first consultation and cleaning booked this week"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, details: val } : o)));
+                        }}
+                      />
+                    </label>
+                    <div className="spread">
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={offer.isActive}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, isActive: checked } : o)));
+                          }}
+                        />
+                        <span>Mention this offer on calls</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() =>
+                          setOffers((prev) => (prev.length <= 1 ? [{ ...BLANK_OFFER }] : prev.filter((_, i) => i !== idx)))
+                        }
+                      >
+                        <Trash size={14} aria-hidden /> Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </>
             ) : null}
+
+            {activeTab === "details" ? (
+              <>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Business name as callers hear it</span>
+                    <input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} required />
+                  </label>
+                  <label className="field">
+                    <span>Default employee name</span>
+                    <input
+                      className="input"
+                      value={personaName}
+                      placeholder="Kavya"
+                      onChange={(e) => setPersonaName(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Main language</span>
+                    <select
+                      className="select"
+                      value={primaryLang}
+                      onChange={(e) => setPrimaryLang(e.target.value as "te-IN" | "hi-IN" | "en-IN")}
+                    >
+                      <option value="te-IN">Telugu (తెలుగు)</option>
+                      <option value="hi-IN">Hindi (हिन्दी)</option>
+                      <option value="en-IN">English (India)</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Phone number callers can use</span>
+                    <input
+                      className="input tabular"
+                      value={businessPhone}
+                      onChange={(e) => setBusinessPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      inputMode="tel"
+                    />
+                  </label>
+                </div>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Address</span>
+                    <input
+                      className="input"
+                      value={addressLine1}
+                      placeholder="Door number, street, area"
+                      onChange={(e) => setAddressLine1(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>City</span>
+                    <input className="input" value={addressCity} onChange={(e) => setAddressCity(e.target.value)} required />
+                  </label>
+                  <label className="field">
+                    <span>State</span>
+                    <input className="input" value={addressState} onChange={(e) => setAddressState(e.target.value)} required />
+                  </label>
+                  <label className="field">
+                    <span>PIN code</span>
+                    <input
+                      className="input tabular"
+                      value={addressPincode}
+                      pattern="[1-9][0-9]{5}"
+                      inputMode="numeric"
+                      title="Six digits, for example 500081"
+                      onChange={(e) => setAddressPincode(e.target.value)}
+                      required
+                    />
+                  </label>
+                </div>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Opens at</span>
+                    <input
+                      className="input tabular"
+                      value={openTime}
+                      placeholder="09:30"
+                      pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+                      title="24-hour time, for example 09:30"
+                      onChange={(e) => setOpenTime(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Closes at</span>
+                    <input
+                      className="input tabular"
+                      value={closeTime}
+                      placeholder="20:00"
+                      pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+                      title="24-hour time, for example 20:00"
+                      onChange={(e) => setCloseTime(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Sundays</span>
+                    <select className="select" value={sundayOpen} onChange={(e) => setSundayOpen(e.target.value as "yes" | "no")}>
+                      <option value="no">Closed on Sunday</option>
+                      <option value="yes">Open on Sunday</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>You call back within (minutes)</span>
+                    <input
+                      className="input tabular"
+                      type="number"
+                      value={callbackSla}
+                      onChange={(e) => setCallbackSla(e.target.value)}
+                      placeholder="60"
+                      min={5}
+                      max={1440}
+                      required
+                    />
+                  </label>
+                </div>
+                <VoiceTextarea
+                  label="What makes you the right choice"
+                  name="about_text_editor"
+                  rows={4}
+                  defaultLang={primaryLang}
+                  value={aboutText}
+                  onValueChange={setAboutText}
+                  appendSeparator={"\n"}
+                  hint="One point per line: specialities, years in business, awards, what callers like about you."
+                />
+              </>
+            ) : null}
+
+            {activeTab === "policies" ? (
+              <>
+                <div className="spread">
+                  <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                    Clear answers for the questions callers repeat: parking, home visits, payment, warranty. Choose
+                    &ldquo;Ask me first&rdquo; and the question comes to Needs you.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setPolicies((prev) => [...prev, { key: "", decision: "yes", sentenceEn: "" }])}
+                  >
+                    <Plus size={14} aria-hidden /> Add a policy
+                  </button>
+                </div>
+                {policies.length === 0 ? (
+                  <div className="empty" style={{ padding: "24px 12px" }}>
+                    <strong>No policies yet</strong>
+                    <p>Add one here, or describe your rules on the first tab and they are filled in for you.</p>
+                  </div>
+                ) : (
+                  <div className="repeat-rows">
+                    {policies.map((p, idx) => (
+                      <div key={idx} className="repeat-row" data-cols="policy">
+                        <label className="field">
+                          <RowLabel first={idx === 0}>Topic</RowLabel>
+                          <input
+                            className="input"
+                            value={p.key.replaceAll("_", " ")}
+                            placeholder="Parking available"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPolicies((prev) => prev.map((row, i) => (i === idx ? { ...row, key: val } : row)));
+                            }}
+                          />
+                        </label>
+                        <label className="field">
+                          <RowLabel first={idx === 0}>Answer</RowLabel>
+                          <select
+                            className="select"
+                            value={p.decision}
+                            onChange={(e) => {
+                              const val = e.target.value as "yes" | "no" | "escalate";
+                              setPolicies((prev) => prev.map((row, i) => (i === idx ? { ...row, decision: val } : row)));
+                            }}
+                          >
+                            <option value="yes">Yes</option>
+                            <option value="no">No</option>
+                            <option value="escalate">Ask me first</option>
+                          </select>
+                        </label>
+                        <label className="field">
+                          <RowLabel first={idx === 0}>What callers hear</RowLabel>
+                          <input
+                            className="input"
+                            value={p.sentenceEn}
+                            placeholder="Yes, free parking is right outside."
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPolicies((prev) => prev.map((row, i) => (i === idx ? { ...row, sentenceEn: val } : row)));
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          aria-label={`Remove ${p.key || "this policy"}`}
+                          onClick={() => setPolicies((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <Trash size={16} aria-hidden />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+
+          <div className="panel-foot spread">
+            <span className="muted" style={{ fontSize: 13 }}>
+              Saving all five sections creates a new version and puts it live on every call.
+            </span>
+            <div className="cluster">
+              {hasActiveFacts ? (
+                <Link className="btn btn-ghost" href="/portal/agents">
+                  Your employees <ArrowRight size={14} aria-hidden />
+                </Link>
+              ) : null}
+              <SaveButton />
+            </div>
           </div>
         </form>
       </section>
+
+      <div className="stack">
+        {readiness ? (
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h2 className="panel-title">Ready for real calls?</h2>
+                <p className="panel-sub">
+                  {readiness.ready
+                    ? "Everything callers usually ask is covered."
+                    : "Finish the required items before your first live call or campaign."}
+                </p>
+              </div>
+              <span className="badge" data-tone={readiness.ready ? "ok" : "warn"}>
+                {readiness.score_pct}%
+              </span>
+            </div>
+            <div className="panel-body stack-sm">
+              <span className="meter" data-tone={readiness.ready ? "ok" : "accent"} aria-hidden>
+                <span style={{ width: `${Math.max(2, Math.min(100, readiness.score_pct))}%` }} />
+              </span>
+              <ul className="check-list">
+                {readiness.checks.map((chk) => (
+                  <li key={chk.id}>
+                    <button type="button" className="check-item" onClick={() => setActiveTab(chk.tab)} title={chk.hint}>
+                      {chk.passed ? (
+                        <CheckCircle size={16} weight="fill" className="text-ok" aria-hidden />
+                      ) : chk.required ? (
+                        <WarningCircle size={16} weight="fill" className="text-warn" aria-hidden />
+                      ) : (
+                        <Circle size={16} className="faint" aria-hidden />
+                      )}
+                      <span>
+                        {READINESS_LABELS[chk.id] ?? chk.label}
+                        <span className="visually-hidden">
+                          {chk.passed ? ", done" : chk.required ? ", required" : ", recommended"}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ) : null}
+        {aside}
+      </div>
     </div>
   );
 }

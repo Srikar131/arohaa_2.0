@@ -120,7 +120,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHead
-        title={activeSummary ? `Calls — ${activeSummary.spoken_brand_name}` : "All calls"}
+        title={activeSummary ? `Calls for ${activeSummary.spoken_brand_name}` : "All calls"}
         lead={
           activeSummary
             ? `Inbound: ${activeSummary.inbound_calls} • Outbound: ${activeSummary.outbound_calls} • Total: ${activeSummary.total_calls} • Overall: ${minutesLabel(activeSummary.total_seconds)}. Open any call for recording, transcript, and timings.`

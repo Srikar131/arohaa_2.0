@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { googleLoginLookup, linkGoogleAccount } from "@/lib/customer-api";
+import { CustomerApiError, googleLoginLookup, linkGoogleAccount } from "@/lib/customer-api";
 import {
   decodeGooglePendingCookie,
   encodeGooglePendingCookie,
@@ -19,9 +19,11 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
   const origin = requestOrigin(request);
   const url = new URL(request.url);
+  // The login page shows only the codes it knows; the reasons behind them are logged here.
+  const failTo = (code: string) => NextResponse.redirect(`${origin}/login?error=${code}`);
   const errParam = url.searchParams.get("error");
   if (errParam) {
-    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(`Google sign-in cancelled (${errParam}).`)}`);
+    return failTo(errParam === "access_denied" ? "google_cancelled" : "google_failed");
   }
 
   const code = url.searchParams.get("code")?.trim() || "";
@@ -32,7 +34,7 @@ export async function GET(request: Request): Promise<Response> {
   jar.delete(GOOGLE_OAUTH_STATE_COOKIE);
 
   if (!code || !state || !expectedState || state !== expectedState) {
-    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent("Google sign-in state expired. Please try again.")}`);
+    return failTo("google_expired");
   }
 
   try {
@@ -54,11 +56,7 @@ export async function GET(request: Request): Promise<Response> {
       return NextResponse.redirect(`${origin}/portal`);
     }
     if (lookup.email_conflict) {
-      return NextResponse.redirect(
-        `${origin}/login?error=${encodeURIComponent(
-          "An account with this email already exists. Sign in with your password first, then click Continue with Google to link it.",
-        )}`,
-      );
+      return failTo("google_email_taken");
     }
 
     const encoded = encodeGooglePendingCookie(profile);
@@ -75,7 +73,10 @@ export async function GET(request: Request): Promise<Response> {
     });
     return response;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Google sign-in failed.";
-    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(message)}`);
+    // Linking answers 409 when the Google account belongs to another sign-in, 403 when the emails differ.
+    if (err instanceof CustomerApiError && err.status === 409) return failTo("google_linked_elsewhere");
+    if (err instanceof CustomerApiError && err.status === 403) return failTo("google_email_mismatch");
+    console.error("Google sign-in failed", err instanceof Error ? err.message : err);
+    return failTo("google_failed");
   }
 }

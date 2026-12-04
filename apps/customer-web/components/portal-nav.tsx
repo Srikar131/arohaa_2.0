@@ -1,13 +1,51 @@
 "use client";
 
+import {
+  BookOpenText,
+  ChartLineUp,
+  ChatCircleDots,
+  Funnel,
+  House,
+  type Icon,
+  Lightning,
+  Megaphone,
+  Phone,
+  SimCard,
+  UserPlus,
+  UsersThree,
+  Wallet,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 
 export interface NavAgentItem {
   agent_id: string;
   persona_name: string;
   name: string;
   is_active: boolean;
+}
+
+function NavItem({
+  href,
+  icon: IconComponent,
+  label,
+  current,
+  trailing,
+}: {
+  href: string;
+  icon: Icon;
+  label: string;
+  current: boolean;
+  trailing?: ReactNode;
+}) {
+  return (
+    <Link href={href} className="nav-link" aria-current={current ? "page" : undefined}>
+      <IconComponent size={18} weight={current ? "fill" : "regular"} aria-hidden />
+      <span className="nav-label">{label}</span>
+      {trailing}
+    </Link>
+  );
 }
 
 export function PortalNav({
@@ -23,20 +61,31 @@ export function PortalNav({
     href === "/portal" ? pathname === "/portal" : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <nav className="nav-list" aria-label="Business workspace navigation">
-      <Link href="/portal" className="nav-link" aria-current={pathname === "/portal" ? "page" : undefined}>
-        Home
-      </Link>
+    <nav className="nav-list" aria-label="Workspace navigation">
+      <NavItem href="/portal" icon={House} label="Home" current={pathname === "/portal"} />
+      <NavItem
+        href="/portal/escalations"
+        icon={ChatCircleDots}
+        label="Needs you"
+        current={isCurrent("/portal/escalations")}
+        trailing={
+          pendingEscalations > 0 ? (
+            <span className="nav-badge" aria-label={`${pendingEscalations} waiting`}>
+              {pendingEscalations}
+            </span>
+          ) : null
+        }
+      />
 
-      <div className="nav-section">AI Employees</div>
-      <Link
+      <div className="nav-section">AI employees</div>
+      <NavItem
         href="/portal/agents"
-        className="nav-link"
-        aria-current={pathname === "/portal/agents" ? "page" : undefined}
-      >
-        All Employees ({agents.length})
-      </Link>
-      {agents.slice(0, 5).map((a) => {
+        icon={UsersThree}
+        label="Employees"
+        current={pathname === "/portal/agents"}
+        trailing={<span className="nav-count">{agents.length}</span>}
+      />
+      {agents.slice(0, 6).map((a) => {
         const href = `/portal/agents/${a.agent_id}`;
         return (
           <Link
@@ -45,93 +94,43 @@ export function PortalNav({
             className="nav-sublink"
             aria-current={pathname.startsWith(href) ? "page" : undefined}
           >
-            <span>{a.persona_name}</span>
-            <span className="muted" style={{ fontSize: 11 }}>
-              {a.is_active ? "live" : "paused"}
+            <span className="truncate">{a.persona_name}</span>
+            <span className="state" data-live={a.is_active ? "true" : undefined}>
+              {a.is_active ? "Live" : "Paused"}
             </span>
           </Link>
         );
       })}
-      <Link
-        href="/portal/onboarding"
-        className="nav-link"
-        aria-current={isCurrent("/portal/onboarding") ? "page" : undefined}
-      >
-        + Hire Employee
-      </Link>
+      <NavItem
+        href="/portal/knowledge"
+        icon={BookOpenText}
+        label="Business knowledge"
+        current={isCurrent("/portal/knowledge")}
+      />
+      <NavItem href="/portal/onboarding" icon={UserPlus} label="Hire an employee" current={isCurrent("/portal/onboarding")} />
 
       <div className="nav-section">Results</div>
-      <Link
-        href="/portal/leads"
-        className="nav-link"
-        aria-current={isCurrent("/portal/leads") ? "page" : undefined}
-      >
-        Leads
-      </Link>
-      <Link
-        href="/portal/calls"
-        className="nav-link"
-        aria-current={isCurrent("/portal/calls") ? "page" : undefined}
-      >
-        Conversations
-      </Link>
-      <Link
+      <NavItem href="/portal/calls" icon={Phone} label="Conversations" current={isCurrent("/portal/calls")} />
+      <NavItem href="/portal/leads" icon={Funnel} label="Leads" current={isCurrent("/portal/leads")} />
+      <NavItem
         href="/portal/performance"
-        className="nav-link"
-        aria-current={isCurrent("/portal/performance") ? "page" : undefined}
-      >
-        Performance
-      </Link>
-      <Link
-        href="/portal/escalations"
-        className="nav-link"
-        style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-        aria-current={isCurrent("/portal/escalations") ? "page" : undefined}
-      >
-        <span>Needs You</span>
-        {pendingEscalations > 0 ? (
-          <span className="badge" data-tone="warn">
-            {pendingEscalations}
-          </span>
-        ) : null}
-      </Link>
+        icon={ChartLineUp}
+        label="Performance"
+        current={isCurrent("/portal/performance")}
+      />
 
-      <div className="nav-section">Calling &amp; Workspace</div>
-      <Link
-        href="/portal/campaigns"
-        className="nav-link"
-        aria-current={isCurrent("/portal/campaigns") ? "page" : undefined}
-      >
-        Campaigns
-      </Link>
-      <Link
+      <div className="nav-section">Channels</div>
+      <NavItem href="/portal/numbers" icon={SimCard} label="Phone numbers" current={isCurrent("/portal/numbers")} />
+      <NavItem href="/portal/campaigns" icon={Megaphone} label="Campaigns" current={isCurrent("/portal/campaigns")} />
+      <NavItem
         href="/portal/integrations"
-        className="nav-link"
-        aria-current={isCurrent("/portal/integrations") ? "page" : undefined}
-      >
-        Instant Leads &amp; API
-      </Link>
-      <Link
-        href="/portal/numbers"
-        className="nav-link"
-        aria-current={isCurrent("/portal/numbers") ? "page" : undefined}
-      >
-        Phone Numbers
-      </Link>
-      <Link
-        href="/portal/knowledge"
-        className="nav-link"
-        aria-current={isCurrent("/portal/knowledge") ? "page" : undefined}
-      >
-        Business Knowledge
-      </Link>
-      <Link
-        href="/portal/billing"
-        className="nav-link"
-        aria-current={isCurrent("/portal/billing") ? "page" : undefined}
-      >
-        Credits &amp; Billing
-      </Link>
+        icon={Lightning}
+        label="Instant leads and API"
+        current={isCurrent("/portal/integrations")}
+      />
+
+      <div className="nav-section">Account</div>
+      <NavItem href="/portal/billing" icon={Wallet} label="Credits and billing" current={isCurrent("/portal/billing")} />
     </nav>
   );
 }

@@ -10,6 +10,19 @@ export class CustomerApiError extends Error {
   }
 }
 
+/** The gateway sends `detail` as a string, or as a list of `{ msg }` objects when validation fails. */
+function detailText(body: { detail?: unknown } | null, fallback: string): string {
+  const detail = body?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : ""))
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join("; ");
+  }
+  return fallback;
+}
+
 export interface RoiKpis {
   total_calls: number;
   resolved_calls: number;
@@ -477,8 +490,8 @@ export async function registerBusiness(
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Registration failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Registration failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
 }
@@ -496,8 +509,8 @@ export async function loginWithPassword(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Sign-in failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Sign-in failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string };
 }
@@ -528,8 +541,8 @@ export async function googleLoginLookup(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Google sign-in failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Google sign-in failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as {
     registered: boolean;
@@ -561,8 +574,8 @@ export async function linkGoogleAccount(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Google link failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Google link failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { linked: boolean; user_id: string; tenant_id: string; email: string };
 }
@@ -592,8 +605,8 @@ export async function googleRegisterBusiness(
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Google registration failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Google registration failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
 }
@@ -610,8 +623,8 @@ export async function exchangeApiKey(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Authentication failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Authentication failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string };
 }
@@ -641,8 +654,8 @@ export async function customerFetch<T>(
     throw new CustomerApiError("Cannot reach API gateway.");
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `API gateway returned HTTP ${response.status}`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `API gateway returned HTTP ${response.status}`), response.status);
   }
   return (await response.json()) as T;
 }

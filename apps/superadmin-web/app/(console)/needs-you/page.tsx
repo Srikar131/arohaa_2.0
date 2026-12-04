@@ -49,7 +49,7 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
     <>
       <PageHead
         title="Needs you"
-        lead="Zero-guess safety queue: questions an AI agent refused to guess because the answer was missing from verified business facts (plus low-balance call alerts). Reply here to teach the business facts permanently and schedule a callback."
+        lead="Questions an employee would not guess at because the answer was not in the business's saved facts, plus low-balance alerts. A reply closes the question and goes to the business's webhook. The fact and callback flags are stored with it, but nothing adds the fact or places the call yet."
       >
         <div className="segmented" role="group" aria-label="Show">
           {VIEWS.map((view) => (
@@ -129,11 +129,11 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
                             />
                             <label className="row" style={{ fontSize: 12, gap: 4 }}>
                               <input type="checkbox" name="save_to_fact_graph" defaultChecked />
-                              Fact
+                              Flag as fact
                             </label>
                             <label className="row" style={{ fontSize: 12, gap: 4 }}>
                               <input type="checkbox" name="schedule_callback" />
-                              Callback
+                              Flag for callback
                             </label>
                             <button className="btn btn-small btn-primary" type="submit">
                               Reply

@@ -155,7 +155,7 @@ export function LiveLogViewer({ initial }: { initial: SystemLogsResponse }) {
               className={`btn btn-small ${paused ? "" : "btn-primary"}`}
               onClick={() => setPaused((p) => !p)}
             >
-              {paused ? "Paused — Resume (2s)" : "Live (2s) — Pause"}
+              {paused ? "Resume updates" : "Pause updates"}
             </button>
             <button type="button" className="btn btn-small" onClick={() => void fetchLogs()} disabled={loading}>
               {loading ? "Refreshing…" : "Refresh"}
