@@ -17,7 +17,7 @@ from typing import Any
 import asyncpg
 from auth import hash_password, verify_password
 from crm_connectors import CRM_PROVIDERS
-from escalation_service import EscalationReplyRequest, EscalationService
+from escalation_service import EscalationReplyRequest, EscalationService, apply_owner_reply
 from fact_builder import (
     CompiledFactBundle,
     FactGraphBuildError,
@@ -26,6 +26,7 @@ from fact_builder import (
     compute_golden_data_readiness,
     manual_form_source,
 )
+from fact_versions import insert_fact_graph_version, lock_fact_graphs
 from lead_store import LeadRejectedError, LeadStore, normalise_phone
 from website_ingestor import UnsafeIngestUrlError, ingest_website_url
 
@@ -1261,38 +1262,8 @@ class CustomerStore:
                 if not enriched.get("business_phone") and tenant_row["owner_mobile_e164"]:
                     enriched["business_phone"] = str(tenant_row["owner_mobile_e164"])
             bundle = build_manual_fact_graph(enriched)
-            if activate:
-                await conn.execute(
-                    "UPDATE tenant_fact_graphs SET status = 'ARCHIVED' "
-                    "WHERE tenant_id = $1 AND status = 'ACTIVE'",
-                    tenant_id,
-                )
-            next_ver = await conn.fetchval(
-                "SELECT COALESCE(MAX(version_number), 0) + 1 FROM tenant_fact_graphs WHERE tenant_id = $1",
-                tenant_id,
-            )
-            status = "ACTIVE" if activate else "PREFLIGHT_VERIFIED"
-            row = await conn.fetchrow(
-                "INSERT INTO tenant_fact_graphs (tenant_id, version_number, status, canonical_json, "
-                "  compiled_prompt_prefix, entity_price_map, policy_claim_map, hours_map, "
-                "  fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct) "
-                "VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7::jsonb, $8::jsonb, "
-                "  $9::jsonb, $10::jsonb, $11, $12) "
-                "RETURNING fact_graph_id, version_number, status, entity_price_map, "
-                "  hours_map, fact_map, strict_bargaining_policy, max_discount_pct, created_at",
-                tenant_id,
-                int(next_ver),
-                status,
-                json.dumps(bundle.canonical_json),
-                bundle.compiled_prompt_prefix,
-                json.dumps(bundle.entity_price_map),
-                json.dumps(bundle.policy_claim_map),
-                json.dumps(bundle.hours_map),
-                json.dumps(bundle.fact_map),
-                json.dumps(bundle.item_lexicon),
-                bundle.bargaining_policy,
-                bundle.max_discount_pct,
-            )
+            await lock_fact_graphs(conn, tenant_id)
+            row = await insert_fact_graph_version(conn, tenant_id, bundle, activate=activate)
             assert row is not None
             return _row_to_dict(row)
 
@@ -1635,32 +1606,31 @@ class CustomerStore:
         owner_response_text: str,
         promote_to_fact_graph: bool,
         escalation_service: EscalationService | None,
+        schedule_callback: bool = False,
+        fact_topic: str | None = None,
+        actor_user_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
+        """The owner's reply from the portal: see ``escalation_service.apply_owner_reply``.
+
+        It goes through the escalation service, limited to this business. Without one, the same
+        reply runs in this store's own transaction for the business.
+        """
+        request = EscalationReplyRequest(
+            reply_text=owner_response_text,
+            save_to_fact_graph=promote_to_fact_graph,
+            schedule_callback=schedule_callback,
+            fact_topic=fact_topic,
+            actor_user_id=actor_user_id,
+            via="PORTAL",
+        )
         if escalation_service is not None:
-            result = await escalation_service.reply_to_escalation(
-                escalation_id,
-                EscalationReplyRequest(
-                    reply_text=owner_response_text,
-                    save_to_fact_graph=promote_to_fact_graph,
-                ),
-                tenant_id=tenant_id,
-            )
-            if result is None:
-                raise LookupError("escalation not found or already resolved")
-            return result
-        async with self._tenant_tx(tenant_id) as conn:
-            row = await conn.fetchrow(
-                "UPDATE needs_you_escalations SET status = 'OWNER_REPLIED', "
-                "  owner_response_text = $3, promoted_to_fact_graph = $4, resolved_at = NOW() "
-                "WHERE tenant_id = $1 AND escalation_id = $2 RETURNING escalation_id, status",
-                tenant_id,
-                escalation_id,
-                owner_response_text,
-                promote_to_fact_graph,
-            )
-            if row is None:
-                raise LookupError("escalation not found")
-            return _row_to_dict(row)
+            result = await escalation_service.reply_to_escalation(escalation_id, request, tenant_id=tenant_id)
+        else:
+            async with self._tenant_tx(tenant_id) as conn:
+                result = await apply_owner_reply(conn, tenant_id, escalation_id, request)
+        if result is None:
+            raise LookupError("escalation not found or already resolved")
+        return result
 
     async def list_integrations(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:

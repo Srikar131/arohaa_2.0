@@ -254,7 +254,12 @@ class VoicePreviewRequest(BaseModel):
 
 class EscalationReplyBody(BaseModel):
     owner_response_text: str = Field(min_length=1, max_length=2000)
+    # Save the answer as a verified fact the next call can say.
     promote_to_fact_graph: bool = False
+    # Have the agent call the caller back with the saved answer, inside 09:00 to 21:00 IST.
+    schedule_callback: bool = False
+    # What the answer is about, in English letters, when the caller's question does not say.
+    fact_topic: str | None = Field(default=None, max_length=80)
 
 
 class IntegrationConnectBody(BaseModel):
@@ -1178,6 +1183,9 @@ async def reply_escalation(
             owner_response_text=body.owner_response_text,
             promote_to_fact_graph=body.promote_to_fact_graph,
             escalation_service=getattr(request.app.state, "escalation_service", None),
+            schedule_callback=body.schedule_callback,
+            fact_topic=body.fact_topic,
+            actor_user_id=session.user_id,
         )
         return cast(dict[str, Any], res)
     except LookupError as err:

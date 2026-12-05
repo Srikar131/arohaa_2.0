@@ -45,6 +45,20 @@ class _Connection:
     async def execute(self, sql: str, *_args: Any) -> None:
         self.statements.append(sql)
 
+    async def fetchrow(self, sql: str, escalation_id: uuid.UUID, tenant_id: uuid.UUID) -> Any:
+        """The open question, read again inside the owning business's row-level-security scope."""
+        self.statements.append(sql)
+        if escalation_id != ESCALATION or tenant_id != OWNER_TENANT:
+            return None
+        return {
+            "call_id": uuid.uuid4(),
+            "caller_phone": None,
+            "caller_language": "te-IN",
+            "intent_category": "UNVERIFIED_QUESTION",
+            "unverified_question_transcript": "parking undha?",
+            "unverified_question_summary": None,
+        }
+
     async def fetchval(self, sql: str, *_args: Any) -> Any:
         self.statements.append(sql)
         return ESCALATION
