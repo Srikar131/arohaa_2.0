@@ -328,6 +328,8 @@ export interface CampaignItem {
   trai_route: string;
   status: string;
   calling_window?: "TRAI_09_21_IST" | "ANYTIME_24X7";
+  /** The one campaign that new leads from Instant leads and API land in. */
+  is_lead_inbox?: boolean;
   agent_id: string | null;
   lead_count: number;
   answered_count: number;

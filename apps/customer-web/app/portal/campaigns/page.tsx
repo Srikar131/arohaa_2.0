@@ -537,7 +537,7 @@ export default async function CampaignsPage({
             {selected ? (
               <Panel
                 id="campaign"
-                title={selected.name}
+                title={selected.is_lead_inbox ? "Lead inbox" : selected.name}
                 icon={<Megaphone size={16} aria-hidden />}
                 sub={`${employeeOf(selected)} calls · ${CATEGORY[selected.call_category] ?? humanizeStatus(selected.call_category)} · ${
                   ROUTE[selected.trai_route] ?? selected.trai_route
@@ -761,9 +761,10 @@ export default async function CampaignsPage({
                             href={`/portal/campaigns?campaign=${encodeURIComponent(c.campaign_id)}#campaign`}
                             aria-current={isSelected ? "true" : undefined}
                           >
-                            {c.name}
+                            {c.is_lead_inbox ? "Lead inbox" : c.name}
                           </Link>
                           <span className="list-row-sub">
+                            {c.is_lead_inbox ? "New leads from Instant leads and API · " : null}
                             {employeeOf(c)} · {hoursLabel(c.calling_window)} ·
                             created {relativeLower(c.created_at)}
                           </span>
