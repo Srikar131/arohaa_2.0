@@ -1,8 +1,12 @@
-"""Leads a business sends in, and the API keys it sends them with (FR-47).
+"""Leads a business sends in, the API keys it sends them with (FR-47), and owner-requested callbacks.
 
 A lead is one person who enquired with the business: a phone number, and optionally a name, where
 the lead came from and what they wrote. It is stored in the tenant's lead inbox, an always-on
 campaign created on the first lead, and the voice worker calls it as soon as it is due.
+
+A callback the owner asks for from Needs you is queued on a campaign of its own, which keeps to
+the 09:00 to 21:00 IST calling window, and the voice worker's dialer places it like any campaign
+call (``queue_callback``).
 
 Everything here runs as the tenant-scoped runtime role inside one tenant's row-level-security
 scope, so a key can only ever add leads to the business it belongs to.
@@ -17,6 +21,7 @@ import re
 import secrets
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Final
 
 import asyncpg
@@ -36,6 +41,12 @@ _INDIA_MOBILE: Final = re.compile(r"^\+91[6-9]\d{9}$")
 _NAME_LIMIT: Final = 120
 _SOURCE_LIMIT: Final = 40
 _NOTE_LIMIT: Final = 500
+# Owner-requested callbacks from Needs you get a campaign of their own, kept to the calling hours.
+CALLBACK_CAMPAIGN: Final = "Needs you callbacks"
+CALLBACK_SOURCE: Final = "Needs you callback"
+# TRAI calling hours, as the dialer keeps them (phone_calls.CALLING_HOURS): 09:00 to 21:00 IST.
+CALLING_HOURS: Final = (9, 21)
+IST: Final = timezone(timedelta(hours=5, minutes=30))
 
 
 class LeadRejectedError(ValueError):
@@ -44,6 +55,17 @@ class LeadRejectedError(ValueError):
 
 class LeadsNotEnabledError(RuntimeError):
     """This business cannot receive leads yet. The message says what is missing."""
+
+
+class CallbackRefusedError(RuntimeError):
+    """A callback cannot be queued. The message says why, in the owner's terms."""
+
+
+@dataclass(frozen=True, slots=True)
+class QueuedCallback:
+    lead_id: uuid.UUID
+    campaign_id: uuid.UUID
+    next_attempt_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,3 +317,189 @@ class LeadStore:
             "created": bool(row["created"]),
             "next_attempt_at": row["next_attempt_at"].isoformat(),
         }
+
+
+def next_calling_time(now: datetime) -> datetime:
+    """``now`` when it is inside the calling hours in India, otherwise the next 09:00 IST."""
+    local = now.astimezone(IST)
+    opens = local.replace(hour=CALLING_HOURS[0], minute=0, second=0, microsecond=0)
+    if local < opens:
+        return opens
+    if local.hour < CALLING_HOURS[1]:
+        return now
+    return opens + timedelta(days=1)
+
+
+async def _check_wallet(connection: Any, tenant_id: uuid.UUID) -> None:
+    """The dialer's own rule (phone_calls._check_outbound_balance): the first pulse must be covered."""
+    account = await connection.fetchrow(
+        "SELECT billing_mode, pulse_cost_paise, credit_limit_paise "
+        "FROM billing_accounts WHERE tenant_id = $1",
+        tenant_id,
+    )
+    if account is None:
+        raise CallbackRefusedError("This business has no billing account yet, so it cannot place calls.")
+    # The wallet balance as the journal defines it: credits minus debits on CUSTOMER_WALLET.
+    balance = int(
+        await connection.fetchval(
+            "SELECT COALESCE(SUM(CASE WHEN credit_account = 'CUSTOMER_WALLET' "
+            "THEN amount_paise ELSE 0 END), 0)::bigint "
+            "- COALESCE(SUM(CASE WHEN debit_account = 'CUSTOMER_WALLET' "
+            "THEN amount_paise ELSE 0 END), 0)::bigint "
+            "FROM ledger_journal_entries WHERE tenant_id = $1",
+            tenant_id,
+        )
+        or 0
+    )
+    pulse_cost = int(account["pulse_cost_paise"])
+    if account["billing_mode"] == "PREPAID_WALLET":
+        covered = balance >= pulse_cost
+    else:
+        covered = balance + int(account["credit_limit_paise"]) >= pulse_cost
+    if not covered:
+        raise CallbackRefusedError("The wallet balance cannot cover a call. Top up to place calls.")
+
+
+async def queue_callback(
+    connection: Any,
+    tenant_id: uuid.UUID,
+    *,
+    phone: str | None,
+    question: str,
+    call_id: uuid.UUID | None,
+    language: str | None,
+    now: datetime,
+) -> QueuedCallback:
+    """Queue a call back to someone whose question the owner has answered.
+
+    Runs on the caller's connection, inside its transaction and the tenant's row-level-security
+    scope. The voice worker's dialer places the call like any campaign call: only between 09:00
+    and 21:00 IST (on every attempt), never to a number marked do-not-call, with the business's
+    declaration and wallet checked before it rings, metered, and with a consent record. The checks
+    here refuse early what the dialer would refuse, so the owner learns why now rather than never.
+    The lead's note is the caller's own question, which the call treats as what they said, never
+    as a fact.
+    """
+    if not phone:
+        raise CallbackRefusedError(
+            "The caller's number was not kept for this call, so it cannot be called back."
+        )
+    try:
+        number = normalise_phone(phone)
+    except LeadRejectedError:
+        raise CallbackRefusedError(
+            "The caller's number is not an Indian mobile number, so the agent cannot call it."
+        ) from None
+    memory = await connection.fetchrow(
+        "SELECT do_not_call, customer_name, last_agent_id FROM customer_memory "
+        "WHERE tenant_id = $1 AND phone_e164 = $2 AND pii_erased_at IS NULL",
+        tenant_id,
+        number,
+    )
+    if memory is not None and memory["do_not_call"]:
+        raise CallbackRefusedError("This caller asked not to be called.")
+    declaration = await connection.fetchval(
+        "SELECT a2p_declaration_ref FROM tenants WHERE tenant_id = $1", tenant_id
+    )
+    if not declaration:
+        raise CallbackRefusedError("This business has no declaration on file for outbound AI calls.")
+    fact_graph = await connection.fetchval(
+        "SELECT fact_graph_id FROM tenant_fact_graphs WHERE tenant_id = $1 AND status = 'ACTIVE'", tenant_id
+    )
+    if fact_graph is None:
+        raise CallbackRefusedError(
+            "This business has no active business knowledge, so its agent cannot call."
+        )
+    await _check_wallet(connection, tenant_id)
+
+    # One callback campaign per business, found by name: two replies at once must not make two.
+    await connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"arohha:callback_campaign:{tenant_id}"
+    )
+    campaign = await connection.fetchrow(
+        "SELECT campaign_id, status FROM campaigns "
+        "WHERE tenant_id = $1 AND name = $2 AND NOT is_lead_inbox ORDER BY created_at LIMIT 1",
+        tenant_id,
+        CALLBACK_CAMPAIGN,
+    )
+    if campaign is not None and campaign["status"] != "RUNNING":
+        raise CallbackRefusedError(
+            f"The {CALLBACK_CAMPAIGN} campaign is not running. Resume it in Campaigns to place callbacks."
+        )
+    if campaign is not None:
+        campaign_id = campaign["campaign_id"]
+    else:
+        campaign_id = await connection.fetchval(
+            """
+            INSERT INTO campaigns (tenant_id, name, call_category, trai_route, a2p_declaration_ref,
+                                   fact_graph_id, status, is_lead_inbox, calling_window)
+            VALUES ($1, $2, 'SERVICE', 'A2P_DECLARED_NUMBER', $3, $4, 'RUNNING', FALSE, 'TRAI_09_21_IST')
+            RETURNING campaign_id
+            """,
+            tenant_id,
+            CALLBACK_CAMPAIGN,
+            declaration,
+            fact_graph,
+        )
+
+    agent_id = memory["last_agent_id"] if memory is not None else None
+    if agent_id is not None and not await connection.fetchval(
+        "SELECT 1 FROM tenant_agents WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+        tenant_id,
+        agent_id,
+    ):
+        agent_id = None
+    asked = " ".join(question.split())
+    note = asked[:_NOTE_LIMIT]
+    # A person being rung right now is left alone. Otherwise the callback is due at the next
+    # calling time, and never sooner than REPEAT_GAP after the last ring.
+    row = await connection.fetchrow(
+        f"""
+        INSERT INTO campaign_leads AS l (tenant_id, campaign_id, phone_e164, customer_name,
+                                         dynamic_session_facts, source, agent_id, next_attempt_at)
+        VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
+        ON CONFLICT (campaign_id, phone_e164) DO UPDATE SET
+            customer_name = COALESCE(EXCLUDED.customer_name, l.customer_name),
+            dynamic_session_facts = EXCLUDED.dynamic_session_facts,
+            source = EXCLUDED.source,
+            agent_id = COALESCE(EXCLUDED.agent_id, l.agent_id),
+            status = 'PENDING',
+            attempts = 0,
+            next_attempt_at = GREATEST(EXCLUDED.next_attempt_at,
+                COALESCE(l.last_attempt_at + INTERVAL '{REPEAT_GAP}', EXCLUDED.next_attempt_at))
+        WHERE l.status <> 'DIALLED'
+        RETURNING lead_id, next_attempt_at
+        """,  # noqa: S608 - the interpolated text is the constant interval above
+        tenant_id,
+        campaign_id,
+        number,
+        memory["customer_name"] if memory is not None else None,
+        json.dumps({"note": note} if note else {}, ensure_ascii=False),
+        CALLBACK_SOURCE,
+        agent_id,
+        next_calling_time(now),
+    )
+    if row is None:
+        raise CallbackRefusedError("A call to this person is being placed right now.")
+    await connection.execute(
+        """
+        INSERT INTO customer_memory (tenant_id, phone_e164, preferred_language, last_call_id,
+                                     last_summary, next_callback_at)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (tenant_id, phone_e164) DO UPDATE SET
+            last_summary = EXCLUDED.last_summary,
+            next_callback_at = EXCLUDED.next_callback_at
+        WHERE customer_memory.pii_erased_at IS NULL
+        """,
+        tenant_id,
+        number,
+        language,
+        call_id,
+        f'Asked on an earlier call: "{asked[:200]}" The business has since answered this.',
+        row["next_attempt_at"],
+    )
+    return QueuedCallback(
+        lead_id=uuid.UUID(str(row["lead_id"])),
+        campaign_id=uuid.UUID(str(campaign_id)),
+        next_attempt_at=row["next_attempt_at"],
+    )

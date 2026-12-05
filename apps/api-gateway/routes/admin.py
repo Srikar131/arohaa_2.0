@@ -442,11 +442,16 @@ async def reply_escalation(
     escalation_id: uuid.UUID,
     body: Annotated[dict[str, Any], Body()],
 ) -> dict[str, Any]:
-    """Record the owner's reply to an open question and optionally promote/schedule callback."""
+    """Record the reply to an open question, and save it as a fact or queue a callback if asked."""
     del store  # Bearer auth + platform availability checked via dependency
     raw_reply = body.get("reply_text")
     if not isinstance(raw_reply, str) or not raw_reply.strip():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "reply_text is required")
+    raw_topic = body.get("fact_topic")
+    if raw_topic is not None and (not isinstance(raw_topic, str) or len(raw_topic) > 80):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "fact_topic must be text of at most 80 characters"
+        )
     service: EscalationService = request.app.state.escalation_service
     result = await service.reply_to_escalation(
         escalation_id,
@@ -454,6 +459,8 @@ async def reply_escalation(
             reply_text=raw_reply.strip()[:1000],
             save_to_fact_graph=bool(body.get("save_to_fact_graph", False)),
             schedule_callback=bool(body.get("schedule_callback", False)),
+            fact_topic=raw_topic,
+            via="CONTROL_ROOM",
         ),
     )
     if result is None:

@@ -8,6 +8,7 @@ validated against ``FactGraphV2`` and carrying ``entity_price_map``, ``policy_cl
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -136,6 +137,25 @@ def _normalize_schedule(raw_schedule: Mapping[str, Any] | None) -> dict[str, lis
     return schedule
 
 
+_POLICIES_HEADER = "POLICIES (template POLICY with the policy_key)"
+
+
+def _policy_lines(policies: Mapping[str, Any]) -> list[str]:
+    """The POLICIES lines of the prompt, one per yes/no policy, in key order."""
+    lines: list[str] = []
+    for key in sorted(policies):
+        val = policies[key]
+        if key == "max_discount_pct" or key.endswith("_details"):
+            continue
+        if val is True:
+            lines.append(f"- {key}: yes")
+        elif val is False:
+            lines.append(f"- {key}: no")
+        else:
+            lines.append(f"- {key}: not known, use template ESCALATION")
+    return lines
+
+
 def _build_prompt_prefix(
     *,
     brand: str,
@@ -161,17 +181,7 @@ def _build_prompt_prefix(
     for item in catalog_items:
         phrases = [str(item["name"]), *(str(s) for s in item.get("synonyms") or () if str(s).strip())]
         lines.append(f"- {item['item_id']}: {' | '.join(phrases[:8])}")
-    lines += ["", "POLICIES (template POLICY with the policy_key)"]
-    for key in sorted(policies):
-        val = policies[key]
-        if key == "max_discount_pct" or key.endswith("_details"):
-            continue
-        if val is True:
-            lines.append(f"- {key}: yes")
-        elif val is False:
-            lines.append(f"- {key}: no")
-        else:
-            lines.append(f"- {key}: not known, use template ESCALATION")
+    lines += ["", _POLICIES_HEADER, *_policy_lines(policies)]
     lines += ["", "OTHER TEMPLATES"]
     lines.append("- HOURS_DAY with day (today, tomorrow, mon to sun, or a date) and OPEN_NOW: opening hours")
     lines.append("- ADDRESS: where the business is")
@@ -789,3 +799,331 @@ def build_website_fact_graph(
     if schedule:
         manual_payload["schedule"] = dict(schedule)
     return build_manual_fact_graph(manual_payload)
+
+
+# ---------------------------------------------------------------------------
+# An owner's answer to a Needs you question, kept as a policy the next call can say
+# ---------------------------------------------------------------------------
+
+#: Escalations that hold a caller's question. The others are alerts (a refused call, a low wallet).
+QUESTION_CATEGORIES: frozenset[str] = frozenset({"UNVERIFIED_QUESTION", "MODEL_DID_NOT_ANSWER"})
+
+_ANSWER_LIMIT = 300  # A TEXT fact holds at most 300 characters.
+_TOPIC_WORD_LIMIT = 3
+_CURLY_APOSTROPHE = "\u2019"
+_TELUGU_RE = re.compile(r"[\u0C00-\u0C7F]")
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+_LATIN_WORD_RE = re.compile(r"[a-z]+(?:'[a-z]+)*")
+_CLAUSE_RE = re.compile(r"[,.;:!?।|]+|\s(?:but|however|except|although|though|lekin|magar|kani|kaani)\s")
+# Spaces, quotes, brackets and dashes, curly and en or em ones included.
+_TOKEN_SPLIT_RE = re.compile("[\\s\"\u201c\u201d()\\[\\]\u2013\u2014-]+")
+
+_REASON_EMPTY = "The answer is empty."
+_REASON_NUMBER = (
+    "It has a number in it. Prices, timings and other numbers are only said from your business "
+    "knowledge, so add them there."
+)
+_REASON_HOURS = (
+    "It is about opening days or hours. Set those in your business knowledge, so every call says the same."
+)
+_REASON_SCRIPT = "Write the answer in English, Telugu or Hindi, in one script."
+_REASON_LONG = f"It is longer than {_ANSWER_LIMIT} characters. Keep a saved answer to one or two sentences."
+_REASON_TOPIC = (
+    "It is not clear what topic this answers. Name the topic in English letters, or add the answer "
+    "to your business knowledge as a policy."
+)
+_REASON_TOPIC_LETTERS = "Name the topic in English letters, for example: gift vouchers."
+_REASON_FORMAT = (
+    "Your business knowledge could not be updated from here. Add this answer in Business knowledge instead."
+)
+
+# Mostly the call-time verifier's own negation words (pipeline/restricted_lexicon.py), so the yes
+# or no saved here is the one the verifier reads in the owner's sentence.
+_NEGATION_WORDS = frozenset(
+    (
+        "no", "not", "never", "don't", "dont", "doesn't", "doesnt", "isn't", "isnt", "aren't",
+        "arent", "can't", "cant", "cannot", "won't", "wont", "wouldn't", "wouldnt", "didn't",
+        "didnt", "hasn't", "hasnt", "haven't", "havent", "without", "neither", "nor", "none",
+        "unavailable",
+        "లేదు", "లేవు", "లేను", "లేము", "కాదు", "కాదండి", "కాదండీ", "లేదండి", "లేదండీ", "లేవండి",
+        "లేవండీ", "వద్దు", "ఉండదు", "ఉండవు", "ఉండదండి", "లేకుండా", "కుదరదు", "రాదు", "అవ్వదు",
+        "చేయము", "చేయం", "ఇవ్వము", "ఇవ్వం", "తీసుకోము", "తీసుకోం", "అంగీకరించము", "ఇవ్వబడదు",
+        "ledu", "ledhu", "levu", "lenu", "lemu", "kaadu", "kadu", "kaadandi", "kadandi", "ledandi",
+        "ledhandi", "levandi", "vaddu", "undadu", "undavu", "lekunda", "kudaradu", "raadu",
+        "avvadu", "cheyamu", "cheyam", "ivvamu", "ivvam", "teesukomu", "teesukom", "ivvabadadu",
+        "angeekarinchamu", "నో", "नो",
+        "नहीं", "नही", "मत", "बिना", "nahi", "nahin", "nai", "nahee", "mat", "bina",
+    )
+)
+_NEGATION_SUFFIXES = ("లేదు", "లేవు", "లేము", "లేను", "కూడదు", "ledu", "levu", "lemu")
+# "It is fine" words that end like a negation, and the words whose negation is a yes ("no problem").
+_FINE_WORDS = frozenset(("పర్వాలేదు", "ఫర్వాలేదు", "parvaledu", "paravaledu", "paravaaledu", "farvaledu"))
+_PROBLEM_WORDS = frozenset(
+    (
+        "problem", "problems", "issue", "issues", "worry", "worries", "tension", "dikkat",
+        "samasya", "pareshani", "ఇబ్బంది", "సమస్య", "दिक्कत", "समस्या", "परेशानी",
+    )
+)
+# A clause made only of these says nothing yet ("Sorry," or "Thank you,"): the next clause answers.
+_FILLER_WORDS = frozenset(
+    (
+        "sorry", "ok", "okay", "hello", "hi", "well", "actually", "unfortunately", "sir", "madam",
+        "maam", "ji", "jee", "andi", "garu", "dear", "hmm", "so", "thanks", "thank", "you",
+        "please", "kindly", "namaste", "namaskaram", "నమస్కారం", "నమస్తే", "క్షమించండి", "नमस्ते",
+        "सॉरी",
+    )
+)
+# Numbers in words: the verifier blocks a number no fact backs, so such an answer cannot be said.
+_NUMBER_WORDS = frozenset(
+    (
+        "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+        "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        "hundred", "hundreds", "thousand", "thousands", "lakh", "lakhs", "crore", "crores", "dozen",
+    )
+)
+# Opening days and hours belong in hours_map, which template HOURS_DAY speaks.
+_HOURS_WORDS = frozenset(
+    (
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mondays",
+        "tuesdays", "wednesdays", "thursdays", "fridays", "saturdays", "sundays", "weekday",
+        "weekdays", "weekend", "weekends", "timing", "timings", "hours", "o'clock", "oclock",
+        "morning", "mornings", "afternoon", "afternoons", "evening", "evenings", "night",
+        "nights", "noon", "midnight", "holiday", "holidays",
+    )
+)
+_HOURS_TEXT = (
+    "ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం", "ఉదయం",
+    "సాయంత్రం", "రాత్రి", "మధ్యాహ్నం", "रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार",
+    "शुक्रवार", "शनिवार", "सुबह", "शाम", "रात", "दोपहर",
+)
+# Words that never name a topic. A policy key's longer words become words the agent may only say
+# through template POLICY, so an everyday word in a key would block ordinary sentences on calls.
+_STOP_WORDS = frozenset(
+    (
+        # English.
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "am", "do", "does",
+        "did", "done", "doing", "can", "could", "will", "would", "shall", "should", "may",
+        "might", "must", "have", "has", "had", "having", "me", "my", "we", "us", "our", "ours",
+        "you", "your", "yours", "he", "him", "his", "she", "her", "it", "its", "they", "them",
+        "their", "this", "that", "these", "those", "there", "here", "what", "which", "who",
+        "whom", "whose", "when", "where", "why", "how", "if", "then", "else", "than", "so",
+        "too", "very", "just", "only", "also", "any", "anything", "some", "something", "all",
+        "each", "every", "both", "either", "or", "and", "but", "of", "in", "on", "at", "to",
+        "for", "from", "by", "with", "about", "into", "onto", "over", "under", "up", "down",
+        "out", "off", "as", "like", "please", "pls", "plz", "hi", "hello", "sir", "madam",
+        "maam", "ok", "okay", "yes", "no", "not", "ya", "yeah", "get", "gets", "got", "give",
+        "gives", "given", "take", "takes", "taken", "provide", "provides", "offer", "offers",
+        "sell", "sells", "buy", "buys", "accept", "accepts", "allow", "allows", "tell", "know",
+        "want", "wanted", "need", "needed", "needs", "ask", "asking", "asked", "say", "said",
+        "let", "make", "makes", "see", "look", "looking", "come", "coming", "go", "going",
+        "call", "calling", "called", "number", "much", "many", "more", "most", "less", "other",
+        "another", "same", "such", "own", "now", "today", "tomorrow", "yesterday", "still",
+        "already", "again", "ever", "really", "actually", "possible", "kindly", "thanks", "thank",
+        "regarding", "available", "someone", "anyone", "people", "guys", "team", "business",
+        "shop", "store", "place", "time", "times", "way", "thing", "things", "kind", "type",
+        "sort", "price", "prices", "cost", "costs", "rate", "rates", "rupees", "amount",
+        "there's", "able", "sure", "good", "fine", "one", "new", "order", "orders", "help",
+        # Hindi, in Roman letters.
+        "aap", "aapka", "aapke", "aapki", "ap", "hum", "hamara", "hamare", "hamari", "main",
+        "mai", "mera", "meri", "mere", "tum", "yeh", "ye", "woh", "wo", "vo", "hai", "hain",
+        "ho", "hoga", "hogi", "honge", "tha", "thi", "kya", "kyu", "kyun", "kaise", "kaisa",
+        "kitna", "kitne", "kitni", "kab", "kahan", "kaun", "kon", "mein", "me", "ka", "ki", "ke",
+        "ko", "se", "par", "pe", "bhi", "toh", "na", "nahi", "nahin", "haan", "han", "ha", "ji",
+        "jee", "aur", "lekin", "magar", "log", "sab", "kuch", "koi", "karte", "karta", "karti",
+        "karna", "karo", "kar", "kare", "karenge", "sakte", "sakta", "sakti", "milta", "milti",
+        "milte", "milega", "milegi", "milenge", "dete", "deta", "deti", "dena", "denge", "lete",
+        "leta", "leti", "lena", "chahiye", "chaiye", "hota", "hoti", "hote", "raha", "rahe",
+        "rahi", "abhi", "aaj", "kal", "wala", "wali", "wale", "bata", "batao", "bataiye",
+        "bhai", "didi",
+        # Telugu, in Roman letters.
+        "meeru", "miru", "mee", "mi", "memu", "maa", "ma", "nenu", "naa", "mana", "adi", "idi",
+        "ee", "aa", "emi", "emiti", "enti", "ela", "elaa", "entha", "enta", "ekkada", "eppudu",
+        "evaru", "enduku", "unda", "undha", "undi", "unnaya", "unnayi", "unnara", "unnaru",
+        "ledu", "levu", "kaadu", "avunu", "aunu", "andi", "andee", "garu", "ga", "gaa", "kuda",
+        "kooda", "kavali", "kaavali", "cheyyandi", "cheyandi", "chestara", "chestaru",
+        "chesthara", "istara", "isthara", "istaru", "ivvandi", "ivvagalara", "teesukuntara",
+        "teesukuntaru", "cheppandi", "cheppu", "chepandi", "ante", "anna", "akka", "bro",
+    )
+)
+
+
+class OwnerAnswerRejected(FactGraphBuildError):
+    """The owner's answer cannot be kept as a fact. The message says why, in the owner's terms."""
+
+
+@dataclass(frozen=True, slots=True)
+class OwnerAnswerFact:
+    """The next Fact-Graph version, with the owner's answer as the policy ``policy_key``."""
+
+    bundle: CompiledFactBundle
+    policy_key: str
+    value: bool
+    languages: tuple[str, ...]
+    replaced: bool  # an existing policy was updated rather than a new one added
+
+
+def _answer_languages(text: str) -> tuple[str, ...] | None:
+    """The call languages the answer can be said in, or None when its script is not one of ours."""
+    telugu = _TELUGU_RE.search(text) is not None
+    hindi = _DEVANAGARI_RE.search(text) is not None
+    foreign = any(
+        ch.isalpha() and not ch.isascii() and not _TELUGU_RE.match(ch) and not _DEVANAGARI_RE.match(ch)
+        for ch in text
+    )
+    if foreign or (telugu and hindi):
+        return None
+    if telugu:
+        return ("te-IN",)
+    if hindi:
+        return ("hi-IN",)
+    # English, or Telugu and Hindi written in Roman letters: the same sentence for every call language.
+    return _LANGUAGES
+
+
+def _says_no(text: str) -> bool:
+    """Whether the answer is a no: a negation in its first clause that says anything."""
+    lowered = text.lower().replace(_CURLY_APOSTROPHE, "'")
+    for clause in _CLAUSE_RE.split(f" {lowered} "):
+        tokens = [token.strip("'") for token in _TOKEN_SPLIT_RE.split(clause) if token.strip("'")]
+        if not tokens or all(token in _FILLER_WORDS for token in tokens):
+            continue
+        for index, token in enumerate(tokens):
+            if token in _FINE_WORDS or not (token in _NEGATION_WORDS or token.endswith(_NEGATION_SUFFIXES)):
+                continue
+            neighbours = tokens[max(0, index - 1) : index] + tokens[index + 1 : index + 2]
+            if not any(word in _PROBLEM_WORDS for word in neighbours):
+                return True
+        return False
+    return False
+
+
+def _topic_words(text: str, skip: frozenset[str]) -> list[str]:
+    """The words of ``text`` that can name a topic, in order and without repeats."""
+    words: list[str] = []
+    for word in _LATIN_WORD_RE.findall(text.lower().replace(_CURLY_APOSTROPHE, "'")):
+        if "'" in word or len(word) < 2 or word in _STOP_WORDS or word in skip or word in words:
+            continue
+        words.append(word)
+    return words
+
+
+def _business_words(active: Mapping[str, Any]) -> frozenset[str]:
+    """Words of the business's own names and items, which the agent must stay free to say."""
+    texts: list[str] = []
+    canonical = active.get("canonical_json")
+    identity = canonical.get("business_identity") if isinstance(canonical, Mapping) else None
+    if isinstance(identity, Mapping):
+        names = ("legal_name", "spoken_brand_name", "ai_persona_name", "category")
+        texts += [str(identity.get(field) or "") for field in names]
+    lexicon = active.get("item_lexicon")
+    if isinstance(lexicon, Mapping):
+        for phrases in lexicon.values():
+            if isinstance(phrases, Sequence) and not isinstance(phrases, str):
+                texts += [str(phrase) for phrase in phrases]
+    return frozenset(word for text in texts for word in re.findall(r"[a-z]+", text.lower()))
+
+
+def add_owner_answer(
+    active: Mapping[str, Any], *, question: str, answer: str, topic: str | None = None
+) -> OwnerAnswerFact:
+    """The ACTIVE Fact-Graph with the owner's answer added as a verified yes or no policy.
+
+    ``active`` holds the ACTIVE row's columns, with its JSON decoded. The answer is kept word for
+    word as the policy's sentence (``FACT.say_<key>_<language>``), so the next call says exactly
+    what the owner wrote, through template POLICY, and the zero-guess verifier still checks it.
+    The policy is named from the caller's question, or from ``topic`` when the owner names it;
+    a policy of exactly that name is updated. Every other column is copied unchanged.
+
+    Raises ``OwnerAnswerRejected`` when the answer cannot be said safely that way.
+    """
+    text = " ".join(str(answer).replace("{", " ").replace("}", " ").split())
+    if not text:
+        raise OwnerAnswerRejected(_REASON_EMPTY)
+    latin_words = set(_LATIN_WORD_RE.findall(text.lower().replace(_CURLY_APOSTROPHE, "'")))
+    if any(ch.isdigit() for ch in text) or latin_words & _NUMBER_WORDS:
+        raise OwnerAnswerRejected(_REASON_NUMBER)
+    if latin_words & _HOURS_WORDS or any(word in text for word in _HOURS_TEXT):
+        raise OwnerAnswerRejected(_REASON_HOURS)
+    languages = _answer_languages(text)
+    if languages is None:
+        raise OwnerAnswerRejected(_REASON_SCRIPT)
+    full_stop = "।" if languages == ("hi-IN",) else "."
+    sentence = text if text.endswith((".", "!", "?", "।")) else text + full_stop
+    if len(sentence) > _ANSWER_LIMIT:
+        raise OwnerAnswerRejected(_REASON_LONG)
+    value = not _says_no(text)
+
+    policy_map = active.get("policy_claim_map")
+    fact_map = active.get("fact_map")
+    canonical = active.get("canonical_json")
+    prefix = active.get("compiled_prompt_prefix")
+    if (
+        not isinstance(policy_map, Mapping)
+        or not isinstance(fact_map, Mapping)
+        or not isinstance(canonical, Mapping)
+        or not isinstance(prefix, str)
+        or _POLICIES_HEADER not in prefix.split("\n")
+    ):
+        raise OwnerAnswerRejected(_REASON_FORMAT)
+
+    if topic is not None and topic.strip():
+        words = _topic_words(topic, frozenset())
+        if not words:
+            raise OwnerAnswerRejected(_REASON_TOPIC_LETTERS)
+    else:
+        # From the question only: an answer has more words than its topic, and every longer word
+        # of a policy key becomes one the agent may only say through template POLICY.
+        words = _topic_words(question, _business_words(active))
+    if not words:
+        raise OwnerAnswerRejected(_REASON_TOPIC)
+    words = words[:_TOPIC_WORD_LIMIT]
+    existing = next(
+        (
+            key
+            for key in sorted(policy_map)
+            if key != "max_discount_pct"
+            and not key.endswith("_details")
+            and set(key.split("_")) == set(words)
+        ),
+        None,
+    )
+    key = existing or _make_policy_key("_".join(words), 0, {*policy_map, "discount_refusal"})
+    previous = policy_map.get(key)
+
+    new_policy_map = dict(policy_map)
+    new_policy_map[key] = value
+    new_fact_map = dict(fact_map)
+    if not (isinstance(previous, bool) and previous == value):
+        # The yes or no changed, so no earlier sentence for this policy may be said again.
+        for lang in _LANGUAGES:
+            new_fact_map.pop(f"FACT.say_{key}_{_LANG_SUFFIX[lang]}", None)
+    for lang in languages:
+        new_fact_map[f"FACT.say_{key}_{_LANG_SUFFIX[lang]}"] = {"fact_type": "TEXT", "value": sentence}
+
+    graph = copy.deepcopy(dict(canonical))
+    claims = dict(graph.get("verified_policy_claims") or {})
+    claims[key] = value
+    graph["verified_policy_claims"] = claims
+    try:
+        validated = FactGraphV2.model_validate(graph)
+    except Exception as err:
+        raise OwnerAnswerRejected(_REASON_FORMAT) from err
+
+    lines = prefix.split("\n")
+    start = lines.index(_POLICIES_HEADER) + 1
+    end = start
+    while end < len(lines) and lines[end].startswith("- "):
+        end += 1
+    bundle = CompiledFactBundle(
+        canonical_json=validated.model_dump(mode="json", by_alias=True, exclude_none=True),
+        entity_price_map=dict(active.get("entity_price_map") or {}),
+        policy_claim_map=new_policy_map,
+        hours_map=dict(active.get("hours_map") or {}),
+        fact_map=new_fact_map,
+        item_lexicon=dict(active.get("item_lexicon") or {}),
+        bargaining_policy=str(active.get("strict_bargaining_policy") or "ZERO_DISCOUNT"),
+        max_discount_pct=int(active.get("max_discount_pct") or 0),
+        compiled_prompt_prefix="\n".join([*lines[:start], *_policy_lines(new_policy_map), *lines[end:]]),
+    )
+    return OwnerAnswerFact(bundle, key, value, languages, replaced=existing is not None)
