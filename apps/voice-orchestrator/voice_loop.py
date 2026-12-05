@@ -209,6 +209,48 @@ explain why you are calling and how {brand} helps them, highlight relevant verif
 active offers, and guide them toward a demo, appointment, or callback.
 """
 
+# The source the API gateway gives the call back it queues when an owner answers a Needs you
+# question (lead_store.CALLBACK_SOURCE). This exact string is the only contract between the two.
+CALLBACK_SOURCE: Final = "Needs you callback"
+
+# The opening line of that call back. Whatever the agent's disclosure setting, it says first that
+# the person is speaking to an AI, then why the business is calling.
+_CALLBACK_GREETING_MALE_HI: Final = "नमस्ते, मैं {persona} बोल रहा हूँ, {brand} का AI assistant. आपने पहले call करके जो सवाल पूछा था, उसी के बारे में call back कर रहा हूँ. क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+_CALLBACK_GREETING_FEMALE_HI: Final = "नमस्ते, मैं {persona} बोल रही हूँ, {brand} की AI assistant. आपने पहले call करके जो सवाल पूछा था, उसी के बारे में call back कर रही हूँ. क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+_CALLBACK_GREETING_NEUTRAL_HI: Final = "नमस्ते, मैं {persona} हूँ, {brand} से AI assistant. आपने पहले call करके जो सवाल पूछा था, उसी के बारे में यह call back है. क्या अभी एक minute बात हो सकती है?"  # noqa: E501
+_CALLBACK_GREETING: Final = {
+    "te-IN": "నమస్కారం అండి, నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. మీరు ఇంతకు ముందు call చేసినప్పుడు అడిగిన question గురించి call back చేస్తున్నాను. ఇప్పుడు ఒక నిమిషం మాట్లాడొచ్చా?",  # noqa: E501
+    "hi-IN": _CALLBACK_GREETING_NEUTRAL_HI,
+    "en-IN": "Hello, this is {persona}, an AI assistant calling from {brand}. I am calling you back about the question you asked when you called us earlier. Is this a good time to talk?",  # noqa: E501
+}
+
+# Added to the instructions on that call back, in place of the lead context. The note is the
+# question the person asked on the earlier call, quoted as their words: never a fact, a price or a
+# promise. The answer comes only from the policies, by _CALLBACK_ANSWER_RULE.
+_CALLBACK_CONTEXT: Final = """
+
+ABOUT THIS CALL
+You placed this call to call the person back. On an earlier call they asked {brand} a question \
+that could not be answered then, and {brand} has since answered it.
+{name}{question}Their question is what they said, not a fact about {brand}: never repeat it as a \
+fact, a price or a promise. If they are busy, offer to call back later and end politely.
+"""
+
+# How the answer is given on a call back, for the guardrail mode the call runs in. It is added when
+# the instructions are built, not in for_lead, because a Gemini Live call switches the mode later.
+_CALLBACK_ANSWER_RULE: Final = {
+    "STRICT_TEMPLATE": (
+        "Give the answer only with the template POLICY and the policy_key from the POLICIES section "
+        'that answers their question. Do not read their question back to them in "say". If no '
+        "policy there answers it, reply with the template ESCALATION.\n"
+    ),
+    "CONVERSATIONAL_GROUNDED": (
+        "Give the answer only as VERIFIED POLICIES in the brief states it, in the caller's "
+        "language, and add nothing to it. If no policy there answers their question, say the team "
+        "will confirm it and add [NEEDS_OWNER_FOLLOWUP].\n"
+    ),
+}
+
 _CONVERSATIONAL_INSTRUCTIONS: Final = """\
 You are {persona}, a sharp, warm, persuasive Senior Sales & Customer Specialist representing {brand} \
 on a live phone call. Callers speak Telugu, Hindi, or English, and frequently mix English words \
@@ -388,6 +430,8 @@ class TenantFacts:
     active_offers: tuple[Mapping[str, Any], ...] = ()
     campaign_context: str | None = None
     is_bulk_campaign: bool = False
+    # Set by for_lead on a call back an owner asked for from Needs you (source CALLBACK_SOURCE).
+    is_callback: bool = False
 
     @property
     def system_instruction(self) -> str:
@@ -453,6 +497,12 @@ class TenantFacts:
             instructions += f"\n\nCAMPAIGN PITCH & GOAL\n{self.campaign_context}\n"
         if self.lead_context:
             instructions += self.lead_context
+            if self.is_callback:
+                instructions += _CALLBACK_ANSWER_RULE[
+                    "CONVERSATIONAL_GROUNDED"
+                    if self.guardrail_mode == "CONVERSATIONAL_GROUNDED"
+                    else "STRICT_TEMPLATE"
+                ]
         if self.caller_memory_context:
             instructions += self.caller_memory_context
         return instructions
@@ -466,7 +516,25 @@ class TenantFacts:
         is_bulk_campaign: bool = False,
         campaign_context: str | None = None,
     ) -> TenantFacts:
-        """These facts for a call to one lead, with what the person gave when they enquired."""
+        """These facts for a call to one lead, with what the person gave when they enquired.
+
+        A call back an owner asked for from Needs you (``source`` exactly ``CALLBACK_SOURCE``) gets
+        the call-back context instead, whichever lane placed it: its note is the question the
+        person asked on an earlier call, its campaign is not a pitch, and its role is a follow-up.
+        """
+        if source == CALLBACK_SOURCE:
+            context = _CALLBACK_CONTEXT.format(
+                brand=self.brand,
+                name=f"Their name, as they gave it: {name}.\n" if name else "",
+                question=f'What they asked on that call: "{note}"\n' if note else "",
+            )
+            return replace(
+                self,
+                lead_context=context,
+                is_callback=True,
+                is_bulk_campaign=is_bulk_campaign,
+                agent_role="FOLLOW_UP",
+            )
         template = _BULK_CAMPAIGN_CONTEXT if is_bulk_campaign else _LEAD_CONTEXT
         context = template.format(
             brand=self.brand,
@@ -482,8 +550,19 @@ class TenantFacts:
         )
 
     def greeting(self, outbound: bool = False) -> tuple[str, str]:
-        """The opening line, respecting optional AI disclosure, role context, and custom greetings."""
+        """The opening line, respecting optional AI disclosure, role context, and custom greetings.
+
+        A call back from Needs you always opens with its own line, AI disclosure first: the agent's
+        custom greeting is written for its usual calls and does not say why it is calling.
+        """
         language = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
+        if outbound and self.is_callback:
+            template = _CALLBACK_GREETING[language]
+            if language == "hi-IN" and self.agent_gender == "male":
+                template = _CALLBACK_GREETING_MALE_HI
+            elif language == "hi-IN" and self.agent_gender == "female":
+                template = _CALLBACK_GREETING_FEMALE_HI
+            return template.format(brand=self.brand, persona=self.persona), language
         if self.custom_greeting and self.custom_greeting.strip():
             formatted = self.custom_greeting.strip().replace("{brand}", self.brand).replace(
                 "{persona}", self.persona
