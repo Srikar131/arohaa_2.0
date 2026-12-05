@@ -28,6 +28,7 @@ from crm_connectors import CrmPayloadError, normalize_crm_payload
 from customer_store import (
     AMBIENT_SOUND_PRESETS,
     CUSTOMER_VOICE_CATALOG,
+    INDUSTRY_VERTICALS,
     SARVAM_V3_SPEAKER_IDS,
     VOICE_GENDER_PRESETS,
     DuplicateAccountError,
@@ -37,7 +38,7 @@ from fact_builder import FactGraphBuildError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from knowledge_extractor import extract_business_brain_heuristic, sanitize_extracted_draft
-from lead_store import PORTAL_SESSION_SCOPE, LeadRejectedError, LeadsNotEnabledError
+from lead_store import LEADS_SCOPE, PORTAL_SESSION_SCOPE, LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
 from pydantic import BaseModel, ConfigDict, Field
 from website_ingestor import (
@@ -76,6 +77,17 @@ def _store(request: Request) -> Any:
     if store is None:
         raise HTTPException(status_code=503, detail="customer store unavailable")
     return store
+
+
+def _known_vertical(raw: str) -> str:
+    """The business type as it is stored, or a 422 before anything is written."""
+    vertical = " ".join(raw.split()).upper() or "GENERAL"
+    if vertical not in INDUSTRY_VERTICALS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"industry_vertical must be one of: {', '.join(INDUSTRY_VERTICALS)}.",
+        )
+    return vertical
 
 
 class ApiKeyLoginRequest(BaseModel):
@@ -264,9 +276,15 @@ class WebhookCreateBody(BaseModel):
     secret: str = Field(min_length=16, max_length=256)
 
 
+# A key made in the portal is pasted into a website form, a sheet or a CRM, where others can read it,
+# so it may only send leads. Portal pages so far also ask for "calls:write": no route takes a key to
+# place calls, so that name is accepted and never granted, and those pages keep working.
+_UNGRANTED_KEY_SCOPES = frozenset({"calls:write"})
+
+
 class ApiKeyCreateBody(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    scopes: list[str] = Field(default_factory=lambda: ["leads:write", "calls:write"])
+    scopes: list[str] = Field(default_factory=lambda: [LEADS_SCOPE], max_length=10)
 
 
 class TopupOrderBody(BaseModel):
@@ -504,6 +522,7 @@ async def register_business(body: RegisterRequest, request: Request) -> dict[str
     secret = _session_secret(request)
     if not secret:
         raise HTTPException(status_code=503, detail="customer session auth is disabled")
+    vertical = _known_vertical(body.industry_vertical)
     settings = request.app.state.settings
     try:
         account = await _store(request).register_business(
@@ -513,7 +532,7 @@ async def register_business(body: RegisterRequest, request: Request) -> dict[str
             email=body.email,
             password=body.password,
             owner_mobile_e164=body.owner_mobile_e164,
-            industry_vertical=body.industry_vertical,
+            industry_vertical=vertical,
             plan_slug=body.plan_slug,
             lead_store=getattr(request.app.state, "lead_store", None),
             default_starter_credits_paise=settings.signup_starter_credits_paise,
@@ -610,6 +629,7 @@ async def google_link_account(
 @router.post("/auth/google/register", status_code=201)
 async def google_register_business(body: GoogleAuthRegisterRequest, request: Request) -> dict[str, Any]:
     secret = _require_internal_customer_secret(request)
+    vertical = _known_vertical(body.industry_vertical)
     settings = request.app.state.settings
     random_pw = secrets.token_urlsafe(24)
     try:
@@ -620,7 +640,7 @@ async def google_register_business(body: GoogleAuthRegisterRequest, request: Req
             email=body.email,
             password=random_pw,
             owner_mobile_e164=body.owner_mobile_e164,
-            industry_vertical=body.industry_vertical,
+            industry_vertical=vertical,
             plan_slug=body.plan_slug,
             google_sub=body.sub,
             lead_store=getattr(request.app.state, "lead_store", None),
@@ -1291,8 +1311,13 @@ async def list_api_keys(request: Request, session: SessionDep) -> dict[str, Any]
 
 @router.post("/api-keys", status_code=201)
 async def create_api_key(body: ApiKeyCreateBody, request: Request, session: SessionDep) -> dict[str, Any]:
+    if set(body.scopes) - {LEADS_SCOPE} - _UNGRANTED_KEY_SCOPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"An API key can only send leads, so its only scope is {LEADS_SCOPE}.",
+        )
     res = await _store(request).create_api_key(
-        session.tenant_id, name=body.name, scopes=body.scopes, lead_store=request.app.state.lead_store
+        session.tenant_id, name=body.name, lead_store=request.app.state.lead_store
     )
     return cast(dict[str, Any], res)
 
