@@ -232,10 +232,21 @@ export const seedDidPool = () =>
 export const getTenantAgents = async (slug: string) =>
   (await gatewayJson<{ agents: TenantAgentSummary[] }>(`/tenants/${encodeURIComponent(slug)}/agents`)).agents;
 
+/** What a reply set off (apps/api-gateway/escalation_service.py, apply_owner_reply). */
+export interface EscalationReplyResult {
+  status: string;
+  promoted_to_fact_graph: boolean;
+  fact: { fact_graph_id: string; version_number: number; policy_key: string; languages: string[] } | null;
+  fact_not_saved_reason: string | null;
+  callback_scheduled: boolean;
+  callback: { lead_id: string; campaign_id: string; next_attempt_at: string; calling_window: string } | null;
+  callback_not_scheduled_reason: string | null;
+}
+
 export const replyToEscalation = (
   id: string,
-  body: { reply_text: string; save_to_fact_graph: boolean; schedule_callback: boolean },
-) => gatewayJsonWrite<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, body);
+  body: { reply_text: string; save_to_fact_graph: boolean; schedule_callback: boolean; fact_topic?: string },
+) => gatewayJsonWrite<EscalationReplyResult>(`/escalations/${encodeURIComponent(id)}/reply`, body);
 
 export const creditTenantWallet = (tenantId: string, amountPaise: number, operationId?: string) =>
   gatewayJsonWrite<{

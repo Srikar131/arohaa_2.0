@@ -9,35 +9,65 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { NeedsYouReplyForm, type ReplyOutcome } from "@/components/needs-you-reply-form";
 import { EmptyState, ErrorNotice, PageHeader, Panel, StatusPill, tryLoad } from "@/components/portal-ui";
-import { type EscalationItem, listEscalations, replyEscalation } from "@/lib/customer-api";
+import { CustomerApiError, type EscalationItem, listEscalations, replyEscalation } from "@/lib/customer-api";
 import { formatPhone, formatRelativeIST, languageName } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-async function replyAction(form: FormData) {
+/**
+ * Saves the owner's answer and reports what it set off. It does not revalidate: that would
+ * re-render the list at once and move the answered card away before the owner reads the result.
+ */
+async function replyAction(_prev: ReplyOutcome, form: FormData): Promise<ReplyOutcome> {
   "use server";
   const escalationId = String(form.get("escalation_id") ?? "").trim();
-  const replyText = String(form.get("owner_response_text") ?? "").trim();
-  const promote = form.get("promote_to_fact_graph") === "on";
-  if (!escalationId || !replyText) {
-    redirect("/portal/escalations?error=Write%20what%20you%20told%20the%20caller%20first.");
+  const text = String(form.get("owner_response_text") ?? "").trim();
+  const topic = String(form.get("fact_topic") ?? "").trim();
+  const saveFact = form.get("promote_to_fact_graph") === "on";
+  const callBack = saveFact && form.get("schedule_callback") === "on";
+  const values = { text, topic };
+  if (!/^[0-9a-f-]{36}$/i.test(escalationId)) {
+    return { error: "This question could not be found. Reload the page and try again.", values };
   }
-  let errMsg: string | null = null;
+  if (!text) return { error: "Write your answer first.", values };
+  // The gateway refuses a saved fact with a number in it and still closes the question, so the
+  // owner would lose the chance to fix it. Catch the common case here, before anything is saved.
+  if (saveFact && /\d/.test(text)) {
+    return {
+      error:
+        "A saved fact cannot contain numbers. Prices, timings and other numbers are only said from your business knowledge. Remove the number, or untick Save as a fact.",
+      values,
+    };
+  }
   try {
-    await replyEscalation(escalationId, { owner_response_text: replyText, promote_to_fact_graph: promote });
+    const result = await replyEscalation(escalationId, {
+      owner_response_text: text,
+      promote_to_fact_graph: saveFact,
+      schedule_callback: callBack,
+      ...(saveFact && topic ? { fact_topic: topic } : {}),
+    });
+    return {
+      done: true,
+      askedFact: saveFact,
+      factVersion: result.fact?.version_number ?? null,
+      factReason: result.fact_not_saved_reason ?? null,
+      askedCallback: callBack,
+      callbackAt: result.callback?.next_attempt_at ?? null,
+      callbackReason: result.callback_not_scheduled_reason ?? null,
+    };
   } catch (err) {
-    errMsg = err instanceof Error ? err.message : "Could not save your answer.";
+    if (err instanceof CustomerApiError && err.status === 404) {
+      return { error: "This question was already answered or closed. Reload the page to see it.", values };
+    }
+    if (err instanceof CustomerApiError && err.status === 422) {
+      return { error: "Check your answer and the topic, then try again.", values };
+    }
+    console.error("Needs you reply failed", err);
+    return { error: "Your answer could not be saved right now. Try again in a minute.", values };
   }
-  if (errMsg) {
-    redirect(`/portal/escalations?error=${encodeURIComponent(errMsg)}`);
-  }
-  revalidatePath("/portal/escalations");
-  revalidatePath("/portal");
-  redirect(`/portal/escalations?saved=1${promote ? "&flagged=1" : ""}`);
 }
 
 // What raised the item (apps/voice-orchestrator/call_log.py: needs_you and alert).
@@ -61,9 +91,9 @@ function KindIcon({ icon }: { icon: "question" | "warn" | "wallet" }) {
 export default async function CustomerEscalationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; saved?: string; flagged?: string; error?: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
-  const { view = "waiting", saved, flagged, error } = await searchParams;
+  const { view = "waiting" } = await searchParams;
   const loaded = await tryLoad(() => listEscalations());
   const all = loaded.data ?? [];
   const waiting = all.filter((e) => e.status === "PENDING");
@@ -76,31 +106,6 @@ export default async function CustomerEscalationsPage({
         title="Needs you"
         subtitle="When a caller asks something your employee cannot confirm, it refuses to guess, promises a call back and puts the question here."
       />
-
-      {error ? (
-        <p className="notice" data-tone="bad" role="alert">
-          <WarningCircle size={18} weight="fill" aria-hidden />
-          <span>{error}</span>
-        </p>
-      ) : null}
-      {saved ? (
-        <p className="notice" data-tone="ok">
-          <CheckCircle size={18} weight="fill" aria-hidden />
-          <span>
-            Answer saved.
-            {flagged ? (
-              <>
-                {" "}
-                Add it to{" "}
-                <Link href="/portal/knowledge" style={{ fontWeight: 600, textDecoration: "underline" }}>
-                  Business knowledge
-                </Link>{" "}
-                so your employees can say it next time.
-              </>
-            ) : null}
-          </span>
-        </p>
-      ) : null}
 
       {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
 
@@ -183,37 +188,12 @@ export default async function CustomerEscalationsPage({
                           <ChatCircleDots size={14} aria-hidden /> Open the conversation
                         </Link>
                       </div>
-                      <form action={replyAction} className="stack-sm">
-                        <input type="hidden" name="escalation_id" value={item.escalation_id} />
-                        <label className="field">
-                          <span>{isBalance ? "Note" : "What you told the caller"}</span>
-                          <textarea
-                            className="textarea"
-                            name="owner_response_text"
-                            rows={2}
-                            maxLength={2000}
-                            required
-                            placeholder={
-                              isBalance
-                                ? "Added credits and called them back."
-                                : "Sunday consultations are 9 am to 1 pm and cost ₹500."
-                            }
-                          />
-                        </label>
-                        <div className="spread">
-                          {!isBalance ? (
-                            <label className="check">
-                              <input type="checkbox" name="promote_to_fact_graph" defaultChecked />
-                              <span>Flag this answer for my business knowledge</span>
-                            </label>
-                          ) : (
-                            <span />
-                          )}
-                          <button className="btn btn-primary btn-sm" type="submit">
-                            <CheckCircle size={14} weight="fill" aria-hidden /> Mark as answered
-                          </button>
-                        </div>
-                      </form>
+                      <NeedsYouReplyForm
+                        action={replyAction}
+                        escalationId={item.escalation_id}
+                        isAlert={isBalance}
+                        callerLabel={item.caller_phone ? formatPhone(item.caller_phone) : null}
+                      />
                     </>
                   ) : (
                     <>
@@ -229,7 +209,7 @@ export default async function CustomerEscalationsPage({
                         </Link>
                         {item.promoted_to_fact_graph ? (
                           <Link className="btn btn-sm btn-ghost" href="/portal/knowledge">
-                            <BookOpenText size={14} aria-hidden /> Flagged for business knowledge. Add it
+                            <BookOpenText size={14} aria-hidden /> Saved to business knowledge
                             <ArrowRight size={13} aria-hidden />
                           </Link>
                         ) : null}
@@ -257,18 +237,19 @@ export default async function CustomerEscalationsPage({
               <li className="step">
                 <span className="step-index">2</span>
                 <span>
-                  <strong>You call them back.</strong>
+                  <strong>You answer it here, once.</strong>
                   <span className="muted" style={{ display: "block", fontSize: 13 }}>
-                    Then note what you said here, so the question is closed and your team can see it.
+                    Save the answer as a fact and every employee can say it from the next call. Prices, timings and
+                    other numbers go in Business knowledge.
                   </span>
                 </span>
               </li>
               <li className="step">
                 <span className="step-index">3</span>
                 <span>
-                  <strong>Teach it once.</strong>
+                  <strong>The caller hears back.</strong>
                   <span className="muted" style={{ display: "block", fontSize: 13 }}>
-                    Add the answer to your business knowledge and every employee can say it on the next call.
+                    Have your employee call them back with your answer between 9 am and 9 pm, or call them yourself.
                   </span>
                 </span>
               </li>

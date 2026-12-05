@@ -975,11 +975,39 @@ export const registerByocNumber = (body: {
 export const listEscalations = async () =>
   (await customerFetch<{ escalations: EscalationItem[] }>("/escalations")).escalations;
 
+/** What an owner's reply set off (apps/api-gateway/escalation_service.py, apply_owner_reply). */
+export interface EscalationReplyResult {
+  status: string;
+  promoted_to_fact_graph: boolean;
+  fact: {
+    fact_graph_id: string;
+    version_number: number;
+    policy_key: string;
+    value: boolean;
+    languages: string[];
+    replaced_existing_policy: boolean;
+  } | null;
+  fact_not_saved_reason: string | null;
+  callback_scheduled: boolean;
+  callback: {
+    lead_id: string;
+    campaign_id: string;
+    next_attempt_at: string;
+    calling_window: string;
+  } | null;
+  callback_not_scheduled_reason: string | null;
+}
+
 export const replyEscalation = (
   id: string,
-  body: { owner_response_text: string; promote_to_fact_graph: boolean },
+  body: {
+    owner_response_text: string;
+    promote_to_fact_graph: boolean;
+    schedule_callback?: boolean;
+    fact_topic?: string;
+  },
 ) =>
-  customerFetch<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, {
+  customerFetch<EscalationReplyResult>(`/escalations/${encodeURIComponent(id)}/reply`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

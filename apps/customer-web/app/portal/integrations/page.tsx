@@ -85,7 +85,8 @@ async function createKeyAction(
   try {
     const created = await createApiKey({
       name,
-      scopes: ["leads:write", "calls:write"],
+      // The gateway grants a portal key nothing but leads:write, since keys end up in public places.
+      scopes: ["leads:write"],
     });
     revalidatePath("/portal/integrations");
     return { key: created.key, name: created.name };
@@ -586,7 +587,7 @@ export default async function IntegrationsPage({
               id="keys"
               title="API keys"
               icon={<Key size={16} aria-hidden />}
-              sub="Send a key as Authorization: Bearer followed by the key. A key can add leads and start calls."
+              sub="Send a key as Authorization: Bearer followed by the key. A key can only send leads."
               flush
             >
               <div className="panel-body">
