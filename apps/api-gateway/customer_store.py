@@ -258,6 +258,19 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     },
 }
 
+# The business types a tenant can sign up as. Keep this equal to the CHECK on tenant_agents.vertical
+# (migration 004): Quick Setup copies the tenant's type onto its first agent, so any other value would
+# be stored at sign-up and then fail there as a database error.
+INDUSTRY_VERTICALS: tuple[str, ...] = (
+    "REAL_ESTATE",
+    "CLINICS_HOSPITALS",
+    "EDTECH_COACHING",
+    "AUTOMOTIVE_DEALERSHIPS",
+    "SALONS_LOCAL_SERVICES",
+    "B2B_SAAS_AGENCIES",
+    "GENERAL",
+)
+
 _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     "REAL_ESTATE": {
         "name": "Site Visit & Lead Concierge",
@@ -1375,10 +1388,11 @@ class CustomerStore:
             return _row_to_dict(row) if row is not None else None
 
     async def list_campaigns(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
+        # The lead inbox is listed too, flagged: pausing it or choosing 24/7 for it happens here.
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
                 "SELECT c.campaign_id, c.name, c.call_category, c.trai_route, c.status, c.agent_id, "
-                "  c.calling_window, c.scheduled_at, c.created_at, "
+                "  c.calling_window, c.scheduled_at, c.created_at, c.is_lead_inbox, "
                 "  COUNT(l.lead_id)::int AS lead_count, "
                 "  COUNT(l.lead_id) FILTER (WHERE l.status = 'ANSWERED')::int AS answered_count "
                 "FROM campaigns c LEFT JOIN campaign_leads l ON l.campaign_id = c.campaign_id "
@@ -1759,10 +1773,10 @@ class CustomerStore:
             return bool(str(res).endswith("1"))
 
     async def create_api_key(
-        self, tenant_id: uuid.UUID, *, name: str, scopes: list[str], lead_store: LeadStore
+        self, tenant_id: uuid.UUID, *, name: str, lead_store: LeadStore
     ) -> dict[str, Any]:
-        created = await lead_store.create_key(tenant_id, name=name)
-        return {**created, "scopes": scopes}
+        # The scopes in the answer are the ones the key was stored with, never the ones asked for.
+        return await lead_store.create_key(tenant_id, name=name)
 
     async def list_numbers(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:

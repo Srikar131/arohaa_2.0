@@ -158,12 +158,16 @@ class LeadStore:
                 )
         return ApiKeyOwner(row["tenant_id"], row["key_id"], tuple(row["scopes"]))
 
-    async def create_key(self, tenant_id: uuid.UUID, name: str) -> dict[str, str]:
-        """A new key that may send leads. The key itself is returned once and never stored."""
+    async def create_key(self, tenant_id: uuid.UUID, name: str) -> dict[str, Any]:
+        """A new key that may send leads, and nothing else: it may sit in a public web page.
+
+        The key itself is returned once and never stored.
+        """
         label = _text(name, "name", _NAME_LIMIT)
         if label is None:
             raise LeadRejectedError("name is required")
         key = KEY_PREFIX + secrets.token_urlsafe(32)
+        scopes = [LEADS_SCOPE]
         pool = await self._get_pool()
         async with pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
@@ -177,9 +181,9 @@ class LeadStore:
                 label,
                 key[:20],
                 hash_key(key),
-                [LEADS_SCOPE],
+                scopes,
             )
-        return {"key_id": str(key_id), "name": label, "key": key, "key_prefix": key[:20]}
+        return {"key_id": str(key_id), "name": label, "key": key, "key_prefix": key[:20], "scopes": scopes}
 
     async def _inbox(
         self, connection: asyncpg.Connection | PoolConnectionProxy, tenant_id: uuid.UUID
