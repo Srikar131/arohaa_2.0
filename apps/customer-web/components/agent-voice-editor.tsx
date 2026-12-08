@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  Check,
   FloppyDisk,
   Play,
   SpeakerHigh,
+  Stop,
   Translate,
   Waveform,
 } from "@phosphor-icons/react";
@@ -11,7 +13,11 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { VoiceTextarea } from "@/components/mic-input";
-import type { CustomerAgent, VoiceCatalogResponse } from "@/lib/customer-api";
+import type {
+  CustomerAgent,
+  PlanVoice,
+  VoiceCatalogResponse,
+} from "@/lib/customer-api";
 
 type Lang = "te-IN" | "hi-IN" | "en-IN";
 
@@ -39,6 +45,27 @@ const PACES = [
   { value: 1, label: "Natural" },
   { value: 1.08, label: "Brisk" },
 ];
+
+const GENDER_WORD: Record<string, string> = { female: "Female", male: "Male" };
+
+/** "Telugu, Hindi and English", or the voice heard in a language this one does not speak. */
+function languagesLine(
+  voice: { languages: string[]; voice_names: Record<string, string> },
+  langs: Lang[],
+): string {
+  const own = langs.filter((l) => voice.languages.includes(l));
+  const paired = langs.filter((l) => !voice.languages.includes(l));
+  const ownNames = own.map((l) => LANG_LABEL[l]);
+  const ownText =
+    ownNames.length > 1
+      ? `${ownNames.slice(0, -1).join(", ")} and ${ownNames.slice(-1).join("")}`
+      : ownNames.join("");
+  const pairedText = paired
+    .map((l) => `${LANG_LABEL[l]} in ${voice.voice_names[l] ?? "a partner voice"}'s voice`)
+    .join(", ");
+  if (!ownText) return pairedText;
+  return pairedText ? `Speaks ${ownText}; ${pairedText}` : `Speaks ${ownText}`;
+}
 
 function Section({
   icon,
@@ -86,8 +113,9 @@ export function AgentVoiceEditor({
   catalog: VoiceCatalogResponse;
   saveAction: (formData: FormData) => void | Promise<void>;
 }) {
-  const maleDefaults = catalog.presets.male.voices;
-  const femaleDefaults = catalog.presets.female.voices;
+  const planVoices: PlanVoice[] = catalog.voices ?? [];
+  const current = catalog.current;
+  const currentCard = planVoices.find((v) => v.key === current?.key);
 
   const initialLang = (
     agent.primary_language === "te-IN" || agent.primary_language === "hi-IN"
@@ -97,6 +125,11 @@ export function AgentVoiceEditor({
   const initialGender = (
     agent.voice_config?.gender === "male" ? "male" : "female"
   ) as "male" | "female";
+  // The voice the business picked here; nothing is sent until it picks one.
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  const [genderFilter, setGenderFilter] = useState<"all" | "female" | "male">(
+    "all",
+  );
   const initialMode = (
     agent.voice_config?.language_mode === "AUTO" ||
     (agent.supported_languages?.length ?? 0) > 1
@@ -114,6 +147,7 @@ export function AgentVoiceEditor({
     );
     return existing.length > 0 ? existing : ["te-IN", "hi-IN", "en-IN"];
   });
+  // How the employee refers to itself in Hindi, for a voice whose gender is not known.
   const [gender, setGender] = useState<"male" | "female">(initialGender);
   const [emotion, setEmotion] = useState<string>(
     String(agent.voice_config?.emotion || "WARM_FRIENDLY"),
@@ -126,17 +160,6 @@ export function AgentVoiceEditor({
   const [bargeIn, setBargeIn] = useState<boolean>(
     agent.voice_config?.barge_in !== false,
   );
-  const availableWorkerEngines = (catalog.engines ?? []).filter(
-    (e) => e.available,
-  );
-  const [ttsEngine, setTtsEngine] = useState<string>(
-    String(agent.voice_config?.tts_engine || "sarvam_v3"),
-  );
-  const [unifiedVoice, setUnifiedVoice] = useState<boolean>(
-    agent.voice_config?.unified_voice !== undefined
-      ? Boolean(agent.voice_config.unified_voice)
-      : true,
-  );
   const [ambientSound, setAmbientSound] = useState<string>(
     String(agent.voice_config?.ambient_sound || "NONE"),
   );
@@ -145,17 +168,6 @@ export function AgentVoiceEditor({
       ? agent.voice_config.ambient_volume
       : 0.08,
   );
-  const [voices, setVoices] = useState<Record<string, string>>(() => {
-    const preset = initialGender === "male" ? maleDefaults : femaleDefaults;
-    return {
-      "te-IN":
-        agent.voice_config?.voices?.["te-IN"] || preset["te-IN"] || "priya",
-      "hi-IN":
-        agent.voice_config?.voices?.["hi-IN"] || preset["hi-IN"] || "priya",
-      "en-IN":
-        agent.voice_config?.voices?.["en-IN"] || preset["en-IN"] || "priya",
-    };
-  });
   const [sampleText, setSampleText] = useState(
     initialLang === "te-IN"
       ? `నమస్కారం అండి! నేను ${brandName} నుంచి ${agent.persona_name} మాట్లాడుతున్నాను. మీకు ఎలా సహాయం చేయగలను?`
@@ -167,17 +179,82 @@ export function AgentVoiceEditor({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const urlsRef = useRef<string[]>([]);
+  // The voice card playing a sample now, and the one still being made.
+  const playerRef = useRef<HTMLAudioElement | null>(null);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [loadingKey, setLoadingKey] = useState<string | null>(null);
+  const [cardError, setCardError] = useState<string | null>(null);
 
   useEffect(() => {
     const urls = urlsRef.current;
     return () => {
+      playerRef.current?.pause();
       for (const u of urls) URL.revokeObjectURL(u);
     };
   }, []);
 
-  const applyGender = (next: "male" | "female") => {
-    setGender(next);
-    setVoices({ ...(next === "male" ? maleDefaults : femaleDefaults) });
+  const chosenKey = pickedKey ?? current?.key ?? null;
+  const chosenCard = planVoices.find((v) => v.key === chosenKey);
+  // A voice of known gender sets how the employee speaks of itself; otherwise the business says.
+  const knownGender = chosenCard
+    ? chosenCard.gender
+    : (currentCard?.gender ?? current?.gender ?? "");
+  const speaksAs = knownGender || gender;
+
+  /** Make a sample in a plan voice (voice_key) or, without one, in the saved voice. */
+  const fetchSample = async (voiceKey: string | null): Promise<string> => {
+    const response = await fetch("/api/voice/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: sampleText.trim(),
+        language: primaryLang,
+        ...(voiceKey ? { voice_key: voiceKey } : { agent_id: agent.agent_id }),
+        pace,
+        ambient_sound: ambientSound,
+        ambient_volume: ambientVolume,
+      }),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(
+        body?.error ?? `The sample could not be made (HTTP ${response.status}).`,
+      );
+    }
+    const nextUrl = URL.createObjectURL(await response.blob());
+    urlsRef.current.push(nextUrl);
+    return nextUrl;
+  };
+
+  const playCard = async (voice: PlanVoice) => {
+    playerRef.current?.pause();
+    if (playingKey === voice.key) {
+      setPlayingKey(null);
+      return;
+    }
+    setPlayingKey(null);
+    setCardError(null);
+    if (!sampleText.trim()) return;
+    setLoadingKey(voice.key);
+    try {
+      const url = await fetchSample(voice.key);
+      const player = new Audio(url);
+      playerRef.current = player;
+      player.onended = () => setPlayingKey(null);
+      setPlayingKey(voice.key);
+      await player.play();
+    } catch (err) {
+      setPlayingKey(null);
+      setCardError(
+        err instanceof Error
+          ? `${voice.name}: ${err.message}`
+          : `${voice.name} could not be played. Try again.`,
+      );
+    } finally {
+      setLoadingKey(null);
+    }
   };
 
   const playPreview = async () => {
@@ -185,31 +262,7 @@ export function AgentVoiceEditor({
     setPreviewing(true);
     setPreviewError(null);
     try {
-      const response = await fetch("/api/voice/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: sampleText.trim(),
-          language: primaryLang,
-          speaker: voices[primaryLang],
-          engine: ttsEngine,
-          pace,
-          ambient_sound: ambientSound,
-          ambient_volume: ambientVolume,
-        }),
-      });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(
-          body?.error ??
-            `The sample could not be made (HTTP ${response.status}).`,
-        );
-      }
-      const nextUrl = URL.createObjectURL(await response.blob());
-      urlsRef.current.push(nextUrl);
-      setAudioUrl(nextUrl);
+      setAudioUrl(await fetchSample(chosenCard ? chosenCard.key : null));
     } catch (err) {
       setPreviewError(
         err instanceof Error
@@ -220,11 +273,6 @@ export function AgentVoiceEditor({
       setPreviewing(false);
     }
   };
-
-  const ordered = [
-    ...LANG_ORDER.filter((l) => l.code === primaryLang),
-    ...LANG_ORDER.filter((l) => l.code !== primaryLang),
-  ];
 
   const toggleSupportedLang = (code: Lang) => {
     if (code === primaryLang) return;
@@ -238,47 +286,31 @@ export function AgentVoiceEditor({
       ? [primaryLang]
       : Array.from(new Set([primaryLang, ...supportedLangs]));
 
-  const workerEngine = availableWorkerEngines.find((e) => e.id === ttsEngine);
-  const optionsForLang = (code: Lang) => {
-    if (workerEngine?.voices?.[code]?.length) {
-      return workerEngine.voices[code].map((v) => ({
-        id: v.id,
-        label: v.note ? `${v.name} (${v.note})` : v.name,
-      }));
-    }
-    const list = catalog.voices[code] ?? [];
-    const filtered =
-      ttsEngine === "sarvam_v3"
-        ? list.filter((v) => !v.engine || v.engine === "sarvam_v3")
-        : ttsEngine === "sarvam"
-          ? list.filter((v) => v.engine === "sarvam")
-          : list;
-    const active = filtered.length > 0 ? filtered : list;
-    return active.map((v) => ({
-      id: v.id,
-      label: `${v.name}, ${v.gender}, ${v.style}`,
-    }));
-  };
+  const spoken = normalizedSupported.filter((l): l is Lang =>
+    ["te-IN", "hi-IN", "en-IN"].includes(l),
+  );
+  // The plan's voices that speak the first language themselves, by the gender asked for.
+  const shown = planVoices.filter(
+    (v) =>
+      v.languages.includes(primaryLang) &&
+      (genderFilter === "all" || v.gender === genderFilter),
+  );
+  const speakingFirst = planVoices.filter((v) =>
+    v.languages.includes(primaryLang),
+  ).length;
 
+  // The engine and voices are set by Arohha from the voice picked here (voice_key).
   const voicePayload = JSON.stringify({
     ...(agent.voice_config ?? {}),
-    gender,
-    voices: unifiedVoice
-      ? {
-          "te-IN": voices[primaryLang],
-          "hi-IN": voices[primaryLang],
-          "en-IN": voices[primaryLang],
-        }
-      : voices,
+    gender: speaksAs,
     language_mode: languageMode,
     asr_language: languageMode === "STRICT" ? primaryLang : "auto",
     emotion,
     pace,
     barge_in: bargeIn,
-    tts_engine: ttsEngine,
-    unified_voice: unifiedVoice,
     ambient_sound: ambientSound,
     ambient_volume: ambientVolume,
+    ...(pickedKey ? { voice_key: pickedKey } : {}),
   });
 
   const ambientPresets = catalog.ambient_presets ?? [
@@ -394,145 +426,176 @@ export function AgentVoiceEditor({
             ) : null}
           </Section>
 
-          <Section icon={<SpeakerHigh size={16} aria-hidden />} title="Voice">
-            <div className="field">
-              <span id="gender-label">Voice type</span>
-              <div
-                className="segmented"
-                role="group"
-                aria-labelledby="gender-label"
-              >
-                <button
-                  type="button"
-                  aria-pressed={gender === "female"}
-                  onClick={() => applyGender("female")}
-                >
-                  Female
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={gender === "male"}
-                  onClick={() => applyGender("male")}
-                >
-                  Male
-                </button>
+          <Section
+            icon={<SpeakerHigh size={16} aria-hidden />}
+            title="Voice"
+            sub={`The voices your ${catalog.plan_name || "current"} plan offers. Play a few, then choose the one callers should hear.`}
+          >
+            {current ? (
+              <div className="voice-now">
+                <span className="faint">In use now</span>
+                <strong>{current.name}</strong>
+                <span className="faint">
+                  {languagesLine(
+                    currentCard ?? {
+                      languages: [],
+                      voice_names: current.voice_names,
+                    },
+                    spoken,
+                  )}
+                </span>
+                {current.outside_india ? (
+                  <span className="badge" data-tone="warn">
+                    Hosted outside India
+                  </span>
+                ) : null}
+                {current.on_plan ? null : (
+                  <span className="faint" style={{ fontSize: 12.5 }}>
+                    This voice is not one of your plan&apos;s voices. It
+                    stays until you choose one below.
+                  </span>
+                )}
+              </div>
+            ) : null}
+
+            <div className="spread" style={{ flexWrap: "wrap", gap: 10 }}>
+              <span className="faint" style={{ fontSize: 13 }}>
+                {speakingFirst === 1
+                  ? `1 voice speaks ${LANG_LABEL[primaryLang]}.`
+                  : `${speakingFirst} voices speak ${LANG_LABEL[primaryLang]}.`}{" "}
+                Play uses the line under Hear it.
+              </span>
+              <div className="segmented" role="group" aria-label="Show voices">
+                {(["all", "female", "male"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={genderFilter === g}
+                    onClick={() => setGenderFilter(g)}
+                  >
+                    {g === "all" ? "All" : GENDER_WORD[g]}
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="form-grid">
-              <label className="field">
-                <span>Voice engine</span>
-                <select
-                  className="select"
-                  value={ttsEngine}
-                  onChange={(e) => {
-                    const nextEng = e.target.value;
-                    setTtsEngine(nextEng);
-                    const w = availableWorkerEngines.find(
-                      (x) => x.id === nextEng,
-                    );
-                    const firstId =
-                      w?.voices?.[primaryLang]?.[0]?.id ??
-                      (nextEng === "sarvam"
-                        ? (maleDefaults[primaryLang] ?? "tarun_te_narration")
-                        : "priya");
-                    if (nextEng !== "sarvam") {
-                      setUnifiedVoice(true);
-                      setVoices({
-                        "te-IN": firstId,
-                        "hi-IN": firstId,
-                        "en-IN": firstId,
-                      });
-                    }
-                  }}
-                >
-                  {availableWorkerEngines.length > 0 ? (
-                    availableWorkerEngines.map((eng) => (
-                      <option key={eng.id} value={eng.id}>
-                        {eng.label}
-                      </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="sarvam_v3">
-                        Sarvam Bulbul v3, natural multilingual voices
-                      </option>
-                      <option value="sarvam">Sarvam Bulbul v4 Flash</option>
-                    </>
-                  )}
-                </select>
-              </label>
-              {unifiedVoice ? (
-                <label className="field">
-                  <span>Voice</span>
-                  <select
-                    className="select"
-                    value={voices[primaryLang] ?? ""}
-                    onChange={(e) => {
-                      const chosen = e.target.value;
-                      setVoices({
-                        "te-IN": chosen,
-                        "hi-IN": chosen,
-                        "en-IN": chosen,
-                      });
-                    }}
-                  >
-                    {optionsForLang(primaryLang).map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={unifiedVoice}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setUnifiedVoice(next);
-                  if (next) {
-                    const chosen = voices[primaryLang] ?? "priya";
-                    setVoices({
-                      "te-IN": chosen,
-                      "hi-IN": chosen,
-                      "en-IN": chosen,
-                    });
-                  }
-                }}
-              />
-              <span>
-                Keep the same voice when it switches language, so callers hear
-                one person
-              </span>
-            </label>
-            {unifiedVoice ? null : (
-              <div className="form-grid">
-                {ordered.map((entry) => (
-                  <label className="field" key={entry.code}>
-                    <span>
-                      {entry.label} voice
-                      {entry.code === primaryLang ? " (first language)" : ""}
-                    </span>
-                    <select
-                      className="select"
-                      value={voices[entry.code] ?? ""}
-                      onChange={(e) =>
-                        setVoices((prev) => ({
-                          ...prev,
-                          [entry.code]: e.target.value,
-                        }))
-                      }
+
+            {shown.length === 0 ? (
+              <p className="faint" style={{ margin: 0 }}>
+                {speakingFirst === 0
+                  ? `Your plan has no voice for ${LANG_LABEL[primaryLang]} yet. Arohha chooses the voices each plan offers; ask us to add one.`
+                  : "No voice of this kind speaks this language on your plan. Show all voices."}
+              </p>
+            ) : (
+              <div className="choice-grid voice-grid">
+                {shown.map((v) => {
+                  const chosen = v.key === chosenKey;
+                  const inUse = v.key === current?.key;
+                  const playing = playingKey === v.key;
+                  const loading = loadingKey === v.key;
+                  return (
+                    <div
+                      key={v.key}
+                      className="choice voice-card"
+                      data-chosen={chosen ? "true" : "false"}
                     >
-                      {optionsForLang(entry.code).map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
+                      <div className="spread" style={{ gap: 6 }}>
+                        <strong>{v.name}</strong>
+                        {inUse ? (
+                          <span className="badge" data-tone="ok">
+                            In use
+                          </span>
+                        ) : chosen ? (
+                          <span className="badge" data-tone="accent">
+                            Chosen
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="faint">
+                        {[v.style, GENDER_WORD[v.gender]]
+                          .filter(Boolean)
+                          .join(" · ") || "\u00a0"}
+                      </span>
+                      <span className="faint" style={{ fontSize: 12.5 }}>
+                        {languagesLine(v, spoken)}
+                      </span>
+                      {v.outside_india || v.clone ? (
+                        <div className="cluster" style={{ gap: 6 }}>
+                          {v.clone ? (
+                            <span className="badge">Your own voice</span>
+                          ) : null}
+                          {v.outside_india ? (
+                            <span className="badge" data-tone="warn">
+                              Hosted outside India
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      <div className="cluster" style={{ gap: 8, marginTop: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={loading}
+                          aria-label={`${playing ? "Stop" : "Play"} ${v.name}`}
+                          onClick={() => void playCard(v)}
+                        >
+                          {playing ? (
+                            <Stop size={13} weight="fill" aria-hidden />
+                          ) : (
+                            <Play size={13} weight="fill" aria-hidden />
+                          )}
+                          {loading ? "Loading..." : playing ? "Stop" : "Play"}
+                        </button>
+                        <button
+                          type="button"
+                          className={chosen ? "btn btn-sm btn-primary" : "btn btn-sm"}
+                          aria-pressed={chosen}
+                          onClick={() => setPickedKey(v.key)}
+                        >
+                          {chosen ? <Check size={13} weight="bold" aria-hidden /> : null}
+                          {chosen ? "Chosen" : "Use this voice"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {cardError ? (
+              <p className="text-bad" role="alert" style={{ margin: 0, fontSize: 12.5 }}>
+                {cardError}
+              </p>
+            ) : null}
+            {pickedKey && pickedKey !== current?.key && chosenCard ? (
+              <p className="faint" style={{ margin: 0, fontSize: 13 }}>
+                You chose <strong>{chosenCard.name}</strong>. Save to use it
+                from the next call.
+              </p>
+            ) : null}
+            {knownGender ? null : (
+              <div className="field">
+                <span id="speaks-as-label">
+                  {agent.persona_name} speaks of itself as
+                </span>
+                <div
+                  className="segmented"
+                  role="group"
+                  aria-labelledby="speaks-as-label"
+                >
+                  {(["female", "male"] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      aria-pressed={gender === g}
+                      onClick={() => setGender(g)}
+                    >
+                      {GENDER_WORD[g]}
+                    </button>
+                  ))}
+                </div>
+                <small className="faint">
+                  This voice&apos;s gender is not known, and Hindi changes words
+                  by gender.
+                </small>
               </div>
             )}
           </Section>
@@ -640,7 +703,8 @@ export function AgentVoiceEditor({
                 <Play size={16} weight="fill" aria-hidden /> Hear it
               </h2>
               <p className="panel-sub">
-                Play a line with the choices on the left before you save.
+                Play your own line in the chosen voice, at the speed and
+                background sound set on the left.
               </p>
             </div>
           </div>

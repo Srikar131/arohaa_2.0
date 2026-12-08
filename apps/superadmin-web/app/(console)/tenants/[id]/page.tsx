@@ -656,7 +656,7 @@ export default async function TenantThronePage({
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="employees">
         <div className="section-head">
           <h2>Employees and business facts</h2>
         </div>

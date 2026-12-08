@@ -13,13 +13,24 @@ import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { EmployeeBrief, type LastTest } from "@/components/employee-brief";
 import { EngineForm, type CallChoice } from "@/components/engine-form";
 import { groupTurns, TurnBlock } from "@/components/transcript";
 import { Badge, Notice, readJson } from "@/components/ui-client";
 import { clock, duration, language, rupees } from "@/lib/format";
+import {
+  LAB_ROLES,
+  presetEmployee,
+  STANDARD_VOICES,
+  sandboxPayload as toSandboxPayload,
+  testTranscript,
+  type LabEmployee,
+  type LabLanguage,
+} from "@/lib/lab-employee";
 import type {
   AskResult,
   LabOptions,
+  SpokenEntry,
   StartedCall,
   Tenant,
   TenantAgentSummary,
@@ -29,7 +40,6 @@ import type {
 type Phase = "idle" | "starting" | "live" | "ended";
 type PlaygroundMode = "sandbox" | "tenant";
 type TestChannel = "voice" | "chat";
-type SandboxLang = "en-IN" | "hi-IN" | "te-IN";
 
 const PHASE_LABEL: Record<Phase, string> = {
   idle: "Ready",
@@ -37,39 +47,6 @@ const PHASE_LABEL: Record<Phase, string> = {
   live: "On the call",
   ended: "Call ended",
 };
-
-const DEFAULT_PROMPTS: Record<SandboxLang, { brand: string; persona: string; about: string; prompt: string }> = {
-  "en-IN": {
-    brand: "Arohha Health Clinic",
-    persona: "Kavya",
-    about: "We provide specialist medical care with transparent pricing and quick appointment booking.",
-    prompt: "Greet callers politely, answer clinic consultation pricing & hours strictly from verified items, and offer appointment booking.",
-  },
-  "hi-IN": {
-    brand: "आरोग्य हेल्थ क्लिनिक",
-    persona: "काव्या",
-    about: "हम पारदर्शी कीमतों और त्वरित अपॉइंटमेंट बुकिंग के साथ विशेषज्ञ स्वास्थ्य सेवाएं प्रदान करते हैं।",
-    prompt: "हमेशा स्वाभाविक और विनम्र हिंदी (देवनागरी लिपि) में बात करें। केवल verified सेवाओं के दाम और समय बताएं और appointment book करने में मदद करें।",
-  },
-  "te-IN": {
-    brand: "ఆరోహ హెల్త్ క్లినిక్",
-    persona: "కావ్య",
-    about: "మేము పారదర్శకమైన ధరలు మరియు వేగవంతమైన అపాయింట్‌మెంట్ బుకింగ్‌తో నిపుణులైన వైద్య సేవలను అందిస్తాము.",
-    prompt: "ఎల్లప్పుడూ సహజమైన తెలుగులో (తెలుగు లిపిలో మాత్రమే) మాట్లాడండి. ధృవీకరించిన సేవల ధరలు మరియు సమయాలు మాత్రమే చెప్పి, appointment బుక్ చేయడంలో సహాయం చేయండి.",
-  },
-};
-
-const DEFAULT_ITEMS_TEXT = [
-  "General Consultation | 500 | 30 | checkup, consultation, visit",
-  "Dental Checkup | 800 | 45 | cleaning, scaling, polishing",
-  "Complete Health Checkup | 1499 | 60 | blood panel, full checkup",
-].join("\n");
-
-const DEFAULT_POLICIES_TEXT = [
-  "parking_available | yes",
-  "home_visit | no",
-  "upi_accepted | yes",
-].join("\n");
 
 const SAMPLE_QUESTIONS: Record<string, string[]> = {
   "en-IN": ["How much is a general consultation?", "What are your clinic hours?"],
@@ -122,31 +99,37 @@ export function LiveCall({
   options,
   tenants,
   fixedMode,
+  initialTenant,
+  initialAgentId,
 }: {
   options: LabOptions;
   tenants: Tenant[];
   fixedMode?: PlaygroundMode;
+  /** The business to start on (its slug), when a page names one, as the AI employees page's Test does. */
+  initialTenant?: string;
+  /** The employee of that business to start on. */
+  initialAgentId?: string;
 }) {
   const firstReady = tenants.find((tenant) => tenant.active_fact_version !== null);
+  const named = tenants.find((tenant) => tenant.slug === initialTenant);
   const [mode, setMode] = useState<PlaygroundMode>(fixedMode ?? "sandbox");
   const [channel, setChannel] = useState<TestChannel>("voice");
   const [choice, setChoice] = useState<CallChoice>({
-    tenant: firstReady?.slug ?? "",
+    tenant: (named ?? firstReady)?.slug ?? "",
     agentId: "",
     engine: options.defaults,
   });
+  // Chosen once, when the named business's employees first load; after that the first one is.
+  const wantedAgent = useRef(initialAgentId);
 
-  // Sandbox configuration
-  const [sandboxLang, setSandboxLang] = useState<SandboxLang>("te-IN");
-  const [sandboxLangMode, setSandboxLangMode] = useState<"STRICT" | "AUTO">("STRICT");
-  const [sandboxBrand, setSandboxBrand] = useState<string>(DEFAULT_PROMPTS["te-IN"].brand);
-  const [sandboxPersona, setSandboxPersona] = useState<string>(DEFAULT_PROMPTS["te-IN"].persona);
-  const [sandboxAbout, setSandboxAbout] = useState<string>(DEFAULT_PROMPTS["te-IN"].about);
-  const [sandboxPrompt, setSandboxPrompt] = useState<string>(DEFAULT_PROMPTS["te-IN"].prompt);
+  // Sandbox configuration: the test employee, built from a brief above or edited in the form.
+  const [employee, setEmployee] = useState<LabEmployee>(() => presetEmployee("te-IN"));
   const [sandboxDirty, setSandboxDirty] = useState(false);
-  const [sandboxItemsText, setSandboxItemsText] = useState<string>(DEFAULT_ITEMS_TEXT);
-  const [sandboxPoliciesText, setSandboxPoliciesText] = useState<string>(DEFAULT_POLICIES_TEXT);
+  // What a caller of the built employee might say, for the chat.
+  const [labQuestions, setLabQuestions] = useState<string[]>([]);
   const [sandboxPhone, setSandboxPhone] = useState<string>("");
+  const sandboxLang = employee.primary_language;
+  const sandboxLangMode = employee.language_mode;
 
   // Tenant simulator state
   const [agents, setAgents] = useState<TenantAgentSummary[]>([]);
@@ -219,8 +202,10 @@ export function LiveCall({
         if (!active) return;
         const list = Array.isArray(body.agents) ? body.agents : [];
         setAgents(list);
+        const wanted = list.find((agent) => agent.agent_id === wantedAgent.current);
+        wantedAgent.current = undefined;
         if (list.length > 0) {
-          applyAgentSettings(list[0]);
+          applyAgentSettings(wanted ?? list[0]);
         }
       })
       .catch(() => {
@@ -246,8 +231,13 @@ export function LiveCall({
       },
     }));
     setChatLang(sandboxLang);
-    setChatInput(firstSampleQuestion(sandboxLang));
   }, [mode, sandboxLang, sandboxLangMode]);
+
+  // The chat box starts with something a caller of this employee might say.
+  useEffect(() => {
+    if (mode !== "sandbox") return;
+    setChatInput(labQuestions[0] ?? firstSampleQuestion(sandboxLang));
+  }, [mode, sandboxLang, labQuestions]);
 
   useEffect(() => {
     if (phase !== "live") return;
@@ -281,20 +271,55 @@ export function LiveCall({
     ? (walletBalances[selectedTenant.tenant_id] ?? selectedTenant.wallet_balance_paise ?? 0)
     : 0;
 
-  const sandboxPayload = useMemo(
-    () => ({
-      brand_name: sandboxBrand.trim() || "Arohha Health Clinic",
-      persona_name: sandboxPersona.trim() || "Kavya",
-      primary_language: sandboxLang,
-      supported_languages: sandboxLangMode === "STRICT" ? [sandboxLang] : ["en-IN", "hi-IN", "te-IN"],
-      language_mode: sandboxLangMode,
-      about: sandboxAbout.trim(),
-      system_instructions: sandboxPrompt.trim(),
-      items_text: sandboxItemsText,
-      policies_text: sandboxPoliciesText,
-    }),
-    [sandboxBrand, sandboxPersona, sandboxLang, sandboxLangMode, sandboxAbout, sandboxPrompt, sandboxItemsText, sandboxPoliciesText],
+  const sandboxAgentCalls = employee.agent_role !== "INBOUND_RECEPTIONIST";
+  const sandboxPayload = useMemo(() => toSandboxPayload(employee), [employee]);
+
+  /** A change typed into the form. Once the form is edited, a language switch keeps the text. */
+  const edit = useCallback((patch: Partial<LabEmployee>) => {
+    setEmployee((current) => ({ ...current, ...patch }));
+    setSandboxDirty(true);
+  }, []);
+
+  /** Put a built, changed or kept employee in the form, with a voice of its gender. */
+  const applyEmployee = useCallback(
+    (next: LabEmployee, questions: string[]) => {
+      if (next.gender !== employee.gender) {
+        // Only Sarvam's standard voices are switched; a cloned or other engine's voice is the founder's pick.
+        setChoice((current) =>
+          (current.engine.tts_engine ?? "sarvam") === "sarvam"
+            ? {
+                ...current,
+                engine: { ...current.engine, voices: { ...current.engine.voices, ...STANDARD_VOICES[next.gender] } },
+              }
+            : current,
+        );
+      }
+      setEmployee(next);
+      setSandboxDirty(true);
+      setLabQuestions(questions);
+    },
+    [employee.gender],
   );
+
+  /** What the founder just heard, for the model to read when they ask for a change. */
+  const lastTest = useMemo<LastTest | null>(() => {
+    if (channel === "voice") {
+      const spoken = entries.filter((entry): entry is SpokenEntry => entry.speaker !== "system");
+      if (spoken.length === 0) return null;
+      return { label: `the browser call, ${clock(seconds)}`, text: testTranscript(spoken) };
+    }
+    const answered = exchanges.filter((exchange) => exchange.result);
+    if (answered.length === 0) return null;
+    return {
+      label: `the chat, ${answered.length} ${answered.length === 1 ? "question" : "questions"}`,
+      text: testTranscript(
+        answered.flatMap((exchange) => [
+          { speaker: "caller" as const, text: exchange.userText },
+          { speaker: "agent" as const, text: exchange.result?.spoken.map((part) => part.text).join(" ") ?? "" },
+        ]),
+      ),
+    };
+  }, [channel, entries, exchanges, seconds]);
 
   const hangUp = useCallback(() => void room.current?.disconnect(), []);
 
@@ -544,8 +569,16 @@ export function LiveCall({
   const canSendChat =
     !chatSending && Boolean(chatInput.trim()) && (mode === "sandbox" || Boolean(choice.tenant));
 
+  const chatSamples =
+    mode === "sandbox" && labQuestions.length > 0 && chatLang === sandboxLang
+      ? labQuestions.slice(0, 6)
+      : sampleQuestionsFor(chatLang);
+
   return (
     <div className="split">
+      {mode === "sandbox" ? (
+        <EmployeeBrief employee={employee} disabled={busy} lastTest={lastTest} onUse={applyEmployee} />
+      ) : null}
       <div className="panel">
         <div className="panel-head" style={{ flexWrap: "wrap", gap: 8 }}>
           <h2>
@@ -580,32 +613,42 @@ export function LiveCall({
         <div className="panel-body stack">
           {mode === "sandbox" ? (
             <div className="stack" style={{ paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
+              <div className="field">
+                <label htmlFor="sb-brand">Business name</label>
+                <input
+                  id="sb-brand"
+                  className="input"
+                  value={employee.brand_name}
+                  disabled={busy}
+                  onChange={(e) => edit({ brand_name: e.target.value })}
+                />
+              </div>
+
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="field">
-                  <label htmlFor="sb-brand">Business name</label>
-                  <input
-                    id="sb-brand"
-                    className="input"
-                    value={sandboxBrand}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setSandboxBrand(e.target.value);
-                      setSandboxDirty(true);
-                    }}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="sb-persona">Agent persona</label>
+                  <label htmlFor="sb-persona">Agent name</label>
                   <input
                     id="sb-persona"
                     className="input"
-                    value={sandboxPersona}
+                    value={employee.persona_name}
                     disabled={busy}
-                    onChange={(e) => {
-                      setSandboxPersona(e.target.value);
-                      setSandboxDirty(true);
-                    }}
+                    onChange={(e) => edit({ persona_name: e.target.value })}
                   />
+                </div>
+                <div className="field">
+                  <label htmlFor="sb-gender">Voice</label>
+                  <select
+                    id="sb-gender"
+                    className="select"
+                    value={employee.gender}
+                    disabled={busy}
+                    onChange={(e) =>
+                      applyEmployee({ ...employee, gender: e.target.value as LabEmployee["gender"] }, labQuestions)
+                    }
+                  >
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                  </select>
                 </div>
               </div>
 
@@ -618,15 +661,16 @@ export function LiveCall({
                     value={sandboxLang}
                     disabled={busy}
                     onChange={(e) => {
-                      const next = e.target.value as SandboxLang;
-                      setSandboxLang(next);
-                      if (!sandboxDirty) {
-                        const preset = DEFAULT_PROMPTS[next];
-                        setSandboxBrand(preset.brand);
-                        setSandboxPersona(preset.persona);
-                        setSandboxAbout(preset.about);
-                        setSandboxPrompt(preset.prompt);
-                      }
+                      const next = e.target.value as LabLanguage;
+                      setEmployee((current) =>
+                        sandboxDirty
+                          ? { ...current, primary_language: next }
+                          : {
+                              ...presetEmployee(next),
+                              agent_role: current.agent_role,
+                              language_mode: current.language_mode,
+                            },
+                      );
                     }}
                   >
                     <option value="te-IN">Telugu (తెలుగు, te-IN)</option>
@@ -641,7 +685,9 @@ export function LiveCall({
                     className="select"
                     value={sandboxLangMode}
                     disabled={busy}
-                    onChange={(e) => setSandboxLangMode(e.target.value as "STRICT" | "AUTO")}
+                    onChange={(e) =>
+                      setEmployee((current) => ({ ...current, language_mode: e.target.value as "STRICT" | "AUTO" }))
+                    }
                   >
                     <option value="STRICT">Strict (Lock to primary script)</option>
                     <option value="AUTO">Auto-Detect (Switch per turn)</option>
@@ -650,62 +696,154 @@ export function LiveCall({
               </div>
 
               <div className="field">
-                <label htmlFor="sb-about">About the business</label>
-                <input
-                  id="sb-about"
-                  className="input"
+                <label htmlFor="sb-who">Who the agent is</label>
+                <textarea
+                  id="sb-who"
+                  className="textarea"
+                  rows={3}
                   lang={sandboxLang}
-                  value={sandboxAbout}
+                  value={employee.persona_description}
                   disabled={busy}
-                  onChange={(e) => {
-                    setSandboxAbout(e.target.value);
-                    setSandboxDirty(true);
-                  }}
+                  onChange={(e) => edit({ persona_description: e.target.value })}
                 />
               </div>
 
               <div className="field">
-                <label htmlFor="sb-prompt">System instructions</label>
+                <label htmlFor="sb-role">Call type</label>
+                <select
+                  id="sb-role"
+                  className="select"
+                  value={employee.agent_role}
+                  disabled={busy}
+                  onChange={(e) => setEmployee((current) => ({ ...current, agent_role: e.target.value }))}
+                >
+                  {LAB_ROLES.map((role) => (
+                    <option key={role.value} value={role.value}>
+                      {role.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {sandboxAgentCalls ? (
+                <div className="field">
+                  <label htmlFor="sb-purpose">Why the agent is calling</label>
+                  <textarea
+                    id="sb-purpose"
+                    className="textarea"
+                    rows={2}
+                    lang={sandboxLang}
+                    value={employee.call_purpose}
+                    disabled={busy}
+                    onChange={(e) => edit({ call_purpose: e.target.value })}
+                  />
+                </div>
+              ) : null}
+
+              <div className="field">
+                <label htmlFor="sb-greeting">Opening line</label>
                 <textarea
-                  id="sb-prompt"
+                  id="sb-greeting"
                   className="textarea"
                   rows={2}
                   lang={sandboxLang}
-                  value={sandboxPrompt}
+                  value={employee.custom_greeting}
                   disabled={busy}
-                  onChange={(e) => {
-                    setSandboxPrompt(e.target.value);
-                    setSandboxDirty(true);
-                  }}
+                  placeholder="Empty: the standard greeting. Write {persona} and {brand} for the names."
+                  onChange={(e) => edit({ custom_greeting: e.target.value })}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="sb-about">About the business</label>
+                <textarea
+                  id="sb-about"
+                  className="textarea"
+                  rows={2}
+                  lang={sandboxLang}
+                  value={employee.about}
+                  disabled={busy}
+                  onChange={(e) => edit({ about: e.target.value })}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="sb-prompt">How it speaks and what it does</label>
+                <textarea
+                  id="sb-prompt"
+                  className="textarea"
+                  rows={5}
+                  lang={sandboxLang}
+                  value={employee.system_instructions}
+                  disabled={busy}
+                  onChange={(e) => edit({ system_instructions: e.target.value })}
                 />
               </div>
 
               <details>
                 <summary className="faint" style={{ cursor: "pointer", fontSize: 13 }}>
-                  Verified Services &amp; Policies (pipe-separated)
+                  Services, prices, offers, hours and address
                 </summary>
                 <div className="stack" style={{ marginTop: 8 }}>
                   <div className="field">
-                    <label htmlFor="sb-items">Items (`name | rupees | duration mins | synonyms`)</label>
+                    <label htmlFor="sb-items">Services (name | rupees or low-high | minutes | other names)</label>
                     <textarea
                       id="sb-items"
                       className="textarea mono"
-                      rows={3}
-                      value={sandboxItemsText}
+                      rows={4}
+                      value={employee.items_text}
                       disabled={busy}
-                      onChange={(e) => setSandboxItemsText(e.target.value)}
+                      onChange={(e) => edit({ items_text: e.target.value })}
                     />
                   </div>
                   <div className="field">
-                    <label htmlFor="sb-policies">Policies (`policy_key | yes/no`)</label>
+                    <label htmlFor="sb-offers">Offers, one per line</label>
+                    <textarea
+                      id="sb-offers"
+                      className="textarea"
+                      rows={2}
+                      value={employee.offers_text}
+                      disabled={busy}
+                      onChange={(e) => edit({ offers_text: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sb-policies">Yes or no facts (fact | yes or no)</label>
                     <textarea
                       id="sb-policies"
                       className="textarea mono"
-                      rows={2}
-                      value={sandboxPoliciesText}
+                      rows={3}
+                      value={employee.policies_text}
                       disabled={busy}
-                      onChange={(e) => setSandboxPoliciesText(e.target.value)}
+                      onChange={(e) => edit({ policies_text: e.target.value })}
                     />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sb-address">Address</label>
+                    <input
+                      id="sb-address"
+                      className="input"
+                      value={employee.address}
+                      disabled={busy}
+                      placeholder="Empty: the employee offers to find out"
+                      onChange={(e) => edit({ address: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sb-hours">Opening hours (days | times), one line per set of days</label>
+                    <textarea
+                      id="sb-hours"
+                      className="textarea mono"
+                      rows={3}
+                      value={employee.hours_text}
+                      disabled={busy}
+                      placeholder={"Mon-Sat | 09:00-20:00\nSun | 10:00-14:00"}
+                      onChange={(e) => edit({ hours_text: e.target.value })}
+                    />
+                    <small>
+                      A break: 10:00-13:00, 17:00-21:00. A day on no line is closed. Empty: calls use sample hours,
+                      09:30 to 20:00, Monday to Saturday.
+                    </small>
                   </div>
                 </div>
               </details>
@@ -748,9 +886,13 @@ export function LiveCall({
                 </div>
               ) : null}
               {selectedAgent ? (
-                <Notice tone="info">
-                  Active agent: <strong>{selectedAgent.name}</strong> ({selectedAgent.persona_name}) ·{" "}
+                <Notice tone={selectedAgent.is_active ? "info" : "warn"}>
+                  {selectedAgent.is_active ? "Testing" : "Testing a paused employee"}:{" "}
+                  <strong>{selectedAgent.persona_name}</strong> ({selectedAgent.name}) ·{" "}
                   {language(selectedAgent.primary_language)}
+                  {selectedAgent.is_active
+                    ? null
+                    : ". It takes no real calls until it is turned on, but every test here runs it."}
                 </Notice>
               ) : null}
               <label className="check">
@@ -909,8 +1051,10 @@ export function LiveCall({
                   ) : (
                     <>
                       <p>
-                        Use headphones, press Start call and allow the microphone. Sandbox mode lets you prototype
-                        prompts, Telugu/Hindi strict language locking, and custom items without any tenant wallet.
+                        Use headphones, press Start call and allow the microphone.{" "}
+                        {mode === "sandbox"
+                          ? "You talk to the employee described above. Nothing is charged to any business."
+                          : "You talk to the business's own employee."}
                       </p>
                       <p style={{ marginTop: 8 }}>
                         Switch to Chat + Play Audio anytime to test LLM responses and TTS voices over text without opening
@@ -962,7 +1106,7 @@ export function LiveCall({
             </div>
 
             <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-              {sampleQuestionsFor(chatLang).map((sample) => (
+              {chatSamples.map((sample) => (
                 <button
                   key={sample}
                   type="button"

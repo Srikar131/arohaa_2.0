@@ -203,11 +203,11 @@ export function CustomerPlayground({
     async (turnId: string, text: string, langCode: string) => {
       setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, audioLoading: true } : t)));
       try {
-        const speaker = activeAgent?.voice_config?.voices?.[langCode] ?? undefined;
+        // The employee's saved voice, looked up by Arohha (engine and voice stay on the server).
         const response = await fetch("/api/voice/preview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, language: langCode, speaker }),
+          body: JSON.stringify({ text, language: langCode, agent_id: activeAgent?.agent_id }),
         });
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
@@ -329,7 +329,15 @@ export function CustomerPlayground({
   };
   const voiceId = activeAgent?.voice_config?.voices?.[activeAgent.primary_language];
   const voiceStem = voiceId?.split(/[_-]/)[0];
-  const voiceName = voiceStem ? voiceStem.replace(/^./, (c) => c.toUpperCase()) : "Plan default";
+  // Sarvam voice ids start with the voice's name; other vendors' ids are codes.
+  const sarvamVoice = (activeAgent?.voice_config?.tts_engine ?? "sarvam").startsWith("sarvam");
+  const voiceName =
+    activeAgent?.voice_config?.voice_name ??
+    (!voiceStem
+      ? "Plan default"
+      : sarvamVoice
+        ? voiceStem.replace(/^./, (c) => c.toUpperCase())
+        : "Custom voice");
   const persona = activeAgent?.persona_name ?? "your employee";
 
   return (

@@ -39,6 +39,9 @@ class FakeStore:
             return None
         return [{"agent_id": str(CALL_ID), "name": "Receptionist", "primary_language": "te-IN"}]
 
+    async def agents(self) -> list[dict[str, Any]]:
+        return [{"agent_id": str(CALL_ID), "tenant": "arohha", "persona_name": "Sunny", "phone_lines": []}]
+
     async def tenant_detail(self, tenant_id: uuid.UUID) -> dict[str, Any] | None:
         if tenant_id != CALL_ID:
             return None
@@ -360,6 +363,12 @@ def test_tenant_agents_and_fleet_seed_pool_routes() -> None:
         assert ok.status_code == 200
         assert ok.json()["agents"][0]["primary_language"] == "te-IN"
         assert client.get("/admin/v1/tenants/missing/agents", headers=AUTH).status_code == 404
+
+        # The AI employees page lists every business's employees in one read.
+        assert client.get("/admin/v1/agents").status_code == 401
+        everyone = client.get("/admin/v1/agents", headers=AUTH)
+        assert everyone.status_code == 200
+        assert everyone.json()["agents"][0]["tenant"] == "arohha"
 
         seeded = client.post("/admin/v1/fleet/seed-pool", headers=AUTH)
         assert seeded.status_code == 201

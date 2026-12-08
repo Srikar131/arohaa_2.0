@@ -1200,6 +1200,65 @@ class AdminStore:
             out.append(item)
         return out
 
+    async def agents(self) -> list[dict[str, Any]]:
+        """Every business's AI employees, with the calls each one is set to take and has taken.
+
+        A call goes to the employee it names: its phone line's, the owner's forwarded calls', its
+        campaign's. One that names no employee goes to the business's default, picked the way the
+        worker picks it (apps/voice-orchestrator/tenant_facts.py, phone_calls.py): the most recently
+        changed active employee, a receptionist first for incoming calls.
+        """
+        pool = await self._get_pool()
+        records = await pool.fetch(
+            """
+            WITH ranked AS (
+                SELECT a.agent_id, a.tenant_id, a.name, a.role, a.persona_name, a.primary_language,
+                       a.supported_languages, a.voice_config, a.is_active, a.created_at, a.updated_at,
+                       row_number() OVER (
+                           PARTITION BY a.tenant_id
+                           ORDER BY a.is_active DESC, (a.role = 'INBOUND_RECEPTIONIST') DESC,
+                                    a.updated_at DESC, a.created_at DESC
+                       ) AS incoming_rank,
+                       row_number() OVER (
+                           PARTITION BY a.tenant_id
+                           ORDER BY a.is_active DESC, a.updated_at DESC, a.created_at DESC
+                       ) AS outgoing_rank
+                FROM tenant_agents AS a
+                WHERE a.deleted_at IS NULL
+            )
+            SELECT r.agent_id, r.name, r.role, r.persona_name, r.primary_language,
+                   r.supported_languages, r.voice_config, r.is_active, r.created_at, r.updated_at,
+                   (r.is_active AND r.incoming_rank = 1) AS default_incoming,
+                   (r.is_active AND r.outgoing_rank = 1) AS default_outgoing,
+                   t.tenant_id, t.slug AS tenant, t.spoken_brand_name AS tenant_name, t.account_status,
+                   COALESCE(t.forwarding_setup_method IS NOT NULL
+                            AND t.forwarding_agent_id = r.agent_id, FALSE) AS answers_forwarded,
+                   (SELECT f.version_number FROM tenant_fact_graphs AS f
+                     WHERE f.tenant_id = t.tenant_id AND f.status = 'ACTIVE') AS active_fact_version,
+                   ARRAY(SELECT n.e164_number FROM telecom_number_inventory AS n
+                          WHERE n.assigned_tenant_id = t.tenant_id AND n.assigned_agent_id = r.agent_id
+                            AND n.status = 'ACTIVE'
+                          ORDER BY n.e164_number) AS phone_lines,
+                   (SELECT count(*)::int FROM campaigns AS g
+                     WHERE g.tenant_id = t.tenant_id AND g.agent_id = r.agent_id
+                       AND NOT g.is_lead_inbox AND g.status IN ('SCHEDULED', 'RUNNING')) AS campaigns_running,
+                   s.calls_30d, s.last_call_at, s.reply_ms_30d
+            FROM ranked AS r
+            JOIN tenants AS t ON t.tenant_id = r.tenant_id
+            LEFT JOIN LATERAL (
+                SELECT count(*) FILTER (WHERE c.started_at >= now() - interval '30 days')::int AS calls_30d,
+                       max(c.started_at) AS last_call_at,
+                       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY c.p50_turn_latency_ms)
+                             FILTER (WHERE c.started_at >= now() - interval '30 days'))::int AS reply_ms_30d
+                FROM call_sessions AS c
+                WHERE c.tenant_id = r.tenant_id AND c.agent_id = r.agent_id
+            ) AS s ON TRUE
+            WHERE t.pii_erased_at IS NULL
+            ORDER BY t.spoken_brand_name, r.is_active DESC, r.persona_name, r.created_at
+            """
+        )
+        return [_row(record, ("voice_config",)) for record in records]
+
     async def leads(self, tenant: str | None, limit: int) -> list[dict[str, Any]]:
         """Leads newest first, with the call each led to and how long the person waited for it."""
         pool = await self._get_pool()

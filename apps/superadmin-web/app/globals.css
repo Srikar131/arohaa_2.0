@@ -369,6 +369,19 @@ textarea {
   font-weight: 620;
 }
 
+/* A titled part of a long form, such as a plan's voices or its call defaults. */
+.form-part {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.form-part > h3 {
+  font-size: 14px;
+  font-weight: 620;
+}
+
 .section-head a {
   font-weight: 550;
   text-decoration: underline;
@@ -1312,4 +1325,102 @@ audio.inline {
   .xray-steps li {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Voice lab: the test employee's brief */
+.brief-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .brief-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.brief-hearing {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.brief-hearing em {
+  color: var(--text);
+}
+
+.listening-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bad);
+  animation: listening 1.2s ease-in-out infinite;
+}
+
+@keyframes listening {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listening-dot {
+    animation: none;
+  }
+}
+
+.employee-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  font-size: 13px;
+}
+
+.employee-card strong {
+  font-weight: 620;
+}
+
+.missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.version-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.version-chips button {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.version-chips button[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.version-chips button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

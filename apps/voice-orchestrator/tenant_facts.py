@@ -8,6 +8,7 @@ import logging
 import re
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 import asyncpg
@@ -24,6 +25,7 @@ from call_session import (
 from engines import LLM_MODELS, TTS_ENGINES
 from pipeline.ambient_mixer import AMBIENT_PRESETS, clamp_ambient_volume, normalize_ambient_preset
 from pipeline.answer_templates import LANGUAGES, TemplateData
+from pipeline.employee_brief import DAYS, hours_rows, weekly_hours
 from voice_loop import TenantFacts
 
 from arohha_contracts.providers import (
@@ -242,11 +244,15 @@ async def load_tenant_facts(
     *,
     agent_id: uuid.UUID | None = None,
     prefer_role: str | None = None,
+    include_paused: bool = False,
 ) -> TenantFacts:
     """The active version for ``slug``.
 
     Only the platform role can look a tenant up by its slug. The fact list itself is read as
     the application role, inside the tenant's row-level-security scope.
+
+    A real call only goes to an active employee. A test (``include_paused``) runs the employee it
+    names even while it is paused, so an employee can be tried before it takes real calls.
     """
     platform = await asyncpg.connect(billing_database_url, timeout=10)
     try:
@@ -288,10 +294,11 @@ async def load_tenant_facts(
                         SELECT agent_id, role, persona_name, primary_language, supported_languages,
                                voice_config, system_instructions, tools_enabled, trigger_config
                         FROM tenant_agents
-                        WHERE agent_id = $1 AND is_active AND deleted_at IS NULL
+                        WHERE agent_id = $1 AND (is_active OR $2) AND deleted_at IS NULL
                         LIMIT 1
                         """,
                         agent_id,
+                        include_paused,
                     )
                 if agent_row is None:
                     agent_row = await connection.fetchrow(
@@ -396,6 +403,10 @@ async def load_tenant_facts(
     )
 
 
+# The Sandbox's sample clinic, for pages that send no address field of their own.
+_SAMPLE_ADDRESS = "Road No 12, Banjara Hills, Hyderabad 500034"
+
+
 def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
     """Compile an in-memory ``TenantFacts`` for Control Room Sandbox Playground (no DB required)."""
     brand = " ".join(str(payload.get("brand_name") or "Arohha Sandbox").split())[:120] or "Arohha Sandbox"
@@ -412,12 +423,16 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
         else "CONVERSATIONAL_GROUNDED"
     )
     disclose_ai = payload.get("disclose_ai_identity", True) is not False
-    custom_greeting = str(payload.get("custom_greeting") or "").strip() or None
+    custom_greeting = str(payload.get("custom_greeting") or "").strip()[:400] or None
+    raw_gender = str(payload.get("gender") or "").strip().lower()
+    gender = raw_gender if raw_gender in {"female", "male"} else None
     agent_role = (
-        str(payload.get("agent_role") or "INBOUND_RECEPTIONIST").strip().upper()
-        or "INBOUND_RECEPTIONIST"
+        str(payload.get("agent_role") or "INBOUND_RECEPTIONIST").strip().upper() or "INBOUND_RECEPTIONIST"
     )
     instructions = str(payload.get("system_instructions") or "").strip() or None
+    # Who the agent is, and why it is calling, in the owner's own words.
+    persona_description = str(payload.get("persona_description") or "").strip()[:800] or None
+    call_purpose = str(payload.get("call_purpose") or "").strip()[:800] or None
     about_raw = str(payload.get("about") or "").strip()
     if guardrail_mode == "CONVERSATIONAL_GROUNDED":
         about_lines = [line.strip() for line in (about_raw.splitlines() if about_raw else []) if line.strip()]
@@ -433,12 +448,11 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
     entity_price_map: dict[str, Any] = {}
     item_lexicon: dict[str, list[str]] = {}
     raw_items = payload.get("items_text")
+    # An empty box means no items. The sample item is only for pages that send no items field.
     item_lines = (
-        str(raw_items).splitlines()
-        if isinstance(raw_items, str) and raw_items.strip()
-        else [
-            "General Consultation | 500 | 30 | consultation, checkup",
-        ]
+        ["General Consultation | 500 | 30 | consultation, checkup"]
+        if raw_items is None
+        else str(raw_items).splitlines()
     )
     for idx, line in enumerate(item_lines, start=1):
         parts = [p.strip() for p in line.split("|")]
@@ -446,10 +460,21 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
         if not name:
             continue
         item_id = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")[:36] or f"ITEM_{idx}"
-        digits = re.sub(r"[^0-9]", "", parts[1] if len(parts) > 1 else "0")
-        price = int(digits) if digits else 0
+        price_text = parts[1] if len(parts) > 1 else ""
         syns = [s.strip() for s in (parts[3].split(",") if len(parts) > 3 else []) if s.strip()]
-        entry: dict[str, Any] = {"price_type": "FIXED", "negotiable": False, "exact": price}
+        # "1500-2500" or "1500 to 2500" is a range; anything else is one price.
+        span = re.fullmatch(r"\D*(\d+)\s*(?:-|to)\s*\D*(\d+)\D*", price_text.replace(",", ""))
+        entry: dict[str, Any]
+        if span is not None and int(span.group(1)) < int(span.group(2)):
+            entry = {
+                "price_type": "RANGE_REQUIRES_INSPECTION",
+                "negotiable": False,
+                "min": int(span.group(1)),
+                "max": int(span.group(2)),
+            }
+        else:
+            digits = re.sub(r"[^0-9]", "", price_text)
+            entry = {"price_type": "FIXED", "negotiable": False, "exact": int(digits) if digits else 0}
         if len(parts) > 2 and parts[2]:
             dur = re.sub(r"[^0-9]", "", parts[2])
             if dur:
@@ -459,7 +484,6 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
 
     policy_claim_map: dict[str, Any] = {"max_discount_pct": 0}
     fact_map: dict[str, Any] = {
-        "FACT.address": {"fact_type": "ADDRESS", "value": "Road No 12, Banjara Hills, Hyderabad 500034"},
         "FACT.callback_sla_minutes": {"fact_type": "DURATION_MINUTES", "value": 30},
         "FACT.say_discount_refusal_en": {
             "fact_type": "TEXT",
@@ -474,11 +498,23 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
             "value": "हमारा price सबके लिए fixed है, discount नहीं मिल सकता।",
         },
     }
+    raw_address = payload.get("address")
+    address = _SAMPLE_ADDRESS if raw_address is None else " ".join(str(raw_address).split())[:240]
+    if address:
+        fact_map["FACT.address"] = {"fact_type": "ADDRESS", "value": address}
+    raw_offers = payload.get("offers_text")
+    offers = [
+        " ".join(line.split())[:240]
+        for line in (str(raw_offers).splitlines() if isinstance(raw_offers, str) else [])
+        if line.strip()
+    ][:8]
+    if offers:
+        fact_map["FACT.active_offers"] = {"fact_type": "TEXT", "value": offers}
     raw_policies = payload.get("policies_text")
     policy_lines = (
-        str(raw_policies).splitlines()
-        if isinstance(raw_policies, str) and raw_policies.strip()
-        else ["parking_available | yes", "upi_accepted | yes"]
+        ["parking_available | yes", "upi_accepted | yes"]
+        if raw_policies is None
+        else str(raw_policies).splitlines()
     )
     for line in policy_lines:
         parts = [p.strip() for p in line.split("|")]
@@ -505,8 +541,7 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
             "value": f"जी हाँ, {topic} उपलब्ध है।" if val else f"जी नहीं, {topic} नहीं है।",
         }
 
-    schedule = {d: [["09:30", "20:00"]] for d in ("mon", "tue", "wed", "thu", "fri", "sat")}
-    schedule["sun"] = []
+    schedule = _sandbox_week(payload)
     maps_doc = {
         "fact_graph_id": str(uuid.uuid4()),
         "version_number": 1,
@@ -546,7 +581,7 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
         "- DISCOUNT_REFUSAL: when the caller asks for a lower price",
         "- ESCALATION: anything you cannot answer from this page",
     ]
-    return tenant_facts(
+    facts = tenant_facts(
         "sandbox",
         None,
         maps_doc,
@@ -559,7 +594,23 @@ def build_playground_facts(payload: Mapping[str, Any]) -> TenantFacts:
         agent_role=agent_role,
         disclose_ai_identity=disclose_ai,
         custom_greeting=custom_greeting,
+        agent_gender=gender,
     )
+    return replace(facts, persona_description=persona_description, call_purpose=call_purpose)
+
+
+def _sandbox_week(payload: Mapping[str, Any]) -> dict[str, list[list[str]]]:
+    """The opening hours the page gives, else the sample clinic's: 09:30 to 20:00, Monday to Saturday.
+
+    The page sends ranges with their days; a day in none of them is closed. With no hours at all
+    the sample week is used, because an empty week would tell callers the place never opens.
+    """
+    rows = hours_rows(payload.get("hours"))
+    if rows:
+        return weekly_hours(rows)
+    week: dict[str, list[list[str]]] = {day: [["09:30", "20:00"]] for day in DAYS}
+    week["sun"] = []
+    return week
 
 
 def engine_options_from_profile(

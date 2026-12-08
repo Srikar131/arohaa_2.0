@@ -2251,6 +2251,10 @@ class CustomerStore:
             "pace": 1.0,
             "barge_in": True,
         }
+        # A voice from the plan's list, picked by the route (plan_voices.default_voice_choice).
+        voice_choice = payload.get("voice_choice")
+        if isinstance(voice_choice, Mapping):
+            voice_cfg.update(voice_choice)
         tools_list = ["capture_lead_details", "book_appointment", "schedule_callback"]
 
         async with self._tenant_tx(tenant_id) as conn:

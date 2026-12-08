@@ -169,10 +169,6 @@ def build_grounded_business_brief(
     if isinstance(phone, str) and phone.strip():
         lines.append(f"Business Contact Phone: {phone.strip()}")
 
-    sla = data.fact("FACT.callback_sla_minutes", "DURATION_MINUTES")
-    if isinstance(sla, int) and not isinstance(sla, bool):
-        lines.append(f"Human Callback SLA: within {sla} minutes")
-
     about_lines = _extract_about_lines(prompt_prefix)
     if about_lines:
         lines.append("")
@@ -262,7 +258,7 @@ def build_grounded_business_brief(
             detail = f" ({en_say})" if isinstance(en_say, str) and en_say.strip() else ""
             policy_lines.append(f"- {label}: No{detail}")
         else:
-            policy_lines.append(f"- {label}: Not confirmed (offer team follow-up if asked)")
+            policy_lines.append(f"- {label}: Not confirmed (do not say yes or no; say you will confirm it)")
     if policy_lines:
         lines.append("")
         lines.append("VERIFIED POLICIES:")

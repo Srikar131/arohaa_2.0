@@ -80,9 +80,11 @@ export default async function FleetPage() {
               Lead calls go out between <span className="mono">09:00 and 21:00 IST</span> by default. Operator test runs, and service or transactional campaigns whose recipients agreed to be called, can run <span className="mono">24/7</span> from the business&apos;s page.
             </p>
             <p className="muted" style={{ margin: 0 }}>
-              <strong>Inbound SIP Calls:</strong> Set Plivo Origination URI to your Mumbai LiveKit SIP host port{" "}
-              <span className="mono">5060</span>, open UDP/TCP <span className="mono">5060</span> in GCP firewall, and set{" "}
-              <span className="mono">SIP_INBOUND_ALLOWED_CIDRS=13.52.9.0/25,18.214.109.128/25</span>. The voice worker auto-syncs the LiveKit inbound SIP trunk allowlist on startup.
+              <strong>Incoming calls:</strong> On Plivo, the inbound trunk&apos;s primary URI is this server&apos;s public
+              address, port <span className="mono">5060</span>. The cloud firewall rule{" "}
+              <span className="mono">arohha-plivo-sip</span> must admit Plivo&apos;s India and US ranges, because Plivo sends
+              incoming calls from the US ones. The voice worker puts the same ranges on the LiveKit inbound trunk when it
+              starts; set <span className="mono">SIP_INBOUND_ALLOWED_CIDRS</span> only to replace that list.
             </p>
           </div>
         </div>

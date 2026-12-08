@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { PlanVoiceMenu } from "@/components/plan-voice-menu";
 import { attempt, Badge, PageHead, Problem } from "@/components/ui";
 import {
   assignTenantPlan,
@@ -13,7 +14,7 @@ import {
   upsertBillingPlan,
 } from "@/lib/backend";
 import { dateTime, language, rupees } from "@/lib/format";
-import type { BillingPlan, LabOptions } from "@/lib/types";
+import type { BillingPlan, LabOptions, PlanVoiceMenuEntry } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Plans and voice" };
 export const dynamic = "force-dynamic";
@@ -30,6 +31,16 @@ const FALLBACK_EMOTIONS = [
   { id: "CALM_PROFESSIONAL", label: "Calm & Professional" },
   { id: "EMPATHETIC_SUPPORT", label: "Empathetic Support" },
 ];
+
+/** The plan's voice list from the form (components/plan-voice-menu.tsx); malformed means none. */
+function voiceMenuFrom(form: FormData): PlanVoiceMenuEntry[] {
+  try {
+    const parsed: unknown = JSON.parse(String(form.get("voice_menu") ?? "[]"));
+    return Array.isArray(parsed) ? (parsed as PlanVoiceMenuEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 async function savePlanAction(form: FormData) {
   "use server";
@@ -68,10 +79,11 @@ async function savePlanAction(form: FormData) {
       voice_profile: {
         tts_engine: String(form.get("voice_tts_engine") ?? "sarvam"),
         voices: {
-          "te-IN": String(form.get("voice_te_IN") ?? "kavitha_te_conversation").trim(),
-          "hi-IN": String(form.get("voice_hi_IN") ?? "simran_hi_conversation").trim(),
-          "en-IN": String(form.get("voice_en_IN") ?? "simran_en_conversation").trim(),
+          "te-IN": String(form.get("voice_te-IN") ?? "kavitha_te_conversation").trim(),
+          "hi-IN": String(form.get("voice_hi-IN") ?? "simran_hi_conversation").trim(),
+          "en-IN": String(form.get("voice_en-IN") ?? "simran_en_conversation").trim(),
         },
+        voice_menu: voiceMenuFrom(form),
         pace: Number(pace.toFixed(2)),
         emotion: String(form.get("voice_emotion") ?? "WARM_FRIENDLY"),
         llm_model: String(form.get("voice_llm_model") ?? "gemini-3.5-flash"),
@@ -159,7 +171,7 @@ export default async function PlansAndRateCardsPage({
     <>
       <PageHead
         title="Plans and voice"
-        lead="Each plan's price, and the one voice, model, speed and emotion it uses. Every business on a plan gets these settings."
+        lead="Each plan's price, the voices its businesses can pick, and its default voice, model, speed and emotion. Every business on a plan gets these settings."
       />
 
       {error ? (
@@ -175,7 +187,7 @@ export default async function PlansAndRateCardsPage({
 
       <section className="section">
         <div className="section-head">
-          <h2>{selectedPlan && edit ? `Edit plan: ${selectedPlan.display_name}` : "Add a plan and its voice"}</h2>
+          <h2>{selectedPlan ? `Edit plan: ${selectedPlan.display_name}` : "Add a plan"}</h2>
           {plans.length > 0 ? (
             <div className="row" style={{ gap: 6 }}>
               {plans.map((p) => (
@@ -259,6 +271,9 @@ export default async function PlansAndRateCardsPage({
                 defaultValue={selectedPlan?.max_concurrent_calls ?? 5}
                 className="input mono"
               />
+              {/* Kept as they are: the form has no field for them, and a save must not reset them. */}
+              <input type="hidden" name="included_minutes" value={selectedPlan?.included_minutes ?? 0} />
+              <input type="hidden" name="max_agents" value={selectedPlan?.max_agents ?? 3} />
             </div>
             <div className="field">
               <label htmlFor="signup_bonus_inr">Sign-up free credits (INR)</label>
@@ -277,238 +292,254 @@ export default async function PlansAndRateCardsPage({
               />
             </div>
           </div>
+          <p className="muted" style={{ fontSize: 13, marginTop: -6 }}>
+            To add a plan, give it a new plan slug and display name, then save.
+          </p>
 
-          <div className="filters">
-            <div className="field">
-              <label htmlFor="voice_llm_model">LLM Model (India)</label>
-              <select
-                id="voice_llm_model"
-                name="voice_llm_model"
-                className="select mono"
-                defaultValue={vp?.llm_model ?? "gemini-3.5-flash"}
-              >
-                {llmChoices.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_tts_engine">Voice engine</label>
-              <select
-                id="voice_tts_engine"
-                name="voice_tts_engine"
-                className="select"
-                defaultValue={vp?.tts_engine ?? "sarvam"}
-              >
-                {(lab?.tts_engines?.length
-                  ? lab.tts_engines
-                  : [
-                      { id: "sarvam", label: "Sarvam Bulbul v4 Flash", available: true },
-                      { id: "sarvam_v3", label: "Sarvam Bulbul v3 (Multilingual)", available: true },
-                      { id: "sarvam_clone", label: "Sarvam Cloned Voices", available: true },
-                      { id: "cartesia", label: "Cartesia Sonic", available: true },
-                      { id: "elevenlabs", label: "ElevenLabs (Clones & Multilingual)", available: true },
-                    ]
-                ).map((eng) => (
-                  <option key={eng.id} value={eng.id}>
-                    {eng.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_emotion">Emotion & Tone Style</label>
-              <select
-                id="voice_emotion"
-                name="voice_emotion"
-                className="select"
-                defaultValue={vp?.emotion ?? "WARM_FRIENDLY"}
-              >
-                {emotionChoices.map((em) => (
-                  <option key={em.id} value={em.id}>
-                    {em.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_pace">Speaking speed (0.75 to 1.35)</label>
-              <input
-                id="voice_pace"
-                name="voice_pace"
-                type="number"
-                step={0.05}
-                min={0.75}
-                max={1.35}
-                defaultValue={vp?.pace ?? 1.0}
-                className="input mono"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="voice_asr_model">Speech-to-Text</label>
-              <select
-                id="voice_asr_model"
-                name="voice_asr_model"
-                className="select mono"
-                defaultValue={vp?.asr_model ?? "saaras:v3-realtime"}
-              >
-                {asrChoices.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_asr_language">Listening language</label>
-              <select
-                id="voice_asr_language"
-                name="voice_asr_language"
-                className="select"
-                defaultValue={vp?.asr_language ?? "auto"}
-              >
-                {asrLangs.map((code) => (
-                  <option key={code} value={code}>
-                    {language(code)}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div id="plan-voices" className="form-part">
+            <PlanVoiceMenu
+              key={selectedPlan?.slug ?? "new"}
+              engines={lab?.tts_engines ?? []}
+              initial={vp?.voice_menu ?? []}
+            />
           </div>
 
-          <div className="filters">
-            {(["te-IN", "hi-IN", "en-IN"] as const).map((code) => {
-              const choices = voiceOptionsFor(lab, code);
-              const current = vp?.voices?.[code] ?? choices[0];
-              const list = current && !choices.includes(current) ? [current, ...choices] : choices;
-              return (
-                <div className="field" key={code}>
-                  <label htmlFor={`voice_${code}`}>{language(code)} Voice</label>
-                  <select
-                    id={`voice_${code}`}
-                    name={`voice_${code}`}
-                    className="select mono"
-                    defaultValue={current}
-                  >
-                    {list.map((v) => (
-                      <option key={v} value={v}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-            <div className="field">
-              <label htmlFor="voice_silence_ms">Silence window (ms)</label>
-              <input
-                id="voice_silence_ms"
-                name="voice_silence_ms"
-                type="number"
-                step={50}
-                min={200}
-                max={2000}
-                defaultValue={vp?.silence_ms ?? 500}
-                className="input mono"
-              />
+          <div className="form-part">
+            <h3>Default voice and call settings</h3>
+            <p className="muted" style={{ fontSize: 13 }}>
+              A new employee starts in the default voice for its language when that voice is on the list
+              above, and otherwise in a listed voice of its gender.
+            </p>
+            <div className="filters">
+              <div className="field">
+                <label htmlFor="voice_llm_model">LLM Model (India)</label>
+                <select
+                  id="voice_llm_model"
+                  name="voice_llm_model"
+                  className="select mono"
+                  defaultValue={vp?.llm_model ?? "gemini-3.5-flash"}
+                >
+                  {llmChoices.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_tts_engine">Default voice engine (India-hosted)</label>
+                <select
+                  id="voice_tts_engine"
+                  name="voice_tts_engine"
+                  className="select"
+                  defaultValue={vp?.tts_engine ?? "sarvam"}
+                >
+                  {(lab?.tts_engines?.length
+                    ? lab.tts_engines.filter((eng) => eng.india)
+                    : [
+                        { id: "sarvam", label: "Sarvam Bulbul v4 Flash", available: true },
+                        { id: "sarvam_v3", label: "Sarvam Bulbul v3 (Multilingual)", available: true },
+                        { id: "sarvam_clone", label: "Sarvam Cloned Voices", available: true },
+                      ]
+                  ).map((eng) => (
+                    <option key={eng.id} value={eng.id}>
+                      {eng.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_emotion">Emotion & Tone Style</label>
+                <select
+                  id="voice_emotion"
+                  name="voice_emotion"
+                  className="select"
+                  defaultValue={vp?.emotion ?? "WARM_FRIENDLY"}
+                >
+                  {emotionChoices.map((em) => (
+                    <option key={em.id} value={em.id}>
+                      {em.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_pace">Speaking speed (0.75 to 1.35)</label>
+                <input
+                  id="voice_pace"
+                  name="voice_pace"
+                  type="number"
+                  step={0.05}
+                  min={0.75}
+                  max={1.35}
+                  defaultValue={vp?.pace ?? 1.0}
+                  className="input mono"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="voice_asr_model">Speech-to-Text</label>
+                <select
+                  id="voice_asr_model"
+                  name="voice_asr_model"
+                  className="select mono"
+                  defaultValue={vp?.asr_model ?? "saaras:v3-realtime"}
+                >
+                  {asrChoices.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_asr_language">Listening language</label>
+                <select
+                  id="voice_asr_language"
+                  name="voice_asr_language"
+                  className="select"
+                  defaultValue={vp?.asr_language ?? "auto"}
+                >
+                  {asrLangs.map((code) => (
+                    <option key={code} value={code}>
+                      {language(code)}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="field">
-              <label htmlFor="voice_barge_in">Caller interruption</label>
-              <select
-                id="voice_barge_in"
-                name="voice_barge_in"
-                className="select"
-                defaultValue={vp?.barge_in === false ? "false" : "true"}
-              >
-                <option value="true">Enabled</option>
-                <option value="false">Disabled</option>
-              </select>
+
+            <div className="filters">
+              {(["te-IN", "hi-IN", "en-IN"] as const).map((code) => {
+                const choices = voiceOptionsFor(lab, code);
+                const current = vp?.voices?.[code] ?? choices[0];
+                const list = current && !choices.includes(current) ? [current, ...choices] : choices;
+                return (
+                  <div className="field" key={code}>
+                    <label htmlFor={`voice_${code}`}>Default {language(code)} voice</label>
+                    <select
+                      id={`voice_${code}`}
+                      name={`voice_${code}`}
+                      className="select mono"
+                      defaultValue={current}
+                    >
+                      {list.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+              <div className="field">
+                <label htmlFor="voice_silence_ms">Silence window (ms)</label>
+                <input
+                  id="voice_silence_ms"
+                  name="voice_silence_ms"
+                  type="number"
+                  step={50}
+                  min={200}
+                  max={2000}
+                  defaultValue={vp?.silence_ms ?? 500}
+                  className="input mono"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="voice_barge_in">Caller interruption</label>
+                <select
+                  id="voice_barge_in"
+                  name="voice_barge_in"
+                  className="select"
+                  defaultValue={vp?.barge_in === false ? "false" : "true"}
+                >
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_adaptive_turns">Adaptive turn ending (Telugu / Hindi)</label>
+                <select
+                  id="voice_adaptive_turns"
+                  name="voice_adaptive_turns"
+                  className="select"
+                  defaultValue={vp?.adaptive_turns === true ? "true" : "false"}
+                >
+                  <option value="false">Off: fixed silence window</option>
+                  <option value="true">On: shorter after a finished question, longer mid-thought</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_unified_voice">Single-Voice Multilingual Lock</label>
+                <select
+                  id="voice_unified_voice"
+                  name="voice_unified_voice"
+                  className="select"
+                  defaultValue={vp?.unified_voice ? "true" : "false"}
+                >
+                  <option value="false">Off: separate voice per language</option>
+                  <option value="true">On: keep primary voice across te/hi/en</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_ambient_sound">Background sound</label>
+                <select
+                  id="voice_ambient_sound"
+                  name="voice_ambient_sound"
+                  className="select"
+                  defaultValue={vp?.ambient_sound ?? "NONE"}
+                >
+                  <option value="NONE">Silent (No Background)</option>
+                  <option value="OFFICE_AMBIENCE">Soft office room tone</option>
+                  <option value="OFFICE_TYPING">Office + Subtle Typing</option>
+                  <option value="CALL_CENTER_SOFT">Gentle workspace hum</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_ambient_volume">Background volume (0 to 0.25)</label>
+                <input
+                  id="voice_ambient_volume"
+                  name="voice_ambient_volume"
+                  type="number"
+                  step={0.02}
+                  min={0}
+                  max={0.25}
+                  defaultValue={vp?.ambient_volume ?? 0.08}
+                  className="input mono"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="voice_call_mode">Call architecture</label>
+                <select
+                  id="voice_call_mode"
+                  name="voice_call_mode"
+                  className="select"
+                  defaultValue={vp?.call_mode ?? "PIPELINE"}
+                >
+                  <option value="PIPELINE">Pipeline (Sarvam ASR + LLM + TTS)</option>
+                  <option value="GEMINI_LIVE">Vertex Gemini Live Native Audio (asia-south1)</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="voice_gemini_live_voice">Gemini Live HD voice</label>
+                <select
+                  id="voice_gemini_live_voice"
+                  name="voice_gemini_live_voice"
+                  className="select"
+                  defaultValue={vp?.gemini_live_voice ?? "Aoede"}
+                >
+                  {["Aoede", "Kore", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Zephyr"].map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="field">
-              <label htmlFor="voice_adaptive_turns">Adaptive turn ending (Telugu / Hindi)</label>
-              <select
-                id="voice_adaptive_turns"
-                name="voice_adaptive_turns"
-                className="select"
-                defaultValue={vp?.adaptive_turns === true ? "true" : "false"}
-              >
-                <option value="false">Off: fixed silence window</option>
-                <option value="true">On: shorter after a finished question, longer mid-thought</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_unified_voice">Single-Voice Multilingual Lock</label>
-              <select
-                id="voice_unified_voice"
-                name="voice_unified_voice"
-                className="select"
-                defaultValue={vp?.unified_voice ? "true" : "false"}
-              >
-                <option value="false">Off: separate voice per language</option>
-                <option value="true">On: keep primary voice across te/hi/en</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_ambient_sound">Background sound</label>
-              <select
-                id="voice_ambient_sound"
-                name="voice_ambient_sound"
-                className="select"
-                defaultValue={vp?.ambient_sound ?? "NONE"}
-              >
-                <option value="NONE">Silent (No Background)</option>
-                <option value="OFFICE_AMBIENCE">Soft office room tone</option>
-                <option value="OFFICE_TYPING">Office + Subtle Typing</option>
-                <option value="CALL_CENTER_SOFT">Gentle workspace hum</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_ambient_volume">Background volume (0 to 0.25)</label>
-              <input
-                id="voice_ambient_volume"
-                name="voice_ambient_volume"
-                type="number"
-                step={0.02}
-                min={0}
-                max={0.25}
-                defaultValue={vp?.ambient_volume ?? 0.08}
-                className="input mono"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="voice_call_mode">Call architecture</label>
-              <select
-                id="voice_call_mode"
-                name="voice_call_mode"
-                className="select"
-                defaultValue={vp?.call_mode ?? "PIPELINE"}
-              >
-                <option value="PIPELINE">Pipeline (Sarvam ASR + LLM + TTS)</option>
-                <option value="GEMINI_LIVE">Vertex Gemini Live Native Audio (asia-south1)</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="voice_gemini_live_voice">Gemini Live HD voice</label>
-              <select
-                id="voice_gemini_live_voice"
-                name="voice_gemini_live_voice"
-                className="select"
-                defaultValue={vp?.gemini_live_voice ?? "Aoede"}
-              >
-                {["Aoede", "Kore", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Zephyr"].map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field" style={{ justifyContent: "flex-end" }}>
-              <button className="btn btn-primary" type="submit">
-                Save Plan & Release Voice Profile
-              </button>
-            </div>
+          </div>
+          <div className="row">
+            <button className="btn btn-primary" type="submit">
+              Save plan and its voices
+            </button>
           </div>
         </form>
       </section>
@@ -585,6 +616,12 @@ export default async function PlansAndRateCardsPage({
                       </div>
                     </td>
                     <td className="mono" style={{ fontSize: 12 }}>
+                      <div className="muted">
+                        {p.voice_profile?.voice_menu?.length
+                          ? `${p.voice_profile.voice_menu.length} voices to pick from`
+                          : "Default Sarvam list"}{" "}
+                        <Link href={`/plans?edit=${encodeURIComponent(p.slug)}#plan-voices`}>Choose voices</Link>
+                      </div>
                       <div>te: {p.voice_profile?.voices?.["te-IN"] ?? "not set"}</div>
                       <div>hi: {p.voice_profile?.voices?.["hi-IN"] ?? "not set"}</div>
                       <div>en: {p.voice_profile?.voices?.["en-IN"] ?? "not set"}</div>

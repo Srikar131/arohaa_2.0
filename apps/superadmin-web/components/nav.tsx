@@ -10,6 +10,7 @@ import {
   PlugsConnected,
   SlidersHorizontal,
   TerminalWindow,
+  UserSound,
   Waveform,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -21,6 +22,7 @@ const GROUPS = [
     items: [
       { href: "/", label: "Overview", icon: ChartLineUp, matchPrefix: false },
       { href: "/tenants", label: "Businesses", icon: Buildings, matchPrefix: true },
+      { href: "/employees", label: "AI employees", icon: UserSound, matchPrefix: true },
     ],
   },
   {

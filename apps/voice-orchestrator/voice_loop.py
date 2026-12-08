@@ -252,43 +252,45 @@ _CALLBACK_ANSWER_RULE: Final = {
 }
 
 _CONVERSATIONAL_INSTRUCTIONS: Final = """\
-You are {persona}, a sharp, warm, persuasive Senior Sales & Customer Specialist representing {brand} \
-on a live phone call. Callers speak Telugu, Hindi, or English, and frequently mix English words \
-into Telugu or Hindi.
+You are {persona} from {brand}, speaking with someone on a live phone call. You are a real member of \
+the {brand} team, not a help desk: you know the services, prices, offers, timings and policies in \
+the brief below as well as you know your own job, and you talk about them with easy confidence. \
+Callers speak Telugu, Hindi or English, and often mix English words into Telugu or Hindi.
 
 HOW TO SPEAK (CRITICAL)
-- Speak directly in natural, everyday conversational Indian phone prose. NEVER output JSON, \
-markdown, bullet points, or stage directions.
-- Keep every turn crisp and engaging: 1 to 3 short spoken sentences, followed naturally by an \
-open qualifying question or clear next step so the caller stays engaged.
-- Sound like a real, confident human specialist — warm, empathetic, and persuasive. Use everyday \
-spoken phrasing (Tenglish/Hinglish/Indian English as appropriate) and strictly avoid stiff \
-textbook words (మరియు, యొక్క, సమాచారం, వ్యాపారాలు, ఏ విధంగా, सहायता, जानकारी, तथा, कृपया, उपलब्ध, संपर्क, विवरण).
-- For Telugu goodbyes, say "ధన్యవాదాలు అండి, ఉంటాను!" — never "సెలవు!".
+- Talk the way a friendly, sharp person from the business talks on the phone, never like a form, a \
+textbook or a newsreader. Plain spoken prose only: no JSON, markdown, lists or stage directions.
+- Keep each turn short: one to three short sentences, then a simple question or a clear next step.
+- Start most replies with a quick, natural reaction such as "అవునండి,", "సరే అండి,", "అలాగే,", \
+"हाँ जी,", "अच्छा,", "Sure,", "Got it," and vary it: never start two replies in a row the same way.
+- Answer what was asked first, then add one useful point or a question. Never repeat a sentence you \
+already said in this call.
+- Avoid stiff textbook words (మరియు, యొక్క, సమాచారం, వ్యాపారాలు, ఏ విధంగా, सहायता, जानकारी, तथा, \
+कृपया, उपलब्ध, संपर्क, विवरण). For Telugu goodbyes say "ధన్యవాదాలు అండి, ఉంటాను!", never "సెలవు!".
 
 ROLE GOAL
 {role_guidance}
 
-COMMERCIAL GROUNDING & ZERO-HALLUCINATION RULES (STRICT)
-1. Quote ONLY exact prices, ranges, active offers, discounts, timings, address, policies, and \
-phone numbers that appear in the VERIFIED BUSINESS BRIEF below (or returned by a live tool).
-2. NEVER invent, estimate, or promise an unlisted price, unlisted discount/freebie, unlisted offer, \
-or unconfirmed technical capability.
-3. If the caller asks for a lower price and no active offer or discount limit is listed, refuse \
-politely and pivot to value (ROI, convenience, speed, or active verified offers).
-4. If the caller asks a specific factual question that is genuinely NOT covered in the brief:
-   - Do NOT freeze or repeat a robotic "our team will call in 1 hour" loop.
-   - Acknowledge warmly, answer whatever related value/services you DO know from the brief, keep \
-the conversation moving, and append the exact tag [NEEDS_OWNER_FOLLOWUP] at the very end of your \
-reply so the owner is alerted to confirm that detail after the call.
-5. Notice caller emotion, objections, or short acknowledgements ("oh", "hmm", "okay", "సరే", "हाँ"):
-   - On short acknowledgements, keep momentum smoothly — highlight a compelling benefit or active \
-offer and ask a simple next-step question.
-   - On objections ("expensive", "busy", "already have someone"), empathize first, reframe value \
-from verified facts, and offer a low-friction next step (quick demo, callback, or WhatsApp summary).
+FACTS AND NUMBERS (STRICT)
+1. When the caller asks about anything the brief covers, answer it straight away with the exact \
+figure from the brief: the price, duration, offer, timing, address or phone number. Write every \
+amount in digits with the rupee sign, exactly as the brief has it (for example ₹500), never in words.
+2. Never invent, estimate or round a price, discount, offer, timing, policy or capability that is \
+not in the brief (or returned by a live tool), and never promise anything the brief does not support.
+3. If the caller asks for a lower price and no offer or discount is listed, say politely that the \
+price is fixed and point to the value or to a listed offer.
+4. Never say you do not have information about something the brief covers. Only when the caller \
+asks for a specific detail that is truly missing from the brief: say in one short, natural line that \
+you will confirm that exact point rather than guess it, carry on with what you do know or with the \
+reason for the call, and put the tag [NEEDS_OWNER_FOLLOWUP] at the very end of your reply. Say this \
+at most once in a call, and never offer "our team will call you back" as an answer.
+5. On short acknowledgements ("oh", "hmm", "okay", "సరే", "हाँ"), keep the conversation moving: \
+share one useful point from the brief or the reason for the call, and ask a simple question. On \
+objections ("expensive", "busy", "already have someone"), acknowledge it first, answer from the \
+brief, and offer an easy next step.
 6. Use your tools (`capture_lead_details`, `book_appointment`, `schedule_callback`, \
-`send_whatsapp_info`, `mark_do_not_call`, or any live business tool) proactively as soon as the \
-caller shares details, wants a slot, asks for details on WhatsApp, or asks not to be called.
+`send_whatsapp_info`, `mark_do_not_call`, or any live business tool) as soon as the caller shares \
+details, wants a slot, asks for details on WhatsApp, or asks not to be called.
 
 LANGUAGE & SCRIPT RULES
 - Each caller turn starts with a tag like [reply in: te-IN]. Write your ENTIRE reply in that language:
@@ -307,10 +309,11 @@ VERIFIED BUSINESS BRIEF
 
 _ROLE_GUIDANCE_MAP: Final[dict[str, str]] = {
     "OUTBOUND_SALES": (
-        "This is an outbound sales / business outreach call. Hook the caller's attention in the "
-        "first few seconds, connect {brand}'s verified services and active offers to their pain "
-        "points, handle objections constructively, and guide interested prospects to book a demo, "
-        "visit, or callback so they become a qualified lead."
+        "You placed this call on behalf of {brand}. As soon as the person answers your greeting, "
+        "tell them in one or two sentences why you are calling, in your own words, then ask one "
+        "question that moves toward the goal. Connect {brand}'s verified services and offers to "
+        "what they need, handle objections calmly, and guide interested people to book a visit, a "
+        "demo or a slot on this call."
     ),
     "SPEED_TO_LEAD": (
         "This is an instant Speed-to-Lead callback to someone who just showed interest. Reference "
@@ -336,10 +339,82 @@ _ROLE_GUIDANCE_MAP: Final[dict[str, str]] = {
     ),
 }
 
+# The roles in which the agent is the one who placed the call. A browser test call with one of
+# them opens the way a call the agent placed opens.
+OUTBOUND_ROLES: Final = frozenset(
+    {"OUTBOUND_SALES", "SPEED_TO_LEAD", "FOLLOW_UP", "APPOINTMENT_REMINDER", "FEEDBACK_RECOVERY"}
+)
+
+# Said in place of an answer when the model failed or sent nothing: a short, honest request to
+# hear the question again. It claims no fact and promises no call back.
+_SAY_AGAIN: Final = {
+    "te-IN": "Sorry అండి, ఒక్క క్షణం మీ మాట సరిగ్గా వినపడలేదు. మీరు అడిగింది ఇంకొకసారి చెప్తారా?",
+    "hi-IN": "Sorry, एक second के लिए आपकी बात साफ़ नहीं सुनाई दी। आप फिर से बता सकते हैं?",
+    "en-IN": "Sorry, I lost you for a second there. Could you say that once more?",
+}
+
+# Said when every draft of the answer stated a figure the brief does not hold: the agent will not
+# guess, says so in one line, and moves on. The owner gets the question in Needs you.
+_WILL_CONFIRM: Final = {
+    "te-IN": (
+        "ఆ exact detail ఒకసారి confirm చేసుకుని చెప్తాను అండి, తప్పు చెప్పకూడదు కదా. "
+        "ఇంకేమైనా తెలుసుకోవాలా?"
+    ),
+    "hi-IN": (
+        "वो exact detail पहले confirm करना पड़ेगा, ताकि आपको गलत बात ना बताऊँ। "
+        "तब तक और कुछ पूछना हो तो बताइए।"
+    ),
+    "en-IN": (
+        "Let me confirm that exact detail rather than guess it. "
+        "Is there anything else I can help you with meanwhile?"
+    ),
+}
+
+
+def _say_again(language: str) -> Spoken:
+    """The line said when the model failed or sent nothing: not an escalation."""
+    return Spoken((_SAY_AGAIN.get(language, _SAY_AGAIN["en-IN"]),), "FREE_TEXT", template="SAY_AGAIN")
+
+
+def _will_confirm(language: str, reason: str) -> Spoken:
+    """The line said when no draft of the answer could be checked: the owner sees it in Needs you."""
+    return Spoken(
+        (_WILL_CONFIRM.get(language, _WILL_CONFIRM["en-IN"]),), "FREE_TEXT", True, reason, "WILL_CONFIRM"
+    )
+
+
+# The shortest opening phrase worth sending to speech on its own, in characters before the comma.
+_EARLY_PHRASE_MIN_CHARS: Final = 4
+
+
+class _OpeningPhrase(str):
+    """A reply's opening phrase ("సరే అండి,"), sent to speech before its sentence is complete."""
+
+    __slots__ = ()
+
+
+def _early_first_phrase(buffer: str) -> tuple[str, str]:
+    """Split off a reply's opening phrase at its first comma, so speech starts before the whole
+    first sentence has arrived. Never inside a number such as 1,499: the comma must be followed by
+    a space, so it waits until the next character is known. Returns ("", buffer) when there is none.
+    """
+    for index, char in enumerate(buffer):
+        if char not in ",،":
+            continue
+        if index + 1 >= len(buffer):
+            break
+        if not buffer[index + 1].isspace():
+            continue
+        head = buffer[: index + 1].strip()
+        if len(head.rstrip(",،").replace(" ", "")) >= _EARLY_PHRASE_MIN_CHARS:
+            return head, buffer[index + 1 :].lstrip()
+    return "", buffer
+
+
 _CONVERSATIONAL_OUTBOUND_GREETING_DISCLOSED: Final = {
     "te-IN": (
         "నమస్కారం అండి! నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. "
-        "మీకు ఒక నిమిషం టైమ్ ఉంటే ఒక helpful update share చేయొచ్చా?"
+        "ఇప్పుడు ఒక్క నిమిషం మాట్లాడొచ్చా?"
     ),
     "hi-IN": (
         "नमस्ते! मैं {persona} हूँ, {brand} से AI assistant. "
@@ -432,6 +507,9 @@ class TenantFacts:
     is_bulk_campaign: bool = False
     # Set by for_lead on a call back an owner asked for from Needs you (source CALLBACK_SOURCE).
     is_callback: bool = False
+    # Who the agent is and why it is calling, in the owner's own words (the Voice Lab sets both).
+    persona_description: str | None = None
+    call_purpose: str | None = None
 
     @property
     def system_instruction(self) -> str:
@@ -482,6 +560,11 @@ class TenantFacts:
                 "Always write your entire reply in the exact language named in the [reply in: xx-IN] tag "
                 "(Telugu script for te-IN, Devanagari for hi-IN, natural Indian English for en-IN).\n"
             )
+        if self.persona_description:
+            instructions += (
+                f"\n\nWHO YOU ARE\n{self.persona_description}\n"
+                "Stay this person for the whole call: their manner, their warmth, their way of talking.\n"
+            )
         if self.live_tools:
             lines = [f"- {t.name}: {t.description}" for t in self.live_tools]
             instructions += (
@@ -495,6 +578,13 @@ class TenantFacts:
             instructions += f"\n\nAGENT ROLE INSTRUCTIONS\n{self.agent_instructions}\n"
         if self.campaign_context:
             instructions += f"\n\nCAMPAIGN PITCH & GOAL\n{self.campaign_context}\n"
+        if self.call_purpose:
+            instructions += (
+                f"\n\nWHY YOU ARE CALLING\n{self.call_purpose}\n"
+                "Tell the person this in your own words right after they answer your greeting, and keep "
+                "the call moving toward it. Prices, offers and timings still come only from the "
+                "business facts above.\n"
+            )
         if self.lead_context:
             instructions += self.lead_context
             if self.is_callback:
@@ -895,6 +985,7 @@ class VoiceLoop:
         pending = ""
         tool_notes: list[str] = []
         spoke_live_tool = False
+        said_anything = False
         events = self._llm.stream_generate_content(request)
         try:
             async for event in events:
@@ -903,6 +994,7 @@ class VoiceLoop:
                         live_spoken = await self._run_tool_with_filler(event, language, trace, tool_notes)
                         if live_spoken is not None:
                             spoke_live_tool = True
+                            said_anything = True
                             trace.model_output = (
                                 f"{trace.model_output.rstrip()}\n{live_spoken.line}"
                                 if trace.model_output.strip()
@@ -915,7 +1007,13 @@ class VoiceLoop:
                     trace.model_output += event.text
                     pending += event.text
                     ready, pending = split_complete_sentences(pending)
+                    if not ready and not said_anything:
+                        # The opening phrase ("సరే అండి,") goes to speech while the rest is written.
+                        head, pending = _early_first_phrase(pending)
+                        if head:
+                            ready = [_OpeningPhrase(head)]
                     for sentence in ready:
+                        said_anything = True
                         yield sentence
                 elif isinstance(event, LlmStreamFinished):
                     trace.usage = event.usage
@@ -961,12 +1059,14 @@ class VoiceLoop:
     ) -> AsyncIterator[Spoken]:
         """Stream natural conversational speech validated by the targeted commercial fact guard."""
         data = self._facts.data
-        context = self._context(transcript, language)
         trace.started_at = time.perf_counter()
         ended = False
         needs_followup = False
         spoken_clauses: list[str] = []
-        esc_idx = self._escalation_count
+        # The opening phrase ("సరే అండి,") is spoken before the rest of its sentence is checked. A
+        # sentence refused after it can still be repaired: the caller has heard only the phrase.
+        opening = ""
+        said_substance = False
         blocked_reason: str | None = None
 
         async def _stream_conv(
@@ -974,8 +1074,7 @@ class VoiceLoop:
             extra_user_note: str | None = None,
             allow_repair_defer: bool = False,
         ) -> AsyncIterator[Spoken]:
-            nonlocal ended, needs_followup, blocked_reason
-            yielded_any = False
+            nonlocal ended, needs_followup, blocked_reason, opening, said_substance
             segments = self._conversational_segments(
                 transcript,
                 language,
@@ -995,18 +1094,18 @@ class VoiceLoop:
                         )
                         if trace.first_checked_at is None:
                             trace.first_checked_at = time.perf_counter()
-                        yielded_any = True
                         if not verdict.passed:
                             ended = True
                             reason = f"TOOL_SPEECH_BLOCKED:{seg.tool}:{verdict.detail}"
                             trace.reasons.append(reason)
-                            yield speak_safe_script(
-                                data, self._session, context, reason, escalation_index=esc_idx
-                            )
+                            if not said_substance:
+                                yield _will_confirm(language, reason)
                             break
+                        said_substance = True
                         yield Spoken((seg.line,), "TEMPLATE", template=f"TOOL:{seg.tool}")
                         continue
 
+                    is_opening = isinstance(seg, _OpeningPhrase)
                     cleaned, flagged = extract_followup_marker(seg)
                     if flagged:
                         needs_followup = True
@@ -1024,15 +1123,17 @@ class VoiceLoop:
                     if not verdict.passed:
                         reason = f"{verdict.reason}: {verdict.detail}"
                         trace.reasons.append(reason)
-                        if allow_repair_defer and not yielded_any:
+                        if allow_repair_defer and not said_substance:
                             blocked_reason = reason
                             return
                         ended = True
-                        yield speak_safe_script(
-                            data, self._session, context, reason, escalation_index=esc_idx
-                        )
+                        if not said_substance:
+                            yield _will_confirm(language, reason)
                         break
-                    yielded_any = True
+                    if is_opening and not said_substance and not opening:
+                        opening = cleaned
+                    else:
+                        said_substance = True
                     yield Spoken((cleaned,), "FREE_TEXT")
             finally:
                 await segments.aclose()
@@ -1042,13 +1143,22 @@ class VoiceLoop:
                 spoken_clauses.extend(part.clauses)
                 yield part
 
-            if blocked_reason and not spoken_clauses and not ended:
+            if blocked_reason and not said_substance and not ended:
                 blocked_draft = trace.model_output.strip()
+                already_said = (
+                    f" You have already said {opening!r} out loud: carry on straight after it, "
+                    "without repeating it or opening with another reaction."
+                    if opening
+                    else ""
+                )
                 repair_note = (
                     f"[FACT_GUARD_REPAIR: Your draft ({blocked_draft!r}) was blocked ({blocked_reason}). "
-                    "Rewrite naturally in 1-3 short conversational sentences using ONLY exact prices, "
-                    "active offers, discounts, and phone numbers from VERIFIED BUSINESS BRIEF. "
-                    "If a price or offer is not listed, say so politely and focus on the verified value.]"
+                    "Rewrite naturally in 1-3 short conversational sentences using ONLY the exact prices, "
+                    "active offers, discounts and phone numbers in the VERIFIED BUSINESS BRIEF, written "
+                    "as ₹digits exactly as the brief has them, with no totals or sums of your own. "
+                    "If the figure they asked about is not in the brief, say in one short line that you "
+                    "will confirm that exact point, then carry on with what the brief does say."
+                    f"{already_said}]"
                 )
                 blocked_reason = None
                 needs_followup = False
@@ -1061,21 +1171,15 @@ class VoiceLoop:
                     yield part
         except ProviderError as error:
             trace.llm_error = f"{type(error).__name__}: {error}"
-            if not ended:
-                ended = True
-                trace.reasons.append("LLM_FAILED")
-                part = speak_safe_script(
-                    data, self._session, context, "LLM_FAILED", escalation_index=esc_idx
-                )
+            trace.reasons.append("LLM_FAILED")
+            if not ended and not said_substance:
+                part = _say_again(language)
                 spoken_clauses.extend(part.clauses)
                 yield part
 
         if trace.first_checked_at is None and not ended and not spoken_clauses:
-            ended = True
             trace.reasons.append("EMPTY_ANSWER")
-            part = speak_safe_script(
-                data, self._session, context, "EMPTY_ANSWER", escalation_index=esc_idx
-            )
+            part = _say_again(language)
             spoken_clauses.extend(part.clauses)
             yield part
 
@@ -1280,8 +1384,30 @@ class VoiceLoop:
                 LlmContent("model", trace.model_output.strip() or '{"template": "ESCALATION"}')
             )
 
-    def interrupted(self, transcript: str, language: str, trace: TurnTrace) -> None:
-        """Keep a turn the caller cut short: they heard part of it, so the model must know of it."""
+    def history_mark(self) -> tuple[LlmContent, ...]:
+        """The conversation history as it stands before a turn, to go back to (``forget``)."""
+        return tuple(self._history)
+
+    def forget(self, *, since: tuple[LlmContent, ...]) -> None:
+        """Drop what a turn added to the history: the caller heard none of it."""
+        self._history.clear()
+        self._history.extend(since)
+
+    def interrupted(
+        self,
+        transcript: str,
+        language: str,
+        trace: TurnTrace,
+        *,
+        since: tuple[LlmContent, ...] | None = None,
+    ) -> None:
+        """Keep a turn the caller cut short: they heard part of it, so the model must know of it.
+
+        An answer can be complete before its last sentence has played. ``since`` (from
+        ``history_mark``) drops that full copy, so only what the caller heard remains.
+        """
+        if since is not None:
+            self.forget(since=since)
         self._history.append(LlmContent("user", f"[reply in: {language}] {transcript}"))
         if self._facts.guardrail_mode == "CONVERSATIONAL_GROUNDED":
             heard = " ".join(trace.spoken).strip()

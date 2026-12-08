@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import http.client
 import json
+import logging
 import secrets
 import time
 import urllib.error
@@ -29,8 +30,6 @@ from customer_store import (
     AMBIENT_SOUND_PRESETS,
     CUSTOMER_VOICE_CATALOG,
     INDUSTRY_VERTICALS,
-    SARVAM_V3_SPEAKER_IDS,
-    VOICE_GENDER_PRESETS,
     DuplicateAccountError,
     InvalidCredentialsError,
 )
@@ -40,6 +39,16 @@ from fastapi.responses import FileResponse
 from knowledge_extractor import extract_business_brain_heuristic, sanitize_extracted_draft
 from lead_store import LEADS_SCOPE, PORTAL_SESSION_SCOPE, LeadRejectedError, LeadsNotEnabledError
 from outbox_relay import UnsafeWebhookTargetError, validate_webhook_url_safe
+from plan_voices import (
+    DEFAULT_PLAN_VOICES,
+    VoiceNotOnPlanError,
+    business_voice_config,
+    current_voice,
+    default_voice_choice,
+    plan_voice_menu,
+    voice_cards,
+    voice_key,
+)
 from pydantic import BaseModel, ConfigDict, Field
 from website_ingestor import (
     UnsafeIngestUrlError,
@@ -49,6 +58,7 @@ from website_ingestor import (
 )
 
 router = APIRouter(prefix="/customer/v1", tags=["customer"])
+logger = logging.getLogger("customer-routes")
 
 
 def _session_secret(request: Request) -> str:
@@ -244,9 +254,10 @@ class CampaignStatusBody(BaseModel):
 class VoicePreviewRequest(BaseModel):
     text: str = Field(min_length=1, max_length=400)
     language: str = Field(default="te-IN", pattern="^(te-IN|hi-IN|en-IN)$")
+    # The employee whose saved voice to play, when no voice from the plan's list is named.
     agent_id: str | None = None
-    speaker: str | None = Field(default=None, max_length=120)
-    engine: str | None = Field(default=None, max_length=40)
+    # A voice from the plan's list (GET /voices), to hear before choosing it.
+    voice_key: str | None = Field(default=None, max_length=200)
     pace: float | None = Field(default=None, ge=0.75, le=1.35)
     ambient_sound: str = Field(default="NONE", max_length=40)
     ambient_volume: float = Field(default=0.08, ge=0.0, le=0.25)
@@ -765,21 +776,78 @@ def _fetch_worker_lab_options(worker_url: str) -> dict[str, Any] | None:
         return None
 
 
-@router.get("/voices")
-async def list_voice_catalog(request: Request, session: SessionDep) -> dict[str, Any]:
-    del session
+async def _worker_lab_options(request: Request) -> dict[str, Any] | None:
     worker_url = getattr(getattr(request.app.state, "settings", None), "voice_worker_url", "")
-    lab = await asyncio.to_thread(_fetch_worker_lab_options, worker_url) if worker_url else None
+    return await asyncio.to_thread(_fetch_worker_lab_options, worker_url) if worker_url else None
+
+
+def _available_engines(lab: dict[str, Any] | None) -> set[str] | None:
+    """The voice engines the worker can speak with now, or None when it could not be asked."""
     engines = lab.get("tts_engines") if isinstance(lab, dict) else None
+    if not isinstance(engines, list):
+        return None
+    return {str(e.get("id")) for e in engines if isinstance(e, dict) and e.get("available")}
+
+
+def _worker_voice_names(lab: dict[str, Any] | None) -> dict[str, str]:
+    """Voice names from the worker's catalogue, by voice key, for a voice not on the plan."""
+    names: dict[str, str] = {}
+    engines = lab.get("tts_engines") if isinstance(lab, dict) else None
+    for engine in engines if isinstance(engines, list) else []:
+        if not isinstance(engine, dict) or not isinstance(engine.get("voices"), dict):
+            continue
+        for listed in engine["voices"].values():
+            for voice in listed if isinstance(listed, list) else []:
+                if isinstance(voice, dict) and voice.get("id"):
+                    key = voice_key(str(engine.get("id")), str(voice["id"]))
+                    names.setdefault(key, str(voice.get("name") or voice["id"]))
+    return names
+
+
+async def _plan_voice_cards(
+    request: Request, session: Any, lab: dict[str, Any] | None = None
+) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+    """The voices the business's plan offers, its plan's voice profile, and its session profile."""
+    profile = await _store(request).get_session_profile(session.tenant_id, session.user_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="business account not found")
+    raw_vp = profile.get("plan", {}).get("voice_profile")
+    voice_profile: dict[str, Any] = dict(raw_vp) if isinstance(raw_vp, dict) else {}
+    cards = voice_cards(plan_voice_menu(voice_profile, CUSTOMER_VOICE_CATALOG), _available_engines(lab))
+    return cards, voice_profile, profile
+
+
+@router.get("/voices")
+async def list_voice_catalog(
+    request: Request, session: SessionDep, agent_id: uuid.UUID | None = None
+) -> dict[str, Any]:
+    """The voices this business's plan offers, by name, gender and language, without engines.
+
+    With ``agent_id``, also the voice that employee speaks with now.
+    """
+    lab = await _worker_lab_options(request)
+    cards, voice_profile, profile = await _plan_voice_cards(request, session, lab)
+    current = None
+    if agent_id is not None:
+        agent = await _store(request).get_agent(session.tenant_id, agent_id)
+        if agent is None:
+            raise HTTPException(status_code=404, detail="agent not found")
+        current = current_voice(
+            agent.get("voice_config"),
+            voice_profile,
+            cards,
+            primary_language=str(agent.get("primary_language") or "te-IN"),
+            known_names=_worker_voice_names(lab),
+        )
     ambient_presets = (
         lab.get("ambient_presets")
         if isinstance(lab, dict) and isinstance(lab.get("ambient_presets"), list)
         else AMBIENT_SOUND_PRESETS
     )
     return {
-        "voices": CUSTOMER_VOICE_CATALOG,
-        "presets": VOICE_GENDER_PRESETS,
-        "engines": engines if isinstance(engines, list) else [],
+        "voices": cards,
+        "current": current,
+        "plan_name": str(profile.get("plan", {}).get("display_name") or ""),
         "ambient_presets": ambient_presets,
     }
 
@@ -791,7 +859,13 @@ async def list_agents(request: Request, session: SessionDep) -> dict[str, Any]:
 
 @router.post("/agents", status_code=201)
 async def create_agent(body: AgentUpsertRequest, request: Request, session: SessionDep) -> dict[str, Any]:
-    return cast(dict[str, Any], await _store(request).create_agent(session.tenant_id, body.model_dump()))
+    payload = body.model_dump()
+    cards, _, _ = await _plan_voice_cards(request, session, await _worker_lab_options(request))
+    try:
+        payload["voice_config"] = business_voice_config(payload.get("voice_config") or {}, {}, cards)
+    except VoiceNotOnPlanError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    return cast(dict[str, Any], await _store(request).create_agent(session.tenant_id, payload))
 
 
 @router.post("/agents/preset", status_code=201)
@@ -826,6 +900,22 @@ async def update_agent(
     request: Request,
     session: SessionDep,
 ) -> dict[str, Any]:
+    if "voice_config" in body:
+        # A business picks a voice from its plan's list; the engine and voices are set here.
+        current = await _store(request).get_agent(session.tenant_id, agent_id)
+        if current is None:
+            raise HTTPException(status_code=404, detail="agent not found")
+        asked = body["voice_config"]
+        if not isinstance(asked, dict):
+            raise HTTPException(status_code=422, detail="voice_config must be an object")
+        raw_current = current.get("voice_config")
+        current_config: dict[str, Any] = raw_current if isinstance(raw_current, dict) else {}
+        lab = await _worker_lab_options(request) if asked.get("voice_key") else None
+        cards, _, _ = await _plan_voice_cards(request, session, lab)
+        try:
+            body = {**body, "voice_config": business_voice_config(asked, current_config, cards)}
+        except VoiceNotOnPlanError as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
     updated = await _store(request).update_agent(session.tenant_id, agent_id, body)
     if updated is None:
         raise HTTPException(status_code=404, detail="agent not found")
@@ -1087,47 +1177,30 @@ def _fetch_worker_speak(worker_url: str, payload: dict[str, Any]) -> tuple[bytes
 
 @router.post("/voice/preview")
 async def preview_plan_voice(body: VoicePreviewRequest, request: Request, session: SessionDep) -> Response:
-    store = _store(request)
-    profile = await store.get_session_profile(session.tenant_id, session.user_id)
-    if profile is None:
-        raise HTTPException(status_code=404, detail="business account not found")
-    vp = dict(profile.get("plan", {}).get("voice_profile") or {})
-    default_voices = {
-        "te-IN": "kavitha_te_conversation",
-        "hi-IN": "simran_hi_conversation",
-        "en-IN": "simran_en_conversation",
-    }
+    """Speak a line in a voice from the plan's list, or in an employee's saved voice."""
+    cards, vp, _ = await _plan_voice_cards(request, session)
     raw_voices = vp.get("voices")
     plan_voices: dict[str, Any] = raw_voices if isinstance(raw_voices, dict) else {}
-
-    speaker: str | None = body.speaker.strip() if body.speaker and body.speaker.strip() else None
-    agent_engine: str | None = None
-    if body.agent_id:
+    engine = str(vp.get("tts_engine") or "sarvam")
+    speaker = str(plan_voices.get(body.language) or DEFAULT_PLAN_VOICES[body.language])
+    if body.voice_key:
+        card = next((c for c in cards if c["key"] == body.voice_key.strip()), None)
+        if card is None:
+            raise HTTPException(status_code=422, detail="that voice is not on your plan")
+        engine = str(card["key"]).split(":", 1)[0]
+        speaker = str(card["voices"][body.language])
+    elif body.agent_id:
         with contextlib.suppress(ValueError):
-            agent = await store.get_agent(session.tenant_id, uuid.UUID(body.agent_id))
-            if agent and isinstance(agent.get("voice_config"), dict):
-                raw_ae = agent["voice_config"].get("tts_engine")
-                if isinstance(raw_ae, str) and raw_ae.strip():
-                    agent_engine = raw_ae.strip()
-                if not speaker:
-                    av = agent["voice_config"].get("voices")
-                    lang_voice = av.get(body.language) if isinstance(av, dict) else None
-                    if isinstance(lang_voice, str) and lang_voice.strip():
-                        speaker = lang_voice.strip()
-    if not speaker:
-        speaker = str(plan_voices.get(body.language) or default_voices[body.language])
-
-    allowed_engines = {"sarvam", "sarvam_v3", "sarvam_clone", "cartesia", "elevenlabs"}
-    if body.engine and body.engine.strip() in allowed_engines:
-        engine = body.engine.strip()
-    elif speaker.startswith("svc-"):
-        engine = "sarvam_clone"
-    elif speaker in SARVAM_V3_SPEAKER_IDS:
-        engine = "sarvam_v3"
-    else:
-        engine = agent_engine or str(vp.get("tts_engine") or "sarvam")
-    if engine not in allowed_engines:
-        engine = "sarvam"
+            agent = await _store(request).get_agent(session.tenant_id, uuid.UUID(body.agent_id))
+            config = agent.get("voice_config") if agent else None
+            if isinstance(config, dict):
+                saved_engine = config.get("tts_engine")
+                if isinstance(saved_engine, str) and saved_engine.strip():
+                    engine = saved_engine.strip()
+                saved_voices = config.get("voices")
+                saved = saved_voices.get(body.language) if isinstance(saved_voices, dict) else None
+                if isinstance(saved, str) and saved.strip():
+                    speaker = saved.strip()
     try:
         pace = max(
             0.75,
@@ -1158,10 +1231,33 @@ async def preview_plan_voice(body: VoicePreviewRequest, request: Request, sessio
         detail = raw_err
         with contextlib.suppress(ValueError):
             detail = str(json.loads(raw_err).get("error") or raw_err)
-        raise HTTPException(status_code=502, detail=detail) from None
+        # The vendor's own words go to the log; the business reads what it can do about it.
+        logger.warning("voice preview failed (%s, %s): %s", engine, err.code, detail[:300])
+        raise HTTPException(status_code=502, detail=_preview_problem(detail)) from None
     except urllib.error.URLError as err:
-        raise HTTPException(status_code=502, detail=f"voice worker unavailable: {err.reason}") from None
+        logger.warning("voice preview could not reach the worker: %s", err.reason)
+        raise HTTPException(
+            status_code=502, detail="The voice service could not be reached. Try again in a minute."
+        ) from None
     return Response(content=audio, media_type="audio/wav", headers=headers)
+
+
+def _preview_problem(worker_error: str) -> str:
+    """Why a voice could not be played, in words for a business: no vendor, model or code."""
+    text = worker_error.lower()
+    if "ref_audio" in text or "15 second" in text:
+        return (
+            "This voice cannot speak: the voice service no longer accepts the recording it was "
+            "made from. Choose another voice. Until you do, calls use a standard voice."
+        )
+    if "voice not found" in text:
+        return (
+            "This voice no longer exists at the voice service. Choose another voice. "
+            "Until you do, calls use a standard voice."
+        )
+    if "in time" in text or "timed out" in text:
+        return "The voice took too long to answer. Try again in a minute."
+    return "This voice could not be played just now. Try again in a minute, or choose another voice."
 
 
 @router.get("/escalations")
@@ -1551,10 +1647,16 @@ async def create_topup_order(body: TopupOrderBody, request: Request, session: Se
 async def quick_setup_employee(
     body: QuickSetupRequest, request: Request, session: SessionDep
 ) -> dict[str, Any]:
+    payload = body.model_dump()
+    # The new employee starts with a voice from the plan's list, of the gender asked for.
+    cards, voice_profile, _ = await _plan_voice_cards(request, session, await _worker_lab_options(request))
+    payload["voice_choice"] = default_voice_choice(
+        cards, voice_profile, gender=body.gender, primary_language=body.primary_language
+    )
     try:
         return cast(
             dict[str, Any],
-            await _store(request).quick_setup_employee(session.tenant_id, body.model_dump()),
+            await _store(request).quick_setup_employee(session.tenant_id, payload),
         )
     except FactGraphBuildError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err

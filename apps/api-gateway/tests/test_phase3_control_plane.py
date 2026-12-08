@@ -1198,12 +1198,15 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
         try:
             voices_res = client.get("/customer/v1/voices", headers={"Authorization": f"Bearer {tok}"})
             assert voices_res.status_code == 200
-            assert "te-IN" in voices_res.json()["voices"]
+            cards = {card["key"]: card for card in voices_res.json()["voices"]}
+            # The plan's list, by name and language, with no engine to choose.
+            assert "engines" not in voices_res.json()
+            assert cards["sarvam:dev_en_conversational"]["languages"] == ["en-IN"]
 
             prev = client.post(
                 "/customer/v1/voice/preview",
                 headers={"Authorization": f"Bearer {tok}"},
-                json={"text": "Hello customer", "language": "en-IN", "speaker": "dev_en_conversational"},
+                json={"text": "Hello customer", "language": "en-IN", "voice_key": "sarvam:dev_en_conversational"},
             )
             assert prev.status_code == 200
             assert prev.headers["content-type"].startswith("audio/wav")

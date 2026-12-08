@@ -6,8 +6,10 @@ the number only from Plivo's India addresses, and a rule that gives each caller 
 ``call-...``. ``PhoneCalls.webhook`` is the address LiveKit calls when someone joins a room; a
 SIP caller joining a ``call-`` room starts a call.
 
-A phone call always runs on the server's own engines, the India-hosted ones the worker started
-with. Nothing the caller or the request can say chooses another (FR-02, FR-46).
+A phone call speaks with the voice settings of its plan and agent; nothing the caller says
+chooses another. Speech recognition and the model stay India-hosted (FR-02). The voice may be
+Cartesia or ElevenLabs when the agent is set to one: the founder allowed that on 2026-12-06,
+relaxing FR-46. The default engines the worker starts with stay India-hosted.
 """
 
 from __future__ import annotations
@@ -108,7 +110,6 @@ async def ensure_phone_line(settings: Settings) -> None:
         trunks = await client.sip.list_sip_inbound_trunk(livekit_api.ListSIPInboundTrunkRequest())
         old_trunk = next((item for item in trunks.items if number in item.numbers), None)
         trunk = old_trunk
-        rule_ensured = False
         if old_trunk is not None:
             old_headers = dict(getattr(old_trunk, "headers_to_attributes", {}) or {})
             old_inc = getattr(old_trunk, "include_headers", 0)
@@ -120,37 +121,23 @@ async def ensure_phone_line(settings: Settings) -> None:
         else:
             needs_upgrade = False
         if old_trunk is not None and needs_upgrade:
+            # Change the trunk in place. LiveKit refuses a second inbound trunk for a number that
+            # already has one ("Conflicting inbound SIP Trunks"), so creating the new trunk before
+            # deleting the old one never succeeds. In place, the trunk keeps its ID, so the dispatch
+            # rule that points at it keeps working, and every setting not named here is kept.
+            upgraded = livekit_api.SIPInboundTrunkInfo()
+            upgraded.CopyFrom(old_trunk)
+            if not upgraded.name:
+                upgraded.name = TRUNK_NAME
             preserved_numbers = list(dict.fromkeys([*list(old_trunk.numbers), number]))
-            new_trunk = await client.sip.create_sip_inbound_trunk(
-                livekit_api.CreateSIPInboundTrunkRequest(
-                    trunk=livekit_api.SIPInboundTrunkInfo(
-                        name=TRUNK_NAME,
-                        numbers=preserved_numbers,
-                        allowed_addresses=allowed_cidrs,
-                        include_headers=livekit_api.SIPHeaderOptions.SIP_ALL_HEADERS,
-                        headers_to_attributes=dict(_INBOUND_HEADER_MAP),
-                    )
-                )
-            )
-            rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
-            if not any(new_trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
-                await client.sip.create_sip_dispatch_rule(
-                    livekit_api.CreateSIPDispatchRuleRequest(
-                        name=RULE_NAME,
-                        trunk_ids=[new_trunk.sip_trunk_id],
-                        rule=livekit_api.SIPDispatchRule(
-                            dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
-                                room_prefix=ROOM_PREFIX
-                            )
-                        ),
-                    )
-                )
-            await client.sip.delete_sip_trunk(
-                livekit_api.DeleteSIPTrunkRequest(sip_trunk_id=old_trunk.sip_trunk_id)
-            )
-            logger.info("replaced inbound SIP trunk with updated CIDRs and diversion header mapping")
-            trunk = new_trunk
-            rule_ensured = True
+            del upgraded.numbers[:]
+            upgraded.numbers.extend(preserved_numbers)
+            del upgraded.allowed_addresses[:]
+            upgraded.allowed_addresses.extend(allowed_cidrs)
+            upgraded.include_headers = livekit_api.SIPHeaderOptions.SIP_ALL_HEADERS
+            upgraded.headers_to_attributes.update(_INBOUND_HEADER_MAP)
+            trunk = await client.sip.update_inbound_trunk(old_trunk.sip_trunk_id, upgraded)
+            logger.info("updated the inbound SIP trunk in place with the current addresses and headers")
         if trunk is None:
             trunk = await client.sip.create_sip_inbound_trunk(
                 livekit_api.CreateSIPInboundTrunkRequest(
@@ -164,21 +151,20 @@ async def ensure_phone_line(settings: Settings) -> None:
                 )
             )
             logger.info("registered the phone number with LiveKit SIP")
-        if not rule_ensured:
-            rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
-            if not any(trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
-                await client.sip.create_sip_dispatch_rule(
-                    livekit_api.CreateSIPDispatchRuleRequest(
-                        name=RULE_NAME,
-                        trunk_ids=[trunk.sip_trunk_id],
-                        rule=livekit_api.SIPDispatchRule(
-                            dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
-                                room_prefix=ROOM_PREFIX
-                            )
-                        ),
-                    )
+        rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
+        if not any(trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
+            await client.sip.create_sip_dispatch_rule(
+                livekit_api.CreateSIPDispatchRuleRequest(
+                    name=RULE_NAME,
+                    trunk_ids=[trunk.sip_trunk_id],
+                    rule=livekit_api.SIPDispatchRule(
+                        dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
+                            room_prefix=ROOM_PREFIX
+                        )
+                    ),
                 )
-                logger.info("each caller now gets a room of their own")
+            )
+            logger.info("each caller now gets a room of their own")
     finally:
         await client.aclose()
 
@@ -346,9 +332,9 @@ class PhoneCalls:
 
     async def call_owner(
         self,
-        engine: EngineOptions,
-        llm: LlmStreamingProvider,
-        tts: StreamingTtsProvider,
+        engine: EngineOptions | None,
+        llm: LlmStreamingProvider | None,
+        tts: StreamingTtsProvider | None,
         *,
         tenant_slug: str | None = None,
         agent_id: uuid.UUID | None = None,
@@ -359,7 +345,8 @@ class PhoneCalls:
 
         This is the owner self-test line: it rings the registered owner mobile on record with
         ``PURPOSE_TEST`` consent (without requiring external lead A2P clearance), and meters
-        starter/prepaid credits when ``meter_billing`` is enabled.
+        starter/prepaid credits when ``meter_billing`` is enabled. With no ``engine``, the call
+        uses the plan's voice settings and the agent's own voice, like every other phone call.
         """
         settings = self._settings
         if not self.can_dial:
@@ -389,6 +376,7 @@ class PhoneCalls:
                 telco_route_key=f"{trunk.provider}_OUTBOUND",
                 agent_id=agent_id,
                 meter_billing=meter_billing,
+                include_paused=True,
             )
         )
         self._calls[room] = task
@@ -441,6 +429,7 @@ class PhoneCalls:
                     self._services.cogs,
                     None,
                     None,
+                    fallback_tts=self._providers.streaming_tts,
                 )
                 await session.run()
             except Exception:
@@ -714,8 +703,13 @@ class PhoneCalls:
         telco_route_key: str | None = None,
         agent_id: uuid.UUID | None = None,
         meter_billing: bool = True,
+        include_paused: bool = False,
     ) -> uuid.UUID | None:
-        """Run one phone call to its end. Returns the id of its call row, when it has one."""
+        """Run one phone call to its end. Returns the id of its call row, when it has one.
+
+        ``include_paused`` is for the owner's test call: it runs the employee it names even while
+        that employee is paused. Every other call goes only to an active employee.
+        """
         settings = self._settings
         number = settings.phone_number_e164
         assert number is not None
@@ -735,6 +729,7 @@ class PhoneCalls:
                 settings.billing_database_url.get_secret_value(),
                 agent_id=resolved_agent,
                 prefer_role=prefer_role,
+                include_paused=include_paused,
             )
             resolved_engine = engine or await load_plan_voice_profile(
                 target_slug,
@@ -822,6 +817,7 @@ class PhoneCalls:
                 self._services.cogs,
                 self._services.memory,
                 self._services.post_call,
+                fallback_tts=self._providers.streaming_tts,
             )
             await session.run()
         except (TenantFactsError, OSError):

@@ -10,10 +10,15 @@ Control Room reads. The models, the voices and the listening language are chosen
 (``EngineOptions``), so they can be compared from the Control Room without a restart.
 
 The caller can interrupt (``EngineOptions.barge_in``). The worker keeps listening while it
-speaks. When Sarvam reports that the caller has started speaking, the agent's voice is held at
-once. If what the caller said is only an acknowledgement ("hmm", "okay"), the agent carries on
-from where it stopped; anything else ends the agent's answer and becomes the next turn. The
-greeting is never interrupted, because it tells the caller they are speaking to an AI.
+speaks. When Sarvam reports that the caller has started speaking, the agent's voice is held as
+soon as it is clearly speech (``_BARGE_IN_CONFIRM_MS`` of it, or a partial transcript of real
+words), so a cough, a click or an echo does not stop it mid-sentence. If what the caller said is
+only an acknowledgement ("hmm", "okay") while the agent is still talking, the agent carries on;
+anything else ends the agent's answer and becomes the next turn. The greeting is never
+interrupted, because it tells the caller they are speaking to an AI.
+
+An answer is spoken sentence after sentence without gaps (``_AnswerSpeech``): the next sentence
+is synthesized while the one before it plays.
 
 The call has one language at a time (``_call_language``): it changes when the caller's words
 come back in another script or in a full English sentence, never on a short word, and a whole
@@ -86,7 +91,7 @@ from providers.gemini_live import (
     GeminiLiveUsage,
     tool_declarations_to_gemini,
 )
-from voice_loop import TenantFacts, TurnTrace, VoiceLoop
+from voice_loop import OUTBOUND_ROLES, TenantFacts, TurnTrace, VoiceLoop
 
 from arohha_contracts.providers import (
     GEMINI_LIVE_DEFAULT_MODEL,
@@ -102,6 +107,7 @@ from arohha_contracts.providers import (
     LlmFunctionCall,
     LlmStreamingProvider,
     ProviderError,
+    ProviderRejectedError,
     ProviderUnavailableError,
     StreamingAsrProvider,
     StreamingAsrSession,
@@ -125,6 +131,16 @@ VOICES: Final = {
     "hi-IN": "simran_hi_conversation",
     "en-IN": "simran_en_conversation",
 }
+# The server's own India-hosted voices of each gender. A call carries on in these when the
+# vendor refuses the agent's chosen voice, such as a clone whose sample it no longer accepts.
+FALLBACK_VOICES: Final[Mapping[str, Mapping[str, str]]] = {
+    "female": VOICES,
+    "male": {
+        "te-IN": "tarun_te_narration",
+        "hi-IN": "aditya_hi_sales",
+        "en-IN": "dev_en_conversational",
+    },
+}
 _FRAME_MS: Final = 20
 _TTS_FRAME_BYTES: Final = TTS_SAMPLE_RATE * 2 * _FRAME_MS // 1000
 _CALLER_WAIT_S: Final = 60.0
@@ -143,6 +159,10 @@ _PLAYOUT_QUEUE_MS: Final = 300
 # arrived, so a cough or a noise never leaves the call silent.
 _HOLD_QUIET_S: Final = 1.5
 _HOLD_MINIMUM_S: Final = 2.5
+# The caller's voice over the agent's holds the agent only once it is clearly speech: this much
+# of it within the window after Sarvam heard it start. Shorter sounds never pause the agent.
+_BARGE_IN_CONFIRM_MS: Final = 400
+_BARGE_IN_WINDOW_S: Final = 1.5
 # English letters only: this many words or more are an English sentence, fewer say nothing
 # about the language ("oh", "okay", "dham ka matlab").
 _ENGLISH_SENTENCE_WORDS: Final = 4
@@ -556,6 +576,12 @@ def _voice_language(text: str, turn_language: str) -> str:
     return _script_language(text) or turn_language
 
 
+def _voice_refused(close_code: int) -> bool:
+    """A voice socket closed because the vendor refused the request (a 4xx, or Sarvam's 4000),
+    not because of a rate limit or a dropped line."""
+    return close_code == 4000 or (400 <= close_code < 500 and close_code != 429)
+
+
 def _is_acknowledgement(text: str) -> bool:
     words = _words(text)
     return 0 < len(words) <= 3 and all(word in _ACKNOWLEDGEMENTS for word in words)
@@ -565,6 +591,98 @@ def _ms(later: float | None, earlier: float | None) -> int | None:
     if later is None or earlier is None:
         return None
     return round((later - earlier) * 1000)
+
+
+def _says_words(text: str) -> bool:
+    """A partial transcript that is clearly the caller talking, not a sound or a "hmm"."""
+    return len(_words(text)) >= 2 and not _is_acknowledgement(text)
+
+
+@dataclass
+class _Clause:
+    """One sentence on its way to the caller, and its audio as it arrives from the voice."""
+
+    text: str
+    language: str
+    kind: str
+    audio: asyncio.Queue[bytes | None] = field(default_factory=asyncio.Queue)
+
+
+class _AnswerSpeech:
+    """Speaks the sentences of one answer back to back.
+
+    One task sends each sentence to the voice as soon as the one before it has been synthesized;
+    another plays them in order. The next sentence is therefore ready while the one before it is
+    still playing, and the caller hears no gap between them. The voice still takes one sentence at
+    a time, so two sentences never mix.
+    """
+
+    def __init__(self, session: CallSession, turn: int, trace: TurnTrace | None = None) -> None:
+        self._session = session
+        self._turn = turn
+        self._trace = trace
+        self._to_synthesize: asyncio.Queue[_Clause | None] = asyncio.Queue()
+        self._to_play: asyncio.Queue[_Clause | None] = asyncio.Queue()
+        self._added = 0
+        self._played = 0
+        self._closed = False
+        self._synthesizer = asyncio.create_task(self._synthesize_all())
+        self._player = asyncio.create_task(self._play_all())
+
+    @property
+    def idle(self) -> bool:
+        """True when everything added so far has been played."""
+        return self._played == self._added
+
+    def add(self, text: str, language: str, kind: str) -> None:
+        if self._closed:
+            return
+        self._added += 1
+        self._to_synthesize.put_nowait(_Clause(text, language, kind))
+
+    async def done(self) -> None:
+        """Wait until every sentence has gone to the room, and raise what failed on the way."""
+        if not self._closed:
+            self._closed = True
+            self._to_synthesize.put_nowait(None)
+        try:
+            await self._player
+            await self._synthesizer
+        finally:
+            self.cancel()
+
+    def cancel(self) -> None:
+        """Stop at once: what is not yet in the room is dropped."""
+        self._closed = True
+        self._synthesizer.cancel()
+        self._player.cancel()
+
+    async def _synthesize_all(self) -> None:
+        try:
+            while (clause := await self._to_synthesize.get()) is not None:
+                self._to_play.put_nowait(clause)
+                await self._session._synthesize(clause)
+        finally:
+            self._to_play.put_nowait(None)
+
+    async def _play_all(self) -> None:
+        session = self._session
+        while (clause := await self._to_play.get()) is not None:
+            leftover = b""
+            started = False
+            while (chunk := await clause.audio.get()) is not None:
+                if not started:
+                    started = True
+                    await session._clause_started(clause, self._turn, self._trace)
+                session._speaking = True
+                audio = leftover + chunk
+                usable = len(audio) - len(audio) % _TTS_FRAME_BYTES
+                leftover = audio[usable:]
+                for start in range(0, usable, _TTS_FRAME_BYTES):
+                    await session._play(audio[start : start + _TTS_FRAME_BYTES])
+            if leftover:
+                await session._play(leftover + bytes(-len(leftover) % 2))
+            self._played += 1
 
 
 class CallSession:
@@ -586,6 +704,7 @@ class CallSession:
         tool_executor: ToolExecutor | None = None,
         on_transfer: Callable[[str, str], Awaitable[bool]] | None = None,
         gemini_live: GeminiLiveClient | None = None,
+        fallback_tts: StreamingTtsProvider | None = None,
     ) -> None:
         self._settings = settings
         self._engine = settings.engine
@@ -593,6 +712,13 @@ class CallSession:
         self._llm = llm
         self._asr_provider = asr
         self._tts_provider = tts
+        # The server's own voice, used once if the vendor refuses the agent's chosen voice.
+        self._fallback_tts = fallback_tts
+        self._voice_fell_back = False
+        # The languages the current voice has spoken in on this call. A refusal after that is
+        # about one sentence, not the voice, so it does not change the voice.
+        self._voice_spoke: set[str] = set()
+        self._refused_voices: list[StreamingTtsSession] = []
         self._gemini_live = gemini_live
         self._ambient = AmbientAudioMixer(
             normalize_ambient_preset(settings.engine.ambient_sound),
@@ -670,6 +796,13 @@ class CallSession:
         self._may_play = asyncio.Event()
         self._may_play.set()
         self._held_at: float | None = None
+        # When the caller began talking over the agent, and how much of that was speech so far.
+        self._overlap_at: float | None = None
+        self._overlap_speech_ms = 0
+        # The answer being spoken, so a filler joins it instead of talking over it.
+        self._speech: _AnswerSpeech | None = None
+        self._tts_locks: dict[str, asyncio.Lock] = {}
+        self._warm_voices: asyncio.Task[None] | None = None
         self._closing: set[asyncio.Task[None]] = set()
         self._first_audio_at: float | None = None
         self._last_loud_at: float | None = None
@@ -724,6 +857,8 @@ class CallSession:
             if self._engine.call_mode != "GEMINI_LIVE":
                 self._asr = await self._open_asr()
                 await self._tts_session(self._language)
+                if self._facts.language_mode != "STRICT" and len(self._facts.supported_languages) > 1:
+                    self._warm_voices = asyncio.create_task(self._open_other_voices())
             caller = await asyncio.wait_for(self._caller_track, _CALLER_WAIT_S)
             # The call is answered. Reserve its first pulse before a word is said.
             if not await self._admit():
@@ -791,7 +926,10 @@ class CallSession:
             if self._asr is not None:
                 await self._asr.aclose()
                 billed = getattr(self._asr, "billed_audio_seconds", None)
-            for session in self._tts.values():
+            if self._warm_voices is not None:
+                self._warm_voices.cancel()
+                await asyncio.gather(self._warm_voices, return_exceptions=True)
+            for session in [*self._tts.values(), *self._refused_voices]:
                 self._tts_characters += getattr(session, "characters_sent", 0)
                 await session.aclose()
             if self._failed or self._refused:
@@ -1065,6 +1203,8 @@ class CallSession:
                 self._recorder.caller(pcm)
                 frame = self._frontend.process(pcm)
                 self._asr_audio_seconds += _FRAME_MS / 1000.0
+                if self._overlap_at is not None:
+                    self._confirm_overlap(frame.is_speech)
                 if self._speaking and (self._uninterruptible or not self._engine.barge_in):
                     # Silence keeps Sarvam's clock running without hearing the agent's own voice.
                     asr_pcm = bytes(len(pcm))
@@ -1087,14 +1227,27 @@ class CallSession:
             asr = self._asr
             assert asr is not None
             async for event in asr.events():
+                if isinstance(event, AsrFinalTranscript):
+                    # Whatever the caller said over the agent is settled by these words.
+                    self._overlap_at = None
                 if isinstance(event, AsrSpeechStarted):
                     self._turn_detector.on_speech_start()
                     self._log("caller_speech_started", utterance=event.utterance_id)
                     if self._speaking and not self._uninterruptible and self._engine.barge_in:
-                        self._hold()
+                        # The voice is held once this is clearly speech (_confirm_overlap).
+                        self._overlap_at = time.perf_counter()
+                        self._overlap_speech_ms = 0
                 elif isinstance(event, AsrPartialTranscript):
                     now = time.perf_counter()
                     await self._set_silence_window(asr, self._turn_detector.on_partial(event.text, now))
+                    if (
+                        self._overlap_at is not None
+                        and self._speaking
+                        and self._held_at is None
+                        and _says_words(event.text)
+                    ):
+                        self._log("barge_in", by="words")
+                        self._hold()
                     if self._settings.direction == "OUTBOUND":
                         amd_hit = self._amd.check(event.text, elapsed_seconds=now - self._started_at)
                         if amd_hit is not None:
@@ -1106,10 +1259,11 @@ class CallSession:
                     self._release("nothing was said")
                 elif (
                     isinstance(event, AsrFinalTranscript)
-                    and self._held_at is not None
+                    and (self._held_at is not None or self._speaking)
                     and _is_acknowledgement(event.text)
                 ):
-                    # "Hmm" while the agent talks is listening, not a wish to speak.
+                    # "Hmm" while the agent talks is listening, not a wish to speak. Once the agent
+                    # has finished, the same word is an answer and takes its turn.
                     self._log("acknowledged", text=event.text.strip())
                     self._release("the caller only acknowledged")
                 elif isinstance(event, AsrFinalTranscript):
@@ -1172,6 +1326,25 @@ class CallSession:
             self._may_play.clear()
             self._source.clear_queue()
             self._log("voice_held")
+
+    def _confirm_overlap(self, is_speech: bool) -> None:
+        """Hold the agent's voice once the caller's sound over it is clearly speech.
+
+        Sarvam reports the start of any sound. A cough, a click or the agent's own voice coming
+        back is short; a caller who wants to speak keeps talking. So the voice is held only after
+        ``_BARGE_IN_CONFIRM_MS`` of speech within ``_BARGE_IN_WINDOW_S`` of that start, or when a
+        partial transcript holds real words (``_read_transcripts``).
+        """
+        overlap_at = self._overlap_at
+        if overlap_at is None or self._held_at is not None or not self._speaking:
+            return
+        if time.perf_counter() - overlap_at > _BARGE_IN_WINDOW_S:
+            return
+        if is_speech:
+            self._overlap_speech_ms += _FRAME_MS
+            if self._overlap_speech_ms >= _BARGE_IN_CONFIRM_MS:
+                self._log("barge_in", by="speech", ms=self._overlap_speech_ms)
+                self._hold()
 
     def _release(self, why: str) -> None:
         """Carry on speaking from where the voice was held."""
@@ -1269,35 +1442,45 @@ class CallSession:
             turn=number,
         )
         kinds: list[str] = []
+        # The answer is read from the model as fast as it is written, while its sentences play.
+        speech = _AnswerSpeech(self, number, trace)
+        self._speech = speech
+        mark = self._loop.history_mark()
         try:
             if heard.unclear:
                 kinds.append("CLARIFY")
-                prompt = clarification_prompt(heard.language)
-                trace.spoken.append(prompt)
-                await self._say(prompt, heard.language, kind="CLARIFY", turn=number)
+                speech.add(clarification_prompt(heard.language), heard.language, "CLARIFY")
             else:
                 async for part in self._loop.answer(
                     heard.text, heard.language, trace, emotion_hint=emo.prompt_hint
                 ):
                     kinds.append(part.template or part.kind)
                     for clause in part.clauses:
-                        trace.spoken.append(clause)
-                        await self._say(clause, heard.language, kind=part.template or part.kind, turn=number)
+                        speech.add(clause, heard.language, part.template or part.kind)
+            await speech.done()
         except asyncio.CancelledError:
             # The caller spoke. Stop at once; what was said so far stays in the conversation.
+            speech.cancel()
             cut_short = self._audio_started and not self._closing_call
             self._stop_speaking()
             if cut_short:
                 self._consecutive_barge_ins += 1
-                self._loop.interrupted(heard.text, heard.language, trace)
+                self._loop.interrupted(heard.text, heard.language, trace, since=mark)
                 at_ms = self._recorder.elapsed_ms()
                 entry = {"speaker": "system", "kind": "INTERRUPTED", "turn": number, "at_ms": at_ms}
                 if self._call_log is not None:
                     self._call_log.interrupted(number, at_ms)
                 with contextlib.suppress(asyncio.CancelledError):
                     await asyncio.shield(self._publish(entry))
+            elif not self._closing_call:
+                # Nothing was heard: the caller was still talking, and the turn starts again.
+                self._loop.forget(since=mark)
+            raise
+        except BaseException:
+            speech.cancel()
             raise
         finally:
+            self._speech = None
             await self._finish_speaking()
         self._consecutive_barge_ins = 0
         usage = trace.usage
@@ -1352,13 +1535,29 @@ class CallSession:
 
     async def _play_tool_filler(self, language: str) -> None:
         """Speak a brief natural micro-filler if a live external tool takes >700 ms."""
-        if self._speaking or self._closing_call or self._uninterruptible:
+        if self._closing_call or self._uninterruptible:
+            return
+        speech = self._speech
+        if speech is not None:
+            # It joins the answer's own speech, and only when nothing else is being said.
+            if speech.idle:
+                speech.add(micro_filler(language, self._turns), language, "FILLER")
+            return
+        if self._speaking:
             return
         with contextlib.suppress(ProviderError, asyncio.CancelledError):
             await self._say(micro_filler(language, self._turns), language, kind="FILLER", turn=self._turns)
 
+    @property
+    def _agent_placed_call(self) -> bool:
+        """The agent made this call: a phone call out, or a browser test of a calling role."""
+        direction = self._settings.direction
+        return direction == "OUTBOUND" or (
+            direction == "WEBRTC_SIM" and self._facts.agent_role in OUTBOUND_ROLES
+        )
+
     async def _greet(self) -> None:
-        text, language = self._facts.greeting(outbound=self._settings.direction == "OUTBOUND")
+        text, language = self._facts.greeting(outbound=self._agent_placed_call)
         self._uninterruptible = True
         try:
             await self._say(text, language, kind="GREETING", turn=0)
@@ -1372,24 +1571,43 @@ class CallSession:
     # -- speaking -------------------------------------------------------------
 
     async def _tts_session(self, language: str) -> StreamingTtsSession:
-        session = self._tts.get(language)
-        if session is not None and not getattr(session, "closed", False):
+        # One opening at a time per language, so a voice warmed in the background is not opened twice.
+        async with self._tts_locks.setdefault(language, asyncio.Lock()):
+            session = self._tts.get(language)
+            if session is not None and not getattr(session, "closed", False):
+                return session
+            if session is not None:
+                self._tts_characters += getattr(session, "characters_sent", 0)
+                await session.aclose()
+            while True:
+                provider, engine = self._tts_provider, self._engine
+                session = await provider.open_session(
+                    TtsSessionConfig(
+                        model=TTS_ENGINES[engine.tts_engine].model,
+                        language_code=language,
+                        speaker=engine.voices[language],
+                        sample_rate_hz=TTS_SAMPLE_RATE,
+                        codec="linear16",
+                        pace=float(engine.pace),
+                    )
+                )
+                if provider is self._tts_provider:
+                    break
+                # The call moved to the fallback voice while this socket was opening.
+                self._refused_voices.append(session)
+            self._tts[language] = session
             return session
-        if session is not None:
-            self._tts_characters += getattr(session, "characters_sent", 0)
-            await session.aclose()
-        session = await self._tts_provider.open_session(
-            TtsSessionConfig(
-                model=TTS_ENGINES[self._engine.tts_engine].model,
-                language_code=language,
-                speaker=self._engine.voices[language],
-                sample_rate_hz=TTS_SAMPLE_RATE,
-                codec="linear16",
-                pace=float(self._engine.pace),
-            )
-        )
-        self._tts[language] = session
-        return session
+
+    async def _open_other_voices(self) -> None:
+        """Open the voices of the call's other languages ahead of time, so a caller who switches
+        language does not wait for a new socket in the middle of the conversation."""
+        for language in self._facts.supported_languages:
+            if language == self._language or language not in self._engine.voices:
+                continue
+            try:
+                await self._tts_session(language)
+            except ProviderError as error:
+                self._log("voice_warmup_failed", language=language, error=f"{type(error).__name__}: {error}")
 
     async def _keep_voices_open(self) -> None:
         """Sarvam closes an idle voice socket after a minute."""
@@ -1400,53 +1618,86 @@ class CallSession:
                     await session.ping()
 
     async def _say(self, text: str, language: str, *, kind: str, turn: int) -> None:
-        """Synthesize one sentence and play it into the room as the audio arrives.
+        """Speak one sentence on its own (the greeting, a filler) and return once it is in the room."""
+        speech = _AnswerSpeech(self, turn)
+        speech.add(text, language, kind)
+        await speech.done()
 
-        The sentence joins the transcript when its first sound is played, so one the caller
-        cuts short is still on record.
+    async def _clause_started(self, clause: _Clause, turn: int, trace: TurnTrace | None) -> None:
+        """A sentence's first sound is about to play. It joins the transcript now, so a sentence
+        the caller cuts short is still on record."""
+        if self._first_audio_at is None:
+            self._first_audio_at = time.perf_counter()
+        self._speaking = True
+        self._audio_started = True
+        if trace is not None and clause.kind != "FILLER":
+            trace.spoken.append(clause.text)
+        await self._show("agent", clause.text, at_ms=self._recorder.elapsed_ms(), kind=clause.kind, turn=turn)
+
+    async def _synthesize(self, clause: _Clause) -> None:
+        """Send one sentence to the voice and pass its audio on as it arrives; the audio queue
+        always ends with None, even when the voice fails.
 
         The whole answer is spoken in the voice of the turn's language, English words included.
         Only a sentence written in the other script takes that script's voice, because a Telugu
         voice cannot read Devanagari.
         """
-        language = _voice_language(text, language)
-        session = await self._tts_session(language)
-        tts_text = self._prosody.prepare(text, language)
-        await session.send_text(tts_text)
-        await session.flush()
-        leftover = b""
-        started_ms: int | None = None
+        try:
+            await self._synthesize_into(clause)
+        finally:
+            clause.audio.put_nowait(None)
+
+    async def _synthesize_into(self, clause: _Clause) -> None:
+        language = _voice_language(clause.text, clause.language)
+        provider = self._tts_provider
+        try:
+            session = await self._tts_session(language)
+        except ProviderRejectedError as error:
+            if not self._fall_back_voice(language, provider, f"{type(error).__name__}: {error}"):
+                raise
+            await self._synthesize_into(clause)
+            return
+        provider = self._tts_provider  # the voice this socket speaks in
+        tts_text = self._prosody.prepare(clause.text, language)
+        got_audio = False
+        refused = False
         events = session.events()
         try:
+            await session.send_text(tts_text)
+            await session.flush()
             while True:
-                timeout = _TTS_FIRST_AUDIO_TIMEOUT_S if not leftover and not self._speaking else 15.0
+                timeout = _TTS_FIRST_AUDIO_TIMEOUT_S if not got_audio and not self._speaking else 15.0
                 event = await asyncio.wait_for(anext(events), timeout)
                 if isinstance(event, TtsAudioChunk):
-                    if self._first_audio_at is None:
-                        self._first_audio_at = time.perf_counter()
-                    if started_ms is None:
-                        started_ms = self._recorder.elapsed_ms()
-                        await self._show("agent", text, at_ms=started_ms, kind=kind, turn=turn)
-                    self._speaking = True
-                    self._audio_started = True
-                    audio = leftover + event.audio
-                    usable = len(audio) - len(audio) % _TTS_FRAME_BYTES
-                    leftover = audio[usable:]
-                    for start in range(0, usable, _TTS_FRAME_BYTES):
-                        await self._play(audio[start : start + _TTS_FRAME_BYTES])
+                    got_audio = True
+                    self._voice_spoke.add(language)
+                    clause.audio.put_nowait(event.audio)
                 elif isinstance(event, TtsUtteranceDone):
                     break
                 elif isinstance(event, TtsSessionClosed):
-                    self._tts_characters += getattr(session, "characters_sent", 0)
-                    self._tts.pop(language, None)
-                    raise ProviderUnavailableError(
-                        f"Sarvam text-to-speech closed the session ({event.close_code}: {event.reason})"
-                    )
+                    if self._tts.get(language) is session:
+                        del self._tts[language]
+                        self._tts_characters += getattr(session, "characters_sent", 0)
+                    reason = f"{event.close_code}: {event.reason}"
+                    if (
+                        not got_audio
+                        and _voice_refused(event.close_code)
+                        and self._fall_back_voice(language, provider, reason)
+                    ):
+                        refused = True
+                        break
+                    raise ProviderUnavailableError(f"Sarvam text-to-speech closed the session ({reason})")
         except TimeoutError:
             self._tts_characters += getattr(session, "characters_sent", 0)
-            self._tts.pop(language, None)
+            if self._tts.get(language) is session:
+                del self._tts[language]
+            if session in self._refused_voices:
+                self._refused_voices.remove(session)
             await session.aclose()
-            raise ProviderUnavailableError("Sarvam text-to-speech sent no audio in time") from None
+            if got_audio or self._tts_provider is provider:
+                raise ProviderUnavailableError("Sarvam text-to-speech sent no audio in time") from None
+            # Another sentence moved the call to the fallback voice while this one waited.
+            refused = True
         except asyncio.CancelledError:
             # The rest of this sentence is still on its way from the vendor. Drop the socket, so
             # the next sentence does not begin with the tail of this one.
@@ -1459,8 +1710,38 @@ class CallSession:
             raise
         finally:
             await events.aclose()  # type: ignore[attr-defined]
-        if leftover:
-            await self._play(leftover + bytes(-len(leftover) % 2))
+        if refused:
+            await self._synthesize_into(clause)
+
+    def _fall_back_voice(self, language: str, refused_by: StreamingTtsProvider, reason: str) -> bool:
+        """The vendor refused the agent's own voice before it said a word in ``language``. Carry
+        on in the server's own voice of the same gender, so the caller is not left in silence.
+
+        True when the sentence should be tried again: in the fallback voice, now or because
+        another sentence has already moved the call to it."""
+        if self._tts_provider is not refused_by:
+            return True
+        if self._fallback_tts is None or self._voice_fell_back or language in self._voice_spoke:
+            return False
+        gender = "male" if self._facts.agent_gender == "male" else "female"
+        refused_engine = self._engine.tts_engine
+        self._voice_fell_back = True
+        # A socket another sentence is still reading from is closed when the call ends.
+        self._refused_voices.extend(self._tts.values())
+        self._tts.clear()
+        self._voice_spoke.clear()
+        self._tts_provider = self._fallback_tts
+        self._engine = replace(
+            self._engine, tts_engine="sarvam", voices=dict(FALLBACK_VOICES[gender]), unified_voice=False
+        )
+        self._log(
+            "voice_fallback",
+            refused_engine=refused_engine,
+            language=language,
+            gender=gender,
+            reason=reason[:300],
+        )
+        return True
 
     async def _ambient_playout_loop(self) -> None:
         """Continuously mix low-volume office ambience into outgoing agent PCM frames."""
@@ -1505,7 +1786,7 @@ class CallSession:
         )
         session = await client.open_session(config)
         stream = rtc.AudioStream(caller, sample_rate=ASR_SAMPLE_RATE, num_channels=1, frame_size_ms=_FRAME_MS)
-        greeting_text, _ = live_facts.greeting(outbound=self._settings.direction == "OUTBOUND")
+        greeting_text, _ = live_facts.greeting(outbound=self._agent_placed_call)
         in_buf: list[str] = []
         out_buf: list[str] = []
 
@@ -1630,6 +1911,7 @@ class CallSession:
             self._source.clear_queue()
         self._speaking = False
         self._held_at = None
+        self._overlap_at = None
         self._may_play.set()
 
     async def _finish_speaking(self) -> None:
@@ -1648,4 +1930,5 @@ class CallSession:
         finally:
             self._speaking = False
             self._held_at = None
+            self._overlap_at = None
             self._may_play.set()

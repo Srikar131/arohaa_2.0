@@ -8,7 +8,13 @@ import { getLabOptions, getTenants } from "@/lib/backend";
 export const metadata: Metadata = { title: "Try a business" };
 export const dynamic = "force-dynamic";
 
-export default async function LivePage() {
+export default async function LivePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ business?: string; employee?: string }>;
+}) {
+  // The AI employees page's Test button names the business and the employee to try.
+  const { business, employee } = await searchParams;
   const [options, tenants] = await Promise.all([attempt(getLabOptions), attempt(getTenants)]);
   return (
     <>
@@ -20,7 +26,13 @@ export default async function LivePage() {
       {options.error ? <Problem error={options.error} /> : null}
       {tenants.error ? <Problem error={tenants.error} /> : null}
       {options.data && tenants.data ? (
-        <LiveCall options={options.data} tenants={tenants.data} fixedMode="tenant" />
+        <LiveCall
+          options={options.data}
+          tenants={tenants.data}
+          fixedMode="tenant"
+          initialTenant={business}
+          initialAgentId={employee}
+        />
       ) : null}
     </>
   );

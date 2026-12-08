@@ -135,6 +135,12 @@ async def tenant_agents(store: Store, slug: str) -> dict[str, Any]:
     return {"agents": agents}
 
 
+@router.get("/agents")
+async def agents(store: Store) -> dict[str, Any]:
+    """Every business's AI employees, for the Control Room's AI employees page."""
+    return {"agents": await store.agents()}
+
+
 @router.patch("/tenants/{tenant_id}/agents/{agent_id}")
 async def update_tenant_agent(
     store: Store,

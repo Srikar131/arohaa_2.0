@@ -116,6 +116,9 @@ export interface AgentVoiceConfig {
   custom_greeting?: string | null;
   tts_engine?: string;
   unified_voice?: boolean;
+  /** The voice picked from the plan's list (GET /customer/v1/voices), and its name. */
+  voice_key?: string;
+  voice_name?: string;
   ambient_sound?: string;
   ambient_volume?: number;
 }
@@ -157,13 +160,28 @@ export interface CustomerAgent {
   created_at: string;
 }
 
-export interface VoiceCatalogEntry {
-  id: string;
+/** A voice the business's plan offers (apps/api-gateway/plan_voices.py). */
+export interface PlanVoice {
+  key: string;
   name: string;
-  gender: "male" | "female";
   style: string;
-  engine?: string;
-  multilingual?: boolean;
+  gender: "male" | "female" | "";
+  /** The languages the voice speaks itself. */
+  languages: string[];
+  outside_india: boolean;
+  clone: boolean;
+  /** The name of the voice heard in each language. */
+  voice_names: Record<string, string>;
+}
+
+/** The voice an employee speaks with now. */
+export interface CurrentVoice {
+  key: string | null;
+  name: string;
+  on_plan: boolean;
+  outside_india: boolean;
+  voice_names: Record<string, string>;
+  gender: "male" | "female" | "";
 }
 
 export interface AmbientPresetItem {
@@ -172,20 +190,10 @@ export interface AmbientPresetItem {
   description: string;
 }
 
-export interface WorkerTtsEngineItem {
-  id: string;
-  label: string;
-  model: string;
-  india: boolean;
-  available: boolean;
-  reason?: string | null;
-  voices: Record<string, Array<{ id: string; name: string; note?: string }>>;
-}
-
 export interface VoiceCatalogResponse {
-  voices: Record<string, VoiceCatalogEntry[]>;
-  presets: Record<"male" | "female", { gender: "male" | "female"; voices: Record<string, string> }>;
-  engines?: WorkerTtsEngineItem[];
+  voices: PlanVoice[];
+  current: CurrentVoice | null;
+  plan_name: string;
   ambient_presets?: AmbientPresetItem[];
 }
 
@@ -702,7 +710,10 @@ export const getCallDetail = async (callId: string): Promise<CustomerCallDetail>
   };
 };
 
-export const getVoiceCatalog = () => customerFetch<VoiceCatalogResponse>("/voices");
+export const getVoiceCatalog = (agentId?: string) =>
+  customerFetch<VoiceCatalogResponse>(
+    agentId ? `/voices?agent_id=${encodeURIComponent(agentId)}` : "/voices",
+  );
 
 export const listAgents = async () =>
   (await customerFetch<{ agents: CustomerAgent[] }>("/agents")).agents;

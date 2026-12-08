@@ -86,25 +86,25 @@ async def test_ensure_phone_line_upgrades_trunk_with_sip_headers_and_plivo_cidrs
     assert "13.52.9.0/25" in PLIVO_INDIA_ADDRESSES
     assert "18.214.109.128/25" in PLIVO_INDIA_ADDRESSES
 
-    created_trunks: list[Any] = []
+    updated_trunks: list[tuple[str, Any]] = []
     created_rules: list[Any] = []
-    deleted_trunks: list[str] = []
 
     class _FakeSip:
         async def list_sip_inbound_trunk(self, _req: Any) -> Any:
             # Simulate an older trunk missing SIP_ALL_HEADERS and headers_to_attributes.
-            old = SimpleNamespace(
+            old = livekit_api.SIPInboundTrunkInfo(
                 sip_trunk_id="ST_old",
                 numbers=["+914047362900"],
                 allowed_addresses=["13.232.91.160/27"],
-                include_headers=0,
-                headers_to_attributes={},
             )
             return SimpleNamespace(items=[old])
 
-        async def create_sip_inbound_trunk(self, req: Any) -> Any:
-            created_trunks.append(req.trunk)
-            return SimpleNamespace(sip_trunk_id="ST_new", numbers=list(req.trunk.numbers))
+        async def create_sip_inbound_trunk(self, _req: Any) -> Any:
+            raise AssertionError("LiveKit refuses a second inbound trunk for a number that has one")
+
+        async def update_inbound_trunk(self, trunk_id: str, trunk: Any) -> Any:
+            updated_trunks.append((trunk_id, trunk))
+            return trunk
 
         async def list_sip_dispatch_rule(self, _req: Any) -> Any:
             return SimpleNamespace(items=[])
@@ -113,8 +113,8 @@ async def test_ensure_phone_line_upgrades_trunk_with_sip_headers_and_plivo_cidrs
             created_rules.append(req)
             return SimpleNamespace(sip_dispatch_rule_id="SDR_new")
 
-        async def delete_sip_trunk(self, req: Any) -> None:
-            deleted_trunks.append(req.sip_trunk_id)
+        async def delete_sip_trunk(self, _req: Any) -> None:
+            raise AssertionError("the only trunk for the number must not be deleted")
 
     class _FakeLiveKitAPI:
         def __init__(self, *_args: object, **_kwargs: object) -> None:
@@ -138,8 +138,10 @@ async def test_ensure_phone_line_upgrades_trunk_with_sip_headers_and_plivo_cidrs
 
     await ensure_phone_line(settings)
 
-    assert len(created_trunks) == 1
-    trunk = created_trunks[0]
+    assert len(updated_trunks) == 1
+    trunk_id, trunk = updated_trunks[0]
+    assert trunk_id == "ST_old"
+    assert list(trunk.numbers) == ["+914047362900"]
     assert trunk.include_headers == livekit_api.SIPHeaderOptions.SIP_ALL_HEADERS
     assert dict(trunk.headers_to_attributes) == {
         "Diversion": ATTR_EXPLICIT_DIVERSION,
@@ -147,8 +149,8 @@ async def test_ensure_phone_line_upgrades_trunk_with_sip_headers_and_plivo_cidrs
     }
     assert "13.52.9.0/25" in list(trunk.allowed_addresses)
     assert "18.214.109.128/25" in list(trunk.allowed_addresses)
-    assert deleted_trunks == ["ST_old"]
     assert len(created_rules) == 1
+    assert list(created_rules[0].trunk_ids) == ["ST_old"]
 
 
 def test_forwarding_headers_from_livekit_reads_mapped_diversion_and_history_info() -> None:

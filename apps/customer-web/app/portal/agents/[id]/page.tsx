@@ -180,11 +180,21 @@ async function saveVoiceAction(form: FormData) {
     languageMode === "STRICT"
       ? [primaryLanguage]
       : Array.from(new Set([primaryLanguage, ...parsedSupported]));
-  await updateAgent(id, {
-    primary_language: primaryLanguage,
-    supported_languages: supported,
-    voice_config: voiceConfig,
-  });
+  let errMsg: string | null = null;
+  try {
+    await updateAgent(id, {
+      primary_language: primaryLanguage,
+      supported_languages: supported,
+      voice_config: voiceConfig,
+    });
+  } catch (err) {
+    errMsg = err instanceof Error ? err.message : "The voice could not be saved.";
+  }
+  if (errMsg) {
+    redirect(
+      `/portal/agents/${encodeURIComponent(id)}?tab=voice&error=${encodeURIComponent(errMsg)}`,
+    );
+  }
   revalidatePath(`/portal/agents/${id}`);
   redirect(`/portal/agents/${encodeURIComponent(id)}?tab=voice&saved=voice`);
 }
@@ -451,7 +461,7 @@ export default async function AgentWorkspacePage({
   ] = await Promise.all([
     tryLoad(() => getAgent(id)),
     tryLoad(() => getMe()),
-    tryLoad(() => getVoiceCatalog()),
+    tryLoad(() => getVoiceCatalog(id)),
     tryLoad(() => listFactGraphs()),
     tryLoad(() => getTelephonyOverview()),
     tryLoad(() => listAgents()),
@@ -487,7 +497,11 @@ export default async function AgentWorkspacePage({
     ? Object.keys(activeGraph.entity_price_map ?? {}).length
     : 0;
   const switchesLanguage = (agent.supported_languages ?? []).length > 1;
-  const voiceName = agent.voice_config?.voices?.[agent.primary_language];
+  const savedVoiceId = agent.voice_config?.voices?.[agent.primary_language];
+  const voiceName =
+    catalog?.current?.name ??
+    agent.voice_config?.voice_name ??
+    (savedVoiceId ? voiceLabel(savedVoiceId) : undefined);
 
   const initialItems: CatalogItemRow[] = activeGraph
     ? Object.entries(activeGraph.entity_price_map ?? {}).map(([key, val]) => {
@@ -537,7 +551,7 @@ export default async function AgentWorkspacePage({
               {ROLE_LABELS[agent.role] ?? agent.role} ·{" "}
               {languageName(agent.primary_language)}
               {switchesLanguage ? ", switches language" : " only"}
-              {voiceName ? ` · ${voiceLabel(voiceName)} voice` : ""} ·{" "}
+              {voiceName ? ` · ${voiceName} voice` : ""} ·{" "}
               {routingText}
             </p>
           </div>

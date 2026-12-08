@@ -129,6 +129,37 @@ export interface TenantAgentSummary {
   is_active: boolean;
 }
 
+/** One AI employee on the AI employees page (apps/api-gateway/admin_store.py, agents). */
+export interface EmployeeRow {
+  agent_id: string;
+  name: string;
+  role: string;
+  persona_name: string;
+  primary_language: string;
+  supported_languages: string[] | null;
+  voice_config: Record<string, unknown> | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  /** Takes the business's incoming calls that name no employee. */
+  default_incoming: boolean;
+  /** Takes the business's outgoing calls that name no employee. */
+  default_outgoing: boolean;
+  tenant_id: string;
+  tenant: string;
+  tenant_name: string;
+  account_status: string;
+  answers_forwarded: boolean;
+  active_fact_version: number | null;
+  /** The business's phone lines set to this employee. */
+  phone_lines: string[];
+  campaigns_running: number;
+  calls_30d: number;
+  last_call_at: string | null;
+  /** The middle of its calls' typical reply times over 30 days. */
+  reply_ms_30d: number | null;
+}
+
 export interface Call {
   call_id: string;
   tenant: string;
@@ -457,9 +488,23 @@ export interface VendorRateCard {
   notes: string | null;
 }
 
+/** One voice a plan offers its businesses (apps/api-gateway/plan_voices.py). */
+export interface PlanVoiceMenuEntry {
+  engine: string;
+  id: string;
+  name: string;
+  style?: string;
+  gender?: string;
+  /** The languages the voice is listed for. */
+  languages: string[];
+  clone?: boolean;
+}
+
 export interface PlanVoiceProfile {
   tts_engine: string;
   voices: Record<string, string>;
+  /** The voices businesses on the plan may pick. Absent or empty: the default Sarvam list. */
+  voice_menu?: PlanVoiceMenuEntry[];
   pace: number;
   emotion: string;
   llm_model: string;

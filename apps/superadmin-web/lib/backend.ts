@@ -11,6 +11,7 @@ import type {
   Call,
   CallDetail,
   DidNumber,
+  EmployeeRow,
   Escalation,
   FinOpsAlert,
   FinOpsCallCogs,
@@ -231,6 +232,9 @@ export const seedDidPool = () =>
 
 export const getTenantAgents = async (slug: string) =>
   (await gatewayJson<{ agents: TenantAgentSummary[] }>(`/tenants/${encodeURIComponent(slug)}/agents`)).agents;
+
+/** Every business's AI employees, with the calls each one takes. */
+export const getEmployees = async () => (await gatewayJson<{ agents: EmployeeRow[] }>("/agents")).agents;
 
 /** What a reply set off (apps/api-gateway/escalation_service.py, apply_owner_reply). */
 export interface EscalationReplyResult {
