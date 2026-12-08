@@ -2,6 +2,7 @@ import { SignOut } from "@phosphor-icons/react/dist/ssr";
 import type { ReactNode } from "react";
 
 import { signOut } from "@/app/login/actions";
+import { ArohhaMark } from "@/components/brand";
 import { Nav } from "@/components/nav";
 import { appEnvironment } from "@/lib/environment";
 
@@ -10,8 +11,11 @@ export default function ConsoleLayout({ children }: { children: ReactNode }) {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <strong>Arohha</strong>
-          <span>Control Room</span>
+          <ArohhaMark size={28} />
+          <div className="brand-text">
+            <strong>arohha</strong>
+            <span>Control Room</span>
+          </div>
         </div>
         <Nav />
         <div className="sidebar-foot">

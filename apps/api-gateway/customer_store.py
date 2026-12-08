@@ -17,14 +17,16 @@ from typing import Any
 import asyncpg
 from auth import hash_password, verify_password
 from crm_connectors import CRM_PROVIDERS
-from escalation_service import EscalationReplyRequest, EscalationService
+from escalation_service import EscalationReplyRequest, EscalationService, apply_owner_reply
 from fact_builder import (
     CompiledFactBundle,
     FactGraphBuildError,
     build_manual_fact_graph,
     build_website_fact_graph,
+    compute_golden_data_readiness,
     manual_form_source,
 )
+from fact_versions import insert_fact_graph_version, lock_fact_graphs
 from lead_store import LeadRejectedError, LeadStore, normalise_phone
 from website_ingestor import UnsafeIngestUrlError, ingest_website_url
 
@@ -68,37 +70,122 @@ VOICE_GENDER_PRESETS: Mapping[str, dict[str, Any]] = {
     },
 }
 
-CUSTOMER_VOICE_CATALOG: Mapping[str, list[dict[str, str]]] = {
+AMBIENT_SOUND_PRESETS: list[dict[str, str]] = [
+    {"id": "NONE", "label": "Silent (No Background)", "description": "Pure studio voice pauses."},
+    {
+        "id": "OFFICE_AMBIENCE",
+        "label": "Soft Office Room Tone",
+        "description": "Subtle natural office room ambience.",
+    },
+    {
+        "id": "OFFICE_TYPING",
+        "label": "Office + Subtle Typing",
+        "description": "Gentle office room tone with soft distant keyboard clicks.",
+    },
+    {
+        "id": "CALL_CENTER_SOFT",
+        "label": "Gentle Workspace Hum",
+        "description": "Warm low-volume office murmur and soft workspace ambience.",
+    },
+]
+
+
+def _v3(vid: str, name: str, gender: str, style: str) -> dict[str, Any]:
+    return {
+        "id": vid,
+        "name": name,
+        "gender": gender,
+        "style": f"{style} · v3",
+        "engine": "sarvam_v3",
+        "multilingual": True,
+    }
+
+
+def _v4(vid: str, name: str, gender: str, style: str) -> dict[str, str]:
+    return {"id": vid, "name": name, "gender": gender, "style": style, "engine": "sarvam"}
+
+
+MULTILINGUAL_VOICES_V3: list[dict[str, Any]] = [
+    _v3("priya", "Priya (Multilingual)", "female", "Natural Human"),
+    _v3("kavitha", "Kavitha (Multilingual)", "female", "Warm Conversational"),
+    _v3("pooja", "Pooja (Multilingual)", "female", "Friendly"),
+    _v3("ritu", "Ritu (Multilingual)", "female", "Consultative"),
+    _v3("simran", "Simran (Multilingual)", "female", "Sales & Support"),
+    _v3("kavya", "Kavya (Multilingual)", "female", "Expressive"),
+    _v3("ishita", "Ishita (Multilingual)", "female", "Clear"),
+    _v3("shreya", "Shreya (Multilingual)", "female", "Crisp"),
+    _v3("shubh", "Shubh (Multilingual)", "male", "Energetic Sales"),
+    _v3("aditya", "Aditya (Multilingual)", "male", "Confident Sales"),
+    _v3("rahul", "Rahul (Multilingual)", "male", "Natural Human"),
+    _v3("rohan", "Rohan (Multilingual)", "male", "Calm Advisory"),
+    _v3("tarun", "Tarun (Multilingual)", "male", "Clear Narration"),
+    _v3("dev", "Dev (Multilingual)", "male", "Warm Conversational"),
+    _v3("kabir", "Kabir (Multilingual)", "male", "Deep Steady"),
+    _v3("aayan", "Aayan (Multilingual)", "male", "Modern Casual"),
+]
+
+SARVAM_V3_SPEAKER_IDS: frozenset[str] = frozenset(v["id"] for v in MULTILINGUAL_VOICES_V3) | frozenset(
+    {
+        "neha",
+        "roopa",
+        "tanya",
+        "shruti",
+        "suhani",
+        "amelia",
+        "sophia",
+        "rupali",
+        "amit",
+        "ratan",
+        "varun",
+        "manan",
+        "sumit",
+        "ashutosh",
+        "advait",
+        "anand",
+        "sunny",
+        "mani",
+        "gokul",
+        "vijay",
+        "mohit",
+        "rehan",
+        "soham",
+    }
+)
+
+CUSTOMER_VOICE_CATALOG: Mapping[str, list[dict[str, Any]]] = {
     "te-IN": [
-        {"id": "tarun_te_narration", "name": "Tarun", "gender": "male", "style": "Clear Narration"},
-        {"id": "kavitha_te_conversation", "name": "Kavitha", "gender": "female", "style": "Conversational"},
-        {"id": "pooja_te_conversation", "name": "Pooja", "gender": "female", "style": "Conversational"},
-        {"id": "kavitha_te_narration", "name": "Kavitha", "gender": "female", "style": "Narration"},
+        *MULTILINGUAL_VOICES_V3,
+        _v4("tarun_te_narration", "Tarun (v4)", "male", "Clear Narration"),
+        _v4("kavitha_te_conversation", "Kavitha (v4)", "female", "Conversational"),
+        _v4("pooja_te_conversation", "Pooja (v4)", "female", "Conversational"),
+        _v4("kavitha_te_narration", "Kavitha (v4)", "female", "Narration"),
     ],
     "hi-IN": [
-        {"id": "aditya_hi_sales", "name": "Aditya", "gender": "male", "style": "Sales & Pitch"},
-        {"id": "aditya_hi_conversational", "name": "Aditya", "gender": "male", "style": "Conversational"},
-        {"id": "tarun_hi_sales", "name": "Tarun", "gender": "male", "style": "Sales"},
-        {"id": "sunny_hi_ads", "name": "Sunny", "gender": "male", "style": "Energetic"},
-        {"id": "rahul_hi_conversational", "name": "Rahul", "gender": "male", "style": "Conversational"},
-        {"id": "kabir_hi_conversational", "name": "Kabir", "gender": "male", "style": "Conversational"},
-        {"id": "simran_hi_conversation", "name": "Simran", "gender": "female", "style": "Conversational"},
-        {"id": "simran_hi_sales", "name": "Simran", "gender": "female", "style": "Sales"},
-        {"id": "ritu_hi_conversation", "name": "Ritu", "gender": "female", "style": "Warm Conversation"},
-        {"id": "kavya_hi_conversational", "name": "Kavya", "gender": "female", "style": "Conversational"},
-        {"id": "aarti_hi_customer", "name": "Aarti", "gender": "female", "style": "Customer Care"},
+        *MULTILINGUAL_VOICES_V3,
+        _v4("aditya_hi_sales", "Aditya (v4)", "male", "Sales & Pitch"),
+        _v4("aditya_hi_conversational", "Aditya (v4)", "male", "Conversational"),
+        _v4("tarun_hi_sales", "Tarun (v4)", "male", "Sales"),
+        _v4("sunny_hi_ads", "Sunny (v4)", "male", "Energetic"),
+        _v4("rahul_hi_conversational", "Rahul (v4)", "male", "Conversational"),
+        _v4("kabir_hi_conversational", "Kabir (v4)", "male", "Conversational"),
+        _v4("simran_hi_conversation", "Simran (v4)", "female", "Conversational"),
+        _v4("simran_hi_sales", "Simran (v4)", "female", "Sales"),
+        _v4("ritu_hi_conversation", "Ritu (v4)", "female", "Warm Conversation"),
+        _v4("kavya_hi_conversational", "Kavya (v4)", "female", "Conversational"),
+        _v4("aarti_hi_customer", "Aarti (v4)", "female", "Customer Care"),
     ],
     "en-IN": [
-        {"id": "dev_en_conversational", "name": "Dev", "gender": "male", "style": "Conversational"},
-        {"id": "deven_en_conversation", "name": "Deven", "gender": "male", "style": "Warm Conversation"},
-        {"id": "sunny_en_social", "name": "Sunny", "gender": "male", "style": "Friendly Social"},
-        {"id": "rohan_en_recovery", "name": "Rohan", "gender": "male", "style": "Calm Recovery"},
-        {"id": "shubh_en_ads", "name": "Shubh", "gender": "male", "style": "Energetic"},
-        {"id": "simran_en_conversation", "name": "Simran", "gender": "female", "style": "Conversational"},
-        {"id": "simran_en_sales", "name": "Simran", "gender": "female", "style": "Sales"},
-        {"id": "ishita_en_customer", "name": "Ishita", "gender": "female", "style": "Customer Care"},
-        {"id": "neha_en_customer", "name": "Neha", "gender": "female", "style": "Customer Care"},
-        {"id": "sophia_en_conversational", "name": "Sophia", "gender": "female", "style": "Conversational"},
+        *MULTILINGUAL_VOICES_V3,
+        _v4("dev_en_conversational", "Dev (v4)", "male", "Conversational"),
+        _v4("deven_en_conversation", "Deven (v4)", "male", "Warm Conversation"),
+        _v4("sunny_en_social", "Sunny (v4)", "male", "Friendly Social"),
+        _v4("rohan_en_recovery", "Rohan (v4)", "male", "Calm Recovery"),
+        _v4("shubh_en_ads", "Shubh (v4)", "male", "Energetic"),
+        _v4("simran_en_conversation", "Simran (v4)", "female", "Conversational"),
+        _v4("simran_en_sales", "Simran (v4)", "female", "Sales"),
+        _v4("ishita_en_customer", "Ishita (v4)", "female", "Customer Care"),
+        _v4("neha_en_customer", "Neha (v4)", "female", "Customer Care"),
+        _v4("sophia_en_conversational", "Sophia (v4)", "female", "Conversational"),
     ],
 }
 
@@ -190,6 +277,19 @@ _ROLE_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     },
 }
 
+# The business types a tenant can sign up as. Keep this equal to the CHECK on tenant_agents.vertical
+# (migration 004): Quick Setup copies the tenant's type onto its first agent, so any other value would
+# be stored at sign-up and then fail there as a database error.
+INDUSTRY_VERTICALS: tuple[str, ...] = (
+    "REAL_ESTATE",
+    "CLINICS_HOSPITALS",
+    "EDTECH_COACHING",
+    "AUTOMOTIVE_DEALERSHIPS",
+    "SALONS_LOCAL_SERVICES",
+    "B2B_SAAS_AGENCIES",
+    "GENERAL",
+)
+
 _VERTICAL_PRESET_DEFAULTS: Mapping[str, dict[str, Any]] = {
     "REAL_ESTATE": {
         "name": "Site Visit & Lead Concierge",
@@ -280,6 +380,7 @@ _JSONB_DICT_COLUMNS: frozenset[str] = frozenset(
         "trigger_config",
         "objective_schema",
         "config",
+        "dynamic_session_facts",
         "entity_price_map",
         "policy_claim_map",
         "hours_map",
@@ -320,6 +421,21 @@ def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
                 out[key] = {}
         else:
             out[key] = value
+    return out
+
+
+def _enrich_lead_row(row: asyncpg.Record) -> dict[str, Any]:
+    """Flatten structured_extraction fields onto lead rows for the Qualified Lead Sheet UI."""
+    out = _row_to_dict(row)
+    ext = out.get("structured_extraction")
+    ext_map = ext if isinstance(ext, dict) else {}
+    out["outcome"] = ext_map.get("outcome")
+    out["qualification_score"] = ext_map.get("qualification_score")
+    out["summary_en"] = ext_map.get("summary_en")
+    out["next_action"] = ext_map.get("next_action")
+    out["sentiment"] = ext_map.get("sentiment")
+    slots = ext_map.get("captured_slots")
+    out["captured_slots"] = slots if isinstance(slots, dict) else {}
     return out
 
 
@@ -1121,9 +1237,31 @@ class CustomerStore:
                 # The form needs a few saved values back. The stored document and the prompt page
                 # themselves stay on the server.
                 version["form"] = manual_form_source(
-                    version.pop("canonical_json", None), version.pop("compiled_prompt_prefix", None)
+                    version.pop("canonical_json", None),
+                    version.pop("compiled_prompt_prefix", None),
+                    version.get("fact_map"),
                 )
             return versions
+
+    async def get_knowledge_readiness(self, tenant_id: uuid.UUID) -> dict[str, Any]:
+        async with self._tenant_tx(tenant_id) as conn:
+            row = await conn.fetchrow(
+                "SELECT fact_graph_id, version_number, status, entity_price_map, policy_claim_map, "
+                "  hours_map, fact_map, canonical_json, compiled_prompt_prefix "
+                "FROM tenant_fact_graphs WHERE tenant_id = $1 AND status = 'ACTIVE' "
+                "ORDER BY version_number DESC LIMIT 1",
+                tenant_id,
+            )
+            agents_count = int(
+                await conn.fetchval(
+                    "SELECT COUNT(*)::int FROM tenant_agents "
+                    "WHERE tenant_id = $1 AND deleted_at IS NULL AND is_active = TRUE",
+                    tenant_id,
+                )
+                or 0
+            )
+        fg = _row_to_dict(row) if row is not None else None
+        return compute_golden_data_readiness(fg, agents_count=agents_count)
 
     async def create_manual_fact_graph(
         self, tenant_id: uuid.UUID, payload: Mapping[str, Any], *, activate: bool = True
@@ -1142,38 +1280,8 @@ class CustomerStore:
                 if not enriched.get("business_phone") and tenant_row["owner_mobile_e164"]:
                     enriched["business_phone"] = str(tenant_row["owner_mobile_e164"])
             bundle = build_manual_fact_graph(enriched)
-            if activate:
-                await conn.execute(
-                    "UPDATE tenant_fact_graphs SET status = 'ARCHIVED' "
-                    "WHERE tenant_id = $1 AND status = 'ACTIVE'",
-                    tenant_id,
-                )
-            next_ver = await conn.fetchval(
-                "SELECT COALESCE(MAX(version_number), 0) + 1 FROM tenant_fact_graphs WHERE tenant_id = $1",
-                tenant_id,
-            )
-            status = "ACTIVE" if activate else "PREFLIGHT_VERIFIED"
-            row = await conn.fetchrow(
-                "INSERT INTO tenant_fact_graphs (tenant_id, version_number, status, canonical_json, "
-                "  compiled_prompt_prefix, entity_price_map, policy_claim_map, hours_map, "
-                "  fact_map, item_lexicon, strict_bargaining_policy, max_discount_pct) "
-                "VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7::jsonb, $8::jsonb, "
-                "  $9::jsonb, $10::jsonb, $11, $12) "
-                "RETURNING fact_graph_id, version_number, status, entity_price_map, "
-                "  hours_map, fact_map, strict_bargaining_policy, max_discount_pct, created_at",
-                tenant_id,
-                int(next_ver),
-                status,
-                json.dumps(bundle.canonical_json),
-                bundle.compiled_prompt_prefix,
-                json.dumps(bundle.entity_price_map),
-                json.dumps(bundle.policy_claim_map),
-                json.dumps(bundle.hours_map),
-                json.dumps(bundle.fact_map),
-                json.dumps(bundle.item_lexicon),
-                bundle.bargaining_policy,
-                bundle.max_discount_pct,
-            )
+            await lock_fact_graphs(conn, tenant_id)
+            row = await insert_fact_graph_version(conn, tenant_id, bundle, activate=activate)
             assert row is not None
             return _row_to_dict(row)
 
@@ -1237,10 +1345,10 @@ class CustomerStore:
     async def list_leads(self, tenant_id: uuid.UUID, *, limit: int = 100) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
-                "SELECT l.lead_id, l.phone_e164, l.customer_name, l.source, "
-                "  l.dynamic_session_facts->>'note' AS note, l.status, l.attempts, "
-                "  l.last_attempt_at, l.next_attempt_at, l.call_id, l.created_at, "
-                "  c.call_status, c.duration_seconds "
+                "SELECT l.lead_id, l.phone_e164, l.customer_name, l.source, l.agent_id, "
+                "  l.dynamic_session_facts, l.dynamic_session_facts->>'note' AS note, "
+                "  l.status, l.attempts, l.last_attempt_at, l.next_attempt_at, l.call_id, l.created_at, "
+                "  c.call_status, c.duration_seconds, c.direction, c.structured_extraction "
                 "FROM campaign_leads AS l "
                 "LEFT JOIN call_sessions AS c ON c.call_id = l.call_id "
                 "WHERE l.tenant_id = $1 AND l.pii_erased_at IS NULL "
@@ -1248,7 +1356,7 @@ class CustomerStore:
                 tenant_id,
                 max(1, min(limit, 200)),
             )
-            return [_row_to_dict(r) for r in rows]
+            return [_enrich_lead_row(r) for r in rows]
 
     async def activate_fact_graph(
         self, tenant_id: uuid.UUID, fact_graph_id: uuid.UUID
@@ -1269,10 +1377,11 @@ class CustomerStore:
             return _row_to_dict(row) if row is not None else None
 
     async def list_campaigns(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
+        # The lead inbox is listed too, flagged: pausing it or choosing 24/7 for it happens here.
         async with self._tenant_tx(tenant_id) as conn:
             rows = await conn.fetch(
                 "SELECT c.campaign_id, c.name, c.call_category, c.trai_route, c.status, c.agent_id, "
-                "  c.calling_window, c.scheduled_at, c.created_at, "
+                "  c.calling_window, c.scheduled_at, c.created_at, c.is_lead_inbox, "
                 "  COUNT(l.lead_id)::int AS lead_count, "
                 "  COUNT(l.lead_id) FILTER (WHERE l.status = 'ANSWERED')::int AS answered_count "
                 "FROM campaigns c LEFT JOIN campaign_leads l ON l.campaign_id = c.campaign_id "
@@ -1303,6 +1412,14 @@ class CustomerStore:
                 raise ValueError(
                     "Outbound campaigns cannot start until A2P compliance is approved in Control Room."
                 )
+        if start_now:
+            readiness = await self.get_knowledge_readiness(tenant_id)
+            if not readiness["ready"]:
+                missing = ", ".join(readiness["missing_required"])
+                raise ValueError(
+                    f"Complete your Business Knowledge before starting calls: missing {missing}."
+                )
+        async with self._tenant_tx(tenant_id) as conn:
             calling_window = str(body.get("calling_window") or "TRAI_09_21_IST").strip().upper()
             if calling_window not in {"TRAI_09_21_IST", "ANYTIME_24X7"}:
                 calling_window = "TRAI_09_21_IST"
@@ -1338,10 +1455,10 @@ class CustomerStore:
             if not exists:
                 raise LookupError("campaign not found")
             rows = await conn.fetch(
-                "SELECT l.lead_id, l.phone_e164, l.customer_name, l.source, "
-                "  l.dynamic_session_facts->>'note' AS note, l.status, l.attempts, "
-                "  l.last_attempt_at, l.next_attempt_at, l.call_id, l.created_at, "
-                "  c.call_status, c.duration_seconds "
+                "SELECT l.lead_id, l.phone_e164, l.customer_name, l.source, l.agent_id, "
+                "  l.dynamic_session_facts, l.dynamic_session_facts->>'note' AS note, "
+                "  l.status, l.attempts, l.last_attempt_at, l.next_attempt_at, l.call_id, l.created_at, "
+                "  c.call_status, c.duration_seconds, c.direction, c.structured_extraction "
                 "FROM campaign_leads AS l "
                 "LEFT JOIN call_sessions AS c ON c.call_id = l.call_id "
                 "WHERE l.tenant_id = $1 AND l.campaign_id = $2 AND l.pii_erased_at IS NULL "
@@ -1350,7 +1467,7 @@ class CustomerStore:
                 campaign_id,
                 max(1, min(limit, 500)),
             )
-            return [_row_to_dict(r) for r in rows]
+            return [_enrich_lead_row(r) for r in rows]
 
     async def add_campaign_leads_bulk(
         self,
@@ -1441,6 +1558,13 @@ class CustomerStore:
             clean_window = calling_window.strip().upper()
             if clean_window not in {"TRAI_09_21_IST", "ANYTIME_24X7"}:
                 raise ValueError("calling_window must be TRAI_09_21_IST or ANYTIME_24X7")
+        if clean_status == "RUNNING":
+            readiness = await self.get_knowledge_readiness(tenant_id)
+            if not readiness["ready"]:
+                missing = ", ".join(readiness["missing_required"])
+                raise ValueError(
+                    f"Complete your Business Knowledge before starting calls: missing {missing}."
+                )
         async with self._tenant_tx(tenant_id) as conn:
             declaration: str | None = None
             if clean_status == "RUNNING":
@@ -1500,32 +1624,31 @@ class CustomerStore:
         owner_response_text: str,
         promote_to_fact_graph: bool,
         escalation_service: EscalationService | None,
+        schedule_callback: bool = False,
+        fact_topic: str | None = None,
+        actor_user_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
+        """The owner's reply from the portal: see ``escalation_service.apply_owner_reply``.
+
+        It goes through the escalation service, limited to this business. Without one, the same
+        reply runs in this store's own transaction for the business.
+        """
+        request = EscalationReplyRequest(
+            reply_text=owner_response_text,
+            save_to_fact_graph=promote_to_fact_graph,
+            schedule_callback=schedule_callback,
+            fact_topic=fact_topic,
+            actor_user_id=actor_user_id,
+            via="PORTAL",
+        )
         if escalation_service is not None:
-            result = await escalation_service.reply_to_escalation(
-                escalation_id,
-                EscalationReplyRequest(
-                    reply_text=owner_response_text,
-                    save_to_fact_graph=promote_to_fact_graph,
-                ),
-                tenant_id=tenant_id,
-            )
-            if result is None:
-                raise LookupError("escalation not found or already resolved")
-            return result
-        async with self._tenant_tx(tenant_id) as conn:
-            row = await conn.fetchrow(
-                "UPDATE needs_you_escalations SET status = 'OWNER_REPLIED', "
-                "  owner_response_text = $3, promoted_to_fact_graph = $4, resolved_at = NOW() "
-                "WHERE tenant_id = $1 AND escalation_id = $2 RETURNING escalation_id, status",
-                tenant_id,
-                escalation_id,
-                owner_response_text,
-                promote_to_fact_graph,
-            )
-            if row is None:
-                raise LookupError("escalation not found")
-            return _row_to_dict(row)
+            result = await escalation_service.reply_to_escalation(escalation_id, request, tenant_id=tenant_id)
+        else:
+            async with self._tenant_tx(tenant_id) as conn:
+                result = await apply_owner_reply(conn, tenant_id, escalation_id, request)
+        if result is None:
+            raise LookupError("escalation not found or already resolved")
+        return result
 
     async def list_integrations(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:
@@ -1638,10 +1761,10 @@ class CustomerStore:
             return bool(str(res).endswith("1"))
 
     async def create_api_key(
-        self, tenant_id: uuid.UUID, *, name: str, scopes: list[str], lead_store: LeadStore
+        self, tenant_id: uuid.UUID, *, name: str, lead_store: LeadStore
     ) -> dict[str, Any]:
-        created = await lead_store.create_key(tenant_id, name=name)
-        return {**created, "scopes": scopes}
+        # The scopes in the answer are the ones the key was stored with, never the ones asked for.
+        return await lead_store.create_key(tenant_id, name=name)
 
     async def list_numbers(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         async with self._tenant_tx(tenant_id) as conn:
@@ -1808,6 +1931,56 @@ class CustomerStore:
             )
             assert row is not None
             return _row_to_dict(row)
+
+    async def get_forwarding_diagnostics(self, tenant_id: uuid.UUID) -> dict[str, Any]:
+        """Return live call-forwarding readiness and recent INBOUND_DIVERSION call metrics."""
+        overview = await self.get_telephony_overview(tenant_id)
+        fwd = dict(overview.get("forwarding") or {})
+        agent_name: str | None = None
+        fwd_agent_id = fwd.get("forwarding_agent_id")
+        div_total = 0
+        div_resolved = 0
+        last_div_at: str | None = None
+        async with self._tenant_tx(tenant_id) as conn:
+            if fwd_agent_id:
+                with suppress(ValueError):
+                    name_val = await conn.fetchval(
+                        "SELECT name FROM tenant_agents "
+                        "WHERE tenant_id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+                        tenant_id,
+                        uuid.UUID(str(fwd_agent_id)),
+                    )
+                    if isinstance(name_val, str) and name_val.strip():
+                        agent_name = name_val.strip()
+            stats_row = await conn.fetchrow(
+                "SELECT COUNT(*) AS total, "
+                "  COUNT(*) FILTER (WHERE call_status = 'COMPLETED_RESOLVED') AS resolved, "
+                "  MAX(started_at) AS last_diverted_call_at "
+                "FROM call_sessions "
+                "WHERE tenant_id = $1 AND trai_series_route = 'INBOUND_DIVERSION'",
+                tenant_id,
+            )
+            if stats_row is not None:
+                div_total = int(stats_row["total"] or 0)
+                div_resolved = int(stats_row["resolved"] or 0)
+                last_dt = stats_row["last_diverted_call_at"]
+                if isinstance(last_dt, dt.datetime | dt.date):
+                    last_div_at = last_dt.isoformat()
+        return {
+            "owner_mobile_e164": fwd.get("owner_mobile_e164"),
+            "carrier_operator": fwd.get("carrier_operator"),
+            "forwarding_setup_method": fwd.get("forwarding_setup_method"),
+            "forwarding_verified": bool(fwd.get("forwarding_verified")),
+            "forwarding_agent_id": fwd_agent_id,
+            "forwarding_agent_name": agent_name,
+            "shared_ingress_did": fwd.get("shared_ingress_did"),
+            "diverted_calls_total": div_total,
+            "diverted_calls_resolved": div_resolved,
+            "last_diverted_call_at": last_div_at,
+            "ready_to_receive": bool(
+                fwd.get("owner_mobile_e164") and fwd.get("carrier_operator") and fwd.get("shared_ingress_did")
+            ),
+        }
 
     async def register_byoc_number(
         self,
@@ -2094,6 +2267,10 @@ class CustomerStore:
             "pace": 1.0,
             "barge_in": True,
         }
+        # A voice from the plan's list, picked by the route (plan_voices.default_voice_choice).
+        voice_choice = payload.get("voice_choice")
+        if isinstance(voice_choice, Mapping):
+            voice_cfg.update(voice_choice)
         tools_list = ["capture_lead_details", "book_appointment", "schedule_callback"]
 
         async with self._tenant_tx(tenant_id) as conn:

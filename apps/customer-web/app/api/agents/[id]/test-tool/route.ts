@@ -9,7 +9,10 @@ export async function POST(
 ): Promise<Response> {
   const token = await getCustomerToken();
   if (!token) {
-    return NextResponse.json({ error: "Not signed in to the business portal." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Not signed in to the business portal." },
+      { status: 401 },
+    );
   }
   const { id } = await context.params;
   const body = await request.text();
@@ -27,15 +30,41 @@ export async function POST(
         signal: AbortSignal.timeout(10000),
       },
     );
-    const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    const data = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
     if (!response.ok) {
+      // FastAPI validation errors arrive as a list of { msg } objects; flatten them into one readable line.
+      const detail = data?.detail;
+      const message =
+        typeof detail === "string"
+          ? detail
+          : Array.isArray(detail)
+            ? detail
+                .map((d) =>
+                  d && typeof d === "object" && "msg" in d
+                    ? String((d as { msg: unknown }).msg)
+                    : "",
+                )
+                .filter(Boolean)
+                .join("; ")
+            : "";
       return NextResponse.json(
-        { error: String(data?.detail ?? `Tool test failed (HTTP ${response.status})`) },
+        {
+          error: message || `The test could not run (HTTP ${response.status}).`,
+        },
         { status: response.status },
       );
     }
     return NextResponse.json(data ?? { ok: true });
   } catch {
-    return NextResponse.json({ error: "Cannot reach API gateway to test live connector." }, { status: 502 });
+    return NextResponse.json(
+      {
+        error:
+          "Arohha could not run the test right now. Try again in a minute.",
+      },
+      { status: 502 },
+    );
   }
 }

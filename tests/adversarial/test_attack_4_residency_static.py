@@ -128,12 +128,7 @@ def test_no_real_vendor_http_client_in_product_code() -> None:
 
 
 def test_cartesia_appears_only_inside_the_scoped_exception() -> None:
-    """FR-08 scope notes 1, 2 and FR-46: Cartesia is opt-in only and never a failover target.
-
-    FR-46 (2026-11-13) adds a real adapter for the Control Room's voice lab and test calls, so
-    it may also appear in that adapter, in the engine list that offers it, and in the worker's
-    start-up check that keeps it off phone calls.
-    """
+    """Cartesia TTS is opt-in (never a failover path) across lab, plans, portal preview, and live calls."""
     hits = {
         rel
         for rel, _number, line in PRODUCT_LINES
@@ -146,6 +141,9 @@ def test_cartesia_appears_only_inside_the_scoped_exception() -> None:
         "apps/voice-orchestrator/engines.py",
         "apps/voice-orchestrator/call_cogs.py",
         "apps/voice-orchestrator/worker.py",
+        "apps/api-gateway/routes/customer.py",
+        "apps/superadmin-web/app/(console)/plans/page.tsx",
+        "apps/superadmin-web/components/engine-form.tsx",
         "packages/shared-schemas/python/arohha_contracts/provider_gate.py",
         "packages/shared-schemas/python/arohha_contracts/providers.py",
     }, sorted(hits)
@@ -188,6 +186,7 @@ def test_only_one_foreign_residency_adapter_exists() -> None:
         "SarvamChatLlm",
         "SarvamCloneTts",
         "CartesiaSonicTts",
+        "ElevenLabsTts",
         "MetaWhatsappCloudProvider",
         "RazorpayPaymentsProvider",
         "IndiaDltDndLookupProvider",
@@ -195,6 +194,7 @@ def test_only_one_foreign_residency_adapter_exists() -> None:
         "GcpKmsProvider",
     }
     from providers.cartesia import CartesiaSonicTts
+    from providers.elevenlabs import ElevenLabsTts
     from providers.sarvam import SarvamBulbulTts, SarvamCloneTts, SarvamRealtimeAsr
     from providers.sarvam_chat import SarvamChatLlm
 
@@ -202,6 +202,8 @@ def test_only_one_foreign_residency_adapter_exists() -> None:
     assert SarvamCloneTts("synthetic").residency is DataResidency.INDIA
     assert CartesiaSonicTts("synthetic").residency is DataResidency.UNVERIFIED_OUTSIDE_INDIA
     assert CartesiaSonicTts("synthetic").failover_eligible is False
+    assert ElevenLabsTts("synthetic").residency is DataResidency.UNVERIFIED_OUTSIDE_INDIA
+    assert ElevenLabsTts("synthetic").failover_eligible is False
     from providers.vertex_gemini import INFERENCE_HOST
 
     assert SarvamRealtimeAsr("synthetic").residency is DataResidency.INDIA

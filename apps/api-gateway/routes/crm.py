@@ -13,6 +13,7 @@ from auth import extract_bearer_token
 from crm_connectors import CrmPayloadError, CrmSignatureError
 from escalation_service import EscalationReplyRequest
 from fastapi import APIRouter, HTTPException, Query, Request, Response
+from lead_store import LEADS_SCOPE
 
 from arohha_contracts.generated.whatsapp_cards_v1 import OwnerReply
 from arohha_contracts.providers import WhatsappStatus, WhatsappStatusUpdate
@@ -98,6 +99,8 @@ async def crm_webhook(
     if auth_token is not None:
         owner = await request.app.state.lead_store.key_owner(auth_token)
         if owner is not None:
+            if LEADS_SCOPE not in getattr(owner, "scopes", ()):
+                raise HTTPException(status_code=403, detail="this API key may not send leads")
             owner_tenant: uuid.UUID = getattr(owner, "tenant_id", owner)
             authenticated = True
             if resolved_tenant is None:
@@ -316,6 +319,7 @@ async def whatsapp_webhook(request: Request) -> dict[str, Any]:
                                 reply_text=reply_text,
                                 save_to_fact_graph=promote,
                                 schedule_callback=True,
+                                via="WHATSAPP",
                             ),
                             tenant_id=tenant_uuid,
                         )

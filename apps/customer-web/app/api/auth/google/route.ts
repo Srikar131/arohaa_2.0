@@ -15,10 +15,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
   const origin = requestOrigin(request);
   if (!isGoogleOAuthConfigured()) {
-    const msg = encodeURIComponent(
-      "Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET set on customer-web.",
-    );
-    return NextResponse.redirect(`${origin}/login?error=${msg}`);
+    // The owner sees a plain message; whoever runs the server sees what to set.
+    console.warn("Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET set on customer-web.");
+    return NextResponse.redirect(`${origin}/login?error=google_unavailable`);
   }
 
   const state = crypto.randomBytes(24).toString("base64url");

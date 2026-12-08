@@ -14,7 +14,7 @@ export default async function VoicesPage() {
   return (
     <>
       <PageHead
-        title="Voice & Agent R&D Lab"
+        title="Voice lab"
         lead="Hear voices from every engine read the same sentence, your cloned voices included, and compare models on the Mumbai server."
       />
       <LabTabs />

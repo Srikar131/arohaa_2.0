@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pytest
 from agents.memory import CallerMemory
 from agents.post_call import extract_post_call_intelligence
 from agents.presets import VERTICALS, default_agent_for, presets_for_vertical
@@ -404,3 +405,62 @@ def test_a_tool_sentence_is_checked_before_it_is_spoken() -> None:
     )
     assert not policy.passed
     assert policy.detail == "TOOL_POLICY_WORD"
+
+
+async def test_a_test_call_runs_the_employee_it_names_even_while_paused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncpg
+    import tenant_facts as facts_module
+
+    tenant = uuid.UUID("aaaaaaaa-0000-4000-8000-000000000001")
+    paused = uuid.UUID("bbbbbbbb-0000-4000-8000-000000000002")
+    asked: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _Transaction:
+        async def __aenter__(self) -> None:
+            return None
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    class _Connection:
+        def transaction(self) -> _Transaction:
+            return _Transaction()
+
+        async def execute(self, sql: str, *args: Any) -> str:
+            return "SELECT 1"
+
+        async def fetch(self, sql: str, *args: Any) -> list[Any]:
+            return []
+
+        async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+            asked.append((sql, args))
+            if "FROM tenants" in sql:
+                return {"tenant_id": tenant, "industry_vertical": "DENTAL"}
+            # No fact list and no employee: the load stops once it has asked for both.
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    async def connect(*_: Any, **__: Any) -> _Connection:
+        return _Connection()
+
+    monkeypatch.setattr(asyncpg, "connect", connect)
+    for include_paused in (False, True):
+        asked.clear()
+        with pytest.raises(facts_module.TenantFactsError):
+            await facts_module.load_tenant_facts(
+                "smile-dental",
+                "postgresql://app",
+                "postgresql://platform",
+                agent_id=paused,
+                include_paused=include_paused,
+            )
+        named = [(sql, args) for sql, args in asked if "WHERE agent_id = $1" in sql]
+        assert len(named) == 1
+        sql, args = named[0]
+        # A real call takes only an active employee; a test may take the paused one it names.
+        assert "(is_active OR $2)" in sql
+        assert args == (paused, include_paused)

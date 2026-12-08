@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 
 import asyncpg
+from plan_voices import normalize_voice_menu
 
 _SUBPAISE_PER_PAISA = 10_000
 _BIGINT_MAX = 9_223_372_036_854_775_807
@@ -22,7 +23,7 @@ _JSON_DECODE_KEYS = frozenset(
         "whatsapp_rates_subpaise",
     }
 )
-_INDIA_TTS_ENGINES = frozenset({"sarvam", "sarvam_clone"})
+_INDIA_TTS_ENGINES = frozenset({"sarvam", "sarvam_v3", "sarvam_clone"})
 _EMOTIONS = frozenset({"WARM_FRIENDLY", "ENERGETIC_SALES", "CALM_PROFESSIONAL", "EMPATHETIC_SUPPORT"})
 _VOICE_LANGS = ("te-IN", "hi-IN", "en-IN")
 _DEFAULT_VOICE_PROFILE: dict[str, Any] = {
@@ -52,7 +53,9 @@ def _normalize_voice_profile(raw: Any) -> dict[str, Any]:
         return base
     tts_engine = str(raw.get("tts_engine") or base["tts_engine"]).strip()
     if tts_engine not in _INDIA_TTS_ENGINES:
-        raise ValueError("tts_engine for plans must be an India-hosted engine (sarvam or sarvam_clone)")
+        raise ValueError(
+            "tts_engine for plans must be an India-hosted engine (sarvam, sarvam_v3 or sarvam_clone)"
+        )
     base["tts_engine"] = tts_engine
     if raw.get("llm_model"):
         base["llm_model"] = str(raw["llm_model"]).strip()
@@ -83,6 +86,10 @@ def _normalize_voice_profile(raw: Any) -> dict[str, Any]:
             val = raw_voices.get(lang)
             if isinstance(val, str) and val.strip():
                 base["voices"][lang] = val.strip()
+    # The voices a business on this plan may pick (plan_voices.py). Empty: the default list.
+    menu = normalize_voice_menu(raw.get("voice_menu"))
+    if menu:
+        base["voice_menu"] = menu
     return base
 
 

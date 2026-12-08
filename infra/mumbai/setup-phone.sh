@@ -8,10 +8,11 @@
 # later runs need no argument. Safe to run again.
 #
 # Two things are done elsewhere, once:
-#   1. The cloud firewall rule that lets Plivo reach this server (run from the laptop):
+#   1. The cloud firewall rule that lets Plivo reach this server (run from the laptop). The first
+#      three ranges are Plivo India's. Plivo sends incoming calls from the last two, in the US:
 #        gcloud compute firewall-rules create arohha-plivo-sip --project arohha2 \
 #          --direction INGRESS --allow udp:5060,tcp:5060,udp:10000-10199 \
-#          --source-ranges 15.207.90.192/31,204.89.151.128/27,204.89.151.160/27
+#          --source-ranges 15.207.90.192/31,204.89.151.128/27,204.89.151.160/27,13.52.9.0/25,18.214.109.128/25
 #   2. On Plivo, the inbound trunk's primary URI must be this server's public address, port 5060.
 set -euo pipefail
 

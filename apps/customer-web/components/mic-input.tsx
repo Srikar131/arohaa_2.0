@@ -1,5 +1,6 @@
 "use client";
 
+import { Microphone, Stop } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 
 interface SpeechAlternative {
@@ -157,30 +158,28 @@ export function VoiceTextarea({
 
   return (
     <div className="field">
-      <div
-        className="row"
-        style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}
-      >
+      <div className="spread" style={{ gap: 8 }}>
         <span>{label}</span>
-        <div className="row" style={{ gap: 6, alignItems: "center" }}>
+        <div className="cluster" style={{ gap: 6 }}>
           <select
             aria-label={`${label} voice language`}
             value={lang}
             onChange={(e) => setLang(e.target.value as "en-IN" | "hi-IN" | "te-IN")}
             disabled={listening}
-            style={{ width: "auto", fontSize: 12, padding: "4px 8px" }}
+            style={{ width: "auto", minHeight: 30, height: 30, fontSize: 12.5, paddingTop: 4, paddingBottom: 4 }}
           >
-            <option value="en-IN">Mic: English</option>
-            <option value="hi-IN">Mic: Hindi (हिन्दी)</option>
-            <option value="te-IN">Mic: Telugu (తెలుగు)</option>
+            <option value="en-IN">Dictate in English</option>
+            <option value="hi-IN">Dictate in Hindi</option>
+            <option value="te-IN">Dictate in Telugu</option>
           </select>
           <button
             type="button"
-            className={listening ? "btn btn-primary" : "btn"}
+            className={listening ? "btn btn-sm btn-primary" : "btn btn-sm"}
             onClick={toggleMic}
-            style={{ fontSize: 12, padding: "4px 10px" }}
+            aria-pressed={listening}
           >
-            {listening ? "Stop Mic" : "Speak (Mic)"}
+            {listening ? <Stop size={14} weight="fill" aria-hidden /> : <Microphone size={14} aria-hidden />}
+            {listening ? "Stop" : "Speak"}
           </button>
         </div>
       </div>

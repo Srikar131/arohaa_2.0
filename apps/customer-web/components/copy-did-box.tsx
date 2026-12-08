@@ -1,43 +1,42 @@
 "use client";
 
+import { Check, Copy } from "@phosphor-icons/react";
 import { useState } from "react";
 
-export function CopyDidBox({ didNumber }: { didNumber: string }) {
+/** The number a business forwards its mobile to, with a one-tap copy. */
+export function CopyDidBox({ didNumber, label = "Forward your calls to" }: { didNumber: string; label?: string }) {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(didNumber);
       setCopied(true);
+      setFailed(false);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setCopied(false);
+      setFailed(true);
     }
   };
 
   return (
-    <div
-      className="card"
-      style={{
-        marginBottom: 0,
-        background: "var(--surface-alt, #f8fafc)",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 12,
-      }}
-    >
-      <div>
-        <div className="muted" style={{ fontSize: 12 }}>
-          Your Arohha Ingress Forwarding DID (Hyderabad / India)
+    <div className="inset spread" style={{ alignItems: "center" }}>
+      <div style={{ minWidth: 0 }}>
+        <div className="faint" style={{ fontSize: 12 }}>
+          {label}
         </div>
-        <div className="mono" style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>
+        <div className="tabular" style={{ fontSize: 22, fontWeight: 650, letterSpacing: "-0.01em", marginTop: 2 }}>
           {didNumber}
         </div>
+        {failed ? (
+          <div className="text-bad" style={{ fontSize: 12, marginTop: 4 }}>
+            Copy is blocked in this browser. Select the number and copy it by hand.
+          </div>
+        ) : null}
       </div>
-      <button type="button" className="btn" onClick={handleCopy}>
-        {copied ? "Copied!" : "Copy Forwarding Number"}
+      <button type="button" className="btn" onClick={handleCopy} aria-live="polite">
+        {copied ? <Check size={16} weight="bold" aria-hidden /> : <Copy size={16} aria-hidden />}
+        {copied ? "Copied" : "Copy number"}
       </button>
     </div>
   );

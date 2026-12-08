@@ -10,6 +10,19 @@ export class CustomerApiError extends Error {
   }
 }
 
+/** The gateway sends `detail` as a string, or as a list of `{ msg }` objects when validation fails. */
+function detailText(body: { detail?: unknown } | null, fallback: string): string {
+  const detail = body?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : ""))
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join("; ");
+  }
+  return fallback;
+}
+
 export interface RoiKpis {
   total_calls: number;
   resolved_calls: number;
@@ -98,6 +111,16 @@ export interface AgentVoiceConfig {
   pace?: number;
   barge_in?: boolean;
   silence_ms?: number;
+  guardrail_mode?: "CONVERSATIONAL_GROUNDED" | "STRICT_TEMPLATE";
+  disclose_ai_identity?: boolean;
+  custom_greeting?: string | null;
+  tts_engine?: string;
+  unified_voice?: boolean;
+  /** The voice picked from the plan's list (GET /customer/v1/voices), and its name. */
+  voice_key?: string;
+  voice_name?: string;
+  ambient_sound?: string;
+  ambient_volume?: number;
 }
 
 export interface LiveToolParameter {
@@ -137,16 +160,41 @@ export interface CustomerAgent {
   created_at: string;
 }
 
-export interface VoiceCatalogEntry {
-  id: string;
+/** A voice the business's plan offers (apps/api-gateway/plan_voices.py). */
+export interface PlanVoice {
+  key: string;
   name: string;
-  gender: "male" | "female";
   style: string;
+  gender: "male" | "female" | "";
+  /** The languages the voice speaks itself. */
+  languages: string[];
+  outside_india: boolean;
+  clone: boolean;
+  /** The name of the voice heard in each language. */
+  voice_names: Record<string, string>;
+}
+
+/** The voice an employee speaks with now. */
+export interface CurrentVoice {
+  key: string | null;
+  name: string;
+  on_plan: boolean;
+  outside_india: boolean;
+  voice_names: Record<string, string>;
+  gender: "male" | "female" | "";
+}
+
+export interface AmbientPresetItem {
+  id: string;
+  label: string;
+  description: string;
 }
 
 export interface VoiceCatalogResponse {
-  voices: Record<string, VoiceCatalogEntry[]>;
-  presets: Record<"male" | "female", { gender: "male" | "female"; voices: Record<string, string> }>;
+  voices: PlanVoice[];
+  current: CurrentVoice | null;
+  plan_name: string;
+  ambient_presets?: AmbientPresetItem[];
 }
 
 export type EntityPriceEntry =
@@ -160,6 +208,73 @@ export type EntityPriceEntry =
       duration_mins?: number;
       negotiable?: boolean;
     };
+
+export interface ActiveOfferInput {
+  title: string;
+  discount_pct?: number | null;
+  promo_code?: string;
+  details: string;
+  valid_until?: string;
+  is_active: boolean;
+}
+
+export interface KnowledgeReadinessCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+  required: boolean;
+  tab: "intake" | "catalog" | "offers" | "details" | "policies";
+  hint: string;
+}
+
+export interface KnowledgeReadiness {
+  ready: boolean;
+  score_pct: number;
+  missing_required: string[];
+  missing_recommended: string[];
+  checks: KnowledgeReadinessCheck[];
+  counts: {
+    services: number;
+    active_offers: number;
+    policies: number;
+    about_lines: number;
+    agents: number;
+  };
+}
+
+export interface ExtractedBusinessDraft {
+  brand_name: string;
+  persona_name: string;
+  primary_language: "te-IN" | "hi-IN" | "en-IN";
+  business_phone: string;
+  address: {
+    line1: string;
+    city: string;
+    state: string;
+    pincode: string;
+  };
+  open_time: string;
+  close_time: string;
+  sunday_open: boolean;
+  items: Array<{
+    name: string;
+    price_inr: number;
+    min_price_inr?: number | null;
+    max_price_inr?: number | null;
+    duration_mins?: number | null;
+    synonyms?: string[];
+  }>;
+  offers: ActiveOfferInput[];
+  policies: Array<{
+    key: string;
+    decision: "yes" | "no" | "escalate";
+    sentence_en: string;
+  }>;
+  bargaining_policy: "ZERO_DISCOUNT" | "ALLOW_UP_TO_X_PCT";
+  max_discount_pct: number;
+  about_lines: string[];
+  missing_questions: string[];
+}
 
 export interface FactGraphVersion {
   fact_graph_id: string;
@@ -221,6 +336,8 @@ export interface CampaignItem {
   trai_route: string;
   status: string;
   calling_window?: "TRAI_09_21_IST" | "ANYTIME_24X7";
+  /** The one campaign that new leads from Instant leads and API land in. */
+  is_lead_inbox?: boolean;
   agent_id: string | null;
   lead_count: number;
   answered_count: number;
@@ -352,6 +469,15 @@ export interface LeadItem {
   call_status: string | null;
   duration_seconds: number | null;
   created_at: string;
+  agent_id?: string | null;
+  direction?: string | null;
+  outcome?: string | null;
+  qualification_score?: number | null;
+  summary_en?: string | null;
+  next_action?: string | null;
+  sentiment?: string | null;
+  captured_slots?: Record<string, unknown>;
+  dynamic_session_facts?: Record<string, unknown>;
 }
 
 export async function registerBusiness(
@@ -374,8 +500,8 @@ export async function registerBusiness(
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Registration failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Registration failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
 }
@@ -393,8 +519,8 @@ export async function loginWithPassword(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Sign-in failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Sign-in failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string };
 }
@@ -425,8 +551,8 @@ export async function googleLoginLookup(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Google sign-in failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Google sign-in failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as {
     registered: boolean;
@@ -458,8 +584,8 @@ export async function linkGoogleAccount(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Google link failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Google link failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { linked: boolean; user_id: string; tenant_id: string; email: string };
 }
@@ -489,8 +615,8 @@ export async function googleRegisterBusiness(
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Google registration failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Google registration failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string; slug: string; api_key?: string | null };
 }
@@ -507,8 +633,8 @@ export async function exchangeApiKey(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `Authentication failed (HTTP ${response.status})`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `Authentication failed (HTTP ${response.status})`), response.status);
   }
   return (await response.json()) as { access_token: string; tenant_id: string };
 }
@@ -538,8 +664,8 @@ export async function customerFetch<T>(
     throw new CustomerApiError("Cannot reach API gateway.");
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new CustomerApiError(body?.detail ?? `API gateway returned HTTP ${response.status}`, response.status);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new CustomerApiError(detailText(body, `API gateway returned HTTP ${response.status}`), response.status);
   }
   return (await response.json()) as T;
 }
@@ -584,7 +710,10 @@ export const getCallDetail = async (callId: string): Promise<CustomerCallDetail>
   };
 };
 
-export const getVoiceCatalog = () => customerFetch<VoiceCatalogResponse>("/voices");
+export const getVoiceCatalog = (agentId?: string) =>
+  customerFetch<VoiceCatalogResponse>(
+    agentId ? `/voices?agent_id=${encodeURIComponent(agentId)}` : "/voices",
+  );
 
 export const listAgents = async () =>
   (await customerFetch<{ agents: CustomerAgent[] }>("/agents")).agents;
@@ -658,6 +787,9 @@ export const deleteAgent = (agentId: string) =>
 
 export const listFactGraphs = async () =>
   (await customerFetch<{ fact_graphs: FactGraphVersion[] }>("/fact-graphs")).fact_graphs;
+
+export const getKnowledgeReadiness = () =>
+  customerFetch<KnowledgeReadiness>("/knowledge/readiness");
 
 export const createManualFactGraph = (body: Record<string, unknown>) =>
   customerFetch<FactGraphVersion>("/fact-graphs/manual", {
@@ -786,10 +918,27 @@ export interface TelephonyOverview {
   byoc_trunks: ByocTrunkItem[];
 }
 
+export interface ForwardingDiagnostics {
+  owner_mobile_e164: string | null;
+  carrier_operator: string | null;
+  forwarding_setup_method: string | null;
+  forwarding_verified: boolean;
+  forwarding_agent_id: string | null;
+  forwarding_agent_name: string | null;
+  shared_ingress_did: string | null;
+  diverted_calls_total: number;
+  diverted_calls_resolved: number;
+  last_diverted_call_at: string | null;
+  ready_to_receive: boolean;
+}
+
 export const listNumbers = async () =>
   (await customerFetch<{ numbers: NumberInventoryItem[] }>("/numbers")).numbers;
 
 export const getTelephonyOverview = () => customerFetch<TelephonyOverview>("/numbers");
+
+export const getForwardingDiagnostics = () =>
+  customerFetch<ForwardingDiagnostics>("/numbers/forwarding-status");
 
 export const claimPoolNumber = (body: { number_id: string; agent_id?: string | null }) =>
   customerFetch<NumberInventoryItem>("/numbers/claim", {
@@ -839,11 +988,39 @@ export const registerByocNumber = (body: {
 export const listEscalations = async () =>
   (await customerFetch<{ escalations: EscalationItem[] }>("/escalations")).escalations;
 
+/** What an owner's reply set off (apps/api-gateway/escalation_service.py, apply_owner_reply). */
+export interface EscalationReplyResult {
+  status: string;
+  promoted_to_fact_graph: boolean;
+  fact: {
+    fact_graph_id: string;
+    version_number: number;
+    policy_key: string;
+    value: boolean;
+    languages: string[];
+    replaced_existing_policy: boolean;
+  } | null;
+  fact_not_saved_reason: string | null;
+  callback_scheduled: boolean;
+  callback: {
+    lead_id: string;
+    campaign_id: string;
+    next_attempt_at: string;
+    calling_window: string;
+  } | null;
+  callback_not_scheduled_reason: string | null;
+}
+
 export const replyEscalation = (
   id: string,
-  body: { owner_response_text: string; promote_to_fact_graph: boolean },
+  body: {
+    owner_response_text: string;
+    promote_to_fact_graph: boolean;
+    schedule_callback?: boolean;
+    fact_topic?: string;
+  },
 ) =>
-  customerFetch<Record<string, unknown>>(`/escalations/${encodeURIComponent(id)}/reply`, {
+  customerFetch<EscalationReplyResult>(`/escalations/${encodeURIComponent(id)}/reply`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

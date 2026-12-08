@@ -135,6 +135,12 @@ async def tenant_agents(store: Store, slug: str) -> dict[str, Any]:
     return {"agents": agents}
 
 
+@router.get("/agents")
+async def agents(store: Store) -> dict[str, Any]:
+    """Every business's AI employees, for the Control Room's AI employees page."""
+    return {"agents": await store.agents()}
+
+
 @router.patch("/tenants/{tenant_id}/agents/{agent_id}")
 async def update_tenant_agent(
     store: Store,
@@ -442,11 +448,16 @@ async def reply_escalation(
     escalation_id: uuid.UUID,
     body: Annotated[dict[str, Any], Body()],
 ) -> dict[str, Any]:
-    """Record the owner's reply to an open question and optionally promote/schedule callback."""
+    """Record the reply to an open question, and save it as a fact or queue a callback if asked."""
     del store  # Bearer auth + platform availability checked via dependency
     raw_reply = body.get("reply_text")
     if not isinstance(raw_reply, str) or not raw_reply.strip():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "reply_text is required")
+    raw_topic = body.get("fact_topic")
+    if raw_topic is not None and (not isinstance(raw_topic, str) or len(raw_topic) > 80):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "fact_topic must be text of at most 80 characters"
+        )
     service: EscalationService = request.app.state.escalation_service
     result = await service.reply_to_escalation(
         escalation_id,
@@ -454,6 +465,8 @@ async def reply_escalation(
             reply_text=raw_reply.strip()[:1000],
             save_to_fact_graph=bool(body.get("save_to_fact_graph", False)),
             schedule_callback=bool(body.get("schedule_callback", False)),
+            fact_topic=raw_topic,
+            via="CONTROL_ROOM",
         ),
     )
     if result is None:
@@ -488,19 +501,6 @@ async def add_lead(request: Request, store: Store, body: Annotated[dict[str, Any
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
     except LeadsNotEnabledError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
-
-
-@router.post("/api-keys", status_code=status.HTTP_201_CREATED)
-async def create_api_key(
-    request: Request, store: Store, body: Annotated[dict[str, Any], Body()]
-) -> dict[str, Any]:
-    """A key a business's systems send leads with. The key is in this answer and nowhere else."""
-    tenant_id = await _tenant(store, body.get("tenant"))
-    lead_store: LeadStore = request.app.state.lead_store
-    try:
-        return await lead_store.create_key(tenant_id, str(body.get("name", "")))
-    except LeadRejectedError as error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
 
 
 @router.get("/calls/{call_id}/recording")

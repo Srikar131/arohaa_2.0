@@ -4,7 +4,7 @@ import { LiveLogViewer } from "@/components/live-log-viewer";
 import { attempt, PageHead, Problem } from "@/components/ui";
 import { getSystemLogs } from "@/lib/backend";
 
-export const metadata: Metadata = { title: "Live Logs" };
+export const metadata: Metadata = { title: "Live logs" };
 export const dynamic = "force-dynamic";
 
 export default async function LiveLogsPage() {
@@ -13,8 +13,8 @@ export default async function LiveLogsPage() {
   return (
     <>
       <PageHead
-        title="Live System & Call Logs"
-        lead="Real-time stream of every API click, voice turn, SIP event, billing pulse, COGS summary, and audit action (auto-refreshes every 2 s)."
+        title="Live logs"
+        lead="Every API request, voice turn, SIP event, billing pulse, cost summary and audit action as it happens. Refreshes every 2 seconds."
       />
       {loaded.error ? <Problem error={loaded.error} /> : null}
       <LiveLogViewer

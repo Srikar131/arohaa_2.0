@@ -196,9 +196,10 @@ async def run_worker(
 def refuse_engines_outside_india(providers: ResolvedProviders) -> None:
     """Stop the worker if a vendor it starts with does not keep its data in India (FR-02).
 
-    These are the engines every phone call uses. Cartesia has a real adapter for the Control
-    Room's voice lab and test calls (FR-46), and this check is what keeps a setting from making
-    it, or any other vendor outside India, the voice of the phone line.
+    These are the default engines of every call: speech recognition, the model, and the voice
+    when the agent names none. An agent may still be set to a Cartesia or ElevenLabs voice,
+    which its calls then use (founder decision of 2026-12-06, relaxing FR-46); this check keeps
+    any vendor outside India from becoming the default.
     """
     for port in CALL_PORTS:
         adapter = providers.adapter(port)

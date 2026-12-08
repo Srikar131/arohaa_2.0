@@ -1,19 +1,22 @@
+import { CheckCircle, ClockCounterClockwise, Confetti, Globe, Play, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { KnowledgeStudio, type CatalogItemRow } from "@/components/knowledge-studio";
 import { factFormInitial } from "@/lib/fact-form";
-import { EmptyState, ErrorNotice, PageHeader, StatusPill, tryLoad } from "@/components/portal-ui";
+import { ErrorNotice, PageHeader, Panel, tryLoad } from "@/components/portal-ui";
 import {
   activateFactGraph,
   createManualFactGraph,
   extractEntityPrice,
+  getKnowledgeReadiness,
   getMe,
   ingestWebsiteUrl,
+  listAgents,
   listFactGraphs,
 } from "@/lib/customer-api";
-import { formatDateTimeIST } from "@/lib/format";
+import { formatRelativeIST } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -96,13 +99,23 @@ async function saveManualFactsAction(form: FormData) {
 
   const items = parseItemsText(String(form.get("items_text") ?? ""));
   const policies = parsePoliciesText(String(form.get("policies_text") ?? ""));
+  let offers: Array<Record<string, unknown>> = [];
+  const rawOffersJson = String(form.get("offers_json") ?? "").trim();
+  if (rawOffersJson) {
+    try {
+      const parsed = JSON.parse(rawOffersJson);
+      if (Array.isArray(parsed)) offers = parsed;
+    } catch {
+      offers = [];
+    }
+  }
   const aboutLines = String(form.get("about_text") ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
   let ok = false;
-  let errMsg = "Could not save business facts.";
+  let errMsg = "Could not save your business knowledge.";
   try {
     await createManualFactGraph({
       brand_name: String(form.get("brand_name") ?? "").trim() || undefined,
@@ -118,6 +131,7 @@ async function saveManualFactsAction(form: FormData) {
       schedule,
       items,
       policies,
+      offers,
       bargaining_policy: String(form.get("bargaining_policy") ?? "ZERO_DISCOUNT"),
       max_discount_pct: Number(form.get("max_discount_pct") ?? 0) || 0,
       callback_sla_minutes: Number(form.get("callback_sla_minutes") ?? 60) || 60,
@@ -140,10 +154,10 @@ async function ingestUrlAction(form: FormData) {
   "use server";
   const url = String(form.get("url") ?? "").trim();
   if (!url) {
-    redirect("/portal/knowledge?error=Enter%20a%20valid%20website%20URL.");
+    redirect("/portal/knowledge?error=Enter%20a%20web%20address%20starting%20with%20https.");
   }
   let ok = false;
-  let errMsg = "Could not extract facts from that URL.";
+  let errMsg = "Could not read that page.";
   try {
     await ingestWebsiteUrl(url);
     ok = true;
@@ -160,8 +174,16 @@ async function ingestUrlAction(form: FormData) {
 async function activateAction(form: FormData) {
   "use server";
   const id = String(form.get("fact_graph_id") ?? "").trim();
+  let errMsg: string | null = null;
   if (id) {
-    await activateFactGraph(id);
+    try {
+      await activateFactGraph(id);
+    } catch (err) {
+      errMsg = err instanceof Error ? err.message : "Could not switch versions.";
+    }
+  }
+  if (errMsg) {
+    redirect(`/portal/knowledge?error=${encodeURIComponent(errMsg)}`);
   }
   revalidatePath("/portal/knowledge");
   revalidatePath("/portal/leads");
@@ -171,54 +193,142 @@ async function activateAction(form: FormData) {
 export default async function KnowledgePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; welcome?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; welcome?: string; tab?: string }>;
 }) {
-  const { error, saved, welcome } = await searchParams;
-  const [loaded, meRes] = await Promise.all([tryLoad(() => listFactGraphs()), tryLoad(() => getMe())]);
+  const { error, saved, welcome, tab } = await searchParams;
+  const [loaded, meRes, readinessRes, agentsRes] = await Promise.all([
+    tryLoad(() => listFactGraphs()),
+    tryLoad(() => getMe()),
+    tryLoad(() => getKnowledgeReadiness()),
+    tryLoad(() => listAgents()),
+  ]);
   const me = meRes.data;
-  const activeGraph = (loaded.data ?? []).find((g) => g.status === "ACTIVE") ?? (loaded.data ?? [])[0];
+  const readiness = readinessRes.data;
+  const versions = loaded.data ?? [];
+  const activeGraph = versions.find((g) => g.status === "ACTIVE") ?? versions[0];
+  const firstAgent = agentsRes.data?.[0];
   const initialItems: CatalogItemRow[] = activeGraph
     ? Object.entries(activeGraph.entity_price_map ?? {}).map(([key, val]) => {
         const extracted = extractEntityPrice(val);
+        // Keys are stored as upper snake case (DENTAL_CLEANING); show them as people write them.
+        const words = key.replaceAll("_", " ").toLowerCase();
         return {
-          name: key.replaceAll("_", " "),
+          name: words.charAt(0).toUpperCase() + words.slice(1),
           priceInr: extracted.priceInr || "0",
           durationMins: extracted.durationMins,
-          synonyms: key.replaceAll("_", ", "),
+          synonyms: key.toLowerCase().replaceAll("_", ", "),
         };
       })
     : [];
 
+  const aside = (
+    <>
+      <Panel
+        title="Read a web page"
+        icon={<Globe size={16} aria-hidden />}
+        sub="Arohha reads your services or price page and saves a draft version. It goes live only when you choose it below."
+      >
+        <form action={ingestUrlAction} className="stack-sm">
+          <label className="field">
+            <span className="visually-hidden">Web page address</span>
+            <input
+              className="input"
+              type="url"
+              name="url"
+              placeholder="https://yourbusiness.in/prices"
+              required
+            />
+          </label>
+          <button className="btn" type="submit">
+            Read this page
+          </button>
+        </form>
+      </Panel>
+
+      <Panel title="Versions" icon={<ClockCounterClockwise size={16} aria-hidden />} flush>
+        {loaded.error ? (
+          <div className="panel-body">
+            <ErrorNotice error={loaded.error} />
+          </div>
+        ) : versions.length === 0 ? (
+          <p className="muted" style={{ margin: 0, padding: "14px 18px", fontSize: 13.5 }}>
+            Your first save creates version 1 and puts it live.
+          </p>
+        ) : (
+          <div className="list">
+            {versions.map((fg) => {
+              const live = fg.status === "ACTIVE";
+              const services = Object.keys(fg.entity_price_map ?? {}).length;
+              return (
+                <div key={fg.fact_graph_id} className="list-row">
+                  <span className="list-row-main">
+                    <span className="list-row-title">
+                      Version {fg.version_number}
+                      {live ? (
+                        <span className="badge" data-tone="ok" style={{ marginLeft: 8 }}>
+                          Live
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="list-row-sub">
+                      {services} {services === 1 ? "service" : "services"} · {formatRelativeIST(fg.created_at)}
+                    </span>
+                  </span>
+                  {live ? null : (
+                    <form action={activateAction}>
+                      <input type="hidden" name="fact_graph_id" value={fg.fact_graph_id} />
+                      <button className="btn btn-sm" type="submit">
+                        Make live
+                      </button>
+                    </form>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+
   return (
     <>
       <PageHeader
-        title="Business Knowledge & Verified Facts"
-        subtitle="Your AI employees only quote prices, timings, address, and policies saved here — anything else goes to Needs You."
+        title="Business knowledge"
+        subtitle="The only facts your employees will say: prices, hours, address, offers and policies. Anything else goes to Needs you instead of a guess."
       >
-        {me?.active_fact_version !== null ? (
-          <Link className="btn btn-primary" href="/portal/agents">
-            Open AI Employees →
+        {firstAgent && me?.active_fact_version !== null ? (
+          <Link className="btn" href={`/portal/agents/${firstAgent.agent_id}?tab=test`}>
+            <Play size={16} weight="fill" aria-hidden /> Hear it in a test call
           </Link>
         ) : null}
       </PageHeader>
 
       {welcome ? (
-        <p className="notice">
-          Welcome! Step 1: Save your business details, prices, and policies below so your AI agent is ready to take and place calls.
+        <p className="notice" data-tone="accent">
+          <Confetti size={18} weight="fill" aria-hidden />
+          <span>
+            Welcome. Start by describing your business below, or fill in each section. Your employees can take real calls once
+            this is saved.
+          </span>
         </p>
       ) : null}
       {error ? (
-        <p className="notice" role="alert">
-          {error}
+        <p className="notice" data-tone="bad" role="alert">
+          <WarningCircle size={18} weight="fill" aria-hidden />
+          <span>{error}</span>
         </p>
       ) : null}
       {saved ? (
-        <p className="notice">
-          {saved === "facts"
-            ? "Business Fact-Graph compiled and activated for live calls."
-            : saved === "url"
-              ? "Website draft created. Click 'Set Active' in the version list below to make it live."
-              : "Fact-Graph version activated."}
+        <p className="notice" data-tone="ok">
+          <CheckCircle size={18} weight="fill" aria-hidden />
+          <span>
+            {saved === "facts"
+              ? "Saved. This version is now live on every call."
+              : saved === "url"
+                ? "Page read and saved as a draft version. Check it, then choose Make live under Versions."
+                : "Version switched. Calls from now on use it."}
+          </span>
         </p>
       ) : null}
 
@@ -228,82 +338,11 @@ export default async function KnowledgePage({
         hasActiveFacts={me?.active_fact_version !== null}
         initialItems={initialItems}
         initial={factFormInitial(activeGraph)}
+        readiness={readiness}
+        initialTab={tab}
         saveManualFactsAction={saveManualFactsAction}
+        aside={aside}
       />
-
-      <section className="card">
-        <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>Or Import From Your Website URL</h2>
-        <form action={ingestUrlAction} className="row">
-          <input
-            type="url"
-            name="url"
-            placeholder="https://yourbusiness.in/services-and-pricing"
-            required
-            style={{
-              flex: 1,
-              minWidth: 260,
-              padding: "9px 12px",
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              background: "var(--page)",
-              color: "var(--text)",
-            }}
-          />
-          <button className="btn" type="submit">
-            Extract Facts & Draft Version
-          </button>
-        </form>
-      </section>
-
-      {loaded.error ? <ErrorNotice error={loaded.error} /> : null}
-      {loaded.data && loaded.data.length === 0 ? (
-        <EmptyState
-          title="No Fact-Graph versions yet"
-          detail="Save your business details above to generate and activate your first zero-guess catalog."
-        />
-      ) : null}
-
-      {loaded.data && loaded.data.length > 0 ? (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Version</th>
-                <th>Status</th>
-                <th>Prices</th>
-                <th>Created (IST)</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loaded.data.map((fg) => (
-                <tr key={fg.fact_graph_id}>
-                  <td className="mono">v{fg.version_number}</td>
-                  <td>
-                    <StatusPill status={fg.status} />
-                  </td>
-                  <td>{Object.keys(fg.entity_price_map ?? {}).length} items</td>
-                  <td className="mono">{formatDateTimeIST(fg.created_at)}</td>
-                  <td>
-                    {fg.status !== "ACTIVE" ? (
-                      <form action={activateAction}>
-                        <input type="hidden" name="fact_graph_id" value={fg.fact_graph_id} />
-                        <button className="btn" type="submit">
-                          Set Active
-                        </button>
-                      </form>
-                    ) : (
-                      <span className="muted" style={{ fontSize: 13 }}>
-                        Live on calls
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
     </>
   );
 }

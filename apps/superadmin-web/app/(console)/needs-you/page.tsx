@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 
+import { EscalationReplyForm, type ReplyResult } from "@/components/escalation-reply-form";
 import { attempt, Badge, Empty, PageHead, Problem } from "@/components/ui";
 import { closeEscalation, getEscalations, replyToEscalation } from "@/lib/backend";
 import { dateTime, language, source } from "@/lib/format";
@@ -25,18 +26,48 @@ async function close(form: FormData) {
   revalidatePath("/needs-you");
 }
 
-async function replyAction(form: FormData) {
+/**
+ * Sends the reply and reports what it set off. It does not revalidate, so the row keeps the
+ * result in view instead of moving to Closed at once.
+ */
+async function replyAction(_prev: ReplyResult, form: FormData): Promise<ReplyResult> {
   "use server";
   const id = form.get("id");
-  const text = form.get("reply_text");
-  if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) && typeof text === "string" && text.trim()) {
-    await replyToEscalation(id, {
-      reply_text: text.trim(),
-      save_to_fact_graph: form.get("save_to_fact_graph") === "on",
-      schedule_callback: form.get("schedule_callback") === "on",
-    }).catch(() => undefined);
+  const text = String(form.get("reply_text") ?? "").trim();
+  const topic = String(form.get("fact_topic") ?? "").trim();
+  const saveFact = form.get("save_to_fact_graph") === "on";
+  const callBack = saveFact && form.get("schedule_callback") === "on";
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) {
+    return { error: "This question could not be found. Reload the page.", text, topic };
   }
-  revalidatePath("/needs-you");
+  if (!text) return { error: "Write the reply first.", text, topic };
+  // The gateway refuses a fact with a number in it but still closes the question; stop it here.
+  if (saveFact && /\d/.test(text)) {
+    return {
+      error: "A saved fact cannot hold numbers; those come only from the business's knowledge. Remove it or untick Save as fact.",
+      text,
+      topic,
+    };
+  }
+  try {
+    const result = await replyToEscalation(id, {
+      reply_text: text,
+      save_to_fact_graph: saveFact,
+      schedule_callback: callBack,
+      ...(saveFact && topic ? { fact_topic: topic } : {}),
+    });
+    return {
+      done: true,
+      askedFact: saveFact,
+      factVersion: result.fact?.version_number ?? null,
+      factReason: result.fact_not_saved_reason ?? null,
+      askedCallback: callBack,
+      callbackAt: result.callback?.next_attempt_at ?? null,
+      callbackReason: result.callback_not_scheduled_reason ?? null,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "The reply did not go through.", text, topic };
+  }
 }
 
 export default async function NeedsYouPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -49,7 +80,7 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
     <>
       <PageHead
         title="Needs you"
-        lead="Zero-guess safety queue: questions an AI agent refused to guess because the answer was missing from verified business facts (plus low-balance call alerts). Reply here to teach the business facts permanently and schedule a callback."
+        lead="Questions an employee would not guess at because the answer was not in the business's saved facts, plus low-balance alerts. A reply closes the question and goes to the business's webhook. Save as fact adds the reply to a new version of the business's knowledge, so the next call can say it. Call back queues the caller on the business's callback campaign, rung only between 09:00 and 21:00 IST, and only when the reply was saved as a fact."
       >
         <div className="segmented" role="group" aria-label="Show">
           {VIEWS.map((view) => (
@@ -118,27 +149,7 @@ export default async function NeedsYouPage({ searchParams }: { searchParams: Pro
                       </Link>
                       {open ? (
                         <>
-                          <form action={replyAction} className="row" style={{ gap: 6 }}>
-                            <input type="hidden" name="id" value={item.escalation_id} />
-                            <input
-                              name="reply_text"
-                              className="input"
-                              placeholder="Verified reply..."
-                              style={{ minWidth: 160 }}
-                              required
-                            />
-                            <label className="row" style={{ fontSize: 12, gap: 4 }}>
-                              <input type="checkbox" name="save_to_fact_graph" defaultChecked />
-                              Fact
-                            </label>
-                            <label className="row" style={{ fontSize: 12, gap: 4 }}>
-                              <input type="checkbox" name="schedule_callback" />
-                              Callback
-                            </label>
-                            <button className="btn btn-small btn-primary" type="submit">
-                              Reply
-                            </button>
-                          </form>
+                          <EscalationReplyForm action={replyAction} id={item.escalation_id} />
                           <form action={close}>
                             <input type="hidden" name="id" value={item.escalation_id} />
                             <button className="btn btn-small" type="submit">

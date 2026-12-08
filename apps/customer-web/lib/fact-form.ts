@@ -14,6 +14,15 @@ export interface PolicyFormRow {
   sentenceEn: string;
 }
 
+export interface OfferFormRow {
+  title: string;
+  discountPct: string;
+  promoCode: string;
+  details: string;
+  validUntil: string;
+  isActive: boolean;
+}
+
 export interface FactFormInitial {
   personaName: string;
   primaryLanguage: FormLanguage | "";
@@ -30,6 +39,7 @@ export interface FactFormInitial {
   maxDiscountPct: string;
   aboutText: string;
   policies: PolicyFormRow[];
+  offers: OfferFormRow[];
 }
 
 export const EMPTY_FACT_FORM: FactFormInitial = {
@@ -48,6 +58,7 @@ export const EMPTY_FACT_FORM: FactFormInitial = {
   maxDiscountPct: "",
   aboutText: "",
   policies: [],
+  offers: [],
 };
 
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat"] as const;
@@ -100,6 +111,36 @@ export function factFormInitial(graph: FactGraphVersion | undefined | null): Fac
   const maxDiscount = Number(graph.max_discount_pct ?? 0) || 0;
   const aboutLines = Array.isArray(form.about_lines) ? form.about_lines.filter((l) => typeof l === "string") : [];
 
+  let rawOffers: unknown[] = Array.isArray(form.offers) ? form.offers : [];
+  if (rawOffers.length === 0 && isRecord(graph.fact_map)) {
+    const rawEntry = graph.fact_map["FACT.active_offers"];
+    const val = isRecord(rawEntry) ? rawEntry.value : rawEntry;
+    if (typeof val === "string" && val.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(val);
+        if (Array.isArray(parsed)) rawOffers = parsed;
+      } catch {
+        rawOffers = [];
+      }
+    } else if (Array.isArray(val)) {
+      rawOffers = val;
+    }
+  }
+  const offers: OfferFormRow[] = rawOffers
+    .filter((o): o is Record<string, unknown> => isRecord(o))
+    .map((o) => ({
+      title: text(o.title),
+      discountPct:
+        typeof o.discount_pct === "number" && Number.isFinite(o.discount_pct)
+          ? String(o.discount_pct)
+          : "",
+      promoCode: text(o.promo_code),
+      details: text(o.details),
+      validUntil: text(o.valid_until),
+      isActive: o.is_active !== false,
+    }))
+    .filter((o) => o.title || o.details);
+
   return {
     personaName: text(form.persona_name),
     primaryLanguage: LANGUAGES.includes(language) ? (language as FormLanguage) : "",
@@ -119,5 +160,6 @@ export function factFormInitial(graph: FactGraphVersion | undefined | null): Fac
     maxDiscountPct: maxDiscount > 0 ? String(maxDiscount) : "",
     aboutText: aboutLines.join("\n"),
     policies,
+    offers,
   };
 }

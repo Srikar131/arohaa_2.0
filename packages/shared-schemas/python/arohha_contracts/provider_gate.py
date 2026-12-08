@@ -180,6 +180,13 @@ ADAPTER_CATALOG: Final[tuple[AdapterSpec, ...]] = (
         "CartesiaSonicTts",
         VOICE_ORCHESTRATOR_APP,
     ),
+    _real(
+        ProviderPort.STREAMING_TTS,
+        "elevenlabs",
+        "providers.elevenlabs",
+        "ElevenLabsTts",
+        VOICE_ORCHESTRATOR_APP,
+    ),
     _mock(ProviderPort.WHATSAPP, DEFAULT_ADAPTER_NAME, "mocks.whatsapp", "LocalWhatsappMock"),
     _mock(ProviderPort.PAYMENTS, DEFAULT_ADAPTER_NAME, "mocks.payments", "RazorpayPaymentsMock"),
     _mock(ProviderPort.DLT_DND_LOOKUP, DEFAULT_ADAPTER_NAME, "mocks.dlt_dnd", "LocalDltDndLookupMock"),

@@ -60,13 +60,25 @@ DEFAULT_RATE_CARD: Final = VendorRateCard(
     llm_rates_subpaise_per_1m={
         "gemini-3.5-flash": {"input_uncached": 1_300_000, "input_cached": 325_000, "output": 5_200_000},
         "gemini-3.5-flash-lite": {"input_uncached": 650_000, "input_cached": 162_500, "output": 2_600_000},
+        "gemini-live-2.5-flash-native-audio": {
+            "input_uncached": 2_500_000,
+            "input_cached": 625_000,
+            "output": 10_000_000,
+        },
+        "gemini-2.0-flash-live-preview-04-09": {
+            "input_uncached": 2_000_000,
+            "input_cached": 500_000,
+            "output": 8_000_000,
+        },
         "sarvam-m": {"input_uncached": 800_000, "input_cached": 800_000, "output": 2_400_000},
         "sarvam-105b": {"input_uncached": 1_500_000, "input_cached": 1_500_000, "output": 4_500_000},
     },
     tts_rates_subpaise_per_char={
         "sarvam": 1_500,
+        "sarvam_v3": 1_500,
         "sarvam_clone": 2_000,
         "cartesia": 3_500,
+        "elevenlabs": 4_500,
     },
     infra_worker_subpaise_per_sec=850,
     livekit_subpaise_per_min=50_000,

@@ -12,7 +12,7 @@ import {
 } from "@/lib/backend";
 import { rupees, rupeesFromSubpaise } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Carrier Fleet" };
+export const metadata: Metadata = { title: "Phone lines" };
 export const dynamic = "force-dynamic";
 
 async function saveTrunkAction(form: FormData) {
@@ -64,25 +64,27 @@ export default async function FleetPage() {
   return (
     <>
       <PageHead
-        title="Multi-Carrier SIP Trunks & DID Inventory"
-        lead="Least-cost routing (Plivo, Exotel vSIP, Vobiz, Tata Tele, Airtel IQ, BYOT) with channel caps and wholesale DID rentals."
+        title="Phone lines"
+        lead="The SIP trunks calls go out on, in routing order with their channel limits, and the phone numbers (DIDs) rented on them."
       />
 
       <section className="section">
         <div className="panel">
           <div className="panel-head">
-            <h2>Plivo Live Outbound &amp; Inbound Setup</h2>
+            <h2>Plivo setup for calls in and out</h2>
           </div>
           <div className="panel-body stack">
             <p className="muted" style={{ margin: 0 }}>
-              <strong>Outbound &amp; Bulk Calls:</strong> Active whenever Plivo SIP credentials and{" "}
+              <strong>Outgoing and campaign calls:</strong> Active whenever Plivo SIP credentials and{" "}
               <span className="mono">CALLER_ID_E164</span> are present in <span className="mono">.secrets/voice.env</span>.
-              Customer outbound leads default to <span className="mono">09:00–21:00 IST</span>; sovereign operator test runs and opted-in service/transactional campaigns with recipient consent can launch <span className="mono">24×7</span> from Tenant 360°.
+              Lead calls go out between <span className="mono">09:00 and 21:00 IST</span> by default. Operator test runs, and service or transactional campaigns whose recipients agreed to be called, can run <span className="mono">24/7</span> from the business&apos;s page.
             </p>
             <p className="muted" style={{ margin: 0 }}>
-              <strong>Inbound SIP Calls:</strong> Set Plivo Origination URI to your Mumbai LiveKit SIP host port{" "}
-              <span className="mono">5060</span>, open UDP/TCP <span className="mono">5060</span> in GCP firewall, and set{" "}
-              <span className="mono">SIP_INBOUND_ALLOWED_CIDRS=13.52.9.0/25,18.214.109.128/25</span>. The voice worker auto-syncs the LiveKit inbound SIP trunk allowlist on startup.
+              <strong>Incoming calls:</strong> On Plivo, the inbound trunk&apos;s primary URI is this server&apos;s public
+              address, port <span className="mono">5060</span>. The cloud firewall rule{" "}
+              <span className="mono">arohha-plivo-sip</span> must admit Plivo&apos;s India and US ranges, because Plivo sends
+              incoming calls from the US ones. The voice worker puts the same ranges on the LiveKit inbound trunk when it
+              starts; set <span className="mono">SIP_INBOUND_ALLOWED_CIDRS</span> only to replace that list.
             </p>
           </div>
         </div>
@@ -90,11 +92,11 @@ export default async function FleetPage() {
 
       <section className="section">
         <div className="section-head">
-          <h2>Provision / Update SIP Trunk</h2>
+          <h2>Add or update a SIP trunk</h2>
         </div>
         <form className="filters" action={saveTrunkAction}>
           <div className="field">
-            <label htmlFor="trunk_name">Trunk Name</label>
+            <label htmlFor="trunk_name">Trunk name</label>
             <input id="trunk_name" name="name" className="input mono" placeholder="plivo-mum-primary" required />
           </div>
           <div className="field">
@@ -121,7 +123,7 @@ export default async function FleetPage() {
             <input id="sip_address" name="sip_address" className="input mono" placeholder="12345.zt.plivo.com" required />
           </div>
           <div className="field">
-            <label htmlFor="channels">Max Channels</label>
+            <label htmlFor="channels">Max channels</label>
             <input id="channels" name="max_concurrent_channels" type="number" defaultValue={120} className="input mono" />
           </div>
           <div className="field">
@@ -140,7 +142,7 @@ export default async function FleetPage() {
           </div>
           <div className="field" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn-primary" type="submit">
-              Save Trunk
+              Save trunk
             </button>
           </div>
         </form>
@@ -150,7 +152,7 @@ export default async function FleetPage() {
       {trunksRes.data ? (
         <section className="section">
           <div className="section-head">
-            <h2>Active SIP Trunks (Sorted by LCR)</h2>
+            <h2>SIP trunks in use, in routing order</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -201,7 +203,7 @@ export default async function FleetPage() {
 
       <section className="section">
         <div className="section-head">
-          <h2>Add / Assign DID Number</h2>
+          <h2>Add or assign a number</h2>
         </div>
         <form className="filters" action={saveDidAction}>
           <div className="field">
@@ -230,7 +232,7 @@ export default async function FleetPage() {
             <input id="trunk_uri" name="sip_trunk_uri" className="input mono" defaultValue="sip:plivo-mum" required />
           </div>
           <div className="field">
-            <label htmlFor="rental">Monthly Rental (Paise)</label>
+            <label htmlFor="rental">Monthly rental (paise)</label>
             <input
               id="rental"
               name="monthly_rental_cost_paise"
@@ -240,9 +242,9 @@ export default async function FleetPage() {
             />
           </div>
           <div className="field">
-            <label htmlFor="assign_t">Assign Tenant</label>
+            <label htmlFor="assign_t">Assign business</label>
             <select id="assign_t" name="assigned_tenant_id" className="select">
-              <option value="">Unassigned Pool</option>
+              <option value="">Unassigned pool</option>
               {(tenantsRes.data ?? []).map((t) => (
                 <option key={t.tenant_id} value={t.tenant_id}>
                   {t.spoken_brand_name}
@@ -262,10 +264,10 @@ export default async function FleetPage() {
       {numbersRes.data ? (
         <section className="section">
           <div className="section-head">
-            <h2>DID &amp; Virtual Number Stock</h2>
+            <h2>Numbers in stock</h2>
             <form action={seedPoolAction}>
               <button className="btn" type="submit">
-                Seed Default Regional DID Pool
+                Seed default regional DID pool
               </button>
             </form>
           </div>
@@ -276,8 +278,8 @@ export default async function FleetPage() {
                   <th>Number</th>
                   <th>Type</th>
                   <th>Circle / Provider</th>
-                  <th>Monthly Cost</th>
-                  <th>Assigned Business</th>
+                  <th>Monthly cost</th>
+                  <th>Assigned business</th>
                   <th>Status</th>
                 </tr>
               </thead>

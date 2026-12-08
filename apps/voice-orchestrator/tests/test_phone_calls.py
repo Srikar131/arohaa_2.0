@@ -157,16 +157,16 @@ async def test_call_owner_allows_24x7_self_test_outside_calling_hours(
     assert answer_mock.await_args.kwargs["outbound_declaration"] == "OWNER_SELF_TEST"
 
 
-async def test_ensure_phone_line_preserves_numbers_and_replaces_safely(
+async def test_ensure_phone_line_updates_the_existing_trunk_in_place(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
     import phone_calls
+    from livekit import api as livekit_api
 
-    created_calls: list[dict[str, Any]] = []
-    deleted_ids: list[str] = []
+    updates: list[tuple[str, Any]] = []
     order: list[str] = []
     rules: list[Any] = []
 
@@ -174,23 +174,24 @@ async def test_ensure_phone_line_preserves_numbers_and_replaces_safely(
         async def list_sip_inbound_trunk(self, _req: Any) -> Any:
             return SimpleNamespace(
                 items=[
-                    SimpleNamespace(
+                    livekit_api.SIPInboundTrunkInfo(
                         sip_trunk_id="tk-old",
+                        name="arohha-plivo-inbound",
+                        metadata="kept",
+                        krisp_enabled=True,
                         numbers=["+918012345678", "+914047362900"],
                         allowed_addresses=["1.1.1.1/32"],
                     )
                 ]
             )
 
-        async def create_sip_inbound_trunk(self, req: Any) -> Any:
-            order.append("create_trunk")
-            created_calls.append(
-                {
-                    "numbers": list(req.trunk.numbers),
-                    "allowed_addresses": list(req.trunk.allowed_addresses),
-                }
-            )
-            return SimpleNamespace(sip_trunk_id="tk-new")
+        async def create_sip_inbound_trunk(self, _req: Any) -> Any:
+            raise AssertionError("LiveKit refuses a second inbound trunk for a number that has one")
+
+        async def update_inbound_trunk(self, trunk_id: str, trunk: Any) -> Any:
+            order.append("update_trunk")
+            updates.append((trunk_id, trunk))
+            return trunk
 
         async def list_sip_dispatch_rule(self, _req: Any) -> Any:
             return SimpleNamespace(items=list(rules))
@@ -201,12 +202,8 @@ async def test_ensure_phone_line_preserves_numbers_and_replaces_safely(
             rules.append(rule)
             return rule
 
-        async def delete_sip_trunk(self, req: Any) -> Any:
-            order.append("delete_old")
-            deleted_ids.append(str(req.sip_trunk_id))
-            return None
-
-    from livekit import api as livekit_api
+        async def delete_sip_trunk(self, _req: Any) -> Any:
+            raise AssertionError("the only trunk for the number must not be deleted")
 
     fake_client = SimpleNamespace(sip=_FakeSip(), aclose=AsyncMock(return_value=None))
     monkeypatch.setattr(livekit_api, "LiveKitAPI", lambda *args, **kwargs: fake_client)
@@ -223,9 +220,14 @@ async def test_ensure_phone_line_preserves_numbers_and_replaces_safely(
         }
     )
     await phone_calls.ensure_phone_line(settings)
-    assert created_calls[0]["numbers"] == ["+918012345678", "+914047362900"]
-    assert deleted_ids == ["tk-old"]
-    assert order == ["create_trunk", "create_rule", "delete_old"]
+    assert order == ["update_trunk", "create_rule"]
+    trunk_id, trunk = updates[0]
+    assert trunk_id == "tk-old"
+    assert list(trunk.numbers) == ["+918012345678", "+914047362900"]
+    assert list(trunk.allowed_addresses) == ["13.52.9.0/25", "18.214.109.128/25"]
+    # Settings the upgrade does not name are kept.
+    assert (trunk.name, trunk.metadata, trunk.krisp_enabled) == ("arohha-plivo-inbound", "kept", True)
+    assert rules[0].trunk_ids == ["tk-old"]
 
 
 async def test_health_logs_requires_internal_token() -> None:
@@ -243,3 +245,57 @@ async def test_health_logs_requires_internal_token() -> None:
         assert ok.status == 200
         body = await ok.json()
         assert "logs" in body
+
+
+async def test_ringing_the_owner_uses_the_agents_own_voice_unless_the_request_picks_one() -> None:
+    import uuid
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from call_session import EngineOptions
+    from control_api import ControlApi, add_control_routes
+
+    settings = Settings.model_validate(
+        {
+            "app_env": "development",
+            "allow_mock_providers": True,
+            "livekit_url": "ws://127.0.0.1:7880",
+            "livekit_api_key": "key",
+            "livekit_api_secret": "secret-secret-secret-secret-secret",
+            "phone_number_e164": "+918012345678",
+        }
+    )
+    phone = SimpleNamespace(
+        can_dial=True, call_owner=AsyncMock(return_value={"room": "out-1", "to_last4": "2345"})
+    )
+    api = ControlApi(settings, providers=None, phone=phone)  # type: ignore[arg-type]
+    api._engines = SimpleNamespace(  # type: ignore[assignment]
+        llm=lambda model: f"llm:{model}", tts=lambda engine: f"tts:{engine}"
+    )
+    app = web.Application()
+    add_control_routes(app, api)
+    async with TestClient(TestServer(app)) as client:
+        # The Business Portal's "Ring my phone" names only the business and the agent, so the
+        # phone line resolves the plan's settings and the voice saved on the agent.
+        portal = await client.post(
+            "/call/owner",
+            json={
+                "tenant": "acme",
+                "agent_id": str(uuid.uuid4()),
+                "meter_billing": True,
+                "ring_timeout_seconds": 18,
+            },
+        )
+        assert portal.status == 200
+        assert phone.call_owner.await_args.args == (None, None, None)
+
+        # The Control Room's simulator picks the voice itself, and that choice is kept.
+        lab = await client.post(
+            "/call/owner",
+            json={"tenant": "acme", "tts_engine": "sarvam", "voices": {"te-IN": "tarun_te_narration"}},
+        )
+        assert lab.status == 200
+        engine, llm, tts = phone.call_owner.await_args.args
+        assert isinstance(engine, EngineOptions)
+        assert engine.voices["te-IN"] == "tarun_te_narration"
+        assert (llm, tts) == (f"llm:{engine.llm_model}", "tts:sarvam")

@@ -6,13 +6,16 @@ the number only from Plivo's India addresses, and a rule that gives each caller 
 ``call-...``. ``PhoneCalls.webhook`` is the address LiveKit calls when someone joins a room; a
 SIP caller joining a ``call-`` room starts a call.
 
-A phone call always runs on the server's own engines, the India-hosted ones the worker started
-with. Nothing the caller or the request can say chooses another (FR-02, FR-46).
+A phone call speaks with the voice settings of its plan and agent; nothing the caller says
+chooses another. Speech recognition and the model stay India-hosted (FR-02). The voice may be
+Cartesia or ElevenLabs when the agent is set to one: the founder allowed that on 2026-12-06,
+relaxing FR-46. The default engines the worker starts with stay India-hosted.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import secrets
@@ -32,6 +35,8 @@ from engines import Engines, EngineUnavailableError
 from livekit import api as livekit_api
 from pipeline.sip_diversion_router import (
     ATTR_CALLED_NUMBER,
+    ATTR_EXPLICIT_DIVERSION,
+    ATTR_EXPLICIT_HISTORY_INFO,
     forwarding_headers_from_livekit,
     normalize_e164,
     parse_diversion,
@@ -56,9 +61,19 @@ _RING_SECONDS: Final = 30
 _IST: Final = timezone(timedelta(hours=5, minutes=30))
 TRUNK_NAME: Final = "arohha-plivo-inbound"
 RULE_NAME: Final = "arohha-one-room-per-caller"
-# Plivo's India signalling and media ranges (engineering/vendor-check/04-telecom.md, Q2). LiveKit
+# Plivo inbound signaling and media ranges (India + global Plivo ingress blocks). LiveKit
 # SIP refuses the number from anywhere else, and the cloud firewall admits only these.
-PLIVO_INDIA_ADDRESSES: Final = ("15.207.90.192/31", "204.89.151.128/27", "204.89.151.160/27")
+PLIVO_INDIA_ADDRESSES: Final = (
+    "15.207.90.192/31",
+    "204.89.151.128/27",
+    "204.89.151.160/27",
+    "13.52.9.0/25",
+    "18.214.109.128/25",
+)
+_INBOUND_HEADER_MAP: Final[dict[str, str]] = {
+    "Diversion": ATTR_EXPLICIT_DIVERSION,
+    "History-Info": ATTR_EXPLICIT_HISTORY_INFO,
+}
 _E164: Final = re.compile(r"^\+[1-9]\d{6,14}$")
 _TOKEN_MARGIN: Final = timedelta(minutes=5)
 
@@ -95,37 +110,34 @@ async def ensure_phone_line(settings: Settings) -> None:
         trunks = await client.sip.list_sip_inbound_trunk(livekit_api.ListSIPInboundTrunkRequest())
         old_trunk = next((item for item in trunks.items if number in item.numbers), None)
         trunk = old_trunk
-        rule_ensured = False
-        if old_trunk is not None and set(getattr(old_trunk, "allowed_addresses", ())) != set(allowed_cidrs):
+        if old_trunk is not None:
+            old_headers = dict(getattr(old_trunk, "headers_to_attributes", {}) or {})
+            old_inc = getattr(old_trunk, "include_headers", 0)
+            needs_upgrade = (
+                set(getattr(old_trunk, "allowed_addresses", ())) != set(allowed_cidrs)
+                or old_inc != livekit_api.SIPHeaderOptions.SIP_ALL_HEADERS
+                or any(old_headers.get(k) != v for k, v in _INBOUND_HEADER_MAP.items())
+            )
+        else:
+            needs_upgrade = False
+        if old_trunk is not None and needs_upgrade:
+            # Change the trunk in place. LiveKit refuses a second inbound trunk for a number that
+            # already has one ("Conflicting inbound SIP Trunks"), so creating the new trunk before
+            # deleting the old one never succeeds. In place, the trunk keeps its ID, so the dispatch
+            # rule that points at it keeps working, and every setting not named here is kept.
+            upgraded = livekit_api.SIPInboundTrunkInfo()
+            upgraded.CopyFrom(old_trunk)
+            if not upgraded.name:
+                upgraded.name = TRUNK_NAME
             preserved_numbers = list(dict.fromkeys([*list(old_trunk.numbers), number]))
-            new_trunk = await client.sip.create_sip_inbound_trunk(
-                livekit_api.CreateSIPInboundTrunkRequest(
-                    trunk=livekit_api.SIPInboundTrunkInfo(
-                        name=TRUNK_NAME,
-                        numbers=preserved_numbers,
-                        allowed_addresses=allowed_cidrs,
-                    )
-                )
-            )
-            rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
-            if not any(new_trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
-                await client.sip.create_sip_dispatch_rule(
-                    livekit_api.CreateSIPDispatchRuleRequest(
-                        name=RULE_NAME,
-                        trunk_ids=[new_trunk.sip_trunk_id],
-                        rule=livekit_api.SIPDispatchRule(
-                            dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
-                                room_prefix=ROOM_PREFIX
-                            )
-                        ),
-                    )
-                )
-            await client.sip.delete_sip_trunk(
-                livekit_api.DeleteSIPTrunkRequest(sip_trunk_id=old_trunk.sip_trunk_id)
-            )
-            logger.info("replaced inbound SIP trunk with updated allowed CIDRs")
-            trunk = new_trunk
-            rule_ensured = True
+            del upgraded.numbers[:]
+            upgraded.numbers.extend(preserved_numbers)
+            del upgraded.allowed_addresses[:]
+            upgraded.allowed_addresses.extend(allowed_cidrs)
+            upgraded.include_headers = livekit_api.SIPHeaderOptions.SIP_ALL_HEADERS
+            upgraded.headers_to_attributes.update(_INBOUND_HEADER_MAP)
+            trunk = await client.sip.update_inbound_trunk(old_trunk.sip_trunk_id, upgraded)
+            logger.info("updated the inbound SIP trunk in place with the current addresses and headers")
         if trunk is None:
             trunk = await client.sip.create_sip_inbound_trunk(
                 livekit_api.CreateSIPInboundTrunkRequest(
@@ -133,25 +145,26 @@ async def ensure_phone_line(settings: Settings) -> None:
                         name=TRUNK_NAME,
                         numbers=[number],
                         allowed_addresses=allowed_cidrs,
+                        include_headers=livekit_api.SIPHeaderOptions.SIP_ALL_HEADERS,
+                        headers_to_attributes=dict(_INBOUND_HEADER_MAP),
                     )
                 )
             )
             logger.info("registered the phone number with LiveKit SIP")
-        if not rule_ensured:
-            rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
-            if not any(trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
-                await client.sip.create_sip_dispatch_rule(
-                    livekit_api.CreateSIPDispatchRuleRequest(
-                        name=RULE_NAME,
-                        trunk_ids=[trunk.sip_trunk_id],
-                        rule=livekit_api.SIPDispatchRule(
-                            dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
-                                room_prefix=ROOM_PREFIX
-                            )
-                        ),
-                    )
+        rules = await client.sip.list_sip_dispatch_rule(livekit_api.ListSIPDispatchRuleRequest())
+        if not any(trunk.sip_trunk_id in rule.trunk_ids for rule in rules.items):
+            await client.sip.create_sip_dispatch_rule(
+                livekit_api.CreateSIPDispatchRuleRequest(
+                    name=RULE_NAME,
+                    trunk_ids=[trunk.sip_trunk_id],
+                    rule=livekit_api.SIPDispatchRule(
+                        dispatch_rule_individual=livekit_api.SIPDispatchRuleIndividual(
+                            room_prefix=ROOM_PREFIX
+                        )
+                    ),
                 )
-                logger.info("each caller now gets a room of their own")
+            )
+            logger.info("each caller now gets a room of their own")
     finally:
         await client.aclose()
 
@@ -171,6 +184,8 @@ class Lead:
     source: str | None
     note: str | None
     agent_id: uuid.UUID | None = None
+    is_bulk_campaign: bool = False
+    campaign_name: str | None = None
 
 
 def within_calling_hours(now: datetime) -> bool:
@@ -317,9 +332,9 @@ class PhoneCalls:
 
     async def call_owner(
         self,
-        engine: EngineOptions,
-        llm: LlmStreamingProvider,
-        tts: StreamingTtsProvider,
+        engine: EngineOptions | None,
+        llm: LlmStreamingProvider | None,
+        tts: StreamingTtsProvider | None,
         *,
         tenant_slug: str | None = None,
         agent_id: uuid.UUID | None = None,
@@ -330,7 +345,8 @@ class PhoneCalls:
 
         This is the owner self-test line: it rings the registered owner mobile on record with
         ``PURPOSE_TEST`` consent (without requiring external lead A2P clearance), and meters
-        starter/prepaid credits when ``meter_billing`` is enabled.
+        starter/prepaid credits when ``meter_billing`` is enabled. With no ``engine``, the call
+        uses the plan's voice settings and the agent's own voice, like every other phone call.
         """
         settings = self._settings
         if not self.can_dial:
@@ -360,6 +376,7 @@ class PhoneCalls:
                 telco_route_key=f"{trunk.provider}_OUTBOUND",
                 agent_id=agent_id,
                 meter_billing=meter_billing,
+                include_paused=True,
             )
         )
         self._calls[room] = task
@@ -412,6 +429,7 @@ class PhoneCalls:
                     self._services.cogs,
                     None,
                     None,
+                    fallback_tts=self._providers.streaming_tts,
                 )
                 await session.run()
             except Exception:
@@ -611,49 +629,55 @@ class PhoneCalls:
                         """,
                         candidates,
                     )
-                finally:
-                    await conn.close()
-                by_number = {str(r["e164_number"]): r for r in rows}
-                if (
-                    called
-                    and called in by_number
-                    and by_number[called]["number_type"] != "SHARED_INGRESS_DID"
-                ):
-                    hit = by_number[called]
-                    raw_aid = hit.get("assigned_agent_id")
-                    agent_id = uuid.UUID(str(raw_aid)) if raw_aid else None
-                    return (
-                        str(hit["slug"]),
-                        "INBOUND_DEDICATED_DID",
-                        f"{hit['provider']}_INBOUND",
-                        diverted_from,
-                        agent_id,
-                    )
-                for hop_num in candidates:
-                    if hop_num in by_number:
-                        hit = by_number[hop_num]
+                    by_number = {str(r["e164_number"]): r for r in rows}
+                    if (
+                        called
+                        and called in by_number
+                        and by_number[called]["number_type"] != "SHARED_INGRESS_DID"
+                    ):
+                        hit = by_number[called]
                         raw_aid = hit.get("assigned_agent_id")
                         agent_id = uuid.UUID(str(raw_aid)) if raw_aid else None
                         return (
                             str(hit["slug"]),
-                            "INBOUND_DIVERSION",
+                            "INBOUND_DEDICATED_DID",
                             f"{hit['provider']}_INBOUND",
-                            hop_num,
+                            diverted_from,
                             agent_id,
                         )
-                by_fwd = {str(r["owner_mobile_e164"]): r for r in fwd_rows}
-                for hop_num in candidates:
-                    if hop_num in by_fwd:
-                        hit = by_fwd[hop_num]
-                        raw_fid = hit.get("forwarding_agent_id")
-                        agent_id = uuid.UUID(str(raw_fid)) if raw_fid else None
-                        return (
-                            str(hit["slug"]),
-                            "INBOUND_DIVERSION",
-                            "PLIVO_INBOUND",
-                            hop_num,
-                            agent_id,
-                        )
+                    for hop_num in candidates:
+                        if hop_num in by_number:
+                            hit = by_number[hop_num]
+                            raw_aid = hit.get("assigned_agent_id")
+                            agent_id = uuid.UUID(str(raw_aid)) if raw_aid else None
+                            return (
+                                str(hit["slug"]),
+                                "INBOUND_DIVERSION",
+                                f"{hit['provider']}_INBOUND",
+                                hop_num,
+                                agent_id,
+                            )
+                    by_fwd = {str(r["owner_mobile_e164"]): r for r in fwd_rows}
+                    for hop_num in candidates:
+                        if hop_num in by_fwd:
+                            hit = by_fwd[hop_num]
+                            raw_fid = hit.get("forwarding_agent_id")
+                            agent_id = uuid.UUID(str(raw_fid)) if raw_fid else None
+                            await conn.execute(
+                                "UPDATE tenants SET forwarding_verified = TRUE, "
+                                "forwarding_verified_at = COALESCE(forwarding_verified_at, NOW()) "
+                                "WHERE slug = $1 AND NOT COALESCE(forwarding_verified, FALSE)",
+                                str(hit["slug"]),
+                            )
+                            return (
+                                str(hit["slug"]),
+                                "INBOUND_DIVERSION",
+                                "PLIVO_INBOUND",
+                                hop_num,
+                                agent_id,
+                            )
+                finally:
+                    await conn.close()
             except (asyncpg.PostgresError, OSError, TimeoutError) as error:
                 logger.warning("inbound number lookup failed; falling back: %s", type(error).__name__)
 
@@ -679,8 +703,13 @@ class PhoneCalls:
         telco_route_key: str | None = None,
         agent_id: uuid.UUID | None = None,
         meter_billing: bool = True,
+        include_paused: bool = False,
     ) -> uuid.UUID | None:
-        """Run one phone call to its end. Returns the id of its call row, when it has one."""
+        """Run one phone call to its end. Returns the id of its call row, when it has one.
+
+        ``include_paused`` is for the owner's test call: it runs the employee it names even while
+        that employee is paused. Every other call goes only to an active employee.
+        """
         settings = self._settings
         number = settings.phone_number_e164
         assert number is not None
@@ -700,6 +729,7 @@ class PhoneCalls:
                 settings.billing_database_url.get_secret_value(),
                 agent_id=resolved_agent,
                 prefer_role=prefer_role,
+                include_paused=include_paused,
             )
             resolved_engine = engine or await load_plan_voice_profile(
                 target_slug,
@@ -714,6 +744,12 @@ class PhoneCalls:
                 agent_emotion=facts.agent_emotion,
                 agent_barge_in=facts.agent_barge_in,
                 agent_silence_ms=facts.agent_silence_ms,
+                agent_tts_engine=facts.agent_tts_engine,
+                agent_unified_voice=facts.agent_unified_voice,
+                agent_ambient_sound=facts.agent_ambient_sound,
+                agent_ambient_volume=facts.agent_ambient_volume,
+                agent_call_mode=facts.agent_call_mode,
+                agent_gemini_live_voice=facts.agent_gemini_live_voice,
             )
             resolved_llm = llm or self._providers.llm_streaming
             resolved_tts = tts or self._providers.streaming_tts
@@ -725,12 +761,8 @@ class PhoneCalls:
                 except EngineUnavailableError:
                     pass
             if tts is None and self._engines is not None:
-                try:
-                    candidate_tts = self._engines.tts(resolved_engine.tts_engine)
-                    if getattr(candidate_tts, "residency", None) is DataResidency.INDIA:
-                        resolved_tts = candidate_tts
-                except EngineUnavailableError:
-                    pass
+                with contextlib.suppress(EngineUnavailableError):
+                    resolved_tts = self._engines.tts(resolved_engine.tts_engine)
             log: CallLog | None = None
             if facts.tenant_id is not None and facts.fact_graph_id is not None:
                 if not self._voice_model_ready:
@@ -747,7 +779,18 @@ class PhoneCalls:
                 )
                 call_id = log.call_id
             if lead is not None:
-                facts = facts.for_lead(lead.name, lead.source, lead.note)
+                camp_ctx = (
+                    f"Campaign: {lead.campaign_name}"
+                    if lead.is_bulk_campaign and lead.campaign_name
+                    else None
+                )
+                facts = facts.for_lead(
+                    lead.name,
+                    lead.source,
+                    lead.note,
+                    is_bulk_campaign=lead.is_bulk_campaign,
+                    campaign_context=camp_ctx,
+                )
             session = CallSession(
                 CallSettings(
                     livekit_url=settings.livekit_url,
@@ -774,6 +817,7 @@ class PhoneCalls:
                 self._services.cogs,
                 self._services.memory,
                 self._services.post_call,
+                fallback_tts=self._providers.streaming_tts,
             )
             await session.run()
         except (TenantFactsError, OSError):

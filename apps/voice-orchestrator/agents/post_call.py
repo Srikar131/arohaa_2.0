@@ -7,6 +7,7 @@ durable ``outbox_events`` for CRM writeback and WhatsApp cards without blocking 
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import logging
@@ -20,6 +21,12 @@ import asyncpg
 
 from agents.memory import CallerMemory, CustomerMemoryStore
 from agents.tools import ToolSessionState
+from arohha_contracts.providers import (
+    LlmContent,
+    LlmStreamingProvider,
+    LlmStreamRequest,
+    LlmTextDelta,
+)
 
 logger = logging.getLogger("post-call")
 
@@ -231,6 +238,176 @@ def extract_post_call_intelligence(
     )
 
 
+_VALID_OUTCOMES: Final[frozenset[str]] = frozenset(
+    {
+        "QUALIFIED_HOT",
+        "QUALIFIED_WARM",
+        "APPOINTMENT_BOOKED",
+        "CALLBACK_SCHEDULED",
+        "RESOLVED_ENQUIRY",
+        "NOT_INTERESTED",
+        "DO_NOT_CALL",
+        "VOICEMAIL_OR_NO_ANSWER",
+        "NEEDS_HUMAN_FOLLOWUP",
+    }
+)
+_VALID_SENTIMENTS: Final[frozenset[str]] = frozenset({"POSITIVE", "NEUTRAL", "FRUSTRATED"})
+_POST_CALL_PROMPT: Final = """\
+Analyze this Indian business phone call transcript and return ONLY a compact JSON object with these keys:
+- "outcome": one of QUALIFIED_HOT, QUALIFIED_WARM, APPOINTMENT_BOOKED, CALLBACK_SCHEDULED, \
+RESOLVED_ENQUIRY, NOT_INTERESTED, DO_NOT_CALL, NEEDS_HUMAN_FOLLOWUP
+- "qualification_score": integer 0 to 100
+- "captured_slots": object with any found keys among customer_name, interest, budget, timeline, location
+- "objections": array of strings from ["PRICE", "TIMING", "COMPETITOR", "NEED_APPROVAL", "LOCATION"]
+- "sentiment": one of POSITIVE, NEUTRAL, FRUSTRATED
+- "summary_en": 1-2 crisp English sentences summarizing what the caller wanted and what was agreed
+- "next_action": short English recommended action for the business owner
+- "callback_at": string or null
+
+Return ONLY raw JSON. No markdown fences or extra text."""
+
+
+def _parse_json_object(raw: str) -> dict[str, Any] | None:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE | re.DOTALL).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return None
+    try:
+        parsed = json.loads(text[start : end + 1])
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+async def extract_post_call_intelligence_llm(
+    transcript_entries: Sequence[Mapping[str, Any]],
+    tool_state: ToolSessionState | None = None,
+    *,
+    llm: LlmStreamingProvider | None,
+    model: str,
+    call_status: str = "COMPLETED_RESOLVED",
+    direction: str = "INBOUND",
+    detected_languages: Sequence[str] = (),
+    duration_seconds: int = 0,
+) -> PostCallExtraction:
+    """Enhance deterministic post-call extraction with a fast Gemini structured summary."""
+    base = extract_post_call_intelligence(
+        transcript_entries,
+        tool_state,
+        call_status=call_status,
+        direction=direction,
+        detected_languages=detected_languages,
+        duration_seconds=duration_seconds,
+    )
+    if llm is None or base.outcome == "VOICEMAIL_OR_NO_ANSWER":
+        return base
+    dialog = [
+        f"{entry.get('speaker', 'speaker')}: {str(entry.get('text', '')).strip()}"
+        for entry in transcript_entries
+        if entry.get("speaker") in {"caller", "agent"} and str(entry.get("text", "")).strip()
+    ]
+    if not any(line.startswith("caller:") for line in dialog):
+        return base
+
+    compact_transcript = "\n".join(dialog[-24:])[:4000]
+    raw_chunks: list[str] = []
+    try:
+        async with asyncio.timeout(4.0):
+            events = llm.stream_generate_content(
+                LlmStreamRequest(
+                    model=model,
+                    contents=[
+                        LlmContent(
+                            "user",
+                            f"Direction: {direction}, Duration: {duration_seconds}s\n\n{compact_transcript}",
+                        )
+                    ],
+                    thinking_level="MINIMAL",
+                    max_output_tokens=280,
+                    system_instruction=_POST_CALL_PROMPT,
+                )
+            )
+            try:
+                async for event in events:
+                    if isinstance(event, LlmTextDelta) and event.text:
+                        raw_chunks.append(event.text)
+            finally:
+                close = getattr(events, "aclose", None)
+                if close is not None:
+                    await close()
+    except Exception as error:
+        logger.debug("LLM post-call extraction fell back to deterministic: %s", type(error).__name__)
+        return base
+
+    parsed = _parse_json_object("".join(raw_chunks))
+    if parsed is None:
+        return base
+
+    state = tool_state or ToolSessionState()
+    raw_outcome = str(parsed.get("outcome") or "").strip().upper()
+    outcome: CallOutcome = (
+        raw_outcome if raw_outcome in _VALID_OUTCOMES else base.outcome  # type: ignore[assignment]
+    )
+    # Deterministic tool safety precedence always wins over LLM guess
+    if state.do_not_call:
+        outcome = "DO_NOT_CALL"
+    elif state.bookings:
+        outcome = "APPOINTMENT_BOOKED"
+
+    raw_score = parsed.get("qualification_score")
+    score = (
+        max(0, min(100, int(raw_score)))
+        if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool)
+        else base.qualification_score
+    )
+    if state.do_not_call:
+        score = 5
+    elif state.bookings:
+        score = max(score, 95)
+
+    merged_slots = dict(base.captured_slots)
+    raw_slots = parsed.get("captured_slots")
+    if isinstance(raw_slots, Mapping):
+        for k in ("customer_name", "interest", "budget", "timeline", "location"):
+            v = raw_slots.get(k)
+            if isinstance(v, str) and v.strip() and k not in merged_slots:
+                merged_slots[k] = v.strip()[:200]
+
+    raw_objs = parsed.get("objections")
+    merged_objs = list(base.objections)
+    if isinstance(raw_objs, list):
+        for obj in raw_objs:
+            tag = str(obj).strip().upper()
+            if tag in _OBJECTION_PATTERNS and tag not in merged_objs:
+                merged_objs.append(tag)
+
+    raw_sentiment = str(parsed.get("sentiment") or "").strip().upper()
+    sentiment = raw_sentiment if raw_sentiment in _VALID_SENTIMENTS else base.sentiment
+
+    summary = str(parsed.get("summary_en") or "").strip()[:500] or base.summary_en
+    next_action = str(parsed.get("next_action") or "").strip()[:200] or base.next_action
+    callback_at = base.callback_at
+    if not callback_at and isinstance(parsed.get("callback_at"), str) and parsed["callback_at"].strip():
+        callback_at = parsed["callback_at"].strip()[:60]
+
+    return PostCallExtraction(
+        outcome=outcome,
+        qualification_score=score,
+        captured_slots=merged_slots,
+        bookings=base.bookings,
+        objections=tuple(merged_objs),
+        sentiment=sentiment,  # type: ignore[arg-type]
+        summary_en=summary,
+        next_action=next_action,
+        do_not_call=base.do_not_call,
+        callback_at=callback_at,
+        whatsapp_requests=base.whatsapp_requests,
+    )
+
+
 def _parse_iso_dt(raw: str | None) -> dt.datetime | None:
     if not raw:
         return None
@@ -257,6 +434,7 @@ class PostCallProcessor:
         caller_e164: str | None,
         extraction: PostCallExtraction,
         language: str,
+        direction: str = "INBOUND",
     ) -> None:
         payload = extraction.as_json()
         try:
@@ -305,6 +483,48 @@ class PostCallProcessor:
                             tenant_id,
                             json.dumps(outbox_payload, ensure_ascii=False),
                         )
+                    qualified_outcomes = {
+                        "QUALIFIED_HOT",
+                        "APPOINTMENT_BOOKED",
+                        "CALLBACK_SCHEDULED",
+                        "QUALIFIED_WARM",
+                    }
+                    if direction == "INBOUND" and caller_e164 and extraction.outcome in qualified_outcomes:
+                        camp_id = await conn.fetchval(
+                            "SELECT campaign_id FROM campaigns WHERE tenant_id = $1 "
+                            "ORDER BY is_lead_inbox DESC, created_at DESC LIMIT 1",
+                            tenant_id,
+                        )
+                        if camp_id is not None:
+                            lead_facts = {
+                                "note": extraction.summary_en,
+                                "captured_slots": dict(extraction.captured_slots),
+                            }
+                            await conn.execute(
+                                """
+                                INSERT INTO campaign_leads (
+                                    tenant_id, campaign_id, phone_e164, customer_name,
+                                    dynamic_session_facts, status, attempts, call_id, source, agent_id
+                                )
+                                VALUES ($1, $2, $3, $4, $5::jsonb, 'ANSWERED', 1, $6, 'inbound_call', $7)
+                                ON CONFLICT (campaign_id, phone_e164) DO UPDATE SET
+                                    customer_name = COALESCE(
+                                        EXCLUDED.customer_name, campaign_leads.customer_name
+                                    ),
+                                    dynamic_session_facts = EXCLUDED.dynamic_session_facts,
+                                    status = 'ANSWERED',
+                                    call_id = EXCLUDED.call_id,
+                                    source = COALESCE(campaign_leads.source, 'inbound_call'),
+                                    agent_id = COALESCE(EXCLUDED.agent_id, campaign_leads.agent_id)
+                                """,
+                                tenant_id,
+                                camp_id,
+                                caller_e164,
+                                extraction.captured_slots.get("customer_name"),
+                                json.dumps(lead_facts, ensure_ascii=False),
+                                call_id,
+                                agent_id,
+                            )
             finally:
                 await conn.close()
         except (asyncpg.PostgresError, OSError, TimeoutError) as error:
