@@ -322,12 +322,15 @@ def normalize_crm_payload(
                 payload.get("contact"),
             )
         )
-        name = _first_non_empty(
-            payload.get("name"),
-            payload.get("customer_name"),
-            payload.get("full_name"),
-            payload.get("lead_name"),
-        ) or "Customer"
+        name = (
+            _first_non_empty(
+                payload.get("name"),
+                payload.get("customer_name"),
+                payload.get("full_name"),
+                payload.get("lead_name"),
+            )
+            or "Customer"
+        )
         interest = _first_non_empty(
             payload.get("service"),
             payload.get("service_interested"),
@@ -377,13 +380,16 @@ def normalize_crm_payload(
                 payload.get("phone"),
             )
         )
-        name = _first_non_empty(
-            row.get("name"),
-            row.get("Name"),
-            row.get("customer_name"),
-            row.get("full_name"),
-            payload.get("name"),
-        ) or "Customer"
+        name = (
+            _first_non_empty(
+                row.get("name"),
+                row.get("Name"),
+                row.get("customer_name"),
+                row.get("full_name"),
+                payload.get("name"),
+            )
+            or "Customer"
+        )
         interest = _first_non_empty(
             row.get("service"),
             row.get("Service"),
@@ -527,12 +533,14 @@ def normalize_crm_payload(
                 payload.get("mobile"),
             )
         )
-        name = _first_non_empty(
-            resp.get("SENDER_NAME"), resp.get("SENDER_COMPANY"), payload.get("name")
-        ) or "Buyer"
-        product = _first_non_empty(
-            resp.get("QUERY_PRODUCT_NAME"), resp.get("SUBJECT"), payload.get("product")
-        ) or "product enquiry"
+        name = (
+            _first_non_empty(resp.get("SENDER_NAME"), resp.get("SENDER_COMPANY"), payload.get("name"))
+            or "Buyer"
+        )
+        product = (
+            _first_non_empty(resp.get("QUERY_PRODUCT_NAME"), resp.get("SUBJECT"), payload.get("product"))
+            or "product enquiry"
+        )
         msg = _first_non_empty(resp.get("QUERY_MESSAGE"), payload.get("message"))
         city = _first_non_empty(resp.get("SENDER_CITY"), resp.get("SENDER_STATE"))
         return NormalizedCrmLead(

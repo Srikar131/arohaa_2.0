@@ -145,11 +145,7 @@ def sanitize_extracted_draft(
             for s in (entry.get("synonyms") or [])
             if isinstance(s, str) and s.strip()
         ][:8]
-        dur_clean = (
-            max(5, min(1440, int(float(dur_val))))
-            if isinstance(dur_val, (int, float))
-            else None
-        )
+        dur_clean = max(5, min(1440, int(float(dur_val)))) if isinstance(dur_val, (int, float)) else None
         items.append(
             {
                 "name": name,
@@ -367,9 +363,7 @@ def extract_business_brain_heuristic(
             neg = any(
                 re.search(rf"\bno\s+{re.escape(cue)}\b|\bnot\s+{re.escape(cue)}\b", lower) for cue in cues
             )
-            sentence_text = (
-                f"No, {pkey.replace('_', ' ')} is not available." if neg else default_sentence
-            )
+            sentence_text = f"No, {pkey.replace('_', ' ')} is not available." if neg else default_sentence
             policies.append(
                 {
                     "key": pkey,

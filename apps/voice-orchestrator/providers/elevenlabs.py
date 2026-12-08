@@ -248,9 +248,7 @@ class ElevenLabsTts:
         except TimeoutError:
             raise ProviderTimeoutError("ElevenLabs voice list timed out") from None
         except aiohttp.ClientError as error:
-            raise ProviderUnavailableError(
-                f"ElevenLabs voice list failed: {type(error).__name__}"
-            ) from None
+            raise ProviderUnavailableError(f"ElevenLabs voice list failed: {type(error).__name__}") from None
 
         raw_voices = body.get("voices") if isinstance(body, dict) else None
         clone_cats = {"cloned", "generated", "professional"}

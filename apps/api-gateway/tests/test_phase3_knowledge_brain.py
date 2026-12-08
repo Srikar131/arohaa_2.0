@@ -41,9 +41,7 @@ def test_offers_compile_and_round_trip_in_manual_fact_graph() -> None:
     assert saved_offers[0]["promo_code"] == "WELCOME20"
     assert saved_offers[0]["discount_pct"] == 20
 
-    form = manual_form_source(
-        bundle.canonical_json, bundle.compiled_prompt_prefix, bundle.fact_map
-    )
+    form = manual_form_source(bundle.canonical_json, bundle.compiled_prompt_prefix, bundle.fact_map)
     assert len(form["offers"]) == 1
     assert form["offers"][0]["title"] == "New Patient 20% Off"
 
@@ -126,7 +124,10 @@ def test_heuristic_business_brain_extractor_no_website() -> None:
     assert draft["open_time"] == "09:30"
     assert draft["close_time"] == "20:00"
     assert draft["sunday_open"] is False
-    assert any(it["name"] == "Root Canal" and it["min_price_inr"] == 3500 and it["max_price_inr"] == 5000 for it in draft["items"])
+    assert any(
+        it["name"] == "Root Canal" and it["min_price_inr"] == 3500 and it["max_price_inr"] == 5000
+        for it in draft["items"]
+    )
     assert any(it["name"] == "Consultation" and it["price_inr"] == 500 for it in draft["items"])
     assert any(of["discount_pct"] == 15 and of["promo_code"] == "SMILE15" for of in draft["offers"])
     assert {p["key"] for p in draft["policies"]} >= {"parking_available", "upi_accepted"}

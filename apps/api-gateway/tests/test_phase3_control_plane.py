@@ -1206,7 +1206,11 @@ def test_v1_auth_fact_builder_leads_and_admin_controls() -> None:
             prev = client.post(
                 "/customer/v1/voice/preview",
                 headers={"Authorization": f"Bearer {tok}"},
-                json={"text": "Hello customer", "language": "en-IN", "voice_key": "sarvam:dev_en_conversational"},
+                json={
+                    "text": "Hello customer",
+                    "language": "en-IN",
+                    "voice_key": "sarvam:dev_en_conversational",
+                },
             )
             assert prev.status_code == 200
             assert prev.headers["content-type"].startswith("audio/wav")

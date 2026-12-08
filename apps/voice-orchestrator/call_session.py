@@ -382,9 +382,7 @@ class EngineOptions:
         if self.ambient_sound not in AMBIENT_PRESETS:
             raise ValueError(f"ambient_sound must be one of {', '.join(AMBIENT_PRESETS)}")
         if not AMBIENT_VOLUME_MIN <= float(self.ambient_volume) <= AMBIENT_VOLUME_MAX:
-            raise ValueError(
-                f"ambient_volume must be between {AMBIENT_VOLUME_MIN} and {AMBIENT_VOLUME_MAX}"
-            )
+            raise ValueError(f"ambient_volume must be between {AMBIENT_VOLUME_MIN} and {AMBIENT_VOLUME_MAX}")
         if self.call_mode not in {"PIPELINE", "GEMINI_LIVE"}:
             raise ValueError("call_mode must be PIPELINE or GEMINI_LIVE")
         if self.gemini_live_model not in GEMINI_LIVE_MODELS:
@@ -1840,9 +1838,7 @@ class CallSession:
                 elif isinstance(event, GeminiLiveOutputTranscript):
                     out_buf.append(event.text)
                 elif isinstance(event, GeminiLiveToolCall):
-                    res = await self._tool_executor.execute(
-                        LlmFunctionCall(name=event.name, args=event.args)
-                    )
+                    res = await self._tool_executor.execute(LlmFunctionCall(name=event.name, args=event.args))
                     await session.send_tool_response(event.call_id, event.name, res.output)
                 elif isinstance(event, GeminiLiveInterrupted):
                     self._stop_speaking()

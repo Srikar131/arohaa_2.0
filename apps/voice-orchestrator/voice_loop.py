@@ -356,13 +356,9 @@ _SAY_AGAIN: Final = {
 # Said when every draft of the answer stated a figure the brief does not hold: the agent will not
 # guess, says so in one line, and moves on. The owner gets the question in Needs you.
 _WILL_CONFIRM: Final = {
-    "te-IN": (
-        "ఆ exact detail ఒకసారి confirm చేసుకుని చెప్తాను అండి, తప్పు చెప్పకూడదు కదా. "
-        "ఇంకేమైనా తెలుసుకోవాలా?"
-    ),
+    "te-IN": ("ఆ exact detail ఒకసారి confirm చేసుకుని చెప్తాను అండి, తప్పు చెప్పకూడదు కదా. ఇంకేమైనా తెలుసుకోవాలా?"),
     "hi-IN": (
-        "वो exact detail पहले confirm करना पड़ेगा, ताकि आपको गलत बात ना बताऊँ। "
-        "तब तक और कुछ पूछना हो तो बताइए।"
+        "वो exact detail पहले confirm करना पड़ेगा, ताकि आपको गलत बात ना बताऊँ। तब तक और कुछ पूछना हो तो बताइए।"
     ),
     "en-IN": (
         "Let me confirm that exact detail rather than guess it. "
@@ -412,34 +408,24 @@ def _early_first_phrase(buffer: str) -> tuple[str, str]:
 
 
 _CONVERSATIONAL_OUTBOUND_GREETING_DISCLOSED: Final = {
-    "te-IN": (
-        "నమస్కారం అండి! నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. "
-        "ఇప్పుడు ఒక్క నిమిషం మాట్లాడొచ్చా?"
-    ),
+    "te-IN": ("నమస్కారం అండి! నేను {persona}, {brand} నుంచి AI assistant ని మాట్లాడుతున్నాను. ఇప్పుడు ఒక్క నిమిషం మాట్లాడొచ్చా?"),
     "hi-IN": (
         "नमस्ते! मैं {persona} हूँ, {brand} से AI assistant. "
         "अगर आपके पास एक minute हो तो क्या मैं एक quick बात कर सकती हूँ?"
     ),
-    "en-IN": (
-        "Hello! This is {persona}, the AI assistant calling from {brand}. Do you have a quick minute?"
-    ),
+    "en-IN": ("Hello! This is {persona}, the AI assistant calling from {brand}. Do you have a quick minute?"),
 }
 _CONVERSATIONAL_OUTBOUND_GREETING_NATURAL: Final = {
-    "te-IN": (
-        "నమస్కారం అండి! నేను {brand} నుంచి {persona} మాట్లాడుతున్నాను. "
-        "మీకు ఒక నిమిషం టైమ్ ఉంటే మాట్లాడొచ్చా?"
-    ),
+    "te-IN": ("నమస్కారం అండి! నేను {brand} నుంచి {persona} మాట్లాడుతున్నాను. మీకు ఒక నిమిషం టైమ్ ఉంటే మాట్లాడొచ్చా?"),
     "hi-IN": "नमस्ते! मैं {brand} से {persona} बोल रही हूँ। क्या अभी एक minute बात हो सकती है?",
     "en-IN": "Hello! This is {persona} calling from {brand}. Do you have a quick minute to talk?",
 }
 _NATURAL_INBOUND_GREETING: Final = {
     "te-IN": (
-        "నమస్కారం అండి, {brand} కి call చేసినందుకు thanks! నేను {persona} మాట్లాడుతున్నాను. "
-        "చెప్పండి, మీకు ఎలా help చేయగలను?"
+        "నమస్కారం అండి, {brand} కి call చేసినందుకు thanks! నేను {persona} మాట్లాడుతున్నాను. చెప్పండి, మీకు ఎలా help చేయగలను?"
     ),
     "hi-IN": (
-        "नमस्ते, {brand} में call करने के लिए thank you! मैं {persona} बोल रही हूँ। "
-        "बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+        "नमस्ते, {brand} में call करने के लिए thank you! मैं {persona} बोल रही हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
     ),
     "en-IN": "Hello, thank you for calling {brand}! This is {persona}. How can I help you today?",
 }
@@ -543,9 +529,7 @@ class TenantFacts:
                 brief=brief,
             )
         else:
-            instructions = (
-                _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
-            )
+            instructions = _INSTRUCTIONS.format(persona=self.persona, brand=self.brand) + self.prompt_prefix
         if self.language_mode == "STRICT" or len(self.supported_languages) == 1:
             lang = self.primary_language if self.primary_language in LANGUAGES else "en-IN"
             instructions += (
@@ -654,8 +638,8 @@ class TenantFacts:
                 template = _CALLBACK_GREETING_FEMALE_HI
             return template.format(brand=self.brand, persona=self.persona), language
         if self.custom_greeting and self.custom_greeting.strip():
-            formatted = self.custom_greeting.strip().replace("{brand}", self.brand).replace(
-                "{persona}", self.persona
+            formatted = (
+                self.custom_greeting.strip().replace("{brand}", self.brand).replace("{persona}", self.persona)
             )
             return formatted, language
         is_lead = outbound and self.lead_context is not None and not self.is_bulk_campaign

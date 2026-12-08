@@ -302,7 +302,9 @@ def test_plan_voice_profile_pace_emotion_and_no_human_transfer() -> None:
     )
     assert opts.tts_engine == "cartesia"
     assert (
-        engine_options_from_profile({"tts_engine": "unknown_tts"}, default_llm_model="gemini-3.5-flash").tts_engine
+        engine_options_from_profile(
+            {"tts_engine": "unknown_tts"}, default_llm_model="gemini-3.5-flash"
+        ).tts_engine
         == "sarvam"
     )
     assert opts.pace == 1.15

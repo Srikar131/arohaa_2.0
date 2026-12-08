@@ -60,9 +60,7 @@ _DISCOUNT_CUE_RE: Final = re.compile(
 _TAX_ONLY_CUE_RE: Final = re.compile(r"\b(?:gst|tax)\b|(?:జిఎస్టి|जीएसटी)", re.IGNORECASE)
 
 # Indian 10-digit phone numbers (contiguous, hyphenated, or spaced digit-by-digit)
-_PHONE_RE: Final = re.compile(
-    r"(?<!\d)(?:\+?91[\s-]?)?([6-9](?:[\s-]?\d){9})(?!\d)"
-)
+_PHONE_RE: Final = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?([6-9](?:[\s-]?\d){9})(?!\d)")
 _ALL_INTS_RE: Final = re.compile(r"[0-9][0-9,]*")
 
 
@@ -421,11 +419,7 @@ def extract_followup_marker(text: str) -> tuple[str, bool]:
 
 
 def _is_non_breaking_period(text: str, dot_index: int) -> bool:
-    if (
-        0 < dot_index < len(text) - 1
-        and text[dot_index - 1].isdigit()
-        and text[dot_index + 1].isdigit()
-    ):
+    if 0 < dot_index < len(text) - 1 and text[dot_index - 1].isdigit() and text[dot_index + 1].isdigit():
         return True
     if dot_index > 0 and text[dot_index - 1] == ".":
         return True

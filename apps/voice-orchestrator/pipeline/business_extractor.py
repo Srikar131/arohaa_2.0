@@ -128,9 +128,7 @@ def _sanitize_llm_draft(
                 for s in (entry.get("synonyms") or [])
                 if isinstance(s, str) and s.strip()
             ][:8]
-            dur_val = (
-                max(5, min(1440, int(float(dur)))) if isinstance(dur, (int, float)) else None
-            )
+            dur_val = max(5, min(1440, int(float(dur)))) if isinstance(dur, (int, float)) else None
             items.append(
                 {
                     "name": name,

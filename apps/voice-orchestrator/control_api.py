@@ -199,9 +199,7 @@ class ControlApi:
         unified_voice = bool(body.get("unified_voice", default_unified))
         if unified_voice and voices:
             anchor = (
-                facts.primary_language
-                if facts is not None and facts.primary_language in VOICES
-                else "te-IN"
+                facts.primary_language if facts is not None and facts.primary_language in VOICES else "te-IN"
             )
             chosen = voices.get(anchor) or next(iter(voices.values()))
             if chosen:
@@ -216,9 +214,7 @@ class ControlApi:
         ):
             asr_language = facts.primary_language
             redetect_language = False
-        ambient_raw = body.get(
-            "ambient_sound", facts.agent_ambient_sound if facts is not None else "NONE"
-        )
+        ambient_raw = body.get("ambient_sound", facts.agent_ambient_sound if facts is not None else "NONE")
         ambient_sound = normalize_ambient_preset(str(ambient_raw or "NONE"))
         default_amb_vol = (
             facts.agent_ambient_volume
@@ -226,9 +222,11 @@ class ControlApi:
             else AMBIENT_VOLUME_DEFAULT
         )
         ambient_volume = clamp_ambient_volume(body.get("ambient_volume", default_amb_vol))
-        call_mode = str(
-            body.get("call_mode") or (facts.agent_call_mode if facts else None) or "PIPELINE"
-        ).strip().upper()
+        call_mode = (
+            str(body.get("call_mode") or (facts.agent_call_mode if facts else None) or "PIPELINE")
+            .strip()
+            .upper()
+        )
         gemini_live_model = str(body.get("gemini_live_model") or GEMINI_LIVE_DEFAULT_MODEL).strip()
         gemini_live_voice = str(
             body.get("gemini_live_voice") or (facts.agent_gemini_live_voice if facts else None) or "Aoede"

@@ -82,7 +82,9 @@ async def test_extract_business_brain_llm_parses_fenced_json_and_pins_india() ->
                 "is_active": True,
             }
         ],
-        "policies": [{"key": "parking_available", "decision": "yes", "sentence_en": "Free valet parking available."}],
+        "policies": [
+            {"key": "parking_available", "decision": "yes", "sentence_en": "Free valet parking available."}
+        ],
         "about_lines": ["Authentic handloom Kanchipuram sarees direct from weavers."],
         "missing_questions": [],
     }
@@ -120,7 +122,12 @@ def test_gateway_offers_flow_into_grounded_brief_and_guard() -> None:
             "brand_name": "Kaveri Silks",
             "persona_name": "Kavya",
             "primary_language": "en-IN",
-            "address": {"line1": "12 MG Road", "city": "Vijayawada", "state": "Andhra Pradesh", "pincode": "520001"},
+            "address": {
+                "line1": "12 MG Road",
+                "city": "Vijayawada",
+                "state": "Andhra Pradesh",
+                "pincode": "520001",
+            },
             "items": [{"name": "Silk Saree", "price_inr": 12000}],
             "offers": [
                 {

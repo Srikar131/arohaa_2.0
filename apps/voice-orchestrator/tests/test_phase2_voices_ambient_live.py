@@ -82,7 +82,9 @@ def test_sarvam_v3_voices_catalogue_and_engines() -> None:
     assert TTS_ENGINES["sarvam_v3"].model == SARVAM_TTS_V3_MODEL
     assert TTS_ENGINES["sarvam_v3"].india is True
 
-    providers = resolve_app_providers("voice-orchestrator", environ={"APP_ENV": "development", "ALLOW_MOCK_PROVIDERS": "true"})
+    providers = resolve_app_providers(
+        "voice-orchestrator", environ={"APP_ENV": "development", "ALLOW_MOCK_PROVIDERS": "true"}
+    )
     engines = Engines(providers)
     voices_v3 = asyncio.run(engines._voices("sarvam_v3"))
     assert set(voices_v3) == {"te-IN", "hi-IN", "en-IN"}
@@ -305,7 +307,10 @@ def test_gemini_live_asia_south1_protocol(tmp_path: Path, monkeypatch: pytest.Mo
     assert setup["setup"]["model"] == (
         f"projects/test-proj/locations/{VERTEX_INDIA_LOCATION}/publishers/google/models/{GEMINI_LIVE_DEFAULT_MODEL}"
     )
-    assert setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
+    assert (
+        setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"]
+        == "Aoede"
+    )
     assert setup["setup"]["tools"][0]["functionDeclarations"][0]["name"] == "book_appointment"
 
     pcm_b64 = base64.b64encode(b"\x01\x00\x02\x00").decode("ascii")
@@ -320,7 +325,9 @@ def test_gemini_live_asia_south1_protocol(tmp_path: Path, monkeypatch: pytest.Mo
                     "parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": pcm_b64}}]
                 },
             },
-            "toolCall": {"functionCalls": [{"id": "c1", "name": "book_appointment", "args": {"customer_name": "Ravi"}}]},
+            "toolCall": {
+                "functionCalls": [{"id": "c1", "name": "book_appointment", "args": {"customer_name": "Ravi"}}]
+            },
             "usageMetadata": {"promptTokenCount": 120, "responseTokenCount": 45},
         }
     )
@@ -330,4 +337,6 @@ def test_gemini_live_asia_south1_protocol(tmp_path: Path, monkeypatch: pytest.Mo
     assert any(isinstance(e, GeminiLiveOutputTranscript) and e.text == "₹500 అండి." for e in events)
     assert any(isinstance(e, GeminiLiveAudioChunk) and e.audio == b"\x01\x00\x02\x00" for e in events)
     assert any(isinstance(e, GeminiLiveToolCall) and e.name == "book_appointment" for e in events)
-    assert any(isinstance(e, GeminiLiveUsage) and e.prompt_tokens == 120 and e.response_tokens == 45 for e in events)
+    assert any(
+        isinstance(e, GeminiLiveUsage) and e.prompt_tokens == 120 and e.response_tokens == 45 for e in events
+    )

@@ -102,7 +102,9 @@ def test_commercial_hallucinations_are_blocked() -> None:
 
     # Active offer makes 20% offer pass while keeping 30% blocked
     offers = ({"title": "Festive Promo", "details": "20% off first month"},)
-    ok_offer = check_grounded_clause("Right now we have a 20% off first month offer!", facts.data, active_offers=offers)
+    ok_offer = check_grounded_clause(
+        "Right now we have a 20% off first month offer!", facts.data, active_offers=offers
+    )
     assert ok_offer.passed
     still_bad = check_grounded_clause("I can offer 35% discount.", facts.data, active_offers=offers)
     assert not still_bad.passed

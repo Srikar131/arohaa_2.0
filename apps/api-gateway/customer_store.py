@@ -124,13 +124,31 @@ MULTILINGUAL_VOICES_V3: list[dict[str, Any]] = [
     _v3("aayan", "Aayan (Multilingual)", "male", "Modern Casual"),
 ]
 
-SARVAM_V3_SPEAKER_IDS: frozenset[str] = frozenset(
-    v["id"] for v in MULTILINGUAL_VOICES_V3
-) | frozenset(
+SARVAM_V3_SPEAKER_IDS: frozenset[str] = frozenset(v["id"] for v in MULTILINGUAL_VOICES_V3) | frozenset(
     {
-        "neha", "roopa", "tanya", "shruti", "suhani", "amelia", "sophia", "rupali",
-        "amit", "ratan", "varun", "manan", "sumit", "ashutosh", "advait", "anand",
-        "sunny", "mani", "gokul", "vijay", "mohit", "rehan", "soham",
+        "neha",
+        "roopa",
+        "tanya",
+        "shruti",
+        "suhani",
+        "amelia",
+        "sophia",
+        "rupali",
+        "amit",
+        "ratan",
+        "varun",
+        "manan",
+        "sumit",
+        "ashutosh",
+        "advait",
+        "anand",
+        "sunny",
+        "mani",
+        "gokul",
+        "vijay",
+        "mohit",
+        "rehan",
+        "soham",
     }
 )
 
@@ -1960,9 +1978,7 @@ class CustomerStore:
             "diverted_calls_resolved": div_resolved,
             "last_diverted_call_at": last_div_at,
             "ready_to_receive": bool(
-                fwd.get("owner_mobile_e164")
-                and fwd.get("carrier_operator")
-                and fwd.get("shared_ingress_did")
+                fwd.get("owner_mobile_e164") and fwd.get("carrier_operator") and fwd.get("shared_ingress_did")
             ),
         }
 

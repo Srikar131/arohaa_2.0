@@ -127,17 +127,14 @@ def build_setup_payload(project_id: str, config: GeminiLiveConfig) -> dict[str, 
     """Build the initial Vertex BidiGenerateContent ``setup`` message."""
     if config.model not in GEMINI_LIVE_MODELS:
         supported = ", ".join(sorted(GEMINI_LIVE_MODELS))
-        raise ProviderRejectedError(
-            f"Gemini Live model must be one of {supported}, not {config.model!r}"
-        )
+        raise ProviderRejectedError(f"Gemini Live model must be one of {supported}, not {config.model!r}")
     if config.voice_name not in GEMINI_LIVE_VOICES:
         supported_v = ", ".join(GEMINI_LIVE_VOICES)
         raise ProviderRejectedError(
             f"Gemini Live voice must be one of {supported_v}, not {config.voice_name!r}"
         )
     model_path = (
-        f"projects/{project_id}/locations/{VERTEX_INDIA_LOCATION}"
-        f"/publishers/google/models/{config.model}"
+        f"projects/{project_id}/locations/{VERTEX_INDIA_LOCATION}/publishers/google/models/{config.model}"
     )
     setup: dict[str, Any] = {
         "model": model_path,
@@ -401,9 +398,7 @@ class GeminiLiveClient:
                 f"Gemini Live handshake failed: status {error.status}", vendor_code=error.status
             ) from None
         except aiohttp.ClientError as error:
-            raise ProviderUnavailableError(
-                f"Gemini Live handshake failed: {type(error).__name__}"
-            ) from None
+            raise ProviderUnavailableError(f"Gemini Live handshake failed: {type(error).__name__}") from None
         except TimeoutError:
             raise ProviderTimeoutError("Gemini Live handshake timed out") from None
 

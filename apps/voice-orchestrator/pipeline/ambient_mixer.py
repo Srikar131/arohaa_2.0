@@ -180,8 +180,10 @@ def _generate_ambient_loop(
         f_mod = 0.37
         for idx in range(total):
             t = idx / sample_rate
-            envelope = 0.45 + 0.35 * math.sin(2.0 * math.pi * f_mod * t + 0.7) + 0.2 * math.sin(
-                2.0 * math.pi * 0.71 * t
+            envelope = (
+                0.45
+                + 0.35 * math.sin(2.0 * math.pi * f_mod * t + 0.7)
+                + 0.2 * math.sin(2.0 * math.pi * 0.71 * t)
             )
             w1 = rng.uniform(-1.0, 1.0)
             m1 = 0.96 * m1 + 0.04 * w1

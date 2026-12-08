@@ -40,7 +40,14 @@ QUESTION = "Do you sell gift vouchers?"
 ANSWER = "Yes, we sell gift vouchers at the front desk."
 TELUGU_ANSWER = "అవునండి, మా దగ్గర గిఫ్ట్ వోచర్లు ఉన్నాయి."
 CALLER = "+919876543210"
-_JSON_COLUMNS = ("canonical_json", "entity_price_map", "policy_claim_map", "hours_map", "fact_map", "item_lexicon")
+_JSON_COLUMNS = (
+    "canonical_json",
+    "entity_price_map",
+    "policy_claim_map",
+    "hours_map",
+    "fact_map",
+    "item_lexicon",
+)
 
 
 def _active() -> dict[str, Any]:
@@ -50,7 +57,12 @@ def _active() -> dict[str, Any]:
             "legal_name": "Sri Sai Bakery Private Limited",
             "brand_name": "Sri Sai Bakery",
             "industry_vertical": "BAKERY",
-            "address": {"line1": "Road No 12", "city": "Hyderabad", "state": "Telangana", "pincode": "500034"},
+            "address": {
+                "line1": "Road No 12",
+                "city": "Hyderabad",
+                "state": "Telangana",
+                "pincode": "500034",
+            },
             "items": [{"name": "Plum Cake", "price_inr": 450, "synonyms": ["plum cake"]}],
             "policies": [{"key": "home_delivery", "label": "Home delivery", "value": True}],
         }
@@ -117,7 +129,10 @@ def test_owner_answer_becomes_a_verified_policy_and_nothing_else_changes() -> No
     lines = bundle.compiled_prompt_prefix.split("\n")
     start = lines.index("POLICIES (template POLICY with the policy_key)")
     assert lines[start + 1 : start + 4] == ["- gift_vouchers: yes", "- home_delivery: yes", ""]
-    assert bundle.compiled_prompt_prefix.replace("- gift_vouchers: yes\n", "") == active["compiled_prompt_prefix"]
+    assert (
+        bundle.compiled_prompt_prefix.replace("- gift_vouchers: yes\n", "")
+        == active["compiled_prompt_prefix"]
+    )
 
 
 def test_a_no_on_an_existing_policy_replaces_it() -> None:
@@ -126,7 +141,10 @@ def test_a_no_on_an_existing_policy_replaces_it() -> None:
     )
     assert (saved.policy_key, saved.value, saved.replaced) == ("home_delivery", False, True)
     assert saved.bundle.policy_claim_map["home_delivery"] is False
-    assert saved.bundle.fact_map["FACT.say_home_delivery_en"]["value"] == "Sorry, we don't do home delivery any more."
+    assert (
+        saved.bundle.fact_map["FACT.say_home_delivery_en"]["value"]
+        == "Sorry, we don't do home delivery any more."
+    )
     assert "- home_delivery: no" in saved.bundle.compiled_prompt_prefix
     assert "- home_delivery: yes" not in saved.bundle.compiled_prompt_prefix
 
@@ -143,7 +161,9 @@ def test_a_changed_answer_in_one_language_removes_the_old_sentences_in_the_other
 
 
 def test_a_hindi_answer_is_kept_for_hindi_calls() -> None:
-    saved = add_owner_answer(_active(), question="Kya aap gift voucher dete ho?", answer="जी हाँ, गिफ्ट वाउचर मिलते हैं")
+    saved = add_owner_answer(
+        _active(), question="Kya aap gift voucher dete ho?", answer="जी हाँ, गिफ्ट वाउचर मिलते हैं"
+    )
     assert (saved.policy_key, saved.value, saved.languages) == ("gift_voucher", True, ("hi-IN",))
     assert saved.bundle.fact_map["FACT.say_gift_voucher_hi"]["value"] == "जी हाँ, गिफ्ट वाउचर मिलते हैं।"
 
@@ -159,7 +179,9 @@ def test_a_question_in_telugu_script_needs_the_owner_to_name_the_topic() -> None
 
 def test_no_problem_is_a_yes_and_the_business_name_is_not_a_topic() -> None:
     saved = add_owner_answer(
-        _active(), question="Can Sri Sai Bakery gift wrap a cake?", answer="No problem, we gift wrap anything."
+        _active(),
+        question="Can Sri Sai Bakery gift wrap a cake?",
+        answer="No problem, we gift wrap anything.",
     )
     assert (saved.policy_key, saved.value) == ("gift_wrap", True)
 
@@ -221,10 +243,14 @@ def _ask(voice: tuple[Any, Any], document: dict[str, Any], language: str, key: s
     context = verifier.VerifyContext(
         caller_last_turn=QUESTION, now_ist=datetime(2026, 12, 7, 11, 0, tzinfo=IST), language=language
     )
-    return templates.speak_answer({"template": "POLICY", "policy_key": key}, data, verifier.SessionFacts(), context)
+    return templates.speak_answer(
+        {"template": "POLICY", "policy_key": key}, data, verifier.SessionFacts(), context
+    )
 
 
-def test_the_next_call_says_the_saved_answer_in_every_language_it_was_saved_in(voice: tuple[Any, Any]) -> None:
+def test_the_next_call_says_the_saved_answer_in_every_language_it_was_saved_in(
+    voice: tuple[Any, Any],
+) -> None:
     active = _active()
     before = _document(active, 1)
     after = _document(add_owner_answer(active, question=QUESTION, answer=ANSWER).bundle, 2)
@@ -236,7 +262,9 @@ def test_the_next_call_says_the_saved_answer_in_every_language_it_was_saved_in(v
         assert spoken.clauses == (ANSWER,)
 
 
-def test_an_answer_saved_in_telugu_is_said_on_telugu_calls_and_escalates_on_others(voice: tuple[Any, Any]) -> None:
+def test_an_answer_saved_in_telugu_is_said_on_telugu_calls_and_escalates_on_others(
+    voice: tuple[Any, Any],
+) -> None:
     saved = add_owner_answer(_active(), question=QUESTION, answer=TELUGU_ANSWER, topic="gift vouchers")
     document = _document(saved.bundle, 2)
     spoken = _ask(voice, document, "te-IN")
@@ -433,7 +461,9 @@ async def test_a_reply_saves_the_fact_and_queues_the_callback_in_one_transaction
 
 async def test_a_callback_asked_for_at_night_is_due_at_nine_the_next_morning() -> None:
     db = FakeDb.ready()
-    result = await apply_owner_reply(db, TENANT, ESCALATION, _reply(), now=datetime(2026, 12, 7, 22, 15, tzinfo=IST))
+    result = await apply_owner_reply(
+        db, TENANT, ESCALATION, _reply(), now=datetime(2026, 12, 7, 22, 15, tzinfo=IST)
+    )
     assert result is not None
     assert result["callback"]["next_attempt_at"] == "2026-12-08T09:00:00+05:30"
 
@@ -456,7 +486,9 @@ async def test_a_callback_asked_for_at_night_is_due_at_nine_the_next_morning() -
 async def test_a_refused_callback_leaves_no_lead_and_keeps_the_saved_fact(db: Any, reason: str) -> None:
     fake = db()
     request = _reply(reply_text=TELUGU_ANSWER, fact_topic="gift vouchers") if "Hindi" in reason else _reply()
-    result = await apply_owner_reply(fake, TENANT, ESCALATION, request, now=datetime(2026, 12, 7, 11, 0, tzinfo=IST))
+    result = await apply_owner_reply(
+        fake, TENANT, ESCALATION, request, now=datetime(2026, 12, 7, 11, 0, tzinfo=IST)
+    )
     assert result is not None
     assert result["promoted_to_fact_graph"] is True
     assert result["callback_scheduled"] is False
@@ -467,7 +499,9 @@ async def test_a_refused_callback_leaves_no_lead_and_keeps_the_saved_fact(db: An
 
 async def test_an_answer_with_a_number_is_recorded_but_neither_saved_nor_called_back() -> None:
     db = FakeDb.ready()
-    result = await apply_owner_reply(db, TENANT, ESCALATION, _reply(reply_text="Yes, vouchers start at 500 rupees."))
+    result = await apply_owner_reply(
+        db, TENANT, ESCALATION, _reply(reply_text="Yes, vouchers start at 500 rupees.")
+    )
     assert result is not None
     assert result["promoted_to_fact_graph"] is False
     assert "number" in result["fact_not_saved_reason"]
@@ -598,5 +632,9 @@ async def test_without_the_service_a_portal_reply_runs_in_the_tenant_transaction
     db.escalation = None
     with pytest.raises(LookupError):
         await store.reply_escalation(
-            TENANT, ESCALATION, owner_response_text=ANSWER, promote_to_fact_graph=True, escalation_service=None
+            TENANT,
+            ESCALATION,
+            owner_response_text=ANSWER,
+            promote_to_fact_graph=True,
+            escalation_service=None,
         )
